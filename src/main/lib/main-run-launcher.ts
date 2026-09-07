@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3"
 import { existsSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { createAppRouter } from "./trpc/routers"
+import { publishLocalProductInvalidation } from "./mcp-control/invalidation-bridge"
 import {
   loadAgentRunReconciliationState,
   loadRunningAgentRun,
@@ -118,6 +119,10 @@ import {
   resetRuntimeLaunchAuthoritiesForTests,
 } from "./agent-runtime/launch-access"
 import { isFrozenAgentProfileToolAllowed } from "./agent-profiles/runtime-authority"
+import {
+  loadInteractiveRuntimeAssistantText,
+  persistInteractiveRuntimeAssistantFallback,
+} from "./agent-runtime/interactive-chat"
 import {
   CLAUDE_PROVIDER_TO_CODEX_CONTRACT,
   CODEX_PROVIDER_TO_CLAUDE_CONTRACT,
@@ -889,9 +894,11 @@ export class MainRuntimeLaunchService {
     detail?: string | null,
   ): Promise<void> {
     const db = this.open()
+    let chatId: string | undefined
     try {
       db.transaction(() => {
         const run = this.requireRunRow(db, runId)
+        chatId = run.chat_id
         const now = nowEpochSeconds()
         const terminal = terminalStatus(lifecycle)
         if (terminal) {
@@ -902,6 +909,20 @@ export class MainRuntimeLaunchService {
             )
             .run(terminal, now, runId)
           if (transition.changes === 0) return
+          if (
+            terminal === "success" &&
+            run.resolved_runtime !== "flapstack-native" &&
+            run.prompt_message_id?.startsWith("mcp-diff-feedback-") &&
+            db
+              .prepare("SELECT id FROM diff_feedback_batches WHERE id = ? AND run_id = ?")
+              .get(run.prompt_message_id.slice("mcp-diff-feedback-".length), runId)
+          ) {
+            persistInteractiveRuntimeAssistantFallback(
+              db,
+              runId,
+              loadInteractiveRuntimeAssistantText(db, runId),
+            )
+          }
           if (run.sub_chat_id) {
             db.prepare(
               `UPDATE sub_chats SET run_status = COALESCE((
@@ -920,6 +941,17 @@ export class MainRuntimeLaunchService {
       }).immediate()
     } finally {
       db.close()
+    }
+    // Native routers may already have committed terminal state. Their transcript
+    // still needs the same post-commit refresh as direct-runtime projection.
+    if (chatId && terminalStatus(lifecycle)) {
+      publishLocalProductInvalidation({
+        version: 1,
+        source: "product-mcp",
+        domains: ["runs", "chats"],
+        chatIds: [chatId],
+        runIds: [runId],
+      })
     }
   }
 
@@ -1183,9 +1215,18 @@ export class MainRuntimeLaunchService {
 
   private requireRunRow(db: Database.Database, runId: string) {
     const row = db
-      .prepare("SELECT id, sub_chat_id, resolved_runtime FROM agent_runs WHERE id = ?")
+      .prepare(
+        "SELECT id, chat_id, sub_chat_id, resolved_runtime, prompt_message_id FROM agent_runs WHERE id = ?",
+      )
       .get(runId) as
-      { id: string; sub_chat_id: string | null; resolved_runtime: string } | undefined
+      | {
+          id: string
+          chat_id: string
+          sub_chat_id: string | null
+          resolved_runtime: string
+          prompt_message_id: string | null
+        }
+      | undefined
     if (!row) throw new Error(`Runtime run ${runId} is missing.`)
     return row
   }

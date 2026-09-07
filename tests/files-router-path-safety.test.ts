@@ -24,6 +24,18 @@ const state = vi.hoisted(() => ({
 
 const assertRegisteredWorktree = vi.hoisted(() => vi.fn())
 const scanState = vi.hoisted(() => ({ opens: 0, beforeOpen: null as (() => Promise<void>) | null }))
+const watchState = vi.hoisted(() => ({ watcher: null as import("chokidar").FSWatcher | null }))
+vi.mock("chokidar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("chokidar")>()
+  return {
+    ...actual,
+    watch: (...args: Parameters<typeof actual.watch>) => {
+      const watcher = actual.watch(...args)
+      watchState.watcher = watcher
+      return watcher
+    },
+  }
+})
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>()
   return {
@@ -72,6 +84,7 @@ import { filesRouter } from "../src/main/lib/trpc/routers/files"
 import { setBetaFeatureEnabled } from "../src/main/lib/beta-features/settings"
 import type { WorkspaceFileSearchEvent } from "../src/shared/workspace-search"
 import { randomUUID } from "node:crypto"
+import { matchesRootedFileChange, toRootedFileTarget } from "../src/renderer/lib/file-target"
 
 const roots: string[] = []
 const caller = filesRouter.createCaller({ getWindow: () => null })
@@ -106,6 +119,80 @@ afterEach(() => {
 })
 
 describe("files router mutation path safety", () => {
+  it.each([
+    ["late null", Buffer.concat([Buffer.alloc(8192, 65), Buffer.from([0])]), "binary"],
+    ["invalid continuation", Buffer.from([0x66, 0x80]), "unsupported-encoding"],
+    ["truncated character", Buffer.from([0xe9, 0x9b]), "unsupported-encoding"],
+    ["UTF-16 BOM", Buffer.from([0xff, 0xfe, 0x41, 0x01]), "unsupported-encoding"],
+    [
+      "late invalid byte",
+      Buffer.concat([Buffer.alloc(8192, 65), Buffer.from([0xff])]),
+      "unsupported-encoding",
+    ],
+  ])("rejects %s without lossy text or plan content", async (_name, bytes, reason) => {
+    const root = state.userDataPath
+    state.registeredRoots.add(root)
+    writeFileSync(join(root, "content.md"), bytes)
+    const target = { rootPath: root, relativePath: "content.md" }
+    expect(await caller.readTextFile(target)).toEqual({
+      ok: false,
+      reason,
+      byteLength: bytes.length,
+    })
+    await expect(caller.readFile(target)).rejects.toThrow(/binary|UTF-8/)
+    expect(readFileSync(join(root, "content.md")).equals(bytes)).toBe(true)
+  })
+
+  it.each([
+    "",
+    "\ufeff# 雪\r\n\r\n",
+    "valid replacement character: \ufffd",
+    "a".repeat(2 * 1024 * 1024),
+  ])("preserves valid UTF-8 bytes for text and plan reads (%#)", async (content) => {
+    const root = state.userDataPath
+    state.registeredRoots.add(root)
+    const bytes = Buffer.from(content)
+    writeFileSync(join(root, "content.md"), bytes)
+    const target = { rootPath: root, relativePath: "content.md" }
+    expect(await caller.readTextFile(target)).toEqual({
+      ok: true,
+      content,
+      byteLength: bytes.length,
+    })
+    // Deep matcher traversal of a 2 MiB Buffer can consume the whole test timeout.
+    expect(Buffer.from(await caller.readFile(target)).equals(bytes)).toBe(true)
+  })
+
+  it("matches a real native watcher event to the open rooted file", async () => {
+    const root = state.userDataPath
+    state.registeredRoots.add(root)
+    mkdirSync(join(root, "nested"))
+    const path = join(root, "nested", "雪.md")
+    writeFileSync(path, "before")
+    const target = toRootedFileTarget(root, path)
+    const events: string[] = []
+    const stream = await caller.watchChanges({ projectPath: root })
+    const subscription = stream.subscribe({ next: (event) => events.push(event.filename) })
+    const watcher = watchState.watcher!
+    try {
+      await new Promise<void>((resolve, reject) => {
+        watcher.once("ready", resolve)
+        watcher.once("error", reject)
+      })
+      writeFileSync(path, "after")
+      await vi.waitFor(() =>
+        expect(events.some((event) => matchesRootedFileChange(target, event))).toBe(true),
+      )
+      expect(
+        await caller.readTextFile({ rootPath: root, relativePath: "nested/雪.md" }),
+      ).toMatchObject({ ok: true, content: "after" })
+    } finally {
+      subscription.unsubscribe()
+      await watcher.close()
+      watchState.watcher = null
+    }
+  })
+
   it("bounds plan reads while preserving valid empty files", async () => {
     const root = state.userDataPath
     state.registeredRoots.add(root)

@@ -48,7 +48,20 @@ If a selected file leaves the capped results, selection returns to the first row
 
 ## File read limits
 
+Text and Markdown previews match disk-change events against the same rooted file
+identity used for reads. Windows drive and UNC paths accept native separators
+and casing; POSIX case and literal backslashes stay distinct. Navigating outside
+the selected root disables the watcher. `tests/file-viewer-watch-refresh.test.tsx`
+covers refresh and navigation without enabling file editing.
+The router suite also changes an isolated real file, receives its native watcher
+event, matches the rooted identity, and reloads the updated bytes.
+
 The text preview accepts up to 2 MiB and the binary preview up to 20 MiB.
+Text and plan previews validate every bounded byte before decoding. Null bytes
+anywhere reject binary content; malformed UTF-8 reports an unsupported encoding
+instead of silently replacing bytes. Valid UTF-8 BOMs, replacement characters,
+Unicode and line endings remain unchanged. Text and Markdown show the same
+encoding error with an external-editor recovery hint. No conversion or save occurs.
 Rooted reads enforce the caller's byte cap while reading, not just when checking
 the initial file size. A file that grows beyond its cap is rejected after at
 most one additional byte; it is not loaded fully or silently truncated. Reads
@@ -59,3 +72,10 @@ Plan-file reads also enforce the 2 MiB text limit while reading, including files
 that grow after their initial size check. A successful empty plan replaces the
 cached text; it is not treated as a missing response. Both details-sidebar plan
 views cover that transition in `tests/plan-content-cache.test.tsx`.
+
+Diff prefetch uses the same rooted 2 MiB reader for each of its first 20 text
+files. Symlinked paths, traversal and oversized files are omitted from expanded
+content. The durable worktree identity is checked before Git collection, after
+collection, and before publishing prefetched content. Cached and unchanged
+responses also require a valid root. Router-level junction, replacement,
+traversal, empty-file and cache checks live in `tests/parsed-diff-read-boundary.test.ts`.
