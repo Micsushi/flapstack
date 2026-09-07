@@ -249,7 +249,7 @@ import { AgentToolRegistry } from "../ui/agent-tool-registry"
 import { AttachmentTray } from "../ui/attachment-tray"
 import { isPlanFile } from "../ui/agent-tool-utils"
 import { AgentUserMessageBubble } from "../ui/agent-user-message-bubble"
-import { AgentInputDialog } from "../ui/agent-input-dialog"
+import { AgentInputDialog, useAgentInputDisclosure } from "../ui/agent-input-dialog"
 import { AgentsHeaderControls } from "../ui/agents-header-controls"
 import { ChatTitleEditor } from "../ui/chat-title-editor"
 import { getHarnessChipMeta } from "../constants"
@@ -260,6 +260,7 @@ import { SubChatStatusCard } from "../ui/sub-chat-status-card"
 import { SplitViewContainer } from "../ui/split-view-container"
 import { TextSelectionPopover } from "../ui/text-selection-popover"
 import { autoRenameAgentChat } from "../utils/auto-rename"
+import { isUntitledChatName } from "../../../../shared/chat-title"
 import {
   generateCommitToPrMessage,
   generatePrMessage,
@@ -2866,18 +2867,10 @@ const ChatViewInner = memo(function ChatViewInner({
     isQuestionExpired ||
     displayQuestions?.request?.capability.mode === "continuation" ||
     displayQuestions?.request?.capability.mode === "unsupported"
-  const [questionDialogOpen, setQuestionDialogOpen] = useState(false)
-  const autoOpenedQuestionIdRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!displayQuestions) {
-      setQuestionDialogOpen(false)
-      return
-    }
-    if (!isActive || autoOpenedQuestionIdRef.current === displayQuestions.toolUseId) return
-    autoOpenedQuestionIdRef.current = displayQuestions.toolUseId
-    setQuestionDialogOpen(true)
-  }, [displayQuestions, isActive])
+  const { open: questionDialogOpen, setOpen: setQuestionDialogOpen } = useAgentInputDisclosure(
+    displayQuestions?.toolUseId,
+    isActive,
+  )
 
   useEffect(() => {
     if (!import.meta.env.DEV || !trpcClient.devMcpTestControl) return
@@ -5323,7 +5316,7 @@ const ChatViewInner = memo(function ChatViewInner({
           className="absolute bottom-0 left-0 right-3 z-20"
           data-chat-bottom-dock
         >
-          {/* Shared question dialog. Background chats never open it automatically. */}
+          {/* Questions stay visible without expanding or taking focus until requested. */}
           {displayQuestions && (
             <>
               <AgentInputDialog
@@ -5341,12 +5334,13 @@ const ChatViewInner = memo(function ChatViewInner({
                 <div className="relative z-20 px-4">
                   <div className="mx-auto flex w-full max-w-2xl items-start justify-between gap-3 rounded-t-xl border border-b-0 border-border bg-muted/30 px-3 py-2">
                     <div className="min-w-0 text-xs text-muted-foreground">
-                      <div className="font-medium text-foreground">Agent questions</div>
-                      {displayQuestions.questions.map((question, index) => (
-                        <div key={`${displayQuestions.toolUseId}-${index}`} className="truncate">
-                          {index + 1}. {question.question}
-                        </div>
-                      ))}
+                      <div className="font-medium text-foreground" role="status">
+                        {displayQuestions.questions.length} agent question
+                        {displayQuestions.questions.length === 1 ? "" : "s"}
+                      </div>
+                      <div className="line-clamp-2 break-words">
+                        {displayQuestions.questions[0]?.question}
+                      </div>
                       {isQuestionContinuation && (
                         <div className="mt-1 text-amber-600 dark:text-amber-400">
                           This harness cannot resume a paused structured request. Your reply will
@@ -5358,9 +5352,10 @@ const ChatViewInner = memo(function ChatViewInner({
                       variant="outline"
                       size="sm"
                       className="shrink-0"
+                      aria-expanded={false}
                       onClick={() => setQuestionDialogOpen(true)}
                     >
-                      Reopen questions
+                      Answer questions
                     </Button>
                   </div>
                 </div>
@@ -6038,8 +6033,7 @@ function ChatViewScoped({
   const utils = api.useUtils()
 
   // tRPC mutations for renaming
-  const renameSubChatMutation = api.agents.renameSubChat.useMutation()
-  const renameChatMutation = api.agents.renameChat.useMutation()
+  const applyAutomaticTitleMutation = trpc.chats.applyAutomaticTitle.useMutation()
   const generateSubChatNameMutation = api.agents.generateSubChatName.useMutation()
 
   // PR creation loading state - using atom to allow ChatViewInner to reset it
@@ -8193,7 +8187,6 @@ Make sure to preserve all functionality from both branches when resolving confli
         subChatId,
         parentChatId: chatId,
         userMessage,
-        isFirstSubChat: isFirst,
         generateName: async (msg) => {
           const metadata = await generateSubChatNameMutation.mutateAsync({
             userMessage: msg,
@@ -8212,15 +8205,15 @@ Make sure to preserve all functionality from both branches when resolving confli
           }
           return metadata
         },
-        renameSubChat: async (input) => {
-          await renameSubChatMutation.mutateAsync(input)
-        },
-        renameChat: async (input) => {
-          await renameChatMutation.mutateAsync(input)
-        },
+        applyName: (input) => applyAutomaticTitleMutation.mutateAsync(input),
         updateSubChatName: (subChatIdToUpdate, name) => {
           // Update local store
-          subChatStore.getState().updateSubChatName(subChatIdToUpdate, name)
+          const state = subChatStore.getState()
+          if (
+            isUntitledChatName(state.allSubChats.find((sc) => sc.id === subChatIdToUpdate)?.name)
+          ) {
+            state.updateSubChatName(subChatIdToUpdate, name)
+          }
           // Also update query cache so init effect doesn't overwrite
           utils.agents.getAgentChat.setData({ chatId }, (old: any) => {
             if (!old) return old
@@ -8254,7 +8247,7 @@ Make sure to preserve all functionality from both branches when resolving confli
             return {
               ...old,
               subChats: old.subChats.map((sc: any) =>
-                sc.id === subChatIdToUpdate ? { ...sc, name } : sc,
+                sc.id === subChatIdToUpdate && isUntitledChatName(sc.name) ? { ...sc, name } : sc,
               ),
             }
           })
@@ -8264,12 +8257,14 @@ Make sure to preserve all functionality from both branches when resolving confli
           // On desktop, selectedTeamId is always null, so we update unconditionally
           utils.agents.getAgentChats.setData({ teamId: selectedTeamId }, (old: any) => {
             if (!old) return old
-            return old.map((c: any) => (c.id === chatIdToUpdate ? { ...c, name } : c))
+            return old.map((c: any) =>
+              c.id === chatIdToUpdate && isUntitledChatName(c.name) ? { ...c, name } : c,
+            )
           })
           // Optimistic update for header (single chat query)
           utils.agents.getAgentChat.setData({ chatId: chatIdToUpdate }, (old) => {
             if (!old) return old
-            return { ...old, name }
+            return isUntitledChatName(old.name) ? { ...old, name } : old
           })
         },
       })
@@ -8282,8 +8277,7 @@ Make sure to preserve all functionality from both branches when resolving confli
       chatTitleGenerationEnabled,
       chatTitleStyle,
       generateSubChatNameMutation,
-      renameSubChatMutation,
-      renameChatMutation,
+      applyAutomaticTitleMutation,
       selectedTeamId,
       selectedOllamaModel,
       trpcUtils.chats.listTagAssignments,

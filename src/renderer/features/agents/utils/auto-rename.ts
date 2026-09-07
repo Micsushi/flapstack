@@ -1,14 +1,14 @@
 import { sleep } from "../../../../shared/sleep"
-// Helper to sleep for a given duration
 
 interface AutoRenameParams {
   subChatId: string
   parentChatId: string
   userMessage: string
-  isFirstSubChat: boolean
   generateName: (userMessage: string) => Promise<{ name: string | null }>
-  renameSubChat: (input: { subChatId: string; name: string }) => Promise<void>
-  renameChat: (input: { chatId: string; name: string }) => Promise<void>
+  applyName: (input: { subChatId: string; parentChatId: string; name: string }) => Promise<{
+    subChatApplied: boolean
+    parentChatApplied: boolean
+  }>
   updateSubChatName: (subChatId: string, name: string) => void
   updateChatName: (chatId: string, name: string) => void
 }
@@ -22,28 +22,16 @@ export async function autoRenameAgentChat({
   subChatId,
   parentChatId,
   userMessage,
-  isFirstSubChat,
   generateName,
-  renameSubChat,
-  renameChat,
+  applyName,
   updateSubChatName,
   updateChatName,
 }: AutoRenameParams) {
-  console.log("[auto-rename] Called with:", {
-    subChatId,
-    parentChatId,
-    userMessage: userMessage.slice(0, 50),
-    isFirstSubChat,
-  })
-
   try {
     // 1. Generate name from LLM via tRPC
-    console.log("[auto-rename] Calling generateName...")
     const { name } = await generateName(userMessage)
-    console.log("[auto-rename] Generated name:", name)
 
     if (!name || name.toLocaleLowerCase() === "new chat") {
-      console.log("[auto-rename] Skipping - generic name")
       return // Don't rename if we got a generic name
     }
 
@@ -56,15 +44,9 @@ export async function autoRenameAgentChat({
       }
 
       try {
-        // Rename sub-chat
-        await renameSubChat({ subChatId, name })
-        updateSubChatName(subChatId, name)
-
-        // Also rename parent chat if this is the first sub-chat
-        if (isFirstSubChat) {
-          await renameChat({ chatId: parentChatId, name })
-          updateChatName(parentChatId, name)
-        }
+        const result = await applyName({ subChatId, parentChatId, name })
+        if (result.subChatApplied) updateSubChatName(subChatId, name)
+        if (result.parentChatApplied) updateChatName(parentChatId, name)
 
         return // Success!
       } catch {
@@ -74,7 +56,7 @@ export async function autoRenameAgentChat({
         }
       }
     }
-  } catch (error) {
-    console.error("[auto-rename] Auto-rename failed:", error)
+  } catch {
+    console.error("[auto-rename] Auto-rename failed")
   }
 }
