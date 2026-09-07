@@ -1,4 +1,5 @@
 import type * as pty from "node-pty"
+import type { TerminalReplay } from "./replay"
 
 export interface TerminalSession {
   pty: pty.IPty
@@ -11,6 +12,7 @@ export interface TerminalSession {
   rows: number
   lastActive: number
   serializedState?: string
+  replay?: TerminalReplay
   isAlive: boolean
   shell: string
   startTime: number
@@ -32,6 +34,7 @@ export interface TerminalExitEvent {
 export type TerminalEvent = TerminalDataEvent | TerminalExitEvent
 
 export interface SessionResult {
+  replayEnabled?: boolean
   isNew: boolean
   /** Serialized terminal state from xterm's SerializeAddon */
   serializedState: string
@@ -53,6 +56,7 @@ export interface CreateSessionParams {
 }
 
 export interface InternalCreateSessionParams extends CreateSessionParams {
+  enableReplay?: boolean
   useFallbackShell?: boolean
   performanceOwnershipToken?: string
 }

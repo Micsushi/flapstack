@@ -130,9 +130,6 @@ export function createTerminalInstance(
   console.log("[Terminal:create] Step 3: Loading FitAddon")
   const fitAddon = new FitAddon()
   xterm.loadAddon(fitAddon)
-
-  // 4. Load serialize addon for state persistence
-  console.log("[Terminal:create] Step 4: Loading SerializeAddon")
   const serializeAddon = new SerializeAddon()
   xterm.loadAddon(serializeAddon)
 
@@ -331,11 +328,15 @@ export function setupResizeHandlers(
   xterm: XTerm,
   fitAddon: FitAddon,
   onResize: (cols: number, rows: number) => void,
+  usesReplay: () => boolean = () => false,
 ): () => void {
   const scheduler = createTerminalFitScheduler({
     fit: () => fitAddon.fit(),
     readSize: () => ({ cols: xterm.cols, rows: xterm.rows }),
     onResize,
+    // Recovery grids change only when an ordered main-owned snapshot arrives.
+    // Measuring a local container must not reflow already acknowledged output.
+    proposeSize: () => (usesReplay() ? (fitAddon.proposeDimensions() ?? null) : undefined),
   })
   const resizeObserver = new ResizeObserver(() => scheduler.schedule())
   resizeObserver.observe(container)

@@ -2,14 +2,18 @@ import React, { useState, useEffect, useCallback, useRef, useMemo, memo } from "
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { useAtom } from "jotai"
 import { X } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { trpc } from "@/lib/trpc"
-import { Input } from "@/components/ui/input"
-import { SearchIcon } from "@/components/ui/icons"
-import { UnknownFileIcon } from "@/icons/framework-icons"
+import { cn } from "../../../lib/utils"
+import { trpc } from "../../../lib/trpc"
+import { recordAppAction } from "../../../lib/app-action-history"
+import { Input } from "../../../components/ui/input"
+import { SearchIcon } from "../../../components/ui/icons"
+import { UnknownFileIcon } from "../../../icons/framework-icons"
 import { getFileIconByExtension } from "../../agents/mentions/agents-file-mention"
 import { recentlyOpenedFilesAtom } from "../../agents/atoms"
 import { FileSearchFeedback } from "./file-search-feedback"
+import { fileSearchPathKey, joinFileSearchPath, recentFileSearchItems } from "./file-search-paths"
+import { useBetaFeatures } from "../../settings/use-beta-features"
+import { useStreamedFileSearch } from "./use-streamed-file-search"
 
 // ============================================================================
 // Highlight helper - splits text into segments with matching parts marked
@@ -54,7 +58,8 @@ export const FileSearchDialog = memo(function FileSearchDialog({
 }: FileSearchDialogProps) {
   const [query, setQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
-  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [selection, setSelection] = useState<{ scope: string; path: string } | null>(null)
+  const selectionScope = JSON.stringify([projectPath, query])
   const searchInputRef = useRef<HTMLInputElement>(null)
   const itemRefs = useRef<(HTMLDivElement | null)[]>([])
   const [recentlyOpenedFiles, setRecentlyOpenedFiles] = useAtom(recentlyOpenedFilesAtom)
@@ -72,59 +77,68 @@ export const FileSearchDialog = memo(function FileSearchDialog({
     if (open) {
       setQuery("")
       setDebouncedQuery("")
-      setSelectedIndex(0)
+      setSelection(null)
       setTimeout(() => {
         searchInputRef.current?.focus()
       }, 0)
     }
   }, [open])
 
-  const {
-    data: results,
-    error,
-    isFetching,
-    refetch,
-  } = trpc.files.search.useQuery(
+  const streamed = useBetaFeatures().streamedFileSearch
+  const legacySearch = trpc.files.search.useQuery(
     {
       projectPath,
       query: debouncedQuery,
       limit: 50,
     },
     {
-      enabled: open && !!projectPath,
+      enabled: open && !!projectPath && !streamed,
     },
   )
+  const streamedSearch = useStreamedFileSearch(
+    projectPath,
+    debouncedQuery,
+    streamed && open && !!projectPath && query === debouncedQuery,
+  )
+  const { data: results, error, refetch } = streamed ? streamedSearch : legacySearch
+  const isFetching = streamed
+    ? streamedSearch.isFetching || query !== debouncedQuery
+    : legacySearch.isFetching
 
   // Build recent file items directly from atom (independent of search results)
-  const recentItems = useMemo(() => {
-    const prefix = projectPath + "/"
-    const items: { id: string; label: string; path: string }[] = []
-    const queryLower = debouncedQuery.toLowerCase()
-    for (const absPath of recentlyOpenedFiles) {
-      if (!absPath.startsWith(prefix)) continue
-      const relPath = absPath.slice(prefix.length)
-      const fileName = relPath.includes("/") ? relPath.slice(relPath.lastIndexOf("/") + 1) : relPath
-      // Filter by query if searching
-      if (queryLower && !relPath.toLowerCase().includes(queryLower)) continue
-      items.push({ id: `recent-${relPath}`, label: fileName, path: relPath })
-    }
-    return items
-  }, [recentlyOpenedFiles, projectPath, debouncedQuery])
+  const recentItems = useMemo(
+    () => recentFileSearchItems(projectPath, recentlyOpenedFiles, debouncedQuery),
+    [recentlyOpenedFiles, projectPath, debouncedQuery],
+  )
 
-  const recentPathsSet = useMemo(() => new Set(recentItems.map((f) => f.path)), [recentItems])
+  const recentPathsSet = useMemo(
+    () => new Set(recentItems.map((f) => fileSearchPathKey(projectPath, f.path))),
+    [recentItems, projectPath],
+  )
 
   // Search results excluding recently opened files
   const otherFiles = useMemo(() => {
     const allFiles = (results ?? []).filter((item) => item.type === "file")
-    return allFiles.filter((file) => !recentPathsSet.has(file.path))
-  }, [results, recentPathsSet])
+    return allFiles.filter((file) => !recentPathsSet.has(fileSearchPathKey(projectPath, file.path)))
+  }, [results, recentPathsSet, projectPath])
 
   // Flat list for keyboard navigation: recent first, then rest
   const allItems = useMemo(() => [...recentItems, ...otherFiles], [recentItems, otherFiles])
+  const matchingIndex =
+    selection?.scope === selectionScope
+      ? allItems.findIndex((item) => fileSearchPathKey(projectPath, item.path) === selection.path)
+      : -1
+  const selectedIndex = Math.max(0, matchingIndex)
+
+  // A streamed batch may reorder rows. Keep explicit keyboard choice by identity.
+  // If it leaves the capped results, fall back to the first row without reviving it later.
+  useEffect(() => {
+    if (selection && matchingIndex < 0) setSelection(null)
+  }, [selection, matchingIndex])
 
   // Reset selection when results change
   useEffect(() => {
-    setSelectedIndex(0)
+    setSelection(null)
     itemRefs.current = []
   }, [debouncedQuery])
 
@@ -138,7 +152,7 @@ export const FileSearchDialog = memo(function FileSearchDialog({
 
   const handleSelect = useCallback(
     (relativePath: string) => {
-      const absolutePath = projectPath + "/" + relativePath
+      const absolutePath = joinFileSearchPath(projectPath, relativePath)
       onSelectFile(absolutePath)
       onOpenChange(false)
     },
@@ -147,10 +161,38 @@ export const FileSearchDialog = memo(function FileSearchDialog({
 
   const handleRemoveRecent = useCallback(
     (relativePath: string) => {
-      const absolutePath = projectPath + "/" + relativePath
-      setRecentlyOpenedFiles((prev) => prev.filter((p) => p !== absolutePath))
+      const absolutePath = joinFileSearchPath(projectPath, relativePath)
+      const key = fileSearchPathKey(projectPath, absolutePath)
+      const before = recentlyOpenedFiles
+      const after = before.filter((p) => fileSearchPathKey(projectPath, p) !== key)
+      const removed = before.filter((p) => fileSearchPathKey(projectPath, p) === key)
+      if (!removed.length) return
+      setRecentlyOpenedFiles(after)
+      recordAppAction({
+        label: "Remove recent file",
+        undo: () =>
+          setRecentlyOpenedFiles((current) =>
+            current === after
+              ? before
+              : [
+                  ...removed.filter(
+                    (p) =>
+                      !current.some(
+                        (entry) =>
+                          fileSearchPathKey(projectPath, entry) ===
+                          fileSearchPathKey(projectPath, p),
+                      ),
+                  ),
+                  ...current,
+                ].slice(0, 50),
+          ),
+        redo: () =>
+          setRecentlyOpenedFiles((current) =>
+            current.filter((p) => fileSearchPathKey(projectPath, p) !== key),
+          ),
+      })
     },
-    [projectPath, setRecentlyOpenedFiles],
+    [projectPath, recentlyOpenedFiles, setRecentlyOpenedFiles],
   )
 
   const handleKeyDown = useCallback(
@@ -159,10 +201,22 @@ export const FileSearchDialog = memo(function FileSearchDialog({
 
       if (e.key === "ArrowDown") {
         e.preventDefault()
-        setSelectedIndex((prev) => (prev + 1) % allItems.length)
+        setSelection({
+          scope: selectionScope,
+          path: fileSearchPathKey(
+            projectPath,
+            allItems[(selectedIndex + 1) % allItems.length].path,
+          ),
+        })
       } else if (e.key === "ArrowUp") {
         e.preventDefault()
-        setSelectedIndex((prev) => (prev - 1 + allItems.length) % allItems.length)
+        setSelection({
+          scope: selectionScope,
+          path: fileSearchPathKey(
+            projectPath,
+            allItems[(selectedIndex - 1 + allItems.length) % allItems.length].path,
+          ),
+        })
       } else if (e.key === "Enter") {
         e.preventDefault()
         const file = allItems[selectedIndex]
@@ -171,7 +225,7 @@ export const FileSearchDialog = memo(function FileSearchDialog({
         }
       }
     },
-    [allItems, selectedIndex, handleSelect],
+    [allItems, selectedIndex, handleSelect, selectionScope, projectPath],
   )
 
   const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -383,6 +437,10 @@ const FileSearchItem = memo(function FileSearchItem({
           <span className="text-xs text-muted-foreground/60">{recentLabel}</span>
           <button
             type="button"
+            aria-label={`Remove ${label} from recent files`}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") event.stopPropagation()
+            }}
             onClick={handleRemove}
             className="h-4 w-4 flex items-center justify-center rounded text-muted-foreground/60 hover:text-foreground transition-colors"
           >

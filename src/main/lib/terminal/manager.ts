@@ -4,6 +4,11 @@ import { win32 as windowsPath } from "node:path"
 import { FALLBACK_SHELL, SHELL_CRASH_THRESHOLD_MS } from "./env"
 import { portManager } from "./port-manager"
 import {
+  MAX_TERMINAL_COLS,
+  MAX_TERMINAL_ROWS,
+  type TerminalReplayEvent,
+} from "../../../shared/terminal-replay"
+import {
   captureTerminalPtyOwnedProcesses,
   createSession,
   releaseTerminalPtyResources,
@@ -45,8 +50,8 @@ export class TerminalManager extends EventEmitter {
     super()
   }
 
-  async createOrAttach(params: CreateSessionParams): Promise<SessionResult> {
-    return this.createOrAttachInternal(params)
+  async createOrAttach(params: CreateSessionParams, enableReplay = false): Promise<SessionResult> {
+    return this.createOrAttachInternal({ ...params, enableReplay })
   }
 
   /** Use the product PTY path with the stable fallback shell for bounded test controls. */
@@ -54,6 +59,7 @@ export class TerminalManager extends EventEmitter {
     const result = await this.createOrAttachInternal({
       ...params,
       useFallbackShell: true,
+      enableReplay: true,
       performanceOwnershipToken: randomUUID(),
     })
     const session = this.sessions.get(params.paneId)
@@ -112,6 +118,7 @@ export class TerminalManager extends EventEmitter {
       return {
         isNew: false,
         serializedState: existing.serializedState || "",
+        replayEnabled: !!existing.replay,
       }
     }
 
@@ -122,7 +129,7 @@ export class TerminalManager extends EventEmitter {
     try {
       return await creationPromise
     } finally {
-      this.pendingSessions.delete(paneId)
+      if (this.pendingSessions.get(paneId) === creationPromise) this.pendingSessions.delete(paneId)
     }
   }
 
@@ -159,23 +166,25 @@ export class TerminalManager extends EventEmitter {
     // Set up exit handler with fallback logic
     this.setupExitHandler(session, params)
 
+    const previous = this.sessions.get(paneId)
     this.sessions.set(paneId, session)
+    this.emit(`replay:${paneId}`, session)
+    previous?.replay?.dispose()
 
     portManager.registerSession(session, workspaceId || "")
 
     return {
       isNew: true,
       serializedState: "",
+      replayEnabled: !!session.replay,
     }
   }
 
   private setupExitHandler(session: TerminalSession, params: InternalCreateSessionParams): void {
-    const { paneId } = params
-
     session.pty.onExit(({ exitCode, signal }) => {
       void this.handleSessionExit(session, params, exitCode, signal).catch((error) => {
         console.error("[TerminalManager] Terminal exit handling failed:", error)
-        this.finishSessionExit(paneId, exitCode, signal)
+        this.finishSessionExit(session, exitCode, signal)
       })
     })
   }
@@ -189,6 +198,8 @@ export class TerminalManager extends EventEmitter {
     const { paneId } = params
     session.isAlive = false
     void releaseTerminalPtyResources(session.pty, this.cleanupOptions?.platform ?? process.platform)
+    // A late exit belongs to this PTY instance, never its replacement in the same pane.
+    if (this.sessions.get(paneId) !== session) return
 
     // Check if shell crashed quickly - try fallback
     const sessionDuration = Date.now() - session.startTime
@@ -199,25 +210,27 @@ export class TerminalManager extends EventEmitter {
         `[TerminalManager] Shell "${session.shell}" exited with code ${exitCode} after ${sessionDuration}ms, retrying with fallback shell "${FALLBACK_SHELL}"`,
       )
 
-      this.sessions.delete(paneId)
-
+      const fallback = this.doCreateSession({ ...params, useFallbackShell: true })
+      this.pendingSessions.set(paneId, fallback)
       try {
-        await this.doCreateSession({
-          ...params,
-          useFallbackShell: true,
-        })
+        await fallback
         if (!this.shuttingDown) return // Recovered - don't emit exit
       } catch (fallbackError) {
         if (!this.shuttingDown) {
           console.error("[TerminalManager] Fallback shell also failed:", fallbackError)
         }
+      } finally {
+        if (this.pendingSessions.get(paneId) === fallback) this.pendingSessions.delete(paneId)
       }
     }
 
-    this.finishSessionExit(paneId, exitCode, signal)
+    this.finishSessionExit(session, exitCode, signal)
   }
 
-  private finishSessionExit(paneId: string, exitCode: number, signal?: number): void {
+  private finishSessionExit(session: TerminalSession, exitCode: number, signal?: number): void {
+    const { paneId } = session
+    if (this.sessions.get(paneId) !== session) return
+    session.replay?.finish(exitCode, signal)
     try {
       // Unregister from port manager (also removes detected ports)
       portManager.unregisterSession(paneId)
@@ -226,16 +239,17 @@ export class TerminalManager extends EventEmitter {
 
       // Clean up session after delay
       const timeout = setTimeout(() => {
-        this.sessions.delete(paneId)
+        this.removeSession(session)
       }, 5000)
       timeout.unref()
     } catch (error) {
       console.error("[TerminalManager] Failed to finalize terminal exit:", error)
-      this.sessions.delete(paneId)
+      this.removeSession(session)
     }
   }
 
   private async releaseUnstoredSession(session: TerminalSession): Promise<void> {
+    session.replay?.dispose()
     this.captureCleanupProcessOwnership(session)
     session.isAlive = false
     try {
@@ -265,7 +279,14 @@ export class TerminalManager extends EventEmitter {
     const { paneId, cols, rows } = params
 
     // Validate geometry: cols and rows must be positive integers
-    if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols <= 0 || rows <= 0) {
+    if (
+      !Number.isInteger(cols) ||
+      !Number.isInteger(rows) ||
+      cols <= 0 ||
+      rows <= 0 ||
+      cols > MAX_TERMINAL_COLS ||
+      rows > MAX_TERMINAL_ROWS
+    ) {
       console.warn(
         `[TerminalManager] Invalid resize geometry for ${paneId}: cols=${cols}, rows=${rows}. Must be positive integers.`,
       )
@@ -280,7 +301,9 @@ export class TerminalManager extends EventEmitter {
     }
 
     try {
+      if (session.cols === cols && session.rows === rows) return
       session.pty.resize(cols, rows)
+      session.replay?.resize(cols, rows)
       session.cols = cols
       session.rows = rows
       session.lastActive = Date.now()
@@ -317,7 +340,7 @@ export class TerminalManager extends EventEmitter {
     if (session.isAlive) {
       session.pty.kill()
     } else {
-      this.sessions.delete(paneId)
+      this.removeSession(session)
     }
   }
 
@@ -330,7 +353,7 @@ export class TerminalManager extends EventEmitter {
       return
     }
 
-    if (serializedState) {
+    if (serializedState !== undefined) {
       session.serializedState = serializedState
     }
     session.lastActive = Date.now()
@@ -346,6 +369,7 @@ export class TerminalManager extends EventEmitter {
     }
 
     session.serializedState = ""
+    session.replay?.clear()
     session.lastActive = Date.now()
   }
 
@@ -386,7 +410,7 @@ export class TerminalManager extends EventEmitter {
         this.cleanupOptions?.platform ?? process.platform,
       )
       if (this.sessions.get(paneId) === session) {
-        this.sessions.delete(paneId)
+        this.removeSession(session)
       }
       return true
     }
@@ -412,7 +436,7 @@ export class TerminalManager extends EventEmitter {
             console.error(`Failed to release terminal ${paneId} resources:`, error)
           }
           if (this.sessions.get(paneId) === session) {
-            this.sessions.delete(paneId)
+            this.removeSession(session)
           }
           resolve(success)
         })()
@@ -566,6 +590,7 @@ export class TerminalManager extends EventEmitter {
         releaseTerminalPtyResources(session.pty, this.cleanupOptions?.platform ?? process.platform),
       ),
     )
+    for (const session of this.sessions.values()) session.replay?.dispose()
     this.sessions.clear()
     this.removeAllListeners()
     const ownedProcessIds = [...this.cleanupOwnedProcessIds]
@@ -594,6 +619,43 @@ export class TerminalManager extends EventEmitter {
       ownershipComplete: this.cleanupOwnershipIssues.length === 0,
       ownershipIssues: [...this.cleanupOwnershipIssues],
     }
+  }
+
+  private removeSession(session: TerminalSession): void {
+    if (this.sessions.get(session.paneId) !== session) return
+    session.replay?.dispose()
+    this.sessions.delete(session.paneId)
+  }
+
+  subscribeReplay(
+    paneId: string,
+    observer: {
+      next: (event: TerminalReplayEvent) => void
+      error: (error: Error) => void
+      complete: () => void
+    },
+  ): () => void {
+    let unsubscribe: (() => void) | undefined
+    const attach = (session: TerminalSession) => {
+      unsubscribe?.()
+      unsubscribe = session.replay?.subscribe(observer)
+      if (!session.replay) observer.error(new Error("Terminal recovery is unavailable."))
+    }
+    const session = this.sessions.get(paneId)
+    if (!session) {
+      observer.error(new Error("Terminal session is unavailable."))
+      return () => {}
+    }
+    this.on(`replay:${paneId}`, attach)
+    attach(session)
+    return () => {
+      this.off(`replay:${paneId}`, attach)
+      unsubscribe?.()
+    }
+  }
+
+  acknowledgeReplay(paneId: string, subscriptionId: string, deliveryId: number): void {
+    this.sessions.get(paneId)?.replay?.acknowledge(subscriptionId, deliveryId)
   }
 
   private captureCleanupProcessOwnership(session: TerminalSession): number[] {
