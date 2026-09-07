@@ -2,9 +2,11 @@ import { constants } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
 import {
   chmod,
-  lstat,
+  lstat as nativeLstat,
+  link,
   mkdir,
   open,
+  opendir,
   readFile,
   realpath,
   rename,
@@ -14,7 +16,10 @@ import {
 } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
-type FileIdentity = { dev: number | bigint; ino: number | bigint; fileType: number }
+type FileIdentity = { dev: bigint; ino: bigint; fileType: bigint }
+// NTFS inode values routinely exceed Number.MAX_SAFE_INTEGER.
+const lstat = (path: string) => nativeLstat(path, { bigint: true })
+type WrittenContent = { sha256: string; byteLength: number }
 
 export type RootedWriteSource = { data: string | Uint8Array } | { sourcePath: string }
 
@@ -43,6 +48,8 @@ export type RootedReadOptions = {
   /** Test seam for deterministic root/parent/final swap attacks. */
   beforeOpen?: (targetPath: string) => void | Promise<void>
   maxBytes?: number
+  /** Distinguish case-only rename aliases using the final directory entry. */
+  exactName?: boolean
 }
 
 export class RootedReadTooLargeError extends Error {
@@ -160,7 +167,7 @@ export async function writeFileInsideRoot(
   if (initialTarget && !initialTarget.isFile()) throw new Error("Attachment target must be a file")
   if (initialTarget && !options.overwrite) throw existsError()
   const initialIdentity = initialTarget ? identity(initialTarget) : null
-  const initialMode = initialTarget?.mode ?? options.mode ?? 0o600
+  const initialMode = Number(initialTarget?.mode ?? options.mode ?? 0o600)
   validateMissingExpectation(initialTarget, options.expectedSha256)
   const initialContent = initialTarget
     ? await readExpectedFile(
@@ -175,10 +182,11 @@ export async function writeFileInsideRoot(
     await options.beforeCommit?.(targetPath)
     await validateRootAndParent(lexicalRoot, realRoot, rootIdentity, parentPath, parentIdentity)
     const handle = await openNoFollowExclusive(targetPath, 0o600)
-    const createdIdentity = identity(await handle.stat())
+    const createdIdentity = identity(await handle.stat({ bigint: true }))
+    let writtenContent: WrittenContent | undefined
     try {
       await validateRootAndParent(lexicalRoot, realRoot, rootIdentity, parentPath, parentIdentity)
-      await writeSource(handle, source)
+      writtenContent = await writeSource(handle, source)
       await handle.sync()
       const size = (await handle.stat()).size
       await handle.close()
@@ -196,7 +204,13 @@ export async function writeFileInsideRoot(
     } catch (error) {
       await handle.close().catch(() => undefined)
       await options.beforeFailureCleanup?.(targetPath)
-      await removeIfStillOwned(targetPath, parentPath, parentIdentity, createdIdentity)
+      await removeIfStillOwned(
+        targetPath,
+        parentPath,
+        parentIdentity,
+        createdIdentity,
+        writtenContent,
+      )
       throw error
     }
   }
@@ -216,10 +230,11 @@ export async function writeFileInsideRoot(
 
   const temporaryPath = join(parentPath, `.flapstack-${randomUUID()}.tmp`)
   const handle = await openNoFollowExclusive(temporaryPath, initialMode & 0o777)
-  const temporaryIdentity = identity(await handle.stat())
+  const temporaryIdentity = identity(await handle.stat({ bigint: true }))
   let committed = false
+  let writtenContent: WrittenContent | undefined
   try {
-    await writeSource(handle, source)
+    writtenContent = await writeSource(handle, source)
     await handle.sync()
     const size = (await handle.stat()).size
     await handle.close()
@@ -260,6 +275,7 @@ export async function writeFileInsideRoot(
           parentIdentity,
           targetPath,
           committedIdentity: temporaryIdentity,
+          writtenContent: writtenContent!,
           initialContent,
           initialMode,
         })
@@ -295,15 +311,20 @@ export async function readFileInsideRoot(
 
   await options.beforeOpen?.(snapshot.targetPath)
   await validateExistingSnapshot(snapshot)
+  if (options.exactName) {
+    if (!(await exactFileNameExists(snapshot.parentPath, basename(snapshot.targetPath))))
+      throw Object.assign(new Error("Exact filename does not exist"), { code: "ENOENT" })
+    await validateExistingSnapshot(snapshot)
+  }
   const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0
   const handle = await open(snapshot.targetPath, constants.O_RDONLY | noFollow)
   try {
-    const opened = await handle.stat()
+    const opened = await handle.stat({ bigint: true })
     if (!opened.isFile() || !sameIdentity(identity(opened), snapshot.targetIdentity)) {
       throw new Error("Read target inode changed during open")
     }
     if (maxBytes !== undefined && opened.size > maxBytes) {
-      throw new RootedReadTooLargeError(opened.size)
+      throw new RootedReadTooLargeError(Number(opened.size))
     }
     await validateExistingSnapshot(snapshot)
     return await readHandleContent(handle, maxBytes)
@@ -313,6 +334,77 @@ export async function readFileInsideRoot(
 }
 
 /** Rename an existing path without allowing the renderer to choose an absolute target. */
+export async function renameFileInsideRoot(
+  rootPath: string,
+  targetRelativePath: string,
+  newName: string,
+  options: RootedMutationOptions & { afterLink?: () => void | Promise<void> } = {},
+): Promise<{ targetPath: string; newPath: string }> {
+  validateSinglePathSegment(newName)
+  const snapshot = await snapshotExistingPath(rootPath, targetRelativePath)
+  const info = await lstat(snapshot.targetPath)
+  if (!info.isFile() || info.isSymbolicLink()) throw new Error("Rename target must be a real file")
+  const newPath = resolveInsideRoot(snapshot.parentPath, newName)
+  if (newPath === snapshot.targetPath) throw new Error("Rename requires a different name")
+  await options.beforeCommit?.(snapshot.targetPath)
+  await validateExistingSnapshot(snapshot)
+  const destination = await lstatOrNull(newPath)
+  if (
+    newPath.toLowerCase() === snapshot.targetPath.toLowerCase() &&
+    destination &&
+    sameIdentity(identity(destination), snapshot.targetIdentity)
+  ) {
+    if (
+      (await exactFileNameExists(snapshot.parentPath, newName)) ||
+      !(await exactFileNameExists(snapshot.parentPath, basename(snapshot.targetPath)))
+    )
+      throw existsError()
+    await validateExistingSnapshot(snapshot)
+    await validateTargetIdentity(newPath, snapshot.targetIdentity)
+    // Both spellings refer to one directory entry, not two overwrite candidates.
+    await rename(snapshot.targetPath, newPath)
+    await validateRootAndParent(
+      snapshot.lexicalRoot,
+      snapshot.realRoot,
+      snapshot.rootIdentity,
+      snapshot.parentPath,
+      snapshot.parentIdentity,
+    )
+    await validateTargetIdentity(newPath, snapshot.targetIdentity)
+    if (!(await exactFileNameExists(snapshot.parentPath, newName)))
+      throw new Error("Rename spelling was not applied")
+    return { targetPath: snapshot.targetPath, newPath }
+  }
+  // Exclusive hard-link creation cannot replace a destination appearing concurrently.
+  // A crash between link and unlink leaves both names for journal reconciliation.
+  await link(snapshot.targetPath, newPath)
+  try {
+    await options.afterLink?.()
+    await validateRootAndParent(
+      snapshot.lexicalRoot,
+      snapshot.realRoot,
+      snapshot.rootIdentity,
+      snapshot.parentPath,
+      snapshot.parentIdentity,
+    )
+    await validateTargetIdentity(newPath, snapshot.targetIdentity)
+    await validateExistingSnapshot(snapshot)
+    await rm(snapshot.targetPath)
+  } catch (error) {
+    // Drop the new alias only while the original name still preserves this same inode.
+    try {
+      await validateExistingSnapshot(snapshot)
+      await validateTargetIdentity(newPath, snapshot.targetIdentity)
+      await rm(newPath)
+    } catch {
+      /* Preserve both names when ownership is uncertain. */
+    }
+    throw error
+  }
+  return { targetPath: snapshot.targetPath, newPath }
+}
+
+/** Rename a generic existing path; text-edit journal callers use renameFileInsideRoot. */
 export async function renamePathInsideRoot(
   rootPath: string,
   targetRelativePath: string,
@@ -323,6 +415,10 @@ export async function renamePathInsideRoot(
   const snapshot = await snapshotExistingPath(rootPath, targetRelativePath)
   const newPath = resolveInsideRoot(snapshot.parentPath, newName)
   if (dirname(newPath) !== snapshot.parentPath) throw new Error("Rename target must stay in parent")
+
+  const targetInfo = await lstat(snapshot.targetPath)
+  if (newPath !== snapshot.targetPath && targetInfo.isFile())
+    return renameFileInsideRoot(rootPath, targetRelativePath, newName, options)
 
   await options.beforeCommit?.(snapshot.targetPath)
   await validateExistingSnapshot(snapshot)
@@ -429,12 +525,12 @@ async function readExpectedFile(
   const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0
   const handle = await open(targetPath, constants.O_RDONLY | noFollow)
   try {
-    const opened = await handle.stat()
+    const opened = await handle.stat({ bigint: true })
     if (!opened.isFile() || !sameIdentity(identity(opened), expectedIdentity)) {
       throw new Error("Write target changed during content validation")
     }
     if (maxBytes !== undefined && opened.size > maxBytes)
-      throw new RootedReadTooLargeError(opened.size)
+      throw new RootedReadTooLargeError(Number(opened.size))
     const content = await readHandleContent(handle, maxBytes)
     if (typeof expectedSha256 === "string" && sha256(content) !== expectedSha256) {
       throw new Error("Write target content is stale")
@@ -496,6 +592,7 @@ async function rollbackCommittedWrite(input: {
   parentIdentity: FileIdentity
   targetPath: string
   committedIdentity: FileIdentity
+  writtenContent: WrittenContent
   initialContent: Buffer | null
   initialMode: number
 }): Promise<void> {
@@ -507,12 +604,19 @@ async function rollbackCommittedWrite(input: {
     input.parentIdentity,
   )
   await validateTargetIdentity(input.targetPath, input.committedIdentity)
+  await readExpectedFile(
+    input.targetPath,
+    input.committedIdentity,
+    input.writtenContent.sha256,
+    input.writtenContent.byteLength,
+  )
   if (input.initialContent === null) {
     await removeIfStillOwned(
       input.targetPath,
       input.parentPath,
       input.parentIdentity,
       input.committedIdentity,
+      input.writtenContent,
     )
     if (await lstatOrNull(input.targetPath)) throw new Error("Created target rollback failed")
     return
@@ -520,7 +624,7 @@ async function rollbackCommittedWrite(input: {
 
   const rollbackPath = join(input.parentPath, `.flapstack-rollback-${randomUUID()}.tmp`)
   const handle = await openNoFollowExclusive(rollbackPath, input.initialMode & 0o777)
-  const rollbackIdentity = identity(await handle.stat())
+  const rollbackIdentity = identity(await handle.stat({ bigint: true }))
   let renamed = false
   try {
     await handle.writeFile(input.initialContent)
@@ -535,6 +639,12 @@ async function rollbackCommittedWrite(input: {
       input.parentIdentity,
     )
     await validateTargetIdentity(input.targetPath, input.committedIdentity)
+    await readExpectedFile(
+      input.targetPath,
+      input.committedIdentity,
+      input.writtenContent.sha256,
+      input.writtenContent.byteLength,
+    )
     await rename(rollbackPath, input.targetPath)
     renamed = true
     await validateCommittedTarget(
@@ -566,9 +676,12 @@ function sha256(value: Uint8Array): string {
 async function writeSource(
   handle: Awaited<ReturnType<typeof open>>,
   source: RootedWriteSource,
-): Promise<void> {
-  const data = "sourcePath" in source ? await readFile(source.sourcePath) : source.data
+): Promise<WrittenContent> {
+  // Snapshot caller-owned bytes before yielding so rollback compares our payload.
+  const data = "sourcePath" in source ? await readFile(source.sourcePath) : Buffer.from(source.data)
+  const writtenContent = { sha256: sha256(data), byteLength: data.byteLength }
   await handle.writeFile(data)
+  return writtenContent
 }
 
 async function validateRootAndParent(
@@ -712,6 +825,7 @@ async function removeIfStillOwned(
   parentPath: string,
   parentIdentity: FileIdentity,
   expected: FileIdentity,
+  writtenContent?: WrittenContent,
 ): Promise<void> {
   try {
     const parent = await lstat(parentPath)
@@ -722,6 +836,8 @@ async function removeIfStillOwned(
       !item.isSymbolicLink() &&
       sameIdentity(identity(item), expected)
     ) {
+      if (writtenContent)
+        await readExpectedFile(path, expected, writtenContent.sha256, writtenContent.byteLength)
       await rm(path)
     }
   } catch {
@@ -738,12 +854,19 @@ async function lstatOrNull(path: string) {
   }
 }
 
-function identity(info: {
-  dev: number | bigint
-  ino: number | bigint
-  mode: number
-}): FileIdentity {
-  return { dev: info.dev, ino: info.ino, fileType: info.mode & constants.S_IFMT }
+async function exactFileNameExists(parent: string, name: string): Promise<boolean> {
+  const directory = await opendir(parent)
+  let count = 0
+  for await (const entry of directory) {
+    if (++count > 10_000)
+      throw new Error("Exact filename verification exceeds 10000 directory entries")
+    if (entry.name === name) return true
+  }
+  return false
+}
+
+function identity(info: { dev: bigint; ino: bigint; mode: bigint }): FileIdentity {
+  return { dev: info.dev, ino: info.ino, fileType: info.mode & BigInt(constants.S_IFMT) }
 }
 
 function sameIdentity(left: FileIdentity, right: FileIdentity): boolean {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { terminalManager } from "../src/main/lib/terminal/manager"
 import { terminalRouter } from "../src/main/lib/trpc/routers/terminal"
 import { diffAnnotationsRouter } from "../src/main/lib/trpc/routers/diff-annotations"
+import { workspaceEditingRouter } from "../src/main/lib/trpc/routers/workspace-editing"
 import {
   betaFeatureForTrpcPath,
   getBetaFeatureSettings,
@@ -79,6 +80,68 @@ describe("beta service gates", () => {
 
   it("blocks disabled local service procedures", async () => {
     const context = { getWindow: () => null }
+    await expect(
+      workspaceEditingRouter
+        .createCaller(context)
+        .history({ projectId: "project", chatId: "chat" }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    expect(betaFeatureForTrpcPath("workspaceEditing.save")).toBe("workspaceEditing")
+    await expect(
+      workspaceEditingRouter.createCaller(context).openDraft({
+        projectId: "project",
+        chatId: "chat",
+        relativePath: "file.txt",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    const draftTarget = {
+      projectId: "project",
+      chatId: "chat",
+      draftId: "12345678-1234-4234-8234-123456789abc",
+      leaseToken: "12345678-1234-4234-8234-123456789abd",
+    }
+    await expect(
+      workspaceEditingRouter.createCaller(context).listDrafts(draftTarget),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    await expect(
+      workspaceEditingRouter.createCaller(context).readDraft(draftTarget),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    await expect(
+      workspaceEditingRouter.createCaller(context).updateDraft({
+        ...draftTarget,
+        expectedRevision: 0,
+        content: "draft",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    await expect(
+      workspaceEditingRouter.createCaller(context).releaseDraft(draftTarget),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    await expect(
+      workspaceEditingRouter.createCaller(context).saveDraft({
+        ...draftTarget,
+        id: "12345678-1234-4234-8234-123456789abe",
+        expectedRevision: 0,
+        intent: "save",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    await expect(
+      workspaceEditingRouter.createCaller(context).rename({
+        projectId: "project",
+        chatId: "chat",
+        id: "12345678-1234-4234-8234-123456789abc",
+        relativePath: "old.txt",
+        newName: "new.txt",
+        expectedSha256: "a".repeat(64),
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+    await expect(
+      workspaceEditingRouter.createCaller(context).saveAs({
+        projectId: "project",
+        chatId: "chat",
+        id: "12345678-1234-4234-8234-123456789abc",
+        relativePath: "new.txt",
+        content: "draft",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
     await expect(
       diffAnnotationsRouter.createCaller(context).list({ projectId: "project", chatId: "chat" }),
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
