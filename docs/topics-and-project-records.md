@@ -21,8 +21,10 @@ chat to another project or changing a role that other chats link to.
 Use a message's annotation action to select user or assistant text, or an image
 region. Text anchors preserve the exact quote and position. A changed source is
 shown as stale. Follow-ups stay beside the annotation; **Promote to topic**
-creates a linked topic. Local model replies use text and image-region metadata;
-image pixels are not sent to the model.
+creates a linked topic. Embedded images show a selection overlay and preserve the
+selected crop for reopening and local image questions. Edited or missing source
+messages do not replace the saved crop. External image URLs and local file paths
+are not fetched; annotations without saved pixels remain text-note conversations.
 
 Reopen the source message's annotation action to choose a saved annotation.
 **Open promoted topic** opens its linked discussion, including older topics beyond
@@ -36,9 +38,18 @@ Flapstack:
 ```text
 FLAPSTACK_DISCUSSION_OLLAMA_URL=http://127.0.0.1:11434
 FLAPSTACK_DISCUSSION_MODEL=<installed chat model name>
+FLAPSTACK_DISCUSSION_VISION_MODEL=<installed vision model name>
 ```
 
-Mixed grouping and summary refresh use the same model. Generation is bounded to
+Image questions require the selected model to report vision support and send only
+the preserved crop. Supported embedded PNG, JPEG, WebP and static GIF images are
+limited to 6 MiB and 16 million pixels. Crops are resized to at most 768 pixels per
+edge and stored as PNG up to 256 KiB. Unsupported or oversized images show their
+availability limit instead of claiming the model can see them. Tiny crops are
+enlarged only for the model; the saved crop stays unchanged. Extremely narrow
+crops may need a wider selection to fit the model's bounded image input.
+
+Mixed grouping and summary refresh use the text model. Generation is bounded to
 one request at a time and never launches tools or workers. Model suggestions are
 editable. Grouping selects immutable source spans, checks full source coverage
 and supplied record IDs, then asks the model to check meaning. It can correct a
@@ -66,7 +77,9 @@ FLAPSTACK_PROJECT_RECORDS_TOKEN_FILE=<private token file outside the repository>
 The writer and Flapstack must use the same token. Credentials stay in the app
 backend. No Markdown parser or second records database lives in the renderer.
 
-Select a project, then open **Questions**, **Completed** or **Checklist**. Records
+**Questions** opens across **All projects**, with waiting questions first and
+project headings. Recorded answers and AI resolutions remain visible below.
+Optionally filter a project or open **Completed** or **Checklist**. Records
 use their explicit project assignments even when stored in a shared lane. A
 record shared by several projects keeps one saved answer and history. Unassigned
 lane records appear under **Shared work**. Search the selected view or expand its
@@ -83,3 +96,33 @@ records T3 acceptance only; it does not merge code, publish or deploy.
 Undo and redo use the shared action history. A newer conflicting edit prevents
 undo from overwriting that work. Cross-device dispatch and history synchronization
 remain a separate phase; the existing mobile companion connects to one desktop.
+
+## Run reviews
+
+Open **Run reviews** in the task's orchestration panel. Select the exact source
+run and a different reviewer run from that task, then choose **Pass**, **Needs
+work** or **Inconclusive** and enter evidence. Pass requires both runs to have
+ended; a completed run or an assigned reviewer role does not create a verdict.
+Without a saved verdict, the source is **Unreviewed**.
+
+**Save verdict**, **Revise verdict** and **Remove saved verdict** affect only the
+review record. Source execution status stays independent. Both run IDs remain
+visible and historical verdicts stay attached to their original runs after retry
+or replacement. **Open source chat** and **Open reviewer chat** use the existing
+chat navigation.
+
+Evidence drafts survive task and source switching. Save conflicts retain the
+draft so you can review the newer result before retrying. Shared **Undo** and
+**Redo** restore review revisions in chronological order; a conflicting outside
+edit is not overwritten. A manually recorded review is not owner acceptance and
+does not start, resume or complete a run.
+
+## Shared worktree advisory
+
+The task's orchestration panel shows **Check shared worktree access** when current
+local runs share a saved worktree and at least one may edit or has unknown
+permissions. Each link names the exact run and opens its chat. This is a warning
+about potential overlap, not proof of writes or an exclusive lock; it does not
+stop agents. Missing worktree identity is shown as unavailable. The check uses
+paths registered at launch and does not inspect external processes, ports,
+other tasks or remote hosts.

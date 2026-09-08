@@ -419,10 +419,22 @@ export type OrchestrationAggregateDto = {
   costQuality: z.infer<typeof orchestrationCostQualitySchema>
 }
 
+export type OrchestrationWorktreeRun = {
+  agentId: string
+  runId: string
+  chatId: string
+  name: string
+  access: "read-only" | "may-edit" | "unknown"
+}
+export type OrchestrationSharedWorktrees = {
+  groups: Array<{ path: string; runs: OrchestrationWorktreeRun[] }>
+  unknown: OrchestrationWorktreeRun[]
+}
 export type OrchestrationTaskOverviewDto = {
   orchestration: OrchestrationTaskDto
   aggregate: OrchestrationAggregateDto
   agents: OrchestrationAgentDto[]
+  sharedWorktrees?: OrchestrationSharedWorktrees
 }
 
 export type OrchestrationLineageDto = {
@@ -535,4 +547,49 @@ export type OrchestrationFleetPageDto = {
     statuses: OrchestrationFleetFacetDto[]
     providers: OrchestrationFleetFacetDto[]
   }
+}
+
+export const orchestrationReviewScopeSchema = z
+  .object({ projectId: idSchema, taskId: idSchema })
+  .strict()
+const orchestrationReviewValueSchema = z
+  .object({
+    reviewerRunId: idSchema,
+    verdict: z.enum(["pass", "needs-work", "inconclusive"]),
+    evidence: z.string().trim().min(1).max(8000),
+  })
+  .strict()
+export const orchestrationSetReviewSchema = orchestrationReviewScopeSchema
+  .extend({
+    sourceRunId: idSchema,
+    expectedRevision: z.number().int().nonnegative(),
+    review: orchestrationReviewValueSchema.nullable(),
+  })
+  .strict()
+export const orchestrationRestoreReviewSchema = orchestrationSetReviewSchema
+  .omit({ review: true })
+  .extend({ targetRevision: z.number().int().nonnegative() })
+  .strict()
+export type OrchestrationReview = z.infer<typeof orchestrationReviewValueSchema> & {
+  recordedAt: number
+  attribution: "manual"
+}
+export type OrchestrationRunReview = {
+  sourceRunId: string
+  revision: number
+  review: OrchestrationReview | null
+}
+export type OrchestrationReviewMember = {
+  agentId: string
+  runId: string
+  chatId: string
+  subChatId: string | null
+  name: string
+  role: string
+  status: string
+  runStatus: string
+}
+export type OrchestrationReviewState = {
+  members: OrchestrationReviewMember[]
+  reviews: OrchestrationRunReview[]
 }
