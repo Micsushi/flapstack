@@ -1,5 +1,6 @@
 import {
   check,
+  type AnySQLiteColumn,
   index,
   sqliteTable,
   text,
@@ -10,6 +11,42 @@ import {
 } from "drizzle-orm/sqlite-core"
 import { relations, sql } from "drizzle-orm"
 import { createId } from "../utils"
+
+// Local discussion content. Feature/checklist authority remains in project-records.
+export const discussionTopics = sqliteTable(
+  "discussion_topics",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    chatId: text("chat_id").references(() => chats.id, { onDelete: "cascade" }),
+    hostId: text("host_id").notNull(),
+    revision: integer("revision").notNull(),
+    body: text("body").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("discussion_topics_scope_idx").on(
+      table.projectId,
+      table.chatId,
+      table.hostId,
+      table.updatedAt,
+    ),
+  ],
+)
+
+export const discussionRevisions = sqliteTable(
+  "discussion_revisions",
+  {
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => discussionTopics.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    body: text("body").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.topicId, table.revision] })],
+)
 
 // ============ PROJECTS ============
 export const projects = sqliteTable("projects", {
@@ -1477,6 +1514,14 @@ export const chats = sqliteTable(
     harness: text("harness"),
     model: text("model"),
     runtimePreference: text("runtime_preference"),
+    // Owner assignments are independent of automatic labels and runtime lineage.
+    assignedRole: text("assigned_role", { enum: ["discussion", "lead", "worker"] }),
+    leadChatId: text("lead_chat_id").references((): AnySQLiteColumn => chats.id, {
+      onDelete: "set null",
+    }),
+    discussionChatId: text("discussion_chat_id").references((): AnySQLiteColumn => chats.id, {
+      onDelete: "set null",
+    }),
     // Cross-harness spawning keeps enough durable lineage to reject loops and
     // explain where a thread came from without depending on a live process.
     parentChatId: text("parent_chat_id"),
