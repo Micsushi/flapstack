@@ -133,7 +133,7 @@ lifecycle smoke, but it did not prove a credentialed closed-app provider sample
 or the Windows/Linux secret stores. Those rows and locked-UI credential rows
 remain blocked rather than inferred. Windows and Linux remain UNAVAILABLE until
 observed on those targets. OpenAI and Anthropic Admin usage validation is
-deferred to `docs/future-release-considerations.md` and is not a Stage 3 row.
+deferred to the historical promotion record in Project Records and is not a Stage 3 row.
 
 ## 2026-07-13 safe headless and package evidence
 

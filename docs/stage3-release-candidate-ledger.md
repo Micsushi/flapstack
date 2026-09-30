@@ -7,7 +7,7 @@ Status: Stage 3 complete. Exact-candidate automation, provider, Voice, Usage,
 Dev, macOS package, review, and cleanup evidence pass.
 
 OpenAI/Anthropic Admin usage validation and Apple public-distribution signing/
-notarization are deferred to `docs/future-release-considerations.md`. Neither is
+notarization are deferred to the historical promotion record in Project Records. Neither is
 a Stage 3 acceptance row.
 
 ## Candidate header
