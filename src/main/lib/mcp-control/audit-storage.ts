@@ -61,6 +61,7 @@ const safeAuditKeys = new Set([
   "ok",
   "outcome",
   "overwrite",
+  "path",
   "permissionMode",
   "pinned",
   "productMcpRead",
@@ -287,6 +288,8 @@ export function summarizeMcpAuditInput(toolName: string, value: unknown): unknow
   }
 
   switch (toolName) {
+    case "create_project":
+      return { path: textDigest("path") }
     case "create_chat":
       return {
         ...safe("scope", "projectId", "taskId", "harness", "model", "reasoningEffort"),
@@ -837,7 +840,12 @@ export function findUnresolvedMcpDispatch(
     const inputSummary = redactMcpAuditSummary(
       summarizeMcpAuditInput(lookup.toolName, lookup.input),
     )
-    const claim = activeRecoveryClaims(rows).find((row) => row.inputSummary === inputSummary)
+    const claim = activeRecoveryClaims(rows).find(
+      (row) =>
+        row.inputSummary === inputSummary ||
+        // Older project claims only retained field names, so the folder is unknown.
+        (lookup.toolName === "create_project" && row.inputSummary.startsWith('{"keys":')),
+    )
     if (!claim) return null
     if (claim.state === "retry-authorized" && claim.invocationId !== lookup.invocationId) {
       appendRecoveryEvent(tx, claim, "retry-consumed", {
