@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
+import { createAgentActivityStore } from "../src/main/lib/agent-runtime/activity-store"
 import {
   codexRewindTargets,
   filterCodexDiscardedMessages,
@@ -36,6 +37,7 @@ beforeEach(() => {
   db.prepare(
     "INSERT INTO sub_chats(id,chat_id,session_id,harness,messages) VALUES ('conversation','chat','thread-1','codex',?)",
   ).run(transcript)
+  const activity = createAgentActivityStore(db)
   for (const i of [1, 2, 3]) {
     db.prepare(
       `INSERT INTO agent_runs(id,chat_id,sub_chat_id,harness,permission_mode,status,prompt_message_id,
@@ -43,13 +45,17 @@ beforeEach(() => {
         runtime_adapter_version,runtime_protocol_version,runtime_capability_snapshot,runtime_control_snapshot)
         VALUES (?,'chat','conversation','codex','read-only','success',?,?,?,?,?,?,?,?,?)`,
     ).run("run-" + i, "u" + i, ...testRuntimeSnapshotSqlValues("codex", "codex"))
-    db.prepare(
-      `INSERT INTO agent_activity_events(event_id,run_id,chat_id,sub_chat_id,runtime,harness,
-        provider,sequence,kind,phase,display_class,privacy_class,received_at,created_at,
-        provider_thread_id,provider_turn_id,dedup_key,payload_json)
-        VALUES (?,?,'chat','conversation','codex','codex','runtime',1,'lifecycle','started','status',
-          'public',1,1,'thread-1',?,'runtime:turn-started','{"state":"turn-started"}')`,
-    ).run("event-" + i, "run-" + i, "turn-" + i)
+    activity.append("run-" + i, {
+      provider: "runtime",
+      kind: "lifecycle",
+      phase: "started",
+      displayClass: "status",
+      privacyClass: "public",
+      providerThreadId: "thread-1",
+      providerTurnId: "turn-" + i,
+      dedupKey: i === 1 ? "turn-started" : "runtime:turn-started",
+      payload: { state: "turn-started" },
+    })
   }
 })
 
@@ -71,6 +77,19 @@ function local() {
 }
 
 describe("native conversation rewind", () => {
+  it("recognizes stored launcher turn links and previously stored links", () => {
+    const links = db
+      .prepare("SELECT dedup_key FROM agent_activity_events ORDER BY run_id")
+      .pluck()
+      .all()
+    expect(links).toEqual([
+      "runtime:turn-started",
+      "runtime:runtime:turn-started",
+      "runtime:runtime:turn-started",
+    ])
+    expect(codexRewindTargets(db, "conversation").messageIds.sort()).toEqual(["u1", "u2", "u3"])
+  })
+
   it("paginates to the exact removed native turn, confirms readback and keeps the same thread", async () => {
     const client = new FakeCodexProtocolClient()
     let reverted = false
