@@ -308,6 +308,48 @@ describe("IsolatedMessagesSection transcript virtualization", () => {
     expect(container.querySelectorAll("[data-rendered-group]").length).toBeLessThan(100)
   })
 
+  it("retains its measured viewport when the parent callback ref changes as a saved chat loads", async () => {
+    const subChatId = "recovered-viewport-chat"
+    const ids = Array.from({ length: 40 }, (_, index) => `user-${index + 1}`)
+    const groups = ids.map((userMsgId) => ({ userMsgId, assistantMsgIds: [] }))
+    const scrollElementRef = createRef<HTMLElement>()
+    const virtualizerRef = createRef<any>()
+    const render = (stickyTopClass: string) =>
+      root.render(
+        <Provider store={appStore}>
+          <div
+            ref={(element) => {
+              scrollElementRef.current = element
+            }}
+            data-chat-container
+            style={{ height: "600px", overflowY: "auto" }}
+          >
+            <IsolatedMessagesSection
+              {...sectionProps(subChatId, scrollElementRef, virtualizerRef)}
+              stickyTopClass={stickyTopClass}
+            />
+          </div>
+        </Provider>,
+      )
+
+    await act(async () => render("top-0"))
+    await act(async () => {
+      appStore.set(userMessageIdsPerChatAtom(subChatId), ids)
+      appStore.set(messageGroupsPerChatAtom(subChatId), groups)
+      render("top-2")
+    })
+    expect(container.querySelector("[data-virtualization-ready]")).not.toBeNull()
+    const mounted = container.querySelectorAll("[data-rendered-group]").length
+    expect(mounted).toBeGreaterThan(0)
+    expect(mounted).toBeLessThan(ids.length)
+
+    await act(async () => {
+      expect(virtualizerRef.current.scrollToMessage("user-19", { focus: true })).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    })
+    expect((document.activeElement as HTMLElement).dataset.userMessageId).toBe("user-19")
+  })
+
   it("keeps four virtualized panes isolated while one pane jumps offscreen", async () => {
     const paneIds = ["pane-a", "pane-b", "pane-c", "pane-d"]
     const scrollRefs = paneIds.map(() => createRef<HTMLElement>())
