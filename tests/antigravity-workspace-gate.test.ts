@@ -17,7 +17,10 @@ import {
   supportsOpenAntigravityModels,
 } from "../src/main/lib/agent-runtime/antigravity/adapter"
 
-import { antigravityPermissionDecision } from "../src/main/lib/agent-runtime/antigravity/permissions"
+import {
+  antigravityPermissionDecision,
+  productMcpTitlePrefixIsUnique,
+} from "../src/main/lib/agent-runtime/antigravity/permissions"
 
 const acp = vi.hoisted(() => ({
   client: null as Client | null,
@@ -255,7 +258,7 @@ it("allows scoped file changes only inside the real checkout", async () => {
         locations: paths.map((path) => ({ path })),
       },
       project,
-      false,
+      null,
     )
   try {
     expect(check("edit", [join(project, "new.txt")])).toBe("allow")
@@ -278,8 +281,8 @@ it("allows only the authenticated Flapstack server to use the scoped MCP gate", 
     rawInput: { ServerName: "flapstack", ToolName: "ping" },
   } as const
   const scope = { mode: "auto-edit-project-only", customPermissions: null } as const
-  expect(antigravityPermissionDecision(scope, tool, ".", true)).toBe("allow")
-  expect(antigravityPermissionDecision(scope, tool, ".", false)).toBe("deny")
+  expect(antigravityPermissionDecision(scope, tool, ".", { uniqueTitlePrefix: true })).toBe("allow")
+  expect(antigravityPermissionDecision(scope, tool, ".", null)).toBe("deny")
   expect(
     antigravityPermissionDecision(
       scope,
@@ -288,7 +291,7 @@ it("allows only the authenticated Flapstack server to use the scoped MCP gate", 
         rawInput: { ...tool.rawInput, ServerName: "flapstack-third-party" },
       },
       ".",
-      true,
+      { uniqueTitlePrefix: true },
     ),
   ).toBe("deny")
   expect(
@@ -300,9 +303,62 @@ it("allows only the authenticated Flapstack server to use the scoped MCP gate", 
         rawInput: { ServerName: "flapstack", ToolName: "create_chat" },
       },
       ".",
-      true,
+      { uniqueTitlePrefix: true },
     ),
   ).toBe("deny")
+})
+
+it("uses the ordinary approval when a native title lacks an unambiguous product identity", () => {
+  const permission = { mode: "ask-before-edits", customPermissions: null } as const
+  const tool = {
+    toolCallId: "product-ping",
+    kind: "other",
+    title: "Run mcp_flapstack_ping?",
+  } as const
+  const unambiguous = {
+    uniqueTitlePrefix: productMcpTitlePrefixIsUnique([{ name: "project-data" }]),
+  }
+  const ambiguous = {
+    uniqueTitlePrefix: productMcpTitlePrefixIsUnique([{ name: "Flapstack_data" }]),
+  }
+  expect(antigravityPermissionDecision(permission, tool, ".", unambiguous)).toBe("allow")
+  expect(antigravityPermissionDecision(permission, tool, ".", ambiguous)).toBe("ask")
+  expect(
+    antigravityPermissionDecision(
+      permission,
+      { ...tool, rawInput: { ServerName: "project-data" } },
+      ".",
+      unambiguous,
+    ),
+  ).toBe("ask")
+  expect(
+    antigravityPermissionDecision(
+      permission,
+      { ...tool, _meta: { serverName: "project-data" } },
+      ".",
+      unambiguous,
+    ),
+  ).toBe("ask")
+  expect(
+    antigravityPermissionDecision(
+      permission,
+      { ...tool, rawInput: { ToolName: "describe" } },
+      ".",
+      unambiguous,
+    ),
+  ).toBe("ask")
+  expect(
+    antigravityPermissionDecision(
+      permission,
+      {
+        ...tool,
+        title: "MCP Tool ping",
+        rawInput: { ServerName: "flapstack", ToolName: "ping" },
+      },
+      ".",
+      ambiguous,
+    ),
+  ).toBe("allow")
 })
 
 it("retains the older model access boundary", () => {

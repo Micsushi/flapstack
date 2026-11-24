@@ -60,11 +60,38 @@ function checkedWorkspaceTarget(root: string, target: string) {
   }
 }
 
+export type ProductMcpAuthority = {
+  /** True when no other registered server can produce the same flattened title. */
+  uniqueTitlePrefix: boolean
+}
+
+export function productMcpTitlePrefixIsUnique(servers: readonly { name: string }[]): boolean {
+  const prefix = FLAPSTACK_MCP_SERVER_NAME + "_"
+  return servers.every(({ name }) => {
+    const normalized = name.toLowerCase().replace(/[._-]+/g, "_")
+    return normalized !== FLAPSTACK_MCP_SERVER_NAME && !normalized.startsWith(prefix)
+  })
+}
+
+function identifiesProductTool(
+  fields: Record<string, unknown>,
+  tool: string,
+  metadata = false,
+): boolean {
+  const serverNames = ["ServerName", "serverName", "server_name", "server"]
+  const toolNames = ["ToolName", "toolName", "tool_name", ...(metadata ? ["tool"] : [])]
+  return (
+    serverNames.every(
+      (key) => !Object.hasOwn(fields, key) || fields[key] === FLAPSTACK_MCP_SERVER_NAME,
+    ) && toolNames.every((key) => !Object.hasOwn(fields, key) || fields[key] === tool)
+  )
+}
+
 export function antigravityPermissionDecision(
   permission: RuntimePermissionSnapshot,
   toolCall: RequestPermissionRequest["toolCall"],
   cwd: string,
-  productRegistered: boolean,
+  productMcp: ProductMcpAuthority | null,
 ): "allow" | "ask" | "deny" {
   const custom = parseCustomPermissionCapabilities(permission.customPermissions)
   const input = eventRecord(toolCall.rawInput)
@@ -72,20 +99,27 @@ export function antigravityPermissionDecision(
   const proxyTool = /^MCP Tool ([A-Za-z0-9_]+)\??$/.exec(title)?.[1]
   const namedTool = /^Run mcp_flapstack_([A-Za-z0-9_]+)\??$/.exec(title)?.[1]
   const hasCommand = Object.keys(input).some((key) => /^(?:command(?:line)?|cmd)$/i.test(key))
+  const tool = proxyTool ?? namedTool
+  const matchesExplicitIdentity =
+    tool &&
+    identifiesProductTool(input, tool) &&
+    identifiesProductTool(eventRecord(toolCall._meta), tool, true)
+  const nativeProductRequest = proxyTool
+    ? input.ServerName === FLAPSTACK_MCP_SERVER_NAME && input.ToolName === proxyTool
+    : Boolean(namedTool && productMcp?.uniqueTitlePrefix)
   const mcp =
-    toolCall.kind === "other" && !hasCommand
+    productMcp &&
+    toolCall.kind === "other" &&
+    !hasCommand &&
+    matchesExplicitIdentity &&
+    nativeProductRequest
       ? resolveProviderMcpPermission({
           permissionMode: permission.mode,
           correlationId: toolCall.toolCallId,
-          serverName:
-            proxyTool && input.ToolName === proxyTool && typeof input.ServerName === "string"
-              ? input.ServerName
-              : namedTool
-                ? FLAPSTACK_MCP_SERVER_NAME
-                : undefined,
-          toolName: proxyTool || namedTool,
+          serverName: FLAPSTACK_MCP_SERVER_NAME,
+          toolName: tool,
           customPermissions: custom,
-          trustedProductServerName: productRegistered ? FLAPSTACK_MCP_SERVER_NAME : null,
+          trustedProductServerName: FLAPSTACK_MCP_SERVER_NAME,
         })
       : null
   if (mcp?.source === "product" || mcp?.source === "unknown-product")
