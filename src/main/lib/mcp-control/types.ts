@@ -14,6 +14,7 @@ export type McpControlTool = {
 }
 
 export type McpCallerIdentity = {
+  callerKind?: "external-owner"
   chatId: string
   runId?: string
   projectId?: string | null
@@ -74,7 +75,7 @@ export type McpMutationService = {
     name: string,
     caller: McpCallerIdentity,
     input: unknown,
-    context?: { invocationId: string; approved: boolean },
+    context?: { invocationId: string; approved: boolean; desktopApproved?: boolean },
   ): Promise<McpControlResponse>
 }
 
