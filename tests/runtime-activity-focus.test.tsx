@@ -57,6 +57,38 @@ describe("Runtime activity DOM focus", () => {
     expect(document.activeElement).not.toBe(composer())
   })
 
+  it("renders exact diagnostic evidence only while its disclosure is open", async () => {
+    await render([
+      activity(
+        "lifecycle",
+        { state: "future-provider-state", detail: "Keep this exact evidence" },
+        { phase: "started", providerThreadId: "thread-opaque-identifier" },
+      ),
+    ])
+    const details = activityRows()[0].querySelector("details")!
+    expect(details.textContent).not.toContain("thread-opaque-identifier")
+    expect(details.textContent).not.toContain("Keep this exact evidence")
+
+    const summary = details.querySelector("summary")!
+    const toggle = () =>
+      act(async () => {
+        const toggled = new Promise((resolve) =>
+          details.addEventListener("toggle", resolve, { once: true }),
+        )
+        summary.click()
+        await toggled
+      })
+
+    await toggle()
+    expect(details.textContent).toContain("thread-opaque-identifier")
+    expect(details.textContent).toContain("future-provider-state: Keep this exact evidence")
+    expect(details.textContent).toContain("codex-app-server")
+
+    await toggle()
+    expect(details.textContent).not.toContain("thread-opaque-identifier")
+    expect(details.textContent).not.toContain("Keep this exact evidence")
+  })
+
   it("keeps roving focus correct across arrows, Home, End, and virtualization", async () => {
     await render(runtimeEvents(30))
     let row = activityRows()[0]
