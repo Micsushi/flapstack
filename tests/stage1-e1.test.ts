@@ -1868,10 +1868,11 @@ describe("Stage 1 E1 checkpoint capture", () => {
     expect(readFileSync(original)).toEqual(Buffer.alloc(8192, 1))
   })
 
-  it("retains clean HEAD directly and keeps nested repositories outside capture and undo", async () => {
+  it("retains clean HEAD directly and keeps excluded files and repos outside capture and undo", async () => {
     const db = getDatabase()
     const root = join(homeDir, "fast-head-repo")
     const nested = join(root, "nested [fixture]")
+    const excludedFile = "notes/Local [Write].txt"
     mkdirSync(nested, { recursive: true })
     const fixture = createIsolatedTestGitEnvironment()
     function git(cwd: string, ...args: string[]) {
@@ -1880,12 +1881,18 @@ describe("Stage 1 E1 checkpoint capture", () => {
     try {
       git(root, "init", "-q")
       git(root, "config", "core.autocrlf", "false")
+      git(root, "config", "core.ignorecase", "false")
       writeFileSync(join(root, "tracked.txt"), "base\n")
       git(root, "add", ".")
       git(root, "commit", "-qm", "Base")
       git(nested, "init", "-q")
       writeFileSync(join(nested, "local.txt"), "nested change\n")
-      const exclusions = ["nested [fixture]"]
+      mkdirSync(join(root, "notes"))
+      writeFileSync(join(root, excludedFile), "excluded file\n")
+      const exclusions = [
+        process.platform === "win32" ? excludedFile.toLowerCase() : excludedFile,
+        "nested [fixture]",
+      ]
       const { id: projectId } = insertProject("Clean HEAD", { path: root })
       const chat = insertChat({ projectId, name: "Fast capture" })
       const run = db
@@ -1903,7 +1910,7 @@ describe("Stage 1 E1 checkpoint capture", () => {
       const originalIndex = readFileSync(indexPath)
       expect(await resolveCleanHead(root)).toBeNull()
       expect(await resolveCleanHead(root, exclusions)).toMatchObject({ tree })
-      const before = await captureCheckpoint(run.id, root, "before", db, indexPath)
+      const before = await captureCheckpoint(run.id, root, "before", db, indexPath, exclusions)
       expect(JSON.parse(before.gitStatusJson!)).toEqual({
         available: true,
         files: {},
@@ -1916,12 +1923,17 @@ describe("Stage 1 E1 checkpoint capture", () => {
 
       writeFileSync(join(root, "tracked.txt"), "changed\n")
       writeFileSync(join(nested, "local.txt"), "later nested change\n")
+      writeFileSync(join(root, excludedFile), "later excluded file\n")
       await captureCheckpoint(run.id, root, "after", db, indexPath, exclusions)
       const manifest = await captureRunManifest(run.id, db)
       expect(manifest.map((entry) => entry.filePath)).toEqual(["tracked.txt"])
+      const otherFiles = ["notes/local w.txt", "local [write].txt"]
+      for (const file of otherFiles) writeFileSync(join(root, file), "undo this file\n")
       await expect(restoreCheckpoint(before.id)).resolves.toBe(true)
       expect(readFileSync(join(root, "tracked.txt"), "utf8")).toBe("base\n")
       expect(readFileSync(join(nested, "local.txt"), "utf8")).toBe("later nested change\n")
+      expect(readFileSync(join(root, excludedFile), "utf8")).toBe("later excluded file\n")
+      for (const file of otherFiles) expect(existsSync(join(root, file))).toBe(false)
 
       git(root, "update-index", "--assume-unchanged", "tracked.txt")
       writeFileSync(join(root, "tracked.txt"), "hidden\n")
