@@ -95,6 +95,7 @@ function AppContent() {
     codexOnboardingCompleted,
   )
   const [hadPersistedProviderSetup] = useState(hasProviderSetup)
+  const [hadLegacyClaudeOnboarding] = useState(anthropicOnboardingCompleted)
   const hasLegacyProviderSetup = hadPersistedProviderSetup || Boolean(cliConfig?.hasConfig)
   const featureVisibilityProfileKind = resolveFeatureVisibilityProfileKind({
     hasExistingProject: Boolean(selectedProject || projects?.length || archivedProjects?.length),
@@ -421,10 +422,10 @@ function AppContent() {
   // Migration: If user already completed Anthropic onboarding but has no billing method set,
   // automatically set it to "claude-subscription" (legacy users before billing method was added)
   useEffect(() => {
-    if (!billingMethod && anthropicOnboardingCompleted) {
+    if (!billingMethod && hadLegacyClaudeOnboarding) {
       setBillingMethod("claude-subscription")
     }
-  }, [billingMethod, anthropicOnboardingCompleted, setBillingMethod])
+  }, [billingMethod, hadLegacyClaudeOnboarding, setBillingMethod])
 
   // Completion flags are navigation hints only. Keep them aligned with actual
   // local credentials so a removed or unreadable credential cannot masquerade
