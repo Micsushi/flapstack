@@ -167,12 +167,12 @@ function refuseUnboundRecordsCaller(): McpControlResponse {
 
 type Row = Record<string, unknown>
 /**
- * The stdio MCP child cannot call renderer tRPC. This is the shared, main-free
- * mutation layer used by its registry and deliberately opens a short-lived DB
- * connection for every call, matching the caller revalidation model.
+ * Live calls use the desktop's active database. A verified offline owner can
+ * use the same operations through a short-lived standalone connection.
  */
 export function createMcpMutationService(
   databasePath = process.env.FLAPSTACK_DB_PATH,
+  activeDatabase?: () => Database.Database,
 ): McpMutationService {
   if (!databasePath) throw new Error("FLAPSTACK_DB_PATH is required for MCP mutations.")
   return {
@@ -193,10 +193,12 @@ export function createMcpMutationService(
         !validateChatDestination(input.data as z.infer<typeof schemas.create_chat>)
       )
         return fail("invalid-input", "Scope identity must match the chat destination.")
-      const db = openAppDatabase(databasePath)
+      const db = activeDatabase?.() ?? openAppDatabase(databasePath)
       try {
-        db.pragma("foreign_keys = ON")
-        db.pragma("busy_timeout = 5000")
+        if (!activeDatabase) {
+          db.pragma("foreign_keys = ON")
+          db.pragma("busy_timeout = 5000")
+        }
         const scope = callerScope(db, caller)
         switch (operation) {
           case "create_project": {
@@ -334,7 +336,7 @@ export function createMcpMutationService(
         if (error instanceof AgentOrchestrationError) return fail(error.code, error.message)
         return fail("internal-error", message)
       } finally {
-        db.close()
+        if (!activeDatabase) db.close()
       }
     },
   }
