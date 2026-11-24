@@ -11,6 +11,7 @@ import {
   authorizeMcpDispatchRetry,
   findUnresolvedMcpDispatch,
   listMcpDispatchRecoveryClaims,
+  redactMcpAuditSummary,
   reconcileMcpDispatchClaim,
   recoverMcpDispatchClaims,
 } from "../src/main/lib/mcp-control/audit-storage"
@@ -136,6 +137,39 @@ describe("MCP terminal audit recovery", () => {
     ).toBeNull()
     expect(reconcileMcpDispatchClaim(db(), "pin-unknown", "completed")).toBe(true)
     expect(listMcpDispatchRecoveryClaims(db())).toEqual([])
+  })
+
+  it("preserves an unresolved project claim whose legacy audit only stored input keys", () => {
+    db()
+      .insert(schema.mcpAuditRecords)
+      .values({
+        invocationId: "legacy-project",
+        status: "dispatch-started",
+        callerChatId: caller.chatId,
+        callerRunId: caller.runId,
+        toolName: "create_project",
+        tier: 2,
+        callerSnapshot: "null",
+        chatSnapshot: "null",
+        runSnapshot: "null",
+        inputSummary: redactMcpAuditSummary({ keys: ["name", "path"] }),
+        resultSummary: "null",
+        durationMs: 0,
+      })
+      .run()
+
+    const lookup = {
+      invocationId: "new-project",
+      caller,
+      toolName: "create_project",
+      input: { path: "/second" },
+    }
+    expect(findUnresolvedMcpDispatch(db(), lookup)).toMatchObject({
+      invocationId: "legacy-project",
+      state: "dispatch-started",
+    })
+    expect(reconcileMcpDispatchClaim(db(), "legacy-project", "completed")).toBe(true)
+    expect(findUnresolvedMcpDispatch(db(), lookup)).toBeNull()
   })
 
   it("bounds each recovery sweep and does not repeatedly transition recovered claims", () => {

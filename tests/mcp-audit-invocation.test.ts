@@ -204,6 +204,63 @@ describe("MCP invocation audit", () => {
     },
   )
 
+  it("allows concurrent owner project registrations for distinct folders while blocking a matching retry", async () => {
+    const owner = {
+      callerKind: "external-owner" as const,
+      chatId: "external-owner:fixture",
+      permissionMode: "full-access" as const,
+    }
+    const firstPath = join(directory, "first-project")
+    const secondPath = join(directory, "second-project")
+    let releaseFirst!: () => void
+    const pending = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const execute = vi.fn(async ({ rawInput }: { rawInput: unknown }) => {
+      const { path } = rawInput as { path: string }
+      if (path === firstPath) await pending
+      return { ok: true as const, data: { registered: true } }
+    })
+    const register = (invocationId: string, path: string, name: string) =>
+      invokeMcpControlTool("create_project", owner, { path, name }, undefined, {
+        ...dependencies(invocationId),
+        resolveTarget: () => ({}),
+        execute,
+      })
+
+    const first = register("first-project", firstPath, "First")
+    try {
+      expect(statuses("first-project")).toEqual(["allowed", "dispatch-started"])
+      await expect(register("second-project", secondPath, "Second")).resolves.toMatchObject({
+        ok: true,
+      })
+      await expect(register("matching-retry", firstPath, "Renamed")).resolves.toMatchObject({
+        ok: false,
+        error: {
+          code: "reconciliation-required",
+          message: expect.stringContaining("first-project"),
+        },
+      })
+    } finally {
+      releaseFirst()
+    }
+    await expect(first).resolves.toMatchObject({ ok: true })
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(statuses("first-project")).toEqual(["allowed", "dispatch-started", "completed"])
+    expect(statuses("second-project")).toEqual(["allowed", "dispatch-started", "completed"])
+    const summaries = sqlite
+      .prepare("SELECT input_summary FROM mcp_audit_records WHERE status='completed'")
+      .pluck()
+      .all() as string[]
+    expect(new Set(summaries).size).toBe(2)
+    for (const summary of summaries) {
+      expect(JSON.parse(summary)).toEqual({
+        path: { byteLength: expect.any(Number), sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      })
+      expect(summary).not.toContain(directory)
+    }
+  })
+
   it("leaves a durable allowed trail and returns reconciliation failure if completion audit fails", async () => {
     const append = vi
       .fn()
