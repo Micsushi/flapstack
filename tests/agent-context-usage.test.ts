@@ -7,6 +7,7 @@ function usageEvent(
   subChatId: string,
   payload: Extract<AgentActivityEvent, { kind: "usage" }>["payload"],
   phase: AgentActivityEvent["phase"] = "snapshot",
+  harness: AgentActivityEvent["harness"] = "codex",
 ): AgentActivityEvent {
   return {
     storageId,
@@ -15,7 +16,7 @@ function usageEvent(
     chatId: "chat-1",
     subChatId,
     runtime: "codex",
-    harness: "codex",
+    harness,
     provider: "codex-app-server",
     sequence: storageId,
     kind: "usage",
@@ -33,7 +34,15 @@ function usageEvent(
 describe("context usage", () => {
   it("shows native context occupancy without counting it as billable Gemini input", () => {
     const result = resolveContextUsage(
-      [usageEvent(1, "chat-view", { contextUsed: 912, contextWindow: 32768 })],
+      [
+        usageEvent(
+          1,
+          "chat-view",
+          { contextUsed: 912, contextWindow: 32768 },
+          "snapshot",
+          "antigravity",
+        ),
+      ],
       "chat-view",
       "antigravity",
     )
@@ -69,7 +78,7 @@ describe("context usage", () => {
 
   it("includes Claude cached input in current context", () => {
     const result = resolveContextUsage(
-      [usageEvent(1, "sub-1", { inputTokens: 2, cachedTokens: 22_077 })],
+      [usageEvent(1, "sub-1", { inputTokens: 2, cachedTokens: 22_077 }, "snapshot", "claude-code")],
       "sub-1",
       "claude-code",
     )
@@ -83,5 +92,29 @@ describe("context usage", () => {
       contextTokens: 22_079,
       contextWindow: undefined,
     })
+  })
+  it("shows a provider-reported threshold and never borrows a different provider's limit", () => {
+    const events = [
+      usageEvent(
+        1,
+        "sub-1",
+        { contextUsed: 912, contextWindow: 32_768 },
+        "snapshot",
+        "antigravity",
+      ),
+      usageEvent(2, "sub-1", {
+        contextUsed: 5_000,
+        autoCompactThreshold: 117_000,
+        autoCompactEnabled: true,
+      }),
+    ]
+    expect(resolveContextUsage(events, "sub-1", "codex")).toMatchObject({
+      contextTokens: 5_000,
+      autoCompactThreshold: 117_000,
+      autoCompactEnabled: true,
+    })
+    expect(resolveContextUsage(events, "sub-1", "antigravity")).not.toHaveProperty(
+      "autoCompactThreshold",
+    )
   })
 })

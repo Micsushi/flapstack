@@ -99,6 +99,39 @@ describe("Claude Code Runtime adapter", () => {
     await expect(adapter.complete(context)).resolves.toBeUndefined()
   })
 
+  it("records native automatic compaction settings without exposing SDK context details", async () => {
+    const adapter = createClaudeCodeRuntimeAdapter(
+      baseDependencies({
+        streamingInput: true,
+        query({ prompt }) {
+          return {
+            async *[Symbol.asyncIterator]() {
+              if (typeof prompt !== "string") await prompt[Symbol.asyncIterator]().next()
+              yield* fixture.events
+            },
+            async getContextUsage() {
+              return {
+                isAutoCompactEnabled: true,
+                autoCompactThreshold: 117_000,
+                memoryFiles: [{ path: "PRIVATE_FIXTURE_PATH" }],
+              }
+            },
+          }
+        },
+      }),
+    )
+    const context = runtimeContext()
+    const session = await adapter.startSession(context)
+    const turn = await adapter.startTurn(context, session, "FIXTURE_PROMPT")
+    const activities = await collect(adapter.streamActivity(context, session, turn))
+    expect(activities.findLast((activity) => activity.kind === "usage")?.payload).toMatchObject({
+      autoCompactEnabled: true,
+      autoCompactThreshold: 117_000,
+    })
+    expect(JSON.stringify(activities)).not.toContain("PRIVATE_FIXTURE_PATH")
+    await adapter.complete(context)
+  })
+
   it("records permission lifecycle through the existing permission bridge", async () => {
     const recorded: unknown[] = []
     const requestPermission = vi.fn(async () => ({ behavior: "allow", updatedInput: {} }))

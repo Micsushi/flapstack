@@ -2616,15 +2616,17 @@ const ChatViewInner = memo(function ChatViewInner({
   const isDesktop = useAtomValue(isDesktopAtom)
   const isFullscreen = useAtomValue(isFullscreenAtom)
 
+  const supportsManualCompact = provider === "claude-code" || provider === "antigravity"
+
   // Handler to trigger manual context compaction
   const handleCompact = useCallback(() => {
-    if (isStreamingRef.current) return // Can't compact while streaming
+    if (!supportsManualCompact || isStreamingRef.current) return
     sendMessageRef.current({
       role: "user",
       parts: [{ type: "text", text: "/compact" }],
     })
     rememberMessagedProject()
-  }, [rememberMessagedProject])
+  }, [rememberMessagedProject, supportsManualCompact])
 
   // Handler to stop streaming - memoized to prevent ChatInputArea re-renders
   const handleStop = useCallback(async () => {
@@ -3062,6 +3064,8 @@ const ChatViewInner = memo(function ChatViewInner({
       messageCount,
       contextWindow,
       totalChatTokens,
+      autoCompactThreshold: runtimeUsage?.autoCompactThreshold,
+      autoCompactEnabled: runtimeUsage?.autoCompactEnabled,
     }
   }, [messages, provider, runtimeMessageUsage, runtimeUsage])
 
@@ -5322,7 +5326,11 @@ const ChatViewInner = memo(function ChatViewInner({
             )}
 
             {isActive && (
-              <ChatTranscriptOverview markers={transcriptMarkers} onJump={jumpToTranscriptMarker} />
+              <ChatTranscriptOverview
+                markers={transcriptMarkers}
+                onJump={jumpToTranscriptMarker}
+                scrollElementRef={chatContainerRef}
+              />
             )}
 
             {/* Messages */}
@@ -5555,7 +5563,7 @@ const ChatViewInner = memo(function ChatViewInner({
                 onSend={handleSend}
                 onForceSend={handleForceSend}
                 onStop={handleStop}
-                onCompact={handleCompact}
+                onCompact={supportsManualCompact ? handleCompact : undefined}
                 onModeChange={handleModeChange}
                 isStreaming={isStreaming}
                 isCompacting={isCompacting}
