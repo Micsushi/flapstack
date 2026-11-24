@@ -41,6 +41,7 @@ vi.mock("../src/renderer/features/agents/main/isolated-message-group", async () 
 import {
   findVisibleTranscriptAnchor,
   IsolatedMessagesSection,
+  type MessageVirtualizerHandle,
 } from "../src/renderer/features/agents/main/isolated-messages-section"
 import {
   messageGroupsPerChatAtom,
@@ -90,7 +91,7 @@ class MeasuredResizeObserver implements ResizeObserver {
 function sectionProps(
   subChatId: string,
   scrollElementRef: RefObject<HTMLElement | null>,
-  virtualizerRef?: RefObject<unknown>,
+  virtualizerRef?: RefObject<MessageVirtualizerHandle | null>,
 ) {
   return {
     subChatId,
@@ -313,7 +314,7 @@ describe("IsolatedMessagesSection transcript virtualization", () => {
     const ids = Array.from({ length: 40 }, (_, index) => `user-${index + 1}`)
     const groups = ids.map((userMsgId) => ({ userMsgId, assistantMsgIds: [] }))
     const scrollElementRef = createRef<HTMLElement>()
-    const virtualizerRef = createRef<any>()
+    const virtualizerRef = createRef<MessageVirtualizerHandle>()
     const render = (stickyTopClass: string) =>
       root.render(
         <Provider store={appStore}>
@@ -344,7 +345,7 @@ describe("IsolatedMessagesSection transcript virtualization", () => {
     expect(mounted).toBeLessThan(ids.length)
 
     await act(async () => {
-      expect(virtualizerRef.current.scrollToMessage("user-19", { focus: true })).toBe(true)
+      expect(virtualizerRef.current?.scrollToMessage("user-19", { focus: true })).toBe(true)
       await new Promise((resolve) => setTimeout(resolve, 250))
     })
     expect((document.activeElement as HTMLElement).dataset.userMessageId).toBe("user-19")
