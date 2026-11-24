@@ -34,6 +34,7 @@ import {
   captureCheckpoint,
   captureRunManifest,
   restoreCheckpoint,
+  resolveCleanHead,
 } from "../src/main/lib/checkpoints"
 import { chatsRouter } from "../src/main/lib/trpc/routers/chats"
 import { createPortableDatabase } from "../src/main/lib/portability/database"
@@ -1864,6 +1865,72 @@ describe("Stage 1 E1 checkpoint capture", () => {
     expect(stored()).toEqual([8192])
     await restoreCheckpoint(retained.id)
     expect(readFileSync(original)).toEqual(Buffer.alloc(8192, 1))
+  })
+
+  it("retains clean HEAD directly and keeps nested repositories outside capture and undo", async () => {
+    const db = getDatabase()
+    const root = join(homeDir, "fast-head-repo")
+    const nested = join(root, "nested [fixture]")
+    mkdirSync(nested, { recursive: true })
+    const fixture = createIsolatedTestGitEnvironment()
+    function git(cwd: string, ...args: string[]) {
+      return execFileSync("git", args, { cwd, env: fixture.env, encoding: "utf8" }).trim()
+    }
+    try {
+      git(root, "init", "-q")
+      git(root, "config", "core.autocrlf", "false")
+      writeFileSync(join(root, "tracked.txt"), "base\n")
+      git(root, "add", ".")
+      git(root, "commit", "-qm", "Base")
+      git(nested, "init", "-q")
+      writeFileSync(join(nested, "local.txt"), "nested change\n")
+      const exclusions = ["nested [fixture]"]
+      const { id: projectId } = insertProject("Clean HEAD", { path: root })
+      const chat = insertChat({ projectId, name: "Fast capture" })
+      const run = db
+        .insert(agentRuns)
+        .values({
+          chatId: chat.id,
+          harness: "codex",
+          permissionMode: "full-access",
+          worktreePath: root,
+        })
+        .returning()
+        .get()
+      const tree = git(root, "rev-parse", "HEAD^{tree}")
+      const indexPath = git(root, "rev-parse", "--path-format=absolute", "--git-path", "index")
+      const originalIndex = readFileSync(indexPath)
+      expect(await resolveCleanHead(root)).toBeNull()
+      expect(await resolveCleanHead(root, exclusions)).toMatchObject({ tree })
+      const before = await captureCheckpoint(run.id, root, "before", db, indexPath)
+      expect(JSON.parse(before.gitStatusJson!)).toEqual({
+        available: true,
+        files: {},
+        treeCommit: tree,
+        indexTree: tree,
+        crlfPaths: [],
+        excludePaths: exclusions,
+      })
+      expect(readFileSync(indexPath)).toEqual(originalIndex)
+
+      writeFileSync(join(root, "tracked.txt"), "changed\n")
+      writeFileSync(join(nested, "local.txt"), "later nested change\n")
+      await captureCheckpoint(run.id, root, "after", db, indexPath, exclusions)
+      const manifest = await captureRunManifest(run.id, db)
+      expect(manifest.map((entry) => entry.filePath)).toEqual(["tracked.txt"])
+      await expect(restoreCheckpoint(before.id)).resolves.toBe(true)
+      expect(readFileSync(join(root, "tracked.txt"), "utf8")).toBe("base\n")
+      expect(readFileSync(join(nested, "local.txt"), "utf8")).toBe("later nested change\n")
+
+      git(root, "update-index", "--assume-unchanged", "tracked.txt")
+      writeFileSync(join(root, "tracked.txt"), "hidden\n")
+      expect(await resolveCleanHead(root, exclusions)).toBeNull()
+      await expect(
+        captureCheckpoint(run.id, root, "before", db, indexPath, ["tracked.txt"]),
+      ).rejects.toThrow("outside tracked paths")
+    } finally {
+      fixture.cleanup()
+    }
   })
 
   it("restores the exact pre-run worktree and index", async () => {
