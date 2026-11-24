@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { formatChatHandoff } from "../src/main/lib/chat-handoff"
+import { buildVisibleContextManifest } from "../src/main/lib/agent-runtime/context-manifest"
+import { HARD_HANDOFF_BYTE_CAP, formatChatHandoff } from "../src/main/lib/chat-handoff"
 import {
   omitHiddenFileContentFromMessage,
   stringifyVisibleMessageJson,
@@ -262,5 +263,45 @@ describe("full chat handoff formatter", () => {
     expect(json).toContain("visible")
     expect(json).not.toContain(hidden)
     expect(json).not.toContain("file-content")
+  })
+})
+
+describe("provider handoff budget", () => {
+  const build = (budget?: { maxTokens?: number; maxBytes?: number }) =>
+    buildVisibleContextManifest({
+      sourceChatId: "source",
+      sourceRunId: null,
+      budget,
+      conversations: [
+        {
+          subChatId: "sub",
+          subChatName: null,
+          messages: [
+            { id: "old", role: "user", content: "large context ".repeat(9_000) },
+            { id: "visible", role: "assistant", content: "latest answer" },
+            {
+              id: "request",
+              role: "user",
+              content: "latest request " + String.fromCodePoint(0x1f642).repeat(25_000),
+            },
+          ],
+        },
+      ],
+    })
+
+  it("caps provider handoffs in UTF-8 with useful recent text and honest omissions", () => {
+    const result = build({ maxTokens: 1024, maxBytes: 4700 })
+    expect(Buffer.byteLength(result.contextText)).toBeLessThanOrEqual(4096)
+    expect(result.contextText).toContain("latest request")
+    expect(result.contextText).toContain("latest answer")
+    expect(result.contextText).toContain("[Message excerpt]")
+    expect(result.contextText).not.toContain(String.fromCodePoint(0xfffd))
+    expect(result.manifest.omissions).toContainEqual({ class: "context-budget", count: 2 })
+    expect(result.manifest.selected.map((entry) => entry.messageId)).toEqual(["visible", "request"])
+  })
+
+  it("never accepts a caller cap over 64 KiB", () => {
+    const result = build({ maxTokens: 60000, maxBytes: 100_000 })
+    expect(Buffer.byteLength(result.contextText)).toBeLessThanOrEqual(HARD_HANDOFF_BYTE_CAP)
   })
 })

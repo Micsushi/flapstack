@@ -42,6 +42,12 @@ history as labeled context, and starts one fresh provider session on the first
 new turn. Repeating the same request is idempotent.
 The source remains unchanged. An active run blocks the operation.
 
+For provider handoffs, Flapstack prioritizes recent requests and replies and
+marks omitted history. Set `FLAPSTACK_HANDOFF_TOKEN_CAP` or
+`FLAPSTACK_HANDOFF_BYTE_CAP` before starting the app to tune the budget.
+The default token estimate is 16,000 and the UTF-8 limit is always at most 64 KiB.
+The local transcript export remains complete.
+
 ## Transcript and privacy
 
 Runs with durable Runtime activity use one virtualized timeline for Codex,

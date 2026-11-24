@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3"
+import { planProviderTransition } from "../../../shared/provider-transition"
 import { antigravityPermissions } from "../../../shared/antigravity-permissions"
 import { providerAccountSnapshotFromRow } from "../provider-accounts/snapshot"
 import { randomUUID } from "node:crypto"
@@ -61,6 +62,7 @@ type ChatRow = {
   sub_chat_id: string
   sub_harness: string | null
   sub_model: string | null
+  sub_reasoning_effort: string | null
   sub_permission_mode: string | null
   sub_worktree_path: string | null
   sub_session_id: string | null
@@ -98,6 +100,8 @@ export function resolveInteractiveRuntime(
     context,
     snapshot.resolvedRuntime,
     snapshot.runtimePreference,
+    model,
+    input.reasoningEffort ?? null,
   )
   return {
     resolvedRuntime: snapshot.resolvedRuntime,
@@ -139,6 +143,8 @@ export function prepareInteractiveRuntimeLaunch(
         context,
         snapshot.resolvedRuntime,
         snapshot.runtimePreference,
+        model,
+        input.reasoningEffort ?? null,
       )
       assertRuntimeSelectionUnchanged(expectedRuntimePreference, snapshot.runtimePreference)
       pinAutomaticRuntimePreference(database, input.chatId, snapshot.runtimePreference)
@@ -181,6 +187,8 @@ export function materializeInteractiveRuntimeRun(
         context,
         snapshot.resolvedRuntime,
         snapshot.runtimePreference,
+        model,
+        input.reasoningEffort ?? null,
       )
       assertRuntimeSelectionUnchanged(input.expectedRuntimePreference, snapshot.runtimePreference)
       if (snapshot.resolvedRuntime === "flapstack-native" && input.harness !== "antigravity") {
@@ -537,7 +545,7 @@ function requireContext(
       `SELECT c.id chat_id, c.harness chat_harness, c.model chat_model,
               c.permission_mode chat_permission_mode, c.custom_permissions,
               c.worktree_path chat_worktree_path,
-              s.id sub_chat_id, s.harness sub_harness, s.model sub_model,
+              s.id sub_chat_id, s.harness sub_harness, s.model sub_model, s.reasoning_effort sub_reasoning_effort,
               s.permission_mode sub_permission_mode, s.worktree_path sub_worktree_path,
               s.session_id sub_session_id,
               s.messages, p.path project_path
@@ -560,6 +568,8 @@ function assertRuntimeContinuationCompatible(
   context: ChatRow,
   resolvedRuntime: ResolvedAgentRuntime,
   runtimePreference: AgentRuntimePreference,
+  model: string | null,
+  reasoningEffort: string | null,
 ): void {
   if (!context.sub_session_id || resolvedRuntime === "flapstack-native") return
   const latest = database
@@ -572,7 +582,19 @@ function assertRuntimeContinuationCompatible(
     { resolved_runtime: string | null; runtime_preference: string | null } | undefined
   const previousRuntime = latest?.resolved_runtime ?? "flapstack-native"
   const previousPreference = latest?.runtime_preference ?? previousRuntime
-  if (previousRuntime === resolvedRuntime && previousPreference === runtimePreference) return
+  const transition = planProviderTransition({
+    current: {
+      harness: context.sub_harness,
+      runtime: previousPreference,
+      model: context.sub_model,
+      reasoningEffort: context.sub_reasoning_effort,
+    },
+    target: { harness: context.sub_harness, runtime: runtimePreference, model, reasoningEffort },
+    hasHistory: true,
+  })
+  if (transition.type === "reject") throw new Error(transition.reason)
+  // Claude's adapter reopens its SDK client with the existing native session ID when controls change.
+  if (previousRuntime === resolvedRuntime && transition.type !== "create_with_handoff") return
   throw new Error(
     `This Chat already has a ${previousPreference} provider session. Start a new Chat to use ${runtimePreference}; provider sessions cannot switch Runtime behavior in place.`,
   )
