@@ -2,10 +2,12 @@ import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
 import { eq } from "drizzle-orm"
-import { mkdtempSync, rmSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { createMcpReadService } from "../src/main/lib/mcp-control/read-service"
 import { createMcpMutationService } from "../src/main/lib/mcp-control/mutation-service"
 import { McpApprovalLifecycle } from "../src/main/lib/mcp-control/approval-lifecycle"
 import { appendMcpAuditRecord } from "../src/main/lib/mcp-control/audit-storage"
@@ -66,6 +68,74 @@ afterEach(() => {
 })
 
 describe("MCP mutation service", () => {
+  it("registers an external project once and binds its filesystem identity", async () => {
+    const folder = join(directory, "new-project")
+    mkdirSync(folder)
+    execFileSync("git", ["init", "--quiet", folder], { windowsHide: true })
+    execFileSync(
+      "git",
+      ["-C", folder, "remote", "add", "origin", "https://github.com/example/project.git"],
+      { windowsHide: true },
+    )
+    const service = createMcpMutationService(path)
+    const caller = {
+      callerKind: "external-owner" as const,
+      chatId: "external-owner:grant",
+      permissionMode: "full-access" as const,
+    }
+    const first = await service.invoke("create_project", caller, {
+      path: folder,
+      name: "Named project",
+    })
+    expect(first).toMatchObject({
+      ok: true,
+      data: { created: true, name: "Named project", gitProvider: "github" },
+    })
+    const again = await service.invoke("create_project", caller, { path: folder })
+    expect(again).toMatchObject({ ok: true, data: { created: false, name: "Named project" } })
+    expect(
+      sqlite
+        .prepare(
+          "SELECT name FROM projects p JOIN filesystem_root_registrations f ON p.path=f.path WHERE p.name='Named project'",
+        )
+        .get(),
+    ).toEqual({ name: "Named project" })
+    expect(
+      await service.invoke("create_project", { chatId: "chat-project" }, { path: folder }),
+    ).toMatchObject({ ok: false, error: { code: "out-of-scope" } })
+  })
+
+  it("moves a global owner's thread to a different checkout; scoped callers need an exact desktop approval", async () => {
+    const service = createMcpMutationService(path)
+    const owner = { callerKind: "external-owner" as const, chatId: "external-owner:grant" }
+    const caller = { chatId: "chat-project", projectId: "project-1" }
+    sqlite
+      .prepare(
+        "UPDATE chats SET worktree_path='/tmp/private-custom-checkout' WHERE id='chat-project-target'",
+      )
+      .run()
+    const request = { id: "chat-project-target", scope: "project", projectId: "project-2" }
+    expect(
+      await service.invoke("move_chat", caller, request, { invocationId: "a", approved: true }),
+    ).toMatchObject({ ok: false, error: { code: "out-of-scope" } })
+    expect(
+      await service.invoke("move_chat", caller, request, {
+        invocationId: "b",
+        approved: true,
+        desktopApproved: true,
+      }),
+    ).toMatchObject({ ok: true })
+    expect(
+      sqlite.prepare("SELECT project_id,worktree_path FROM chats WHERE id=?").get(request.id),
+    ).toEqual({ project_id: "project-2", worktree_path: "/tmp/other" })
+    expect(
+      await service.invoke("move_chat", owner, { ...request, projectId: "project-1" }),
+    ).toMatchObject({ ok: true })
+    expect(
+      sqlite.prepare("SELECT project_id,worktree_path FROM chats WHERE id=?").get(request.id),
+    ).toEqual({ project_id: "project-1", worktree_path: "/tmp/project" })
+  })
+
   it("creates idempotently and never expands the caller task scope", async () => {
     const service = createMcpMutationService(path)
     const caller = { chatId: "chat-1", permissionMode: "full-access" as const }
@@ -83,6 +153,143 @@ describe("MCP mutation service", () => {
     expect(
       sqlite.prepare("SELECT count(*) count FROM tasks WHERE name = 'Follow-up'").get(),
     ).toEqual({ count: 1 })
+  })
+
+  it("keeps a chat across turns, freezes overrides on the run and returns only visible replies", async () => {
+    const caller = { chatId: "chat-1", permissionMode: "full-access" as const }
+    const service = createMcpMutationService(path)
+    const read = createMcpReadService({
+      get: (sql, params) =>
+        sqlite.prepare(sql).get(...params) as Record<string, unknown> | undefined,
+      all: (sql, params) => sqlite.prepare(sql).all(...params) as Record<string, unknown>[],
+    })
+    const created = await service.invoke("create_chat", caller, {
+      name: "Two turns",
+      scope: "task",
+      taskId: "task-1",
+      harness: "codex",
+      model: "sol",
+      reasoningEffort: "high",
+    })
+    if (!created.ok) throw new Error(created.error.message)
+    const chatId = String(created.data.id)
+    const request = { chatId, initialPrompt: "First turn", idempotencyKey: "first" }
+    const first = await service.invoke("launch_run", caller, request)
+    if (!first.ok) throw new Error(first.error.message)
+    expect(
+      await service.invoke("update_chat_settings", caller, { chatId, model: "changed" }),
+    ).toMatchObject({ error: { code: "conflict" } })
+    await drainPendingAgentRuns(
+      path,
+      async (run) => {
+        expect(run).toMatchObject({
+          chatId,
+          model: "sol",
+          reasoningEffort: "high",
+          runtimeLaunch: { controls: { modelEffort: "high" } },
+        })
+        sqlite
+          .prepare("UPDATE agent_runs SET status='success',completed_at=unixepoch() WHERE id=?")
+          .run(run.runId)
+        sqlite
+          .prepare("UPDATE sub_chats SET session_id='old-session',messages=? WHERE chat_id=?")
+          .run(
+            JSON.stringify([
+              { id: "u1", role: "user", parts: [{ type: "text", text: "First turn" }] },
+              {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                  { type: "text", text: "First reply" },
+                  { type: "reasoning", text: "hidden" },
+                  { type: "tool-lookup", output: "private output" },
+                ],
+              },
+            ]),
+            chatId,
+          )
+      },
+      { waitForCompletion: true },
+    )
+    expect(
+      await service.invoke("update_chat_settings", caller, {
+        chatId,
+        harness: "claude-code",
+        model: "sonnet",
+        reasoningEffort: "medium",
+        chatMode: "plan",
+      }),
+    ).toMatchObject({ ok: true })
+    expect(
+      sqlite
+        .prepare("SELECT session_id, needs_provider_handoff FROM sub_chats WHERE chat_id=?")
+        .get(chatId),
+    ).toEqual({ session_id: null, needs_provider_handoff: 1 })
+    const turn = {
+      chatId,
+      idempotencyKey: "second",
+      initialPrompt: "Second turn",
+      model: "opus",
+      reasoningEffort: "max",
+    }
+    const second = await service.invoke("launch_run", caller, turn)
+    if (!second.ok) throw new Error(second.error.message)
+    expect(
+      await service.invoke("launch_run", caller, { ...turn, reasoningEffort: "low" }),
+    ).toMatchObject({ ok: false, error: { code: "invalid-input" } })
+    expect(await service.invoke("launch_run", caller, request)).toMatchObject({
+      ok: true,
+      data: { created: false, runId: first.data.runId },
+    })
+    await drainPendingAgentRuns(
+      path,
+      async (run) => {
+        expect(run).toMatchObject({
+          chatId,
+          harness: "claude-code",
+          model: "opus",
+          reasoningEffort: "max",
+          permissionMode: "read-only",
+          runtimeLaunch: { controls: { modelEffort: "max" } },
+        })
+      },
+      { waitForCompletion: true },
+    )
+    const page = read.invoke("read_chat", caller, { chatId, limit: 2 })
+    expect(page).toMatchObject({
+      chat: { model: "sonnet", reasoningEffort: "medium" },
+      items: [
+        { id: "a1", text: "First reply", tools: ["lookup"] },
+        { id: "mcp-second", text: "Second turn" },
+      ],
+      nextCursor: expect.any(String),
+    })
+    expect(JSON.stringify(page)).not.toMatch(/hidden|private output/)
+    expect(
+      read.invoke("read_messages", caller, {
+        chatId,
+        limit: 1,
+        cursor: (page as { nextCursor: string }).nextCursor,
+      }),
+    ).toMatchObject({ items: [{ id: "u1" }], nextCursor: null })
+    expect(read.invoke("read_run", caller, { runId: second.data.runId })).toMatchObject({
+      status: "running",
+      model: "opus",
+      reasoningEffort: "max",
+    })
+    expect(() => read.invoke("read_chat", caller, { chatId: "chat-project-target" })).toThrow(
+      "not-found",
+    )
+    sqlite
+      .prepare("UPDATE agent_runs SET status='success',completed_at=unixepoch() WHERE id=?")
+      .run(second.data.runId)
+    expect(
+      await service.invoke(
+        "update_chat_settings",
+        { ...caller, permissionMode: "auto-edit-project-only" },
+        { chatId, permissionMode: "full-access" },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "permission-denied" } })
   })
 
   it("stores MCP-created chat timestamps in Drizzle's Unix-second format", async () => {

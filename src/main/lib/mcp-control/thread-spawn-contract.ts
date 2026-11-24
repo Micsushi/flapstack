@@ -1,3 +1,4 @@
+import { REASONING_EFFORTS } from "../../../shared/model-catalog"
 import { z } from "zod"
 import { permissionModes } from "../permissions"
 import { AGENT_HARNESSES } from "../../../shared/harness-types"
@@ -7,6 +8,7 @@ import {
 } from "../../../shared/permission-capabilities"
 
 const identifierSchema = z.string().trim().min(1).max(200)
+export const reasoningEffortSchema = z.enum(REASONING_EFFORTS)
 const supportedThreadSpawnHarnessSchema = z.enum(AGENT_HARNESSES)
 export const threadSpawnScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("global") }).strict(),
@@ -46,6 +48,7 @@ export const threadSpawnLaunchSchema = z
 export const threadSpawnRequestSchema = z
   .object({
     targetHarness: supportedThreadSpawnHarnessSchema,
+    reasoningEffort: reasoningEffortSchema.optional(),
     model: z.string().trim().min(1).max(200).optional(),
     scope: threadSpawnScopeSchema,
     permission: threadSpawnPermissionSchema,
@@ -79,13 +82,14 @@ export type ThreadSpawnContractError = {
 export type ThreadSpawnPlan = {
   targetHarness: z.infer<typeof supportedThreadSpawnHarnessSchema>
   model?: string
+  reasoningEffort?: z.infer<typeof reasoningEffortSchema>
   scope: ThreadSpawnScope
   permission: ThreadSpawnPermission
   worktree: ThreadSpawnWorktree
   launch: { requested: boolean; initialPrompt?: string }
   lineage: {
-    initiatorChatId: string
-    parentChatId: string
+    initiatorChatId: string | null
+    parentChatId: string | null
     parentRunId?: string
     ancestorChatIds: string[]
   }
@@ -117,15 +121,25 @@ export function prepareThreadSpawn(
     return invalid("invalid-input", `${request.data.targetHarness} threads require a model.`)
   }
 
-  const caller = threadSpawnCallerSchema.safeParse(callerInput)
-  if (!caller.success) return invalid("invalid-caller", caller.error.issues[0]?.message)
-
-  if (request.data.targetHarness === caller.data.harness) {
-    return invalid("forbidden-target", "Thread spawning requires a different target harness.")
+  let lineage: ThreadSpawnPlan["lineage"] = {
+    parentChatId: null,
+    initiatorChatId: null,
+    ancestorChatIds: [],
   }
-
-  const lineageError = validateCallerLineage(caller.data)
-  if (lineageError) return invalid("forbidden-loop", lineageError)
+  if (callerInput !== null) {
+    const caller = threadSpawnCallerSchema.safeParse(callerInput)
+    if (!caller.success) return invalid("invalid-caller", caller.error.issues[0]?.message)
+    const lineageError = validateCallerLineage(caller.data)
+    if (lineageError) return invalid("forbidden-loop", lineageError)
+    lineage = {
+      initiatorChatId: caller.data.initiatorChatId,
+      parentChatId: caller.data.chatId,
+      ...(caller.data.runId ? { parentRunId: caller.data.runId } : {}),
+      ancestorChatIds: [...caller.data.ancestorChatIds, caller.data.chatId],
+    }
+  } else if (request.data.worktree.strategy === "inherit") {
+    return invalid("invalid-input", "An external caller has no parent worktree to inherit.")
+  }
 
   const operations: ("create-thread" | "launch-run")[] = ["create-thread"]
   if (request.data.launch) operations.push("launch-run")
@@ -135,18 +149,14 @@ export function prepareThreadSpawn(
     plan: {
       targetHarness: request.data.targetHarness,
       ...(request.data.model ? { model: request.data.model } : {}),
+      ...(request.data.reasoningEffort ? { reasoningEffort: request.data.reasoningEffort } : {}),
       scope: request.data.scope,
       permission: request.data.permission,
       worktree: request.data.worktree,
       launch: request.data.launch
         ? { requested: true, initialPrompt: request.data.launch.initialPrompt }
         : { requested: false },
-      lineage: {
-        initiatorChatId: caller.data.initiatorChatId,
-        parentChatId: caller.data.chatId,
-        ...(caller.data.runId ? { parentRunId: caller.data.runId } : {}),
-        ancestorChatIds: [...caller.data.ancestorChatIds, caller.data.chatId],
-      },
+      lineage,
       approval: {
         required: true,
         operations,

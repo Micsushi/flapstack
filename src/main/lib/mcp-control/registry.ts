@@ -1,3 +1,4 @@
+import { requiresProjectApproval } from "./project-control-contract"
 import { z } from "zod"
 import { liveControlTools } from "./live-control-contract"
 import { randomUUID } from "node:crypto"
@@ -105,6 +106,48 @@ export const mcpControlTools: McpControlTool[] = [
     name: "list_chats",
     description: "List caller-visible chats.",
     tier: 0,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "list_providers",
+    description: "List configured harnesses and their live catalog availability.",
+    tier: 0,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "list_models",
+    description: "Discover provider model IDs and supported effort levels.",
+    tier: 0,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "read_chat",
+    description: "Read a visible chat, its settings and bounded conversation history.",
+    tier: 0,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "read_messages",
+    description: "Read a page of visible conversation messages.",
+    tier: 0,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "read_run",
+    description: "Read the status and activity summary of a visible run.",
+    tier: 0,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "update_chat_settings",
+    description: "Set the provider, model, effort, mode or permissions for subsequent turns.",
+    tier: 3,
     requiredCapabilities: [],
     status: "implemented",
   },
@@ -236,7 +279,7 @@ export const mcpControlTools: McpControlTool[] = [
   },
   {
     name: "spawn_thread",
-    description: "Create and optionally launch a thread for another supported harness.",
+    description: "Create and optionally launch a new thread on a supported harness.",
     tier: 3,
     requiredCapabilities: ["subagents", "shell"],
     status: "implemented",
@@ -249,8 +292,47 @@ export const mcpControlTools: McpControlTool[] = [
     status: "implemented",
   },
   {
+    name: "create_project",
+    description:
+      "Register an existing local folder as a project. Reopening the same folder returns its project ID.",
+    tier: 2,
+    requiredCapabilities: ["projectWrite"],
+    status: "implemented",
+  },
+  {
+    name: "attach_record_task_chat",
+    description:
+      "Attach an existing project Chat to a canonical task at its current Records revision.",
+    tier: 2,
+    requiredCapabilities: ["projectWrite"],
+    status: "implemented",
+  },
+  {
+    name: "detach_record_task_chat",
+    description: "Remove the exact canonical task link from a Chat.",
+    tier: 2,
+    requiredCapabilities: ["projectWrite"],
+    status: "implemented",
+  },
+  {
+    name: "preview_record_task_worktree",
+    description: "Preview the branch and worktree for a claimed canonical task.",
+    tier: 1,
+    requiredCapabilities: [],
+    status: "implemented",
+  },
+  {
+    name: "open_record_task_worktree",
+    description:
+      "Open or create a claimed task's reviewed worktree Chat using the current preview.",
+    tier: 3,
+    requiredCapabilities: ["projectWrite", "shell"],
+    status: "implemented",
+  },
+  {
     name: "create_task",
-    description: "Create a new task.",
+    description:
+      "Create a local task or a canonical task with an explicit Records destination and request ID.",
     tier: 1,
     requiredCapabilities: [],
     status: "implemented",
@@ -522,7 +604,8 @@ export async function invokeMcpControlTool(
     return response
   }
 
-  if (initialGate.decision === "approval-required") {
+  const exactProjectApproval = requiresProjectApproval(tool.name, trustedCaller.caller, input)
+  if (initialGate.decision === "approval-required" || exactProjectApproval) {
     const approvals = dependencies.approvals
     if (!approvals) {
       const response = denied("Approval lifecycle is unavailable.")
@@ -553,7 +636,7 @@ export async function invokeMcpControlTool(
       invocationId,
       caller: trustedCaller.caller,
       toolName: tool.name,
-      tier: tool.tier,
+      tier: exactProjectApproval ? 3 : tool.tier,
       input,
     })
     const decision = await wait.decision

@@ -83,13 +83,49 @@ describe("MCP cross-harness thread spawn service", () => {
     approvals.shutdown()
   })
 
+  it("creates a parentless external Chat and keeps real same-harness child lineage", async () => {
+    const service = createMcpMutationService(path)
+    const request = {
+      targetHarness: "codex",
+      scope: { kind: "task", projectId: "project-1", taskId: "task-1" },
+      permission: { mode: "read-only" },
+      worktree: { strategy: "none" },
+    }
+    const external = await service.invoke(
+      "spawn_thread",
+      {
+        callerKind: "external-owner",
+        chatId: "external-owner:grant",
+        permissionMode: "full-access",
+      },
+      request,
+    )
+    if (!external.ok) throw new Error(external.error.message)
+    const { chatId } = external.data as { chatId: string }
+    expect(
+      sqlite.prepare("SELECT parent_chat_id,initiator_chat_id FROM chats WHERE id=?").get(chatId),
+    ).toEqual({ parent_chat_id: null, initiator_chat_id: null })
+    const child = await service.invoke(
+      "spawn_thread",
+      { chatId, permissionMode: "full-access" },
+      request,
+    )
+    expect(child).toMatchObject({
+      ok: true,
+      data: {
+        lineage: { parentChatId: chatId, initiatorChatId: chatId, ancestorChatIds: [chatId] },
+      },
+    })
+  })
+
   it("creates durable Codex-to-Claude and Claude-to-Codex threads with resolved lineage", async () => {
     const service = createMcpMutationService(path)
     const codexToClaude = await service.invoke(
       "spawn_thread",
-      { chatId: "codex-root" },
+      { chatId: "codex-root", permissionMode: "full-access" },
       {
         targetHarness: "claude-code",
+        reasoningEffort: "medium",
         scope: { kind: "task", projectId: "project-1", taskId: "task-1" },
         permission: { mode: "full-access" },
         worktree: { strategy: "inherit" },
@@ -98,7 +134,7 @@ describe("MCP cross-harness thread spawn service", () => {
     )
     const claudeToCodex = await service.invoke(
       "spawn_thread",
-      { chatId: "claude-root" },
+      { chatId: "claude-root", permissionMode: "full-access" },
       {
         targetHarness: "codex",
         scope: { kind: "task", projectId: "project-1", taskId: "task-1" },
@@ -110,6 +146,16 @@ describe("MCP cross-harness thread spawn service", () => {
 
     if (!codexToClaude.ok) throw new Error(codexToClaude.error.message)
     if (!claudeToCodex.ok) throw new Error(claudeToCodex.error.message)
+
+    expect(
+      sqlite
+        .prepare(
+          `SELECT r.reasoning_effort run, c.reasoning_effort chat, s.reasoning_effort conversation,
+      json_extract(r.runtime_control_snapshot,'$.modelEffort') frozen FROM agent_runs r JOIN chats c ON c.id=r.chat_id
+      JOIN sub_chats s ON s.id=r.sub_chat_id WHERE r.id=?`,
+        )
+        .get(codexToClaude.data.runId),
+    ).toEqual({ run: "medium", chat: "medium", conversation: "medium", frozen: "medium" })
 
     expect(codexToClaude).toMatchObject({ ok: true, data: { launch: { status: "pending" } } })
     expect(claudeToCodex).toMatchObject({ ok: true, data: { launch: { status: "pending" } } })
@@ -159,7 +205,7 @@ describe("MCP cross-harness thread spawn service", () => {
   it("creates and queues an API-provider child from Cursor with its selected model", async () => {
     const result = await createMcpMutationService(path).invoke(
       "spawn_thread",
-      { chatId: "cursor-root" },
+      { chatId: "cursor-root", permissionMode: "full-access" },
       {
         targetHarness: "openrouter",
         model: "anthropic/claude-sonnet-4",
@@ -243,7 +289,7 @@ describe("MCP cross-harness thread spawn service", () => {
   it("fails an interrupted direct MCP run without replay when no recovery authority exists", async () => {
     const result = await createMcpMutationService(path).invoke(
       "spawn_thread",
-      { chatId: "codex-root" },
+      { chatId: "codex-root", permissionMode: "full-access" },
       {
         targetHarness: "claude-code",
         scope: { kind: "task", projectId: "project-1", taskId: "task-1" },

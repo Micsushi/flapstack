@@ -1,4 +1,10 @@
 import type Database from "better-sqlite3"
+import { AgentProfileChatBindingService } from "../agent-profiles/chat-binding"
+import { drizzle } from "drizzle-orm/better-sqlite3"
+import * as dbSchema from "../db/schema"
+import { registerProjectDirectory } from "../projects/register-project"
+import { projectActionSchemas } from "./project-control-contract"
+import { moveStoredChat } from "../projects/move-chat"
 import { projectRecordsEnabled } from "../project-records/mode"
 import { openAppDatabase } from "../db/access"
 import { randomUUID } from "node:crypto"
@@ -8,7 +14,13 @@ import { z } from "zod"
 import { projectVaultSectionIds } from "../project-vaults/registry"
 import { readFileInsideRoot, writeFileInsideRoot } from "../path-safety"
 import { assertRegisteredWorktree } from "../git/security/path-validation"
-import { getPermissionPreferences } from "../permissions"
+import { mcpTargetPermissionAllowed } from "./permission-ceiling"
+import { CHAT_MODES, normalizeChatMode, resolveChatModePermission } from "../../../shared/chat-mode"
+import {
+  customPermissionCapabilitiesSchema,
+  parseStoredCustomPermissionCapabilities,
+} from "../../../shared/permission-capabilities"
+import { getPermissionPreferences, parsePermissionMode, permissionModes } from "../permissions"
 import { nowEpochSeconds } from "../db/timestamps"
 import { createOrchestrationInputSchema } from "../../../shared/agent-orchestration"
 import {
@@ -17,6 +29,7 @@ import {
 } from "../agent-orchestration/service"
 import {
   prepareThreadSpawn,
+  reasoningEffortSchema,
   threadSpawnRequestSchema,
   type ThreadSpawnPlan,
 } from "./thread-spawn-contract"
@@ -58,20 +71,30 @@ function validateChatDestination(input: {
 }
 
 const schemas = {
+  ...projectActionSchemas,
   spawn_thread: threadSpawnRequestSchema,
-  orchestrate_task: createOrchestrationInputSchema,
+  orchestrate_task: createOrchestrationInputSchema.partial({ initiatingChatId: true }),
   create_chat: z
     .object({
       name,
       scope: z.enum(["global", "project", "task"]),
       projectId: id.optional(),
       taskId: id.optional(),
-      harness: z.string().trim().min(1).max(80).optional(),
-      model: z.string().trim().max(200).optional(),
+      harness: z.enum(AGENT_HARNESSES).optional(),
+      model: name.optional(),
+      reasoningEffort: reasoningEffortSchema.optional(),
     })
     .strict(),
-  create_task: z
-    .object({ projectId: id.optional(), name, description: z.string().max(20_000).optional() })
+  update_chat_settings: z
+    .object({
+      chatId: id,
+      harness: z.enum(AGENT_HARNESSES).optional(),
+      model: name.nullable().optional(),
+      reasoningEffort: reasoningEffortSchema.nullable().optional(),
+      chatMode: z.enum(CHAT_MODES).optional(),
+      permissionMode: z.enum(permissionModes).optional(),
+      customPermissions: customPermissionCapabilitiesSchema.optional(),
+    })
     .strict(),
   add_attachment: z
     .object({
@@ -113,6 +136,8 @@ const schemas = {
   launch_run: z
     .object({
       chatId: id,
+      model: name.optional(),
+      reasoningEffort: reasoningEffortSchema.optional(),
       initialPrompt: z.string().trim().min(1).max(100_000),
       idempotencyKey: id,
       vaultContextSectionIds: z.array(z.enum(projectVaultSectionIds)).optional(),
@@ -160,7 +185,7 @@ export function createMcpMutationService(
       const input = schema.safeParse(rawInput)
       if (!input.success)
         return fail("invalid-input", input.error.issues[0]?.message ?? "Invalid input.")
-      if (operation === "create_task" && projectRecordsEnabled()) {
+      if (operation === "create_task" && (projectRecordsEnabled() || "records" in input.data)) {
         return refuseUnboundRecordsCaller()
       }
       if (
@@ -174,8 +199,39 @@ export function createMcpMutationService(
         db.pragma("busy_timeout = 5000")
         const scope = callerScope(db, caller)
         switch (operation) {
+          case "create_project": {
+            if (caller.callerKind !== "external-owner" && !context?.desktopApproved)
+              return fail("out-of-scope", "Registering another folder requires desktop approval.")
+            const request = input.data as z.infer<typeof schemas.create_project>
+            if (!isAbsolute(request.path))
+              return fail("invalid-input", "Select an absolute local folder path.")
+            const { project, created } = await registerProjectDirectory(
+              drizzle(db, { schema: dbSchema }),
+              request.path,
+              request.name,
+            )
+            return {
+              ok: true,
+              data: {
+                id: project.id,
+                name: project.name,
+                path: project.path,
+                gitProvider: project.gitProvider,
+                archived: !!project.archivedAt,
+                created,
+              },
+            }
+          }
           case "create_task":
-            return createTask(db, scope, input.data as z.infer<typeof schemas.create_task>)
+            return db
+              .transaction(() =>
+                createTask(
+                  db,
+                  callerScope(db, caller),
+                  input.data as z.infer<typeof schemas.create_task>,
+                ),
+              )
+              .immediate()
           case "spawn_thread":
             return await spawnThread(
               db,
@@ -184,12 +240,33 @@ export function createMcpMutationService(
             )
           case "orchestrate_task":
             return orchestrateTask(
+              db,
               databasePath,
+              scope,
               caller,
-              input.data as z.infer<typeof createOrchestrationInputSchema>,
+              input.data as z.infer<typeof schemas.orchestrate_task>,
             )
           case "create_chat":
-            return createChat(db, scope, input.data as z.infer<typeof schemas.create_chat>)
+            return db
+              .transaction(() =>
+                createChat(
+                  db,
+                  callerScope(db, caller),
+                  input.data as z.infer<typeof schemas.create_chat>,
+                ),
+              )
+              .immediate()
+          case "update_chat_settings":
+            return db
+              .transaction(() =>
+                updateChatSettings(
+                  db,
+                  callerScope(db, caller),
+                  caller,
+                  input.data as z.infer<typeof schemas.update_chat_settings>,
+                ),
+              )
+              .immediate()
           case "add_attachment":
             return addAttachment(db, scope, input.data as z.infer<typeof schemas.add_attachment>)
           case "request_visual_capture":
@@ -211,7 +288,16 @@ export function createMcpMutationService(
           case "rename_item":
             return renameItem(db, scope, input.data as z.infer<typeof schemas.rename_item>)
           case "move_chat":
-            return moveChat(db, scope, input.data as z.infer<typeof schemas.move_chat>)
+            return db
+              .transaction(() =>
+                moveChat(
+                  db,
+                  callerScope(db, caller),
+                  input.data as z.infer<typeof schemas.move_chat>,
+                  context?.desktopApproved === true,
+                ),
+              )
+              .immediate()
           case "pin_item":
             return pinItem(db, scope, input.data as z.infer<typeof schemas.pin_item>)
           case "archive_item":
@@ -225,7 +311,11 @@ export function createMcpMutationService(
               input.data as z.infer<typeof schemas.write_attachment_to_worktree>,
             )
           case "launch_run":
-            return launchRun(db, scope, input.data as z.infer<typeof schemas.launch_run>)
+            return db
+              .transaction(() =>
+                launchRun(db, scope, caller, input.data as z.infer<typeof schemas.launch_run>),
+              )
+              .immediate()
           case "wait_for_chats":
             return waitForChats(
               db,
@@ -376,23 +466,226 @@ function visualArtifactRootForDatabase(databasePath: string): string {
 }
 
 function orchestrateTask(
+  db: Database.Database,
   databasePath: string,
+  scope: Scope,
   caller: McpCallerIdentity,
-  input: z.infer<typeof createOrchestrationInputSchema>,
+  input: z.infer<typeof schemas.orchestrate_task>,
 ): McpControlResponse {
+  if (
+    caller.callerKind !== "external-owner" &&
+    input.initiatingChatId &&
+    input.initiatingChatId !== caller.chatId
+  )
+    return fail("stale-caller", "The initiating chat must match the trusted MCP caller.")
+  if (
+    input.agents.some(
+      (agent) => !mcpTargetPermissionAllowed(caller, agent.permissionMode, agent.customPermissions),
+    )
+  )
+    return fail(
+      "permission-denied",
+      "An orchestration agent requests permissions beyond the caller's grant.",
+    )
+  const external = caller.callerKind === "external-owner"
+  const needsCoordinator = scope.kind === "global" && (!external || !input.initiatingChatId)
+  const project = needsCoordinator
+    ? (db
+        .prepare(
+          "SELECT default_permission_mode,default_custom_permissions FROM projects WHERE id=? AND archived_at IS NULL",
+        )
+        .get(input.projectId) as Row | undefined)
+    : undefined
+  if (needsCoordinator && !project) return fail("stale-target", "Project is missing or archived.")
+  const inherit =
+    project &&
+    mcpTargetPermissionAllowed(
+      caller,
+      project.default_permission_mode,
+      project.default_custom_permissions,
+    )
+  const createCoordinator = needsCoordinator
+    ? {
+        permissionMode: inherit
+          ? String(project.default_permission_mode)
+          : (caller.permissionMode ?? "read-only"),
+        customPermissions: inherit
+          ? stringOrNull(project.default_custom_permissions)
+          : caller.customPermissions
+            ? JSON.stringify(caller.customPermissions)
+            : null,
+        ...(external ? {} : { parentChatId: caller.chatId, parentRunId: caller.runId }),
+      }
+    : undefined
   return {
     ok: true,
-    data: createAgentOrchestrationService(databasePath).create(input, caller.chatId),
+    data: createAgentOrchestrationService(databasePath).create(
+      {
+        ...input,
+        initiatingChatId: needsCoordinator
+          ? randomUUID()
+          : (input.initiatingChatId ?? caller.chatId),
+      },
+      external || needsCoordinator ? undefined : caller.chatId,
+      { createCoordinator },
+    ),
+  }
+}
+
+function updateChatSettings(
+  db: Database.Database,
+  scope: Scope,
+  caller: McpCallerIdentity,
+  input: z.infer<typeof schemas.update_chat_settings>,
+): McpControlResponse {
+  const chat = target(db, scope, "chat", input.chatId)
+  if (chat.archived_at != null) return fail("stale-target", "Chat is archived.")
+  if (Object.keys(input).length === 1)
+    return fail("invalid-input", "Choose at least one chat setting.")
+  const sub = db
+    .prepare("SELECT * FROM sub_chats WHERE chat_id = ? ORDER BY created_at, id LIMIT 1")
+    .get(input.chatId) as Row | undefined
+  if (!sub) return fail("stale-target", "Chat conversation is missing.")
+  if (
+    db
+      .prepare("SELECT 1 FROM agent_runs WHERE chat_id = ? AND status IN ('running','pending')")
+      .get(input.chatId)
+  ) {
+    return fail(
+      "conflict",
+      "Wait for this chat's current and queued turns to finish before changing settings.",
+    )
+  }
+  if (input.customPermissions && input.permissionMode !== "custom") {
+    return fail("invalid-input", "Custom capabilities require custom permission mode.")
+  }
+  const permission = input.permissionMode ?? sub.permission_mode ?? chat.permission_mode ?? null
+  const custom =
+    input.customPermissions ??
+    parseStoredCustomPermissionCapabilities(
+      typeof chat.custom_permissions === "string" ? chat.custom_permissions : null,
+    )
+  if (permission === "custom" && !custom)
+    return fail("invalid-input", "Supply custom permission capabilities.")
+  if (
+    !mcpTargetPermissionAllowed(
+      caller,
+      resolveChatModePermission(
+        normalizeChatMode(input.chatMode ?? sub.mode),
+        parsePermissionMode(permission) ?? getPermissionPreferences().globalDefault,
+      ),
+      custom,
+    )
+  ) {
+    return fail("permission-denied", "The requested chat settings exceed the caller's permissions.")
+  }
+  if (
+    (input.permissionMode || input.customPermissions) &&
+    !mcpTargetPermissionAllowed(caller, permission, custom)
+  ) {
+    return fail("permission-denied", "The stored permission mode exceeds the caller's permissions.")
+  }
+  const previousHarness = sub.harness ?? chat.harness
+  const harness = input.harness ?? previousHarness ?? null
+  const changedHarness = harness !== previousHarness
+  const model =
+    input.model !== undefined
+      ? input.model
+      : changedHarness
+        ? null
+        : (sub.model ?? chat.model ?? null)
+  const effort =
+    input.reasoningEffort !== undefined
+      ? input.reasoningEffort
+      : changedHarness
+        ? null
+        : (sub.reasoning_effort ?? chat.reasoning_effort ?? null)
+  const binding = new AgentProfileChatBindingService(db).get(input.chatId)?.snapshot.capability
+  if (
+    binding &&
+    ((input.harness && input.harness !== binding.harness) ||
+      (input.model !== undefined &&
+        binding.modelPreference &&
+        input.model !== binding.modelPreference) ||
+      (input.reasoningEffort !== undefined &&
+        binding.reasoningEffort &&
+        input.reasoningEffort !== binding.reasoningEffort) ||
+      input.permissionMode ||
+      input.customPermissions)
+  ) {
+    return fail(
+      "permission-denied",
+      "The selected settings are fixed by this chat's bound Agent Profile.",
+    )
+  }
+  db.prepare(
+    "UPDATE chats SET harness = ?, model = ?, reasoning_effort = ?, permission_mode = ?, custom_permissions = ?, runtime_preference = CASE WHEN ? THEN NULL ELSE runtime_preference END, updated_at = unixepoch() WHERE id = ?",
+  ).run(
+    harness,
+    model,
+    effort,
+    permission,
+    permission === "custom" ? JSON.stringify(custom) : null,
+    Number(changedHarness),
+    input.chatId,
+  )
+  db.prepare(
+    "UPDATE sub_chats SET harness = ?, model = ?, reasoning_effort = ?, permission_mode = ?, mode = ?, session_id = CASE WHEN ? THEN NULL ELSE session_id END, needs_provider_handoff = CASE WHEN ? THEN 1 ELSE needs_provider_handoff END, updated_at = unixepoch() WHERE id = ?",
+  ).run(
+    harness,
+    model,
+    effort,
+    permission,
+    input.chatMode ?? sub.mode,
+    Number(changedHarness),
+    Number(changedHarness),
+    sub.id,
+  )
+  return {
+    ok: true,
+    data: {
+      chatId: input.chatId,
+      harness,
+      model,
+      reasoningEffort: effort,
+      permissionMode: permission,
+      chatMode: input.chatMode ?? sub.mode,
+    },
   }
 }
 
 function launchRun(
   db: Database.Database,
   scope: Scope,
+  caller: McpCallerIdentity,
   input: z.infer<typeof schemas.launch_run>,
 ): McpControlResponse {
   target(db, scope, "chat", input.chatId)
-  const queued = queueChatRun(db, input)
+  // Internal service callers may supply just a chat ID. A run's grant always wins.
+  if (!caller.permissionMode) {
+    const source = (
+      caller.runId
+        ? db
+            .prepare(
+              "SELECT permission_mode, custom_permissions FROM agent_runs WHERE id=? AND chat_id=? AND status='running'",
+            )
+            .get(caller.runId, caller.chatId)
+        : db
+            .prepare(
+              "SELECT permission_mode, custom_permissions FROM chats WHERE id=? AND archived_at IS NULL",
+            )
+            .get(caller.chatId)
+    ) as Row | undefined
+    caller = {
+      ...caller,
+      permissionMode: parsePermissionMode(source?.permission_mode) ?? undefined,
+      customPermissions:
+        parseStoredCustomPermissionCapabilities(
+          typeof source?.custom_permissions === "string" ? source.custom_permissions : null,
+        ) ?? undefined,
+    }
+  }
+  const queued = queueChatRun(db, input, caller)
   if (!queued.ok) return fail(queued.code, queued.message)
   return {
     ok: true,
@@ -410,6 +703,11 @@ function waitForChats(
   caller: McpCallerIdentity,
   input: z.infer<typeof schemas.wait_for_chats>,
 ): McpControlResponse {
+  if (caller.callerKind === "external-owner")
+    return fail(
+      "invalid-input",
+      "Only a Flapstack Chat can suspend and resume. Poll read_run or read_chat from an external harness.",
+    )
   for (const chatId of new Set(input.targetChatIds)) target(db, scope, "chat", chatId)
   const registered = registerChatWait(db, {
     waiterChatId: caller.chatId,
@@ -433,6 +731,8 @@ function waitForChats(
 
 type Scope = { chatId: string; projectId: string | null; taskId: string | null; kind: string }
 function callerScope(db: Database.Database, caller: McpCallerIdentity): Scope {
+  if (caller.callerKind === "external-owner")
+    return { kind: "global", projectId: null, taskId: null, chatId: caller.chatId }
   const row = db
     .prepare(
       `SELECT c.id, c.scope, c.project_id, c.task_id, p.id valid_project_id,
@@ -580,7 +880,7 @@ function createChat(
   const chatId = randomUUID()
   const now = nowEpochSeconds()
   db.prepare(
-    "INSERT INTO chats (id, name, scope, project_id, task_id, permission_mode, custom_permissions, mcp_exposure_enabled, harness, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
+    "INSERT INTO chats (id, name, scope, project_id, task_id, permission_mode, custom_permissions, mcp_exposure_enabled, harness, model, reasoning_effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
   ).run(
     chatId,
     input.name,
@@ -591,12 +891,22 @@ function createChat(
     customPermissions,
     input.harness ?? null,
     input.model ?? null,
+    input.reasoningEffort ?? null,
     now,
     now,
   )
   db.prepare(
-    "INSERT INTO sub_chats (id, chat_id, harness, model, permission_mode, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '[]', ?, ?)",
-  ).run(randomUUID(), chatId, input.harness ?? null, input.model ?? null, permissionMode, now, now)
+    "INSERT INTO sub_chats (id, chat_id, harness, model, reasoning_effort, permission_mode, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?)",
+  ).run(
+    randomUUID(),
+    chatId,
+    input.harness ?? null,
+    input.model ?? null,
+    input.reasoningEffort ?? null,
+    permissionMode,
+    now,
+    now,
+  )
   return { ok: true, data: { id: chatId, created: true } }
 }
 
@@ -612,6 +922,17 @@ async function spawnThread(
   caller: McpCallerIdentity,
   request: z.infer<typeof threadSpawnRequestSchema>,
 ): Promise<McpControlResponse> {
+  if (
+    !mcpTargetPermissionAllowed(
+      caller,
+      request.permission.mode,
+      request.permission.customPermissions,
+    )
+  )
+    return fail(
+      "permission-denied",
+      "The new thread requests permissions beyond the caller's grant.",
+    )
   const callerRow = db
     .prepare(
       `SELECT id, harness, parent_chat_id, initiator_chat_id, ancestor_chat_ids
@@ -619,22 +940,30 @@ async function spawnThread(
     )
     .get(caller.chatId) as Row | undefined
   const harness = callerRow && typeof callerRow.harness === "string" ? callerRow.harness : null
-  if (!AGENT_HARNESSES.includes(harness as AgentHarness)) {
+  if (
+    caller.callerKind !== "external-owner" &&
+    !AGENT_HARNESSES.includes(harness as AgentHarness)
+  ) {
     return fail("invalid-caller", "Caller is not a supported spawned-thread harness.")
   }
 
   const ancestors = parseAncestorChatIds(callerRow?.ancestor_chat_ids)
   if (!ancestors) return fail("forbidden-loop", "Caller has invalid durable lineage.")
-  const contract = prepareThreadSpawn(request, {
-    harness: harness as AgentHarness,
-    chatId: caller.chatId,
-    ...(caller.runId ? { runId: caller.runId } : {}),
-    initiatorChatId:
-      typeof callerRow?.initiator_chat_id === "string"
-        ? callerRow.initiator_chat_id
-        : caller.chatId,
-    ancestorChatIds: ancestors,
-  })
+  const contract = prepareThreadSpawn(
+    request,
+    caller.callerKind === "external-owner"
+      ? null
+      : {
+          harness: harness as AgentHarness,
+          chatId: caller.chatId,
+          ...(caller.runId ? { runId: caller.runId } : {}),
+          initiatorChatId:
+            typeof callerRow?.initiator_chat_id === "string"
+              ? callerRow.initiator_chat_id
+              : caller.chatId,
+          ancestorChatIds: ancestors,
+        },
+  )
   if (!contract.ok) return fail(contract.error.code, contract.error.message)
 
   const resolved = resolveSpawnTarget(db, caller, contract.plan)
@@ -661,10 +990,10 @@ async function spawnThread(
     db.prepare(
       `INSERT INTO chats (
         id, name, scope, project_id, task_id, permission_mode, custom_permissions,
-        mcp_exposure_enabled, harness, model,
+        mcp_exposure_enabled, harness, model, reasoning_effort,
         worktree_path, branch, base_branch, parent_chat_id, initiator_chat_id,
         parent_run_id, ancestor_chat_ids, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       chatId,
       `${contract.plan.targetHarness} thread`,
@@ -677,6 +1006,7 @@ async function spawnThread(
         : null,
       contract.plan.targetHarness,
       contract.plan.model ?? null,
+      contract.plan.reasoningEffort ?? null,
       resolved.worktreePath,
       resolved.branch,
       resolved.baseBranch,
@@ -689,14 +1019,15 @@ async function spawnThread(
     )
     db.prepare(
       `INSERT INTO sub_chats (
-        id, chat_id, harness, model, permission_mode, worktree_path, run_status, messages,
+        id, chat_id, harness, model, reasoning_effort, permission_mode, worktree_path, run_status, messages,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       subChatId,
       chatId,
       contract.plan.targetHarness,
       contract.plan.model ?? null,
+      contract.plan.reasoningEffort ?? null,
       contract.plan.permission.mode,
       resolved.worktreePath,
       runId ? "pending" : null,
@@ -708,6 +1039,8 @@ async function spawnThread(
       const runtimeSnapshot = constructRuntimeSnapshot(db, {
         chatId,
         harness: contract.plan.targetHarness,
+        model: contract.plan.model,
+        controls: { modelEffort: contract.plan.reasoningEffort ?? null },
         permission: runtimePermissionSnapshot(
           contract.plan.permission.mode,
           contract.plan.permission.customPermissions,
@@ -715,19 +1048,20 @@ async function spawnThread(
       })
       db.prepare(
         `INSERT INTO agent_runs (
-          id, chat_id, sub_chat_id, harness, model, permission_mode, custom_permissions, worktree_path,
+          id, chat_id, sub_chat_id, harness, model, reasoning_effort, permission_mode, custom_permissions, worktree_path, turn_overrides,
           prompt_message_id, initial_prompt, runtime_snapshot_version, runtime_preference,
           runtime_preference_source, resolved_runtime, runtime_adapter_version,
           runtime_protocol_version, runtime_capability_snapshot, runtime_control_snapshot,
           provider_account_id, provider_auth_mode, provider_runtime_target,
           provider_credential_revision, status, started_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
       ).run(
         runId,
         chatId,
         subChatId,
         contract.plan.targetHarness,
         contract.plan.model ?? null,
+        contract.plan.reasoningEffort ?? null,
         contract.plan.permission.mode,
         contract.plan.permission.customPermissions
           ? JSON.stringify(contract.plan.permission.customPermissions)
@@ -795,8 +1129,7 @@ function resolveSpawnTarget(
   caller: McpCallerIdentity,
   plan: ThreadSpawnPlan,
 ): ResolvedSpawnTarget | FailedSpawnTarget {
-  const callerScope = callerScopeForSpawn(db, caller.chatId)
-  if (!callerScope) return spawnFail("stale-caller", "Caller chat is stale.")
+  const scope = callerScope(db, caller)
   let projectId: string | null = null
   let taskId: string | null = null
   if (plan.scope.kind === "project") projectId = plan.scope.projectId
@@ -815,9 +1148,9 @@ function resolveSpawnTarget(
       .get(projectId)
     if (!project) return spawnFail("stale-target", "Project is missing or stale.")
   }
-  if (callerScope.taskId && taskId !== callerScope.taskId)
+  if (scope.taskId && taskId !== scope.taskId)
     return spawnFail("out-of-scope", "Thread is outside the caller task scope.")
-  if (callerScope.projectId && projectId !== callerScope.projectId)
+  if (scope.projectId && projectId !== scope.projectId)
     return spawnFail("out-of-scope", "Thread is outside the caller project scope.")
 
   if (plan.worktree.strategy === "none")
@@ -850,22 +1183,6 @@ function resolveSpawnTarget(
     branch: stringOrNull(source.branch),
     baseBranch: stringOrNull(source.base_branch),
   }
-}
-
-function callerScopeForSpawn(db: Database.Database, chatId: string): Scope | null {
-  const row = db
-    .prepare(
-      "SELECT id, scope, project_id, task_id FROM chats WHERE id = ? AND archived_at IS NULL",
-    )
-    .get(chatId) as Row | undefined
-  return row
-    ? {
-        chatId: String(row.id),
-        kind: String(row.scope),
-        projectId: stringOrNull(row.project_id),
-        taskId: stringOrNull(row.task_id),
-      }
-    : null
 }
 
 function spawnFail(code: McpControlErrorCode, message: string): FailedSpawnTarget {
@@ -914,6 +1231,7 @@ function moveChat(
   db: Database.Database,
   scope: Scope,
   input: z.infer<typeof schemas.move_chat>,
+  approved: boolean,
 ): McpControlResponse {
   target(db, scope, "chat", input.id)
   let projectId = input.projectId ?? null
@@ -938,12 +1256,14 @@ function moveChat(
   }
   if (
     (scope.taskId && (input.scope !== "task" || taskId !== scope.taskId)) ||
-    (scope.projectId && projectId !== scope.projectId)
+    (scope.projectId && projectId !== scope.projectId && !approved)
   )
     return fail("out-of-scope", "Move is outside caller scope.")
-  db.prepare(
-    "UPDATE chats SET scope = ?, project_id = ?, task_id = ?, updated_at = unixepoch() WHERE id = ?",
-  ).run(input.scope, projectId, taskId, input.id)
+  moveStoredChat(
+    db,
+    { ...input, projectId: projectId ?? undefined, taskId: taskId ?? undefined },
+    true,
+  )
   return { ok: true, data: { id: input.id, moved: true } }
 }
 function pinItem(
