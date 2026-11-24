@@ -26,6 +26,7 @@ import {
   DEFAULT_CHATGPT_CODEX_MODEL_WITH_REASONING,
   DEFAULT_CODEX_MODEL_WITH_REASONING,
   formatCodexModelForAcp,
+  resolveCodexAcpModel,
 } from "../../../../shared/model-catalog"
 import {
   applyChatModeInstruction,
@@ -77,7 +78,7 @@ import {
   renameProductMcpServerCollisions,
 } from "../../mcp-control/registration"
 import { resolveCodexRuntimeCommand } from "../../agent-runtime/codex/binary"
-import { isOwnerRegistration } from "../../mcp-control/child-registration"
+import { childHarnessEnvironment, isOwnerRegistration } from "../../mcp-control/child-registration"
 import { resolveProviderMcpPermission } from "../../mcp-control/provider-permissions"
 import { fetchMcpTools, fetchMcpToolsStdio, type McpToolInfo } from "../../mcp-auth"
 import { mergeMessagesPreservingSpokenText } from "../../speech/history"
@@ -1382,35 +1383,50 @@ function buildCodexProviderEnv(
     }
   }
 
+  const childEnv = childHarnessEnvironment(env)
   let existingConfig: Record<string, unknown> = {}
   try {
     if (env.CODEX_CONFIG) existingConfig = JSON.parse(env.CODEX_CONFIG)
   } catch {
     existingConfig = {}
   }
+  const inheritedServers = existingConfig?.mcp_servers
   const runConfig = {
     ...existingConfig,
+    ...(inheritedServers && typeof inheritedServers === "object" && !Array.isArray(inheritedServers)
+      ? {
+          mcp_servers: Object.fromEntries(
+            Object.entries(inheritedServers).map(([name, server]) => [
+              name,
+              isOwnerRegistration(name, server) ? { enabled: false } : server,
+            ]),
+          ),
+        }
+      : {}),
     model_reasoning_summary: reasoningEnabled ? "detailed" : "none",
     model_supports_reasoning_summaries: reasoningEnabled,
     show_raw_agent_reasoning: false,
     hide_agent_reasoning: !reasoningEnabled,
-    ...(reasoningEffort ? { model_reasoning_effort: reasoningEffort } : {}),
+    // Compatibility levels are selected against this ACP session's models before prompting.
+    ...(reasoningEffort && !["none", "minimal", "max", "ultra"].includes(reasoningEffort)
+      ? { model_reasoning_effort: reasoningEffort }
+      : {}),
     ...(serviceTier ? { service_tier: serviceTier } : {}),
   }
-  env.CODEX_CONFIG = JSON.stringify(
+  childEnv.CODEX_CONFIG = JSON.stringify(
     extensionLaunchPolicy
       ? applyCodexExtensionPolicyConfig(runConfig, extensionLaunchPolicy)
       : runConfig,
   )
 
-  env.CODEX_PATH = resolveCodexRuntimeCommand()
+  childEnv.CODEX_PATH = resolveCodexRuntimeCommand()
   const apiKey = authConfig?.apiKey?.trim()
   if (!apiKey) {
-    return env
+    return childEnv
   }
 
   return {
-    ...env,
+    ...childEnv,
     CODEX_API_KEY: apiKey,
   }
 }
@@ -1527,6 +1543,7 @@ function getOrCreateProvider(params: {
 
   const provider = createACPProvider({
     command: resolveCodexAcpBinaryPath(),
+    inheritEnvironment: false,
     env: buildCodexProviderEnv(
       params.authConfig,
       params.reasoningEnabled,
@@ -2116,7 +2133,11 @@ export const codexRouter = router({
               modelId: requestedModelId,
               authConfig,
             })
-            const acpModelId = formatCodexModelForAcp(selectedModelId)
+            const requestedEffort = chatProfile?.launch.reasoningEffort ?? input.reasoningEffort
+            const pickerModel = formatCodexModelForAcp(selectedModelId)
+            let acpModelId = requestedEffort
+              ? `${pickerModel.replace(/\[(none|minimal|low|medium|high|xhigh|max|ultra)\]$/, "")}[${requestedEffort}]`
+              : pickerModel
             const metadataModel = selectedModelId
             const persistedRunSnapshot = db
               .select({
@@ -2446,8 +2467,18 @@ export const codexRouter = router({
             }
 
             timing.once("spawn-start")
+            const acpMode = mapCodexAcpModeId(permissionMode)
+            if (/\[(none|minimal|max|ultra)\]$/.test(acpModelId)) {
+              provider.languageModel(undefined, acpMode)
+              const session = await provider.initSession()
+              acpModelId = resolveCodexAcpModel(
+                acpModelId,
+                session.models?.availableModels.map((model) => model.modelId) ?? [],
+              )
+              await provider.setModel(acpModelId)
+            }
             const result = streamText({
-              model: provider.languageModel(acpModelId, mapCodexAcpModeId(permissionMode)),
+              model: provider.languageModel(acpModelId, acpMode),
               messages: [
                 {
                   role: "user",
