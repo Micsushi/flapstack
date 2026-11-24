@@ -17,6 +17,8 @@ export const productMcpInvalidationDomains = [
   "task-proposals",
   "plan-sources",
   "provider-extensions",
+  "chat-workflows",
+  "speech",
 ] as const
 
 export type ProductMcpInvalidationDomain = (typeof productMcpInvalidationDomains)[number]
@@ -203,6 +205,22 @@ export function invalidationForProductMcpMutation(
           stringValue(objectValue(result.record).projectId),
         ),
       })
+    case "update_speech_settings":
+      return event(["speech"], {})
+    case "fork_chat":
+    case "handoff_chat":
+    case "ask_side_question":
+    case "set_chat_tags":
+    case "create_worktree":
+    case "bind_agent_profile":
+      return event(["chats", "chat-workflows"], {
+        chatIds: compactIds(chatId, stringValue(result.chatId)),
+      })
+    case "undo_run_changes":
+      return event(["chats", "runs", "chat-workflows"], {
+        chatIds: compactIds(chatId),
+        runIds: compactIds(stringValue(request.runId)),
+      })
     case "create_chat":
     case "spawn_thread":
       return event(["chats"], {
@@ -225,6 +243,16 @@ export function invalidationForProductMcpMutation(
     }
     case "add_attachment":
       return event(["attachments"], { chatIds: compactIds(chatId) })
+    case "answer_agent_question":
+    case "respond_to_approval":
+      return event(["approvals", "runs"], { runIds: compactIds(stringValue(result.runId)) })
+    case "retry_run":
+    case "steer_run":
+    case "stop_run":
+      return event(["runs", "chats"], {
+        chatIds: compactIds(stringValue(result.chatId)),
+        runIds: compactIds(stringValue(request.runId), stringValue(result.runId)),
+      })
     case "launch_run":
       return event(["runs", "chats"], {
         chatIds: compactIds(chatId),

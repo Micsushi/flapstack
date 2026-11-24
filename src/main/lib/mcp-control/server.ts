@@ -3,17 +3,17 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 import { randomUUID } from "node:crypto"
 import type { McpCallerIdentity } from "./types"
 import { invokeMcpControlTool, listImplementedMcpControlTools } from "./registry"
+import { workflowInputShapes } from "./workflow-contract"
 import { mcpReadInputShapes } from "./read-service"
 import { createMcpMutationService, mcpMutationInputShapes } from "./mutation-service"
 import { createMcpProjectVaultService, mcpProjectVaultInputShapes } from "./project-vault-service"
 import { createMcpAutomationService, mcpAutomationInputShapes } from "./automation-service"
 import { createMcpTaskProposalService, mcpTaskProposalInputShapes } from "./task-proposal-service"
 import { McpApprovalLifecycle } from "./approval-lifecycle"
-import {
-  appendMcpAuditRecord,
-  findUnresolvedMcpDispatch,
-  recoverMcpDispatchClaims,
-} from "./audit-storage"
+import { recoverMcpDispatchClaims } from "./audit-storage"
+import { productMcpAudit } from "./production-audit"
+import { callDesktopMcpTool } from "./live-transport"
+import { needsDesktopMcp, liveControlInputShapes } from "./live-control-contract"
 import { beginDatabaseOperation, getDatabase } from "../db"
 import { createSqliteMcpCallerStore, resolveTrustedMcpCaller } from "./identity"
 import { createSqliteMcpApprovalCoordinator } from "./approval-coordinator"
@@ -30,7 +30,15 @@ import {
 } from "../beta-features/settings"
 import { isFrozenAgentProfileToolAllowed } from "../agent-profiles/runtime-authority"
 
-export function createMcpControlServer(caller: McpCallerIdentity): McpServer {
+export function createMcpControlServer(
+  caller: McpCallerIdentity,
+  resolveExternal?: () => McpCallerIdentity,
+): McpServer {
+  const callerStore = createSqliteMcpCallerStore()
+  const resolveCaller =
+    resolveExternal ??
+    ((identity: McpCallerIdentity) => resolveTrustedMcpCaller(identity, callerStore))
+  const startupCaller = resolveCaller(caller)
   recoverMcpDispatchClaims(getDatabase())
   const server = new McpServer(
     { name: "flapstack-app-control", version: "0.1.0" },
@@ -45,12 +53,10 @@ export function createMcpControlServer(caller: McpCallerIdentity): McpServer {
     createSqliteMcpApprovalCoordinator(getDatabase, publishApprovalChange),
     publishApprovalChange,
   )
-  const callerStore = createSqliteMcpCallerStore()
   const mutations = createMcpMutationService()
   const projectVaults = createMcpProjectVaultService()
   const automationControls = createMcpAutomationService()
   const taskProposalControls = createMcpTaskProposalService()
-  const startupCaller = resolveTrustedMcpCaller(caller, callerStore)
   const startupProfileAuthority = startupCaller.profileRuntimeAuthority ?? null
 
   const betaToolRegistrations = new Map<string, { enable(): void; disable(): void }>()
@@ -64,6 +70,8 @@ export function createMcpControlServer(caller: McpCallerIdentity): McpServer {
       {
         description: tool.description,
         inputSchema:
+          liveControlInputShapes[tool.name] ??
+          workflowInputShapes[tool.name] ??
           mcpReadInputShapes[tool.name] ??
           mcpMutationInputShapes[tool.name] ??
           mcpProjectVaultInputShapes[tool.name] ??
@@ -79,28 +87,23 @@ export function createMcpControlServer(caller: McpCallerIdentity): McpServer {
           // Provider request IDs are caller-controlled and can be replayed. Every
           // received invocation owns a fresh internal identity instead.
           const invocationId = randomUUID()
-          const response = await invokeMcpControlTool(tool.name, caller, toolInput, undefined, {
-            approvals,
-            approvalId: () => invocationId,
-            invocationId: () => invocationId,
-            audit: {
-              append: (record) => {
-                appendMcpAuditRecord(getDatabase(), record)
-                publish({ version: 1, source: "product-mcp", domains: ["audit"] })
-              },
-              findUnresolvedDispatch: (lookup) => {
-                recoverMcpDispatchClaims(getDatabase(), { staleAfterMs: 0, limit: 25 })
-                return findUnresolvedMcpDispatch(getDatabase(), lookup)
-              },
-            },
-            mutations,
-            projectVaults,
-            automationControls,
-            taskProposalControls,
-            resolveCaller: (launchIdentity) => resolveTrustedMcpCaller(launchIdentity, callerStore),
-          })
+          const response = needsDesktopMcp(tool.name)
+            ? await callDesktopMcpTool(tool.name, caller, toolInput)
+            : await invokeMcpControlTool(tool.name, caller, toolInput, undefined, {
+                approvals,
+                approvalId: () => invocationId,
+                invocationId: () => invocationId,
+                audit: productMcpAudit(() =>
+                  publish({ version: 1, source: "product-mcp", domains: ["audit"] }),
+                ),
+                mutations,
+                projectVaults,
+                automationControls,
+                taskProposalControls,
+                resolveCaller,
+              })
           const invalidation = invalidationForProductMcpMutation(tool.name, toolInput, response)
-          if (invalidation) publish(invalidation)
+          if (invalidation && !needsDesktopMcp(tool.name)) publish(invalidation)
           return {
             content: [{ type: "text" as const, text: JSON.stringify(response) }],
             structuredContent: response,
@@ -137,8 +140,9 @@ export function createMcpControlServer(caller: McpCallerIdentity): McpServer {
 export async function connectMcpControlServer(
   caller: McpCallerIdentity,
   transport: Transport,
+  resolveExternal?: () => McpCallerIdentity,
 ): Promise<{ close: () => Promise<void> }> {
-  const server = createMcpControlServer(caller)
+  const server = createMcpControlServer(caller, resolveExternal)
   await server.connect(transport)
   let closed = false
   return {
