@@ -17,6 +17,7 @@ import {
   stripInactiveAgentHotlineLabels,
 } from "../../../shared/agent-hotline"
 import { nowEpochSeconds } from "../db/timestamps"
+import { assertSubChatNotRewinding } from "../sub-chat-rewind-guard"
 import type { QueuedAgentRun } from "../run-launch-service"
 import { createAgentActivityStore } from "./activity-store"
 import {
@@ -205,6 +206,7 @@ export function materializeInteractiveRuntimeRun(
            WHERE sub_chat_id = ? AND status IN ('pending','running') LIMIT 1`,
         )
         .get(input.subChatId) as { id: string } | undefined
+      assertSubChatNotRewinding(input.subChatId)
       if (active) throw new Error("This Chat already has an active Runtime run.")
 
       pinAutomaticRuntimePreference(database, input.chatId, snapshot.runtimePreference)

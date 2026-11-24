@@ -29,6 +29,7 @@ import {
   projects,
   subChats,
   tasks,
+  withDatabaseOperation,
 } from "../../db"
 import { applyAutomaticChatTags, CHAT_TAG_COLORS, CHAT_TAG_ICONS } from "../../chat-tags"
 import { listUndoneRunIds } from "../../run-change-undo"
@@ -39,6 +40,11 @@ import { updateChatAssignmentSchema } from "../../../../shared/chat-assignment"
 import { dismissFailedChatWait, listAgentChatWaits } from "../../chat-waits"
 import { restoreCheckpoint } from "../../checkpoints"
 import { withSubChatRewindGuard } from "../../sub-chat-rewind-guard"
+import {
+  codexRewindTargets,
+  filterCodexDiscardedMessages,
+  rewindCodexToUserMessage,
+} from "../../agent-runtime/codex/rewind"
 import {
   createWorktreeForChat,
   fetchGitHubPRStatus,
@@ -1920,7 +1926,10 @@ export const chatsRouter = router({
       return db.transaction((tx) => {
         const current = tx.select().from(subChats).where(eq(subChats.id, input.id)).get()
         if (!current) throw new Error("Sub-chat not found")
-        const messages = mergeRuntimeMessages(current.messages, input.messages)
+        const messages = mergeRuntimeMessages(
+          current.messages,
+          filterCodexDiscardedMessages(current.codexRewindDiscarded, input.messages),
+        )
         return tx
           .update(subChats)
           .set({ messages, updatedAt: new Date() })
@@ -1928,6 +1937,31 @@ export const chatsRouter = router({
           .returning()
           .get()
       })
+    }),
+
+  codexRewindTargets: publicProcedure
+    .input(z.object({ subChatId: z.string().min(1).max(256) }))
+    .query(({ input }) => codexRewindTargets(getSqliteDatabase(), input.subChatId)),
+
+  rewindCodexToUserMessage: publicProcedure
+    .input(
+      z.object({
+        subChatId: z.string().min(1).max(256),
+        userMessageId: z.string().min(1).max(256),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      try {
+        const result = await withDatabaseOperation(() =>
+          rewindCodexToUserMessage(getSqliteDatabase(), input),
+        )
+        return { ...result, messages: result.messages as any[] }
+      } catch (error) {
+        return {
+          success: false as const,
+          error: error instanceof Error ? error.message : "Codex rewind could not be confirmed.",
+        }
+      }
     }),
 
   /**
@@ -1942,6 +1976,11 @@ export const chatsRouter = router({
         const db = getDatabase()
         const subChat = db.select().from(subChats).where(eq(subChats.id, input.subChatId)).get()
         if (!subChat) throw new TRPCError({ code: "NOT_FOUND", message: "Chat not found" })
+        if (subChat.codexRewindIntent)
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Confirm the pending Codex rewind first.",
+          })
 
         const activeRun = db
           .select({ id: agentRuns.id })
@@ -2059,6 +2098,8 @@ export const chatsRouter = router({
           if (!subChat) {
             return { success: false, error: "Sub-chat not found" }
           }
+          if (subChat.codexRewindIntent)
+            return { success: false, error: "Confirm the pending Codex rewind first." }
 
           // 2. Parse messages and find the target message by sdkMessageUuid
           const messages = JSON.parse(subChat.messages || "[]")
