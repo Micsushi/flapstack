@@ -30,7 +30,7 @@ const nativeProviders = [
     name: "Gemini via Antigravity",
     icon: <Sparkles className="size-5" />,
   },
-  { id: "cursor", name: "Cursor", icon: <img src={cursorIcon} alt="" className="size-5" /> },
+  { id: "cursor-agent", name: "Cursor", icon: <img src={cursorIcon} alt="" className="size-5" /> },
 ] as const
 
 type NativeProvider = (typeof nativeProviders)[number]["id"]
@@ -60,7 +60,7 @@ function providerState(
 
 const installLinks: Partial<Record<NativeProvider, string>> = {
   antigravity: "https://antigravity.google/docs/getting-started?tab=cli",
-  cursor: "https://cursor.com/docs/cli/installation",
+  "cursor-agent": "https://cursor.com/docs/cli/installation",
 }
 
 function CodexSignIn({ onConnected }: { onConnected: () => void }) {
@@ -459,7 +459,7 @@ export function BillingMethodPage() {
     ),
     codex: providerState(codexConnected ? "connected" : codexState, codex.isError, codexKey),
     antigravity: providerState(gemini.data?.state, gemini.isError),
-    cursor: providerState(cursor.data?.state, cursor.isError, keySaved("cursor")),
+    "cursor-agent": providerState(cursor.data?.state, cursor.isError, keySaved("cursor")),
   }
   for (const id of justConnected) states[id] = "connected"
   const active = queue[0]
@@ -501,7 +501,7 @@ export function BillingMethodPage() {
   const nativeKeys: Partial<Record<NativeProvider, KeyProvider>> = {
     "claude-code": "anthropic",
     codex: "openai",
-    cursor: "cursor",
+    "cursor-agent": "cursor",
   }
   function keyDisclosure(id: KeyProvider, label: string) {
     return (
@@ -638,7 +638,9 @@ export function BillingMethodPage() {
                     {id === "antigravity" && (
                       <AntigravitySignIn onConnected={() => advance(id, true)} />
                     )}
-                    {id === "cursor" && <CursorSignIn onConnected={() => advance(id, true)} />}
+                    {id === "cursor-agent" && (
+                      <CursorSignIn onConnected={() => advance(id, true)} />
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="ghost" onClick={() => setQueue([])}>
                         Back
