@@ -2,7 +2,7 @@ import { version as applicationVersion } from "../../../../package.json"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 import { randomUUID } from "node:crypto"
-import { setTimeout, clearTimeout } from "node:timers"
+import { setTimeout as delay } from "node:timers/promises"
 import type { McpCallerIdentity } from "./types"
 import {
   invokeMcpControlTool,
@@ -135,13 +135,11 @@ export function createMcpControlServer(
         job.result = result
         return result
       })
-    let timer: ReturnType<typeof setTimeout> | undefined
+    const replyWindow = new AbortController()
     try {
       const outcome = await Promise.race([
         work,
-        new Promise<undefined>((resolve) => {
-          timer = setTimeout(resolve, diffReplyWindowMs)
-        }),
+        delay(diffReplyWindowMs, undefined, { signal: replyWindow.signal }).catch(() => undefined),
       ])
       if (outcome) {
         activeDiffs.delete(id)
@@ -150,7 +148,7 @@ export function createMcpControlServer(
       statusRegistration?.enable()
       return { ok: true, data: { status: "pending", handle: id, pollTool: "dispatch_status" } }
     } finally {
-      clearTimeout(timer)
+      replyWindow.abort()
     }
   }
 
