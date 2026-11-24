@@ -13,6 +13,8 @@ import { decryptClaudeCredential, encryptClaudeCredential } from "../../claude-c
 import { anthropicAccounts, anthropicSettings, claudeCodeCredentials, getDatabase } from "../../db"
 import { createId } from "../../db/utils"
 import { publicProcedure, router } from "../index"
+import { childHarnessEnvironment } from "../../mcp-control/child-registration"
+import { ProviderProbeCache, providerProbeKey } from "../../agent-runtime/probe-cache"
 import { sleep } from "../../../../shared/sleep"
 
 const execFileAsync = promisify(execFile)
@@ -288,47 +290,64 @@ function startLocalClaudeAuthSession(): LocalClaudeAuthStatus {
  * Claude Code OAuth router for desktop
  * Uses server only for sandbox creation, stores token locally
  */
+const claudeCatalog = new ProviderProbeCache<
+  {
+    id: string
+    alias: string
+    label: string
+    efforts: string[]
+  }[]
+>(30_000)
+
 export const claudeCodeRouter = router({
-  listModels: publicProcedure.query(async () => {
-    const { query } = await import("@anthropic-ai/claude-agent-sdk")
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 12_000)
-    async function* idle(): AsyncGenerator<never> {
-      if (!controller.signal.aborted)
-        await new Promise<void>((done) =>
-          controller.signal.addEventListener("abort", () => done(), { once: true }),
-        )
-    }
-    try {
-      const discovery = query({
-        prompt: idle(),
-        options: {
-          cwd: app.getPath("userData"),
-          pathToClaudeCodeExecutable: getBundledClaudeBinaryPath(),
-          abortController: controller,
-          tools: [],
-          mcpServers: {},
-          strictMcpConfig: true,
-          settings: { disableAllHooks: true },
-          settingSources: [],
-          persistSession: false,
-          permissionMode: "dontAsk",
-        },
-      })
-      try {
-        return (await discovery.supportedModels()).map((row) => ({
-          id: row.resolvedModel || row.value,
-          alias: row.value,
-          label: row.displayName,
-          efforts: row.supportedEffortLevels ?? [],
-        }))
-      } finally {
-        controller.abort()
-        discovery.close()
+  listModels: publicProcedure.query(() => {
+    const binary = getBundledClaudeBinaryPath()
+    const env = { ...process.env, ...getClaudeShellEnvironment() }
+    const key = providerProbeKey(binary, env, env.CLAUDE_CONFIG_DIR)
+    return claudeCatalog.get(key, async () => {
+      const { query } = await import("@anthropic-ai/claude-agent-sdk")
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 12_000)
+      async function* idle(): AsyncGenerator<never> {
+        if (!controller.signal.aborted)
+          await new Promise<void>((done) =>
+            controller.signal.addEventListener("abort", () => done(), { once: true }),
+          )
       }
-    } finally {
-      clearTimeout(timer)
-    }
+      try {
+        const discovery = query({
+          prompt: idle(),
+          options: {
+            cwd: app.getPath("userData"),
+            pathToClaudeCodeExecutable: binary,
+            env: childHarnessEnvironment(env),
+            abortController: controller,
+            tools: [],
+            mcpServers: {},
+            strictMcpConfig: true,
+            settings: { disableAllHooks: true },
+            settingSources: [],
+            persistSession: false,
+            permissionMode: "dontAsk",
+          },
+        })
+        try {
+          const models = await discovery.supportedModels()
+          if (!models.length) throw new Error("Claude Code returned no available models.")
+          return models.map((row) => ({
+            id: row.resolvedModel || row.value,
+            alias: row.value,
+            label: row.displayName,
+            efforts: row.supportedEffortLevels ?? [],
+          }))
+        } finally {
+          controller.abort()
+          discovery.close()
+        }
+      } finally {
+        clearTimeout(timer)
+      }
+    })
   }),
   /**
    * Check if user has existing CLI config (API key or proxy)

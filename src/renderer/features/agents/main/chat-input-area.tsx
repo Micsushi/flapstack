@@ -844,7 +844,7 @@ export const ChatInputArea = memo(function ChatInputArea({
   const contextTokenData = useMemo(
     () => ({
       ...messageTokenData,
-      contextWindow: messageTokenData.contextWindow ?? selectedModelContextWindow,
+      contextWindow: selectedModelContextWindow ?? messageTokenData.contextWindow,
     }),
     [messageTokenData, selectedModelContextWindow],
   )
