@@ -35,7 +35,7 @@ import { answerAntigravityForm, type AskAntigravityQuestion } from "./questions"
 import { antigravityEffortVariants } from "../../../../shared/antigravity-models"
 import { antigravityPermissions } from "../../../../shared/antigravity-permissions"
 
-function executable() {
+export function resolveAntigravityBinary() {
   const name = process.platform === "win32" ? "agy.exe" : "agy"
   for (const dir of [
     join(homedir(), ".local", "bin"),
@@ -43,7 +43,13 @@ function executable() {
   ]) {
     if (isAbsolute(dir) && existsSync(join(dir, name))) return join(dir, name)
   }
-  throw new Error("Install Antigravity CLI and sign in with agy before starting this chat.")
+  return null
+}
+
+function executable() {
+  const binary = resolveAntigravityBinary()
+  if (!binary) throw new Error("Install Antigravity CLI and sign in before starting this chat.")
+  return binary
 }
 
 type ModelOption = { id: string; name: string }
@@ -78,6 +84,20 @@ async function fetchModels() {
   if (!models.length)
     throw new Error("Antigravity returned no available models. Check your CLI sign-in.")
   return models
+}
+
+export async function antigravityIntegration() {
+  if (!resolveAntigravityBinary()) return { state: "not_installed" as const }
+  try {
+    await fetchModels()
+    return { state: "connected" as const }
+  } catch (error) {
+    const stderr = eventRecord(eventRecord(error).cause).stderr
+    const needsLogin =
+      typeof stderr === "string" &&
+      /not (logged|signed) in|auth(?:entication)? required|please (log|sign) in/i.test(stderr)
+    return { state: needsLogin ? ("not_logged_in" as const) : ("unknown" as const) }
+  }
 }
 
 type Dependencies = {

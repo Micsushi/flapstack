@@ -22,13 +22,7 @@ import {
 import { useAgentSubChatStore } from "./features/agents/stores/sub-chat-store"
 import { AgentsLayout } from "./features/layout/agents-layout"
 import { DevTestControlBridge } from "./features/settings/dev-test-control-bridge"
-import {
-  AnthropicOnboardingPage,
-  ApiKeyOnboardingPage,
-  BillingMethodPage,
-  CodexOnboardingPage,
-  FeatureVisibilityOnboardingPage,
-} from "./features/onboarding"
+import { BillingMethodPage, FeatureVisibilityOnboardingPage } from "./features/onboarding"
 import { initAnalytics, shutdown, syncAnalyticsConsent } from "./lib/analytics"
 import {
   anthropicOnboardingCompletedAtom,
@@ -432,21 +426,6 @@ function AppContent() {
     }
   }, [billingMethod, anthropicOnboardingCompleted, setBillingMethod])
 
-  // Auto-select Claude Code only when its local login is actually connected.
-  // API keys and proxy settings remain explicit onboarding choices.
-  useEffect(() => {
-    if (claudeIntegration.data?.isConnected && !billingMethod) {
-      console.log("[App] Detected Claude Code login, auto-completing onboarding")
-      setBillingMethod("claude-subscription")
-      setAnthropicOnboardingCompleted(true)
-    }
-  }, [
-    claudeIntegration.data?.isConnected,
-    billingMethod,
-    setAnthropicOnboardingCompleted,
-    setBillingMethod,
-  ])
-
   // Completion flags are navigation hints only. Keep them aligned with actual
   // local credentials so a removed or unreadable credential cannot masquerade
   // as a live provider connection.
@@ -498,7 +477,7 @@ function AppContent() {
     !claudeSubscriptionConnected &&
     !claudeStatusFallback
   ) {
-    return <AnthropicOnboardingPage />
+    return <BillingMethodPage />
   }
 
   if (
@@ -506,7 +485,7 @@ function AppContent() {
     !codexMethodConnected &&
     !(codexIntegration.isError && codexOnboardingCompleted)
   ) {
-    return <CodexOnboardingPage />
+    return <BillingMethodPage />
   }
 
   if (
@@ -514,7 +493,7 @@ function AppContent() {
     !customClaudeConnected &&
     !(customClaudeCredential.isError && !customClaudeCredential.data && apiKeyOnboardingCompleted)
   ) {
-    return <ApiKeyOnboardingPage />
+    return <BillingMethodPage />
   }
 
   if (featureVisibility.isLoading) return <ProviderCheckPage />

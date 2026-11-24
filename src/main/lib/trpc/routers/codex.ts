@@ -437,6 +437,7 @@ function createMcpConfigClient(home: string) {
 }
 
 type RunCodexCliOptions = {
+  signal?: AbortSignal
   cwd?: string
 }
 
@@ -457,6 +458,7 @@ async function runCodexCli(
       cwd: cwd && cwd.length > 0 ? cwd : undefined,
       env: process.env,
       windowsHide: true,
+      signal: options?.signal,
     })
 
     let stdout = ""
@@ -1604,7 +1606,7 @@ export const codexRouter = router({
     return probe.codexModels
   }),
   getIntegration: publicProcedure.query(async () => {
-    const result = await runCodexCli(["login", "status"])
+    const result = await runCodexCli(["login", "status"], { signal: AbortSignal.timeout(12_000) })
     const combinedOutput = [result.stdout, result.stderr]
       .filter((chunk) => chunk.trim().length > 0)
       .join("\n")
