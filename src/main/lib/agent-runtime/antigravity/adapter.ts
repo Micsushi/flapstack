@@ -40,7 +40,11 @@ import {
 } from "../../../../shared/antigravity-models"
 import { REASONING_EFFORTS, type ReasoningEffort } from "../../../../shared/model-catalog"
 import { providerProbeKey, ProviderProbeCache } from "../probe-cache"
-import { antigravityPermissionDecision } from "./permissions"
+import {
+  antigravityPermissionDecision,
+  productMcpTitlePrefixIsUnique,
+  type ProductMcpAuthority,
+} from "./permissions"
 
 function executable() {
   const name = process.platform === "win32" ? "agy.exe" : "agy"
@@ -295,7 +299,7 @@ function connect(context: RuntimeAdapterContext, deps: Dependencies) {
     initialized: null as InitializeResponse | null,
     cwd: "",
     hadProjectMcp: false,
-    productRegistered: false,
+    productMcp: null as ProductMcpAuthority | null,
     sessionId: "",
     mapper: null as AntigravityEvents | null,
     prompt: "",
@@ -351,7 +355,7 @@ function connect(context: RuntimeAdapterContext, deps: Dependencies) {
             context.launch.permission,
             toolCall,
             cwd,
-            state.productRegistered,
+            state.productMcp,
           )
         } catch {
           return cancelled
@@ -456,7 +460,7 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
           prompt: "",
           mapper: null,
           completed: false,
-          productRegistered: false,
+          productMcp: null,
         })
         warm = true
       } else close(entry.run)
@@ -506,13 +510,13 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
     const product = deps.registration?.(context.runId)
     if (product) {
       renameProductMcpServerCollisions(mcpServers)
+      state.productMcp = { uniqueTitlePrefix: productMcpTitlePrefixIsUnique(mcpServers) }
       mcpServers.push({
         name: FLAPSTACK_MCP_SERVER_NAME,
         command: product.command,
         args: product.args,
         env: Object.entries(product.env).map(([name, value]) => ({ name, value })),
       })
-      state.productRegistered = true
     }
     const session = previous?.providerSessionId
       ? await bounded(
