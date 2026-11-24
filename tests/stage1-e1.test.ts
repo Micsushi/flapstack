@@ -566,7 +566,7 @@ describe("top-level chat forks", () => {
   })
 })
 
-it("filters a delayed full transcript save after a confirmed Codex rewind", async () => {
+it("rejects a delayed full transcript save that would erase a post-rewind turn", async () => {
   const db = getDatabase()
   const chat = insertChat({ scope: "global", harness: "codex" })
   const keep = { id: "kept", role: "user" }
@@ -584,17 +584,34 @@ it("filters a delayed full transcript save after a confirmed Codex rewind", asyn
     .returning()
     .get()
 
-  const saved = await chatsRouter.createCaller(ctx).updateSubChatMessages({
-    id: conversation.id,
-    messages: JSON.stringify([
+  const caller = chatsRouter.createCaller(ctx)
+  const continuation = JSON.stringify(
+    [
       keep,
-      { id: "discarded", role: "user" },
-      { id: "alternate-assistant-id", role: "assistant", metadata: { runId: "discarded-run" } },
-    ]),
+      { id: "next-user", role: "user" },
+      { id: "next-assistant", role: "assistant", metadata: { runId: "next-run" } },
+    ],
+    null,
+    2,
+  )
+  const saved = await caller.updateSubChatMessages({
+    id: conversation.id,
+    messages: continuation,
   })
-  expect(JSON.parse(saved!.messages)).toEqual([keep])
+  expect(saved?.messages).toBe(continuation)
+  for (const stale of [
+    { id: "discarded", role: "user" },
+    { id: "alternate-assistant-id", role: "assistant", metadata: { runId: "discarded-run" } },
+  ]) {
+    await expect(
+      caller.updateSubChatMessages({
+        id: conversation.id,
+        messages: JSON.stringify([keep, stale]),
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+  }
   expect(db.select().from(subChats).where(eq(subChats.id, conversation.id)).get()?.messages).toBe(
-    saved?.messages,
+    continuation,
   )
 })
 

@@ -98,12 +98,12 @@ export function filterCodexDiscardedMessages(discarded: string | null, messages:
   const { messageIds, runIds } = discardedMessages(discarded)
   const droppedIds = new Set(messageIds)
   const droppedRuns = new Set(runIds)
-  return JSON.stringify(
-    (JSON.parse(messages) as Message[]).filter((message) => {
-      const runId = message.metadata?.runId
-      return !droppedIds.has(message.id) && (typeof runId !== "string" || !droppedRuns.has(runId))
-    }),
-  )
+  const incoming = JSON.parse(messages) as Message[]
+  const filtered = incoming.filter((message) => {
+    const runId = message.metadata?.runId
+    return !droppedIds.has(message.id) && (typeof runId !== "string" || !droppedRuns.has(runId))
+  })
+  return filtered.length === incoming.length ? messages : JSON.stringify(filtered)
 }
 
 export function isCodexDiscardedTurn(

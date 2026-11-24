@@ -1939,12 +1939,15 @@ export const chatsRouter = router({
             .where(eq(subChats.id, input.id))
             .get()
           if (!current) return undefined
+          if (filterCodexDiscardedMessages(current.discarded, input.messages) !== input.messages) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This transcript includes rewound messages. Reload the chat before saving.",
+            })
+          }
           return tx
             .update(subChats)
-            .set({
-              messages: filterCodexDiscardedMessages(current.discarded, input.messages),
-              updatedAt: new Date(),
-            })
+            .set({ messages: input.messages, updatedAt: new Date() })
             .where(eq(subChats.id, input.id))
             .returning()
             .get()
