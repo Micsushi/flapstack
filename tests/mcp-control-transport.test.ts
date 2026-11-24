@@ -83,6 +83,7 @@ describe("Flapstack MCP stdio transport", () => {
         FLAPSTACK_MCP_CHAT_ID: "chat-transport-test",
         FLAPSTACK_MCP_RUN_ID: "run-transport-test",
         FLAPSTACK_MCP_PERMISSION_MODE: "read-only",
+        FLAPSTACK_MCP_TOOL_EXPOSURE: "direct",
         FLAPSTACK_DB_PATH: databasePath,
       },
       stderr: "pipe",
@@ -155,6 +156,7 @@ describe("Flapstack MCP stdio transport", () => {
       "write_attachment_to_worktree",
       "launch_run",
       "wait_for_chats",
+      "tool_search",
     ])
 
     const ping = await client.callTool({ name: "ping", arguments: {} })
@@ -170,6 +172,42 @@ describe("Flapstack MCP stdio transport", () => {
     })
     const projects = await client.callTool({ name: "list_projects", arguments: {} })
     expect(projects.structuredContent).toEqual({ ok: true, data: { items: [], nextCursor: null } })
+    const seeded = new Database(databasePath)
+    const history = Array.from({ length: 30 }, (_, index) => ({
+      id: String(index),
+      role: "assistant",
+      parts: [{ type: "text", text: '\u6f22\u5b57\u{1f98a}"\\\n'.repeat(1400) }],
+    }))
+    seeded
+      .prepare(
+        "INSERT INTO sub_chats(id,chat_id,harness,permission_mode,messages) VALUES ('history','chat-transport-test','codex','read-only',?)",
+      )
+      .run(JSON.stringify(history))
+    seeded.close()
+    let cursor: string | null = null
+    const returned = []
+    do {
+      const response = await client.callTool({
+        name: "read_chat",
+        arguments: { chatId: "chat-transport-test", limit: 50, ...(cursor ? { cursor } : {}) },
+      })
+      expect(
+        Buffer.byteLength(JSON.stringify({ jsonrpc: "2.0", id: 42, result: response })),
+      ).toBeLessThanOrEqual(65536)
+      const page: {
+        items: Array<{ id: string; textTruncated: boolean }>
+        nextCursor: string | null
+        truncated?: boolean
+      } = (response.structuredContent as { data: never }).data
+      if (!returned.length) expect(page.truncated).toBe(true)
+      expect(page.items.length).toBeGreaterThan(0)
+      for (const item of page.items) expect(item.textTruncated).toBe(true)
+      returned.unshift(...page.items.map((item) => item.id))
+      cursor = page.nextCursor
+    } while (cursor && returned.length < history.length)
+    expect(returned).toEqual(history.map(({ id }) => id))
+    expect(cursor).toBeNull()
+
     const audited = new Database(databasePath, { readonly: true })
     expect(
       audited

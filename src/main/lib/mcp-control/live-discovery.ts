@@ -18,6 +18,12 @@ function validEndpoint(value: unknown): value is string {
   )
 }
 
+export function validProductMcpHttpEndpoint(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const found = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})\/mcp\/[a-f0-9-]{36}$/.exec(value)
+  return !!found && Number(found[1]) <= 65535
+}
+
 export function readProductMcpRuntimePointer(
   databasePath = process.env.FLAPSTACK_DB_PATH,
   configDir = process.env.FLAPSTACK_CONFIG_DIR,
@@ -38,7 +44,7 @@ export function readProductMcpRuntimePointer(
       value.version !== 1 ||
       value.databasePath !== realpathSync.native(databasePath) ||
       !validEndpoint(value.invalidationEndpoint) ||
-      !validEndpoint(value.controlEndpoint)
+      !validProductMcpHttpEndpoint(value.controlEndpoint)
     )
       return null
     return value as ProductMcpRuntimePointer

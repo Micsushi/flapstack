@@ -375,6 +375,7 @@ function sourceRegistration(chatId: string, runId: string, permissionMode = "ful
       FLAPSTACK_MCP_CHAT_ID: chatId,
       FLAPSTACK_MCP_RUN_ID: runId,
       FLAPSTACK_MCP_PERMISSION_MODE: permissionMode,
+      FLAPSTACK_MCP_TOOL_EXPOSURE: "direct",
       FLAPSTACK_DB_PATH: databasePath,
     },
   }

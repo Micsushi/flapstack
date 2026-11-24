@@ -1,5 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
+import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js"
+import { signedMcpHttpFetch } from "../src/main/lib/mcp-control/http-auth"
 import { drainPendingMcpRuns } from "../src/main/lib/run-launch-service"
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
@@ -21,10 +24,7 @@ import {
   advertiseProductMcpRuntime,
   readProductMcpRuntimePointer,
 } from "../src/main/lib/mcp-control/live-discovery"
-import {
-  callDesktopMcpTool,
-  startDesktopMcpTransport,
-} from "../src/main/lib/mcp-control/live-transport"
+import { startDesktopMcpTransport } from "../src/main/lib/mcp-control/live-transport"
 import { createProductMcpInvalidationEndpoint } from "../src/main/lib/mcp-control/invalidation-bridge"
 import { createExternalMcpRegistration } from "../src/main/lib/mcp-control/external-registration"
 import { testRuntimeSnapshotSqlValues } from "./agent-runtime-test-db"
@@ -73,6 +73,29 @@ const owner: McpCallerIdentity = {
   projectId: null,
 }
 
+async function callDesktopMcpTool(
+  name: string,
+  caller: McpCallerIdentity,
+  args: Record<string, unknown>,
+) {
+  const endpoint = readProductMcpRuntimePointer()!.controlEndpoint
+  const client = new Client({ name: "direct-http-fixture", version: "1" })
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    fetch: signedMcpHttpFetch(endpoint, caller, "direct"),
+  })
+  try {
+    await client.connect(transport)
+    return (await client.callTool({ name, arguments: args })).structuredContent
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("proof was rejected"))
+      return { ok: false, error: { code: "invalid-caller" } }
+    throw error
+  } finally {
+    await transport.terminateSession().catch(() => undefined)
+    await client.close()
+  }
+}
+
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "flapstack-live-control-"))
   databasePath = join(directory, "agents.db")
@@ -112,7 +135,7 @@ afterEach(() => {
 })
 
 describe("live app control", () => {
-  it("authenticates the launch-bound child over the profile socket and rejects a completed caller", async () => {
+  it("authenticates the launch-bound child over authenticated loopback HTTP and rejects a completed caller", async () => {
     const desktop = await startDesktopMcpTransport(
       databasePath,
       async (name, input, resolveCaller) => invokeDesktopRunTool(name, resolveCaller(), input),
@@ -169,7 +192,10 @@ describe("live app control", () => {
     const receiver = await startProductMcpRuntime(databasePath, (event) => {
       if (event.domains.includes("runs")) void drainPendingMcpRuns(databasePath, launch)
     })
-    const client = new Client({ name: "external-refresh-fixture", version: "1" })
+    const client = new Client({ name: "stdio-relay-fixture", version: "1" })
+    const changes = vi.fn()
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changes)
+
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: ["--import", "tsx", resolve("src/main/mcp-control-stdio.ts")],
@@ -185,6 +211,28 @@ describe("live app control", () => {
     })
     try {
       await client.connect(transport)
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
+        "ping",
+        "describe",
+        "list_chats",
+        "spawn_thread",
+        "launch_run",
+        "tool_search",
+      ])
+      const resultSearch = await client.callTool({
+        name: "tool_search",
+        arguments: { query: "read_chat" },
+      })
+      expect(resultSearch.structuredContent).toMatchObject({
+        ok: true,
+        data: { tools: [{ name: "read_chat" }] },
+      })
+      await vi.waitFor(() => expect(changes).toHaveBeenCalled())
+      expect((await client.listTools()).tools.some((tool) => tool.name === "read_chat")).toBe(true)
+      expect(
+        (await client.callTool({ name: "read_chat", arguments: { chatId: "target" } }))
+          .structuredContent,
+      ).toMatchObject({ ok: true, data: { chat: { id: "target" } } })
       const result = await client.callTool({
         name: "launch_run",
         arguments: { chatId: "target", initialPrompt: "Live pickup", idempotencyKey: "wakeup" },
@@ -250,9 +298,24 @@ describe("live app control", () => {
         new StdioClientTransport({
           command: process.execPath,
           args: ["--import", "tsx", ...config.args],
-          env: { PATH: process.env.PATH ?? "", ...config.env },
+          env: { PATH: process.env.PATH ?? "", ...config.env, FLAPSTACK_MCP_TOOL_EXPOSURE: "lazy" },
           stderr: "pipe",
         }),
+      )
+      expect((await fetch(desktop.endpoint)).status).toBe(401)
+      expect((await client.listTools()).tools.map(({ name }) => name)).not.toContain(
+        "list_pending_approvals",
+      )
+      expect(
+        (
+          await client.callTool({
+            name: "tool_search",
+            arguments: { query: "list_pending_approvals" },
+          })
+        ).structuredContent,
+      ).toMatchObject({ ok: true, data: { tools: [{ name: "list_pending_approvals" }] } })
+      expect((await client.listTools()).tools.map(({ name }) => name)).toContain(
+        "list_pending_approvals",
       )
       expect(
         (await client.callTool({ name: "list_pending_approvals", arguments: {} }))
@@ -299,7 +362,7 @@ describe("live app control", () => {
     ).toEqual([{ initial_prompt: "second" }, { initial_prompt: "original turn" }])
   })
 
-  it("honors a desktop session approval on a fresh socket call for the same active run", async () => {
+  it("honors a desktop session approval on a fresh invocation for the same active run", async () => {
     const invoke = desktopMcpInvoker(databasePath, () => {})
     sqlite.prepare("UPDATE agent_runs SET permission_mode='read-only' WHERE id='turn'").run()
     const caller = () => ({ ...child, permissionMode: "ask-before-edits" as const })
