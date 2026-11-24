@@ -120,7 +120,7 @@ export const agentRuntimeChatRouter = router({
         code: z
           .string()
           .trim()
-          .regex(/^[^\\s\\u0000-\\u001f\\u007f]+$/)
+          .regex(/^[^\s\u0000-\u001f\u007f]+$/)
           .max(4096),
       }),
     )

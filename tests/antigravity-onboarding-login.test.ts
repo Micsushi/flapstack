@@ -7,11 +7,15 @@ const { spawn, openExternal, integration } = vi.hoisted(() => ({
   openExternal: vi.fn(async (_url: string) => true),
   integration: vi.fn(async () => ({ state: "connected" })),
 }))
-vi.mock("node:child_process", () => ({ spawn }))
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  spawn,
+}))
 vi.mock("../src/main/lib/open-external", () => ({ openExternalSafe: openExternal }))
 vi.mock("../src/main/lib/agent-runtime/antigravity/adapter", () => ({
   resolveAntigravityBinary: () => "fixture-agy",
   antigravityIntegration: integration,
+  antigravityModels: vi.fn(),
 }))
 
 import {
@@ -20,6 +24,8 @@ import {
   submitAntigravityCode,
   cancelAntigravityLogin,
 } from "../src/main/lib/agent-runtime/antigravity/login"
+
+import { agentRuntimeChatRouter } from "../src/main/lib/trpc/routers/agent-runtime-chat"
 
 function fixtureProcess() {
   const child = Object.assign(new EventEmitter(), {
@@ -53,6 +59,31 @@ it("opens only the Google sign-in URL and waits for provider status after an exp
   child.emit("close", 0)
   await vi.waitFor(() => expect(antigravityLoginStatus("owned-login").state).toBe("connected"))
   cancelAntigravityLogin("owned-login")
+})
+
+it("passes a Google-style code through the router and rejects multi-line input", async () => {
+  const child = fixtureProcess()
+  const caller = agentRuntimeChatRouter.createCaller({ getWindow: () => null })
+  const loginId = "c7703ee6-9feb-45fe-af82-9be0515d6a8b"
+  await caller.startAntigravitySignIn({ loginId })
+  try {
+    child.stdout.write("https://accounts.google.com/o/oauth2/v2/auth?state=fixture\n")
+    for (const code of ["4/0A fixture", "4/0A\nfixture", "4/0A\u0000fixture"]) {
+      await expect(caller.submitAntigravitySignInCode({ loginId, code })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      })
+    }
+    expect(antigravityLoginStatus(loginId).state).toBe("waiting")
+
+    const stdin = once(child.stdin, "data")
+    const code = "4/0A_Test-99.uF"
+    await expect(caller.submitAntigravitySignInCode({ loginId, code })).resolves.toMatchObject({
+      state: "verifying",
+    })
+    expect(String((await stdin)[0])).toBe(code + "\n")
+  } finally {
+    cancelAntigravityLogin(loginId)
+  }
 })
 
 it("leaves an unconfirmed provider outcome distinct from a confirmed login", async () => {

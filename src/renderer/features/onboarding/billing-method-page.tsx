@@ -449,6 +449,7 @@ export function BillingMethodPage() {
 
   const codexState = codex.data?.state
   const codexKey = keySaved("openai")
+  const codexAuthLabel = codexState === "connected_api_key" ? "API key" : "Subscription"
   const codexConnected =
     codexState === "connected_chatgpt" || (codexState === "connected_api_key" && !codexKey)
   const states: Record<NativeProvider, ProviderState> = {
@@ -553,6 +554,8 @@ export function BillingMethodPage() {
             const install = installLinks[id]
             const keyProvider = nativeKeys[id]
             const needsSignIn = state === "sign-in" || state === "unknown"
+            const authLabel =
+              id === "codex" ? codexAuthLabel : id === "claude-code" ? "Subscription" : null
             return (
               <li key={id} className="px-3 sm:px-4">
                 <div className="flex min-h-16 items-center gap-3 py-2">
@@ -572,9 +575,7 @@ export function BillingMethodPage() {
                       }
                       role="status"
                     >
-                      {(id === "claude-code" || id === "codex") && state !== "key-saved"
-                        ? "Subscription - "
-                        : ""}
+                      {authLabel && state !== "key-saved" && authLabel + " - "}
                       {stateLabels[state]}
                     </p>
                   </div>
