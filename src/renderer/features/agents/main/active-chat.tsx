@@ -3568,6 +3568,16 @@ const ChatViewInner = memo(function ChatViewInner({
     projectPath,
   )
 
+  const codexRewind = trpc.chats.codexRewindTargets.useQuery(
+    { subChatId },
+    { enabled: provider === "codex" && !isStreaming, staleTime: 0 },
+  )
+  const nativeRewind = codexRewind.data
+  const refreshCodexRewind = codexRewind.refetch
+  useEffect(() => {
+    if (provider === "codex" && !isStreaming) void refreshCodexRewind()
+  }, [provider, isStreaming, refreshCodexRewind])
+
   // Rollback handler - triggered from user message bubble
   // Finds the last assistant message BEFORE this user message, rolls back to it,
   // and inserts the user message text into the input for easy re-sending
@@ -3593,8 +3603,13 @@ const ChatViewInner = memo(function ChatViewInner({
         return
       }
 
+      const isCodexRewind =
+        intent === "rollback" &&
+        provider === "codex" &&
+        nativeRewind?.messageIds.includes(userMsg.id)
+      const confirmsPending = nativeRewind?.pendingMessageId === userMsg.id
       const sdkUuid =
-        intent === "rollback"
+        intent === "rollback" && !isCodexRewind
           ? findRollbackTargetSdkUuidForUserIndex(
               userMsgIndex,
               messages.length,
@@ -3602,10 +3617,19 @@ const ChatViewInner = memo(function ChatViewInner({
             )
           : null
 
-      if (intent === "rollback" && !sdkUuid) {
+      if (intent === "rollback" && !isCodexRewind && !sdkUuid) {
         toast.error("Cannot rollback: this turn is not rollbackable")
         return
       }
+
+      if (
+        isCodexRewind &&
+        !confirmsPending &&
+        !window.confirm(
+          "Rewind this Codex conversation? This removes the selected turn and everything after it from the conversation history.",
+        )
+      )
+        return
 
       // Extract raw text from user message (includes mention tokens)
       const rawText =
@@ -3763,13 +3787,19 @@ const ChatViewInner = memo(function ChatViewInner({
                 subChatId,
                 userMessageId: userMsg.id,
               })
-            : await trpcClient.chats.rollbackToMessage.mutate({
-                subChatId,
-                sdkMessageUuid: sdkUuid!,
-              })
+            : isCodexRewind
+              ? await trpcClient.chats.rewindCodexToUserMessage.mutate({
+                  subChatId,
+                  userMessageId: userMsg.id,
+                })
+              : await trpcClient.chats.rollbackToMessage.mutate({
+                  subChatId,
+                  sdkMessageUuid: sdkUuid!,
+                })
+        if (isCodexRewind) void refreshCodexRewind()
 
         if (!result.success) {
-          toast.error(`Failed to rollback: ${result.error}`)
+          toast.error(result.error)
           setIsRollingBack(false)
           return
         }
@@ -3857,6 +3887,9 @@ const ChatViewInner = memo(function ChatViewInner({
     [
       isRollingBack,
       isStreaming,
+      provider,
+      nativeRewind,
+      refreshCodexRewind,
       messages,
       setMessages,
       subChatId,
@@ -5400,6 +5433,7 @@ const ChatViewInner = memo(function ChatViewInner({
                         scrollElementRef={chatContainerRef}
                         virtualizerRef={messageVirtualizerRef}
                         onRollback={handleRollback}
+                        codexRewind={provider === "codex" ? nativeRewind : undefined}
                         onEditLatest={handleEditLatestMessage}
                         onFork={handleForkFromMessage}
                       />

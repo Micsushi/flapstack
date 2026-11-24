@@ -67,6 +67,7 @@ interface IsolatedMessagesSectionProps {
   sandboxSetupError?: string
   onRetrySetup?: () => void
   onRollback?: (msg: any) => void
+  codexRewind?: { messageIds: string[]; pendingMessageId: string | null }
   onEditLatest?: (msg: any, text: string) => Promise<boolean>
   onFork?: (messageId: string) => void
   // Components passed from parent - must be stable references
@@ -105,6 +106,7 @@ function areSectionPropsEqual(
     prev.sandboxSetupError === next.sandboxSetupError &&
     prev.onRetrySetup === next.onRetrySetup &&
     prev.onRollback === next.onRollback &&
+    prev.codexRewind === next.codexRewind &&
     prev.onEditLatest === next.onEditLatest &&
     prev.onFork === next.onFork &&
     prev.UserBubbleComponent === next.UserBubbleComponent &&
@@ -125,6 +127,7 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   sandboxSetupError,
   onRetrySetup,
   onRollback,
+  codexRewind,
   onEditLatest,
   onFork,
   UserBubbleComponent,
@@ -285,6 +288,7 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
       sandboxSetupError={sandboxSetupError}
       onRetrySetup={onRetrySetup}
       onRollback={onRollback}
+      codexRewind={codexRewind}
       onEditLatest={onEditLatest}
       onFork={onFork}
       UserBubbleComponent={UserBubbleComponent}
