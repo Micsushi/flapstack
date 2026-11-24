@@ -93,12 +93,16 @@ it("passes an owned paste by path without reading it or disclosing another chat'
       writeFileSync(file, "sentinel".repeat(20_000))
     }
     const format = (path: string) => "@[pasted:160000:preview|" + path + "]"
-    const prompt = await linkPastedText(format(own) + " " + format(other), root, ["current"])
+    const history = "@[chatHistory:160000:history|" + own + "]"
+    const prompt = await linkPastedText([format(own), format(other), history].join(" "), root, [
+      "current",
+    ])
     expect(prompt).toContain("Pasted text file.")
     expect(prompt).toContain("pasted_123.txt")
     expect(prompt).toContain("Pasted attachment unavailable")
     expect(prompt).not.toContain("pasted_456.txt")
     expect(prompt).not.toContain("sentinel")
+    expect(prompt).toContain(history)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

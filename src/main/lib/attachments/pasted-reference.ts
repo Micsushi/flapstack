@@ -2,10 +2,12 @@ import { lstat, realpath } from "node:fs/promises"
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { actOnPathInsideRoot } from "../path-safety"
 
-const pasteReference = /@\[pasted:[0-9]+:[^|\]\r\n]*\|([^\]\r\n]+)\]/g
+const textAttachmentReference = /@\[(pasted|chatHistory):[0-9]+:[^|\]\n]*\|([^\]\r\n]+)\]/g
 
-export function omitPastedTextReferences(text: string) {
-  return text.replace(pasteReference, "[Pasted attachment omitted]")
+export function omitTextAttachmentReferences(text: string) {
+  return text.replace(textAttachmentReference, (_reference, kind: string) =>
+    kind === "pasted" ? "[Pasted attachment omitted]" : "[Chat history attachment omitted]",
+  )
 }
 
 export async function linkPastedText(
@@ -13,13 +15,15 @@ export async function linkPastedText(
   profile: string,
   ownerIds: readonly string[],
 ): Promise<string> {
-  const matches = [...text.matchAll(pasteReference)]
+  const matches = [...text.matchAll(textAttachmentReference)].filter(
+    (match) => match[1] === "pasted",
+  )
   if (!matches.length) return text
   const root = await realpath(profile)
   const owners = ownerIds.filter((id) => /^[a-z0-9_-]+$/i.test(id))
   const verified = new Map<string, string>()
   for (const match of matches) {
-    const path = match[1]!
+    const path = match[2]!
     if (verified.has(path)) continue
     verified.set(path, "[Pasted attachment unavailable]")
     if (!isAbsolute(path)) continue
@@ -51,5 +55,7 @@ export async function linkPastedText(
       // Deleted, moved, or redirected attachments cannot enter the provider request.
     }
   }
-  return text.replace(pasteReference, (_reference, path: string) => verified.get(path)!)
+  return text.replace(textAttachmentReference, (reference, kind: string, path: string) =>
+    kind === "pasted" ? verified.get(path)! : reference,
+  )
 }
