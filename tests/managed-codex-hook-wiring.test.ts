@@ -171,7 +171,7 @@ it("carries lifecycle-approved hooks and extension policy through launcher-owned
         .requests.find((r) => r.method === `thread/${operation}`)!.params!
       expect(params.cwd).toBe(realpathSync(project))
       if (!expectExtensionPolicy) {
-        expect(params.config).toMatchObject({ model_reasoning_summary: "detailed" })
+        expect(params.config).toMatchObject({ model_reasoning_summary: "auto" })
         expect(params.config).not.toHaveProperty("hooks")
         expect(params.config).not.toHaveProperty("features.hooks")
         expect(params.config).not.toHaveProperty("skills")
