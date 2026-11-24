@@ -57,10 +57,14 @@ describe("Stage 2 QOL regression contracts", () => {
 
   it("snapshots the reasoning default for the created conversation", () => {
     const source = readSource("src/renderer/features/agents/main/new-chat-form.tsx")
-    expect(source).toContain("subChatReasoningEnabledAtomFamily(firstSubChatId)")
-    expect(source).toContain("onMutate: () => ({ reasoningOutputEnabled, selectedClaudeEffort })")
+    const snapshot = source.match(/onMutate:\s*\(\)\s*=>\s*\(\{([^}]*)\}\)/)?.[1] ?? ""
+    expect(snapshot).toMatch(/\breasoningOutputEnabled\b/)
+    expect(snapshot).toMatch(/\bselectedClaudeEffort\b/)
     expect(source).toMatch(
       /subChatReasoningEnabledAtomFamily\(firstSubChatId\),\s*selection\.reasoningOutputEnabled/,
+    )
+    expect(source).toMatch(
+      /subChatClaudeEffortAtomFamily\(firstSubChatId\),\s*selection\.selectedClaudeEffort/,
     )
   })
 
