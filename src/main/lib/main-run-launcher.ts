@@ -326,9 +326,6 @@ export class MainRuntimeLaunchService {
                     },
                   }
                 : {}),
-              model_reasoning_summary: context.launch.controls.reasoningDisplay
-                ? "detailed"
-                : "none",
             },
           }
         },

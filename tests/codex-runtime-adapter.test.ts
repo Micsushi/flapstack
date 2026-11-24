@@ -3,6 +3,8 @@ import { PassThrough } from "node:stream"
 import type { ChildProcessWithoutNullStreams } from "node:child_process"
 import { describe, expect, it, vi } from "vitest"
 import { createCodexRuntimeAdapterFactory } from "../src/main/lib/agent-runtime/codex"
+import { mapCodexNotification } from "../src/main/lib/agent-runtime/codex/events"
+import { coalesceReasoningDeltas } from "../src/main/lib/agent-runtime/codex/reasoning-stream"
 import { spawnCodexProtocolClient } from "../src/main/lib/agent-runtime/codex/protocol-client"
 import {
   collectActivity,
@@ -345,6 +347,108 @@ describe("direct Codex Runtime adapter", () => {
     ).toMatchObject({ effort: "low", serviceTier: "fast" })
   })
 
+  it("enables concurrent summaries and preserves the native thread across an effort change", async () => {
+    const initial = new FakeCodexProtocolClient()
+    const resumed = new FakeCodexProtocolClient()
+    const createClient = vi.fn().mockReturnValueOnce(initial).mockReturnValueOnce(resumed)
+    for (const client of [initial, resumed]) {
+      client.responses.set("config/read", {
+        config: { model_reasoning_summary: "concise", model_auto_compact_token_limit: 65_000 },
+        layers: [],
+      })
+    }
+    const adapter = createCodexRuntimeAdapterFactory({
+      createClient,
+      resolveThreadParams: () => ({ cwd: "/project", config: { features: { hooks: true } } }),
+      resolveCommand: () => "/fake/codex",
+      getBinaryVersion: async () => "0.166.0-alpha.6",
+      appendActivity: () => undefined,
+    })()
+    const first = runtimeContext()
+    const session = await adapter.startSession(first)
+    await adapter.startTurn(first, session, "first")
+    await adapter.cleanup(first)
+    const next = runtimeContext()
+    next.launch.controls.modelEffort = "medium"
+    const sameSession = await adapter.resumeSession(next, session)
+    await adapter.startTurn(next, sameSession, "next")
+
+    expect(sameSession.providerThreadId).toBe(session.providerThreadId)
+    expect(resumed.requests.some((request) => request.method === "thread/start")).toBe(false)
+    for (const [client, method] of [
+      [initial, "thread/start"],
+      [resumed, "thread/resume"],
+    ] as const) {
+      expect(client.requests.find((request) => request.method === method)?.params?.config).toEqual({
+        features: { hooks: true, concurrent_reasoning_summaries: true },
+        model_reasoning_summary: "concise",
+      })
+    }
+    expect(
+      resumed.requests.find((request) => request.method === "turn/start")?.params,
+    ).toMatchObject({
+      threadId: session.providerThreadId,
+      effort: "medium",
+      summary: "concise",
+    })
+    await adapter.cleanup(next)
+  })
+
+  it("coalesces public text by turn, item, stream and index without crossing a tool event", async () => {
+    const client = new FakeCodexProtocolClient()
+    const emit = (method: string, params: Record<string, unknown>) =>
+      client.queue.emit({
+        method,
+        params: { threadId: "thread", turnId: "turn", itemId: "item", ...params },
+      })
+    emit("item/reasoning/summaryTextDelta", { summaryIndex: 0, delta: "checking " })
+    emit("item/reasoning/textDelta", { contentIndex: 0, displayable: true, delta: "visible " })
+    emit("item/reasoning/summaryTextDelta", { summaryIndex: 0, delta: "facts" })
+    emit("item/reasoning/textDelta", { contentIndex: 0, displayable: true, delta: "detail" })
+    emit("item/reasoning/summaryTextDelta", { summaryIndex: 1, delta: "next section" })
+    emit("item/reasoning/textDelta", { contentIndex: 2, delta: "private detail" })
+    emit("item/commandExecution/outputDelta", { itemId: "command", delta: "tool event" })
+    emit("item/reasoning/summaryTextDelta", { summaryIndex: 0, delta: "later summary" })
+    client.queue.finish()
+    const result = []
+    for await (const notification of coalesceReasoningDeltas(client.notifications())) {
+      result.push(...mapCodexNotification(notification))
+    }
+    expect(result).toMatchObject([
+      { kind: "reasoning-summary", summaryIndex: 0, payload: { text: "checking facts" } },
+      { kind: "provider-visible-reasoning", contentIndex: 0, payload: { text: "visible detail" } },
+      { kind: "reasoning-summary", summaryIndex: 1, payload: { text: "next section" } },
+      { kind: "private-metadata", contentIndex: 2, payload: { metadata: { byteLength: 14 } } },
+      { kind: "command", payload: { outputSummary: "tool event" } },
+      { kind: "reasoning-summary", summaryIndex: 0, payload: { text: "later summary" } },
+    ])
+    expect(JSON.stringify(result)).not.toContain("private detail")
+  })
+
+  it("flushes live reasoning while the native stream is still waiting for its next event", async () => {
+    const client = new FakeCodexProtocolClient()
+    const results = coalesceReasoningDeltas(client.notifications())[Symbol.asyncIterator]()
+    client.queue.emit({
+      method: "item/reasoning/summaryTextDelta",
+      params: {
+        threadId: "thread",
+        turnId: "turn",
+        itemId: "item",
+        summaryIndex: 0,
+        delta: "Live",
+      },
+    })
+    try {
+      expect(await results.next()).toMatchObject({
+        value: { params: { delta: "Live" } },
+        done: false,
+      })
+    } finally {
+      client.queue.finish()
+      await results.return?.()
+    }
+  })
+
   it("requests public summaries per turn and clears them on resume when switched off", async () => {
     const client = new FakeCodexProtocolClient()
     const factory = createCodexRuntimeAdapterFactory({
@@ -369,7 +473,7 @@ describe("direct Codex Runtime adapter", () => {
       client.requests
         .filter((request) => request.method === "turn/start")
         .map((request) => request.params?.summary),
-    ).toEqual(["detailed", "none"])
+    ).toEqual(["auto", "none"])
   })
 
   it.each([
