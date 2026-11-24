@@ -2489,7 +2489,6 @@ export const ChatInputArea = memo(function ChatInputArea({
                       }}
                     />
                     <AgentModelTuningSelector
-                      showAntigravityApprovals={effectivePermissionMode === "full-access"}
                       antigravity={antigravity}
                       selectedAgentId={provider}
                       reasoningEnabled={reasoningOutputEnabled}
