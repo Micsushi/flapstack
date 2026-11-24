@@ -95,7 +95,7 @@ function AppContent() {
     codexOnboardingCompleted,
   )
   const [hadPersistedProviderSetup] = useState(hasProviderSetup)
-  const [hadLegacyClaudeOnboarding] = useState(anthropicOnboardingCompleted)
+  const [migrateLegacyClaudeSetup] = useState(!billingMethod && anthropicOnboardingCompleted)
   const hasLegacyProviderSetup = hadPersistedProviderSetup || Boolean(cliConfig?.hasConfig)
   const featureVisibilityProfileKind = resolveFeatureVisibilityProfileKind({
     hasExistingProject: Boolean(selectedProject || projects?.length || archivedProjects?.length),
@@ -422,32 +422,38 @@ function AppContent() {
   // Migration: If user already completed Anthropic onboarding but has no billing method set,
   // automatically set it to "claude-subscription" (legacy users before billing method was added)
   useEffect(() => {
-    if (!billingMethod && hadLegacyClaudeOnboarding) {
+    if (migrateLegacyClaudeSetup) {
       setBillingMethod("claude-subscription")
     }
-  }, [billingMethod, hadLegacyClaudeOnboarding, setBillingMethod])
+  }, [migrateLegacyClaudeSetup, setBillingMethod])
 
   // Completion flags are navigation hints only. Keep them aligned with actual
   // local credentials so a removed or unreadable credential cannot masquerade
   // as a live provider connection.
   useEffect(() => {
-    if (!claudeIntegration.data) return
+    if (!billingMethod || !claudeIntegration.data) return
     setAnthropicOnboardingCompleted(claudeIntegration.data.isConnected)
-  }, [claudeIntegration.data, setAnthropicOnboardingCompleted])
+  }, [billingMethod, claudeIntegration.data, setAnthropicOnboardingCompleted])
 
   useEffect(() => {
-    if (!customClaudeCredential.data) return
+    if (!billingMethod || !customClaudeCredential.data) return
     setApiKeyOnboardingCompleted(customClaudeConnected)
-  }, [customClaudeCredential.data, customClaudeConnected, setApiKeyOnboardingCompleted])
+  }, [
+    billingMethod,
+    customClaudeCredential.data,
+    customClaudeConnected,
+    setApiKeyOnboardingCompleted,
+  ])
 
   useEffect(() => {
+    if (!billingMethod) return
     const state = codexIntegration.data?.state
     if (state === "connected_chatgpt" || state === "connected_api_key") {
       setCodexOnboardingCompleted(true)
     } else if (state === "not_logged_in") {
       setCodexOnboardingCompleted(false)
     }
-  }, [codexIntegration.data?.state, setCodexOnboardingCompleted])
+  }, [billingMethod, codexIntegration.data?.state, setCodexOnboardingCompleted])
 
   if (!billingMethod) {
     if (isLoadingCliConfig) return <ProviderCheckPage />
