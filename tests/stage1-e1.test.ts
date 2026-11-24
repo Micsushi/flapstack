@@ -358,6 +358,7 @@ function createTestSchema() {
     "0049_agent_profile_chat_bindings.sql",
     "0077_run_timings.sql",
     "0079_mcp_turn_settings.sql",
+    "0081_codex_rewind_intent.sql",
   ]) {
     statements.push(
       ...readFileSync(join(process.cwd(), "drizzle", migration), "utf8").split(

@@ -25,7 +25,7 @@ it.each([true, false])(
     const turn = await adapter.startTurn(context, session, "PROMPT-MUST-NOT-ENTER-SETTINGS")
     const body = client.requests.find((row) => row.method === "turn/start")!.params!
     const { model, effort, summary } = body
-    expect(summary).toBe(enabled ? "detailed" : "none")
+    expect(summary).toBe(enabled ? "auto" : "none")
     const native = {
       model,
       effort,
