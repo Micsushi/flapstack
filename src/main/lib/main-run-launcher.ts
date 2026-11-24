@@ -2918,13 +2918,21 @@ function firstPermissionDetail(
   return ""
 }
 
-async function* claudeQuery(input: ClaudeRuntimeQueryInput) {
-  const { query } = await import("@anthropic-ai/claude-agent-sdk")
-  const stream = query({
-    prompt: input.prompt as Parameters<typeof query>[0]["prompt"],
-    options: input.options as Parameters<typeof query>[0]["options"],
-  })
-  yield* stream
+function claudeQuery(input: ClaudeRuntimeQueryInput) {
+  const stream = import("@anthropic-ai/claude-agent-sdk").then(({ query }) =>
+    query({
+      prompt: input.prompt as Parameters<typeof query>[0]["prompt"],
+      options: input.options as Parameters<typeof query>[0]["options"],
+    }),
+  )
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield* await stream
+    },
+    async getContextUsage() {
+      return (await stream).getContextUsage()
+    },
+  }
 }
 
 async function resolveBundledClaudePath(): Promise<string> {

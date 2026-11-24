@@ -16,6 +16,7 @@ import { useAtomValue } from "jotai"
 import { messageGroupsPerChatAtom, userMessageIdsPerChatAtom } from "../stores/message-store"
 import { IsolatedMessageGroup } from "./isolated-message-group"
 import { useStreamingStatusStore } from "../stores/streaming-status-store"
+import { preserveDisclosurePosition } from "../lib/disclosure-anchor"
 
 const EAGER_TRANSCRIPT_GROUP_LIMIT = 12
 
@@ -138,6 +139,8 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   const messageGroups = useAtomValue(messageGroupsPerChatAtom(subChatId))
   const renderEagerly = userMsgIds.length <= EAGER_TRANSCRIPT_GROUP_LIMIT
   const sectionRef = useRef<HTMLDivElement>(null)
+  const releaseDisclosureAnchor = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => releaseDisclosureAnchor.current?.(), [])
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const subChatStatus = useStreamingStatusStore(
@@ -294,6 +297,20 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   return (
     <div
       ref={sectionRef}
+      onClickCapture={(event) => {
+        const viewport = scrollElementRef?.current
+        const disclosure =
+          event.target instanceof Element
+            ? event.target.closest<HTMLElement>(
+                "[aria-expanded], [data-transcript-disclosure], summary",
+              )
+            : null
+        if (!viewport || !disclosure || !event.currentTarget.contains(disclosure)) return
+        releaseDisclosureAnchor.current?.()
+        if (isStreaming && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 48)
+          return
+        releaseDisclosureAnchor.current = preserveDisclosurePosition(viewport, disclosure)
+      }}
       role="feed"
       aria-busy={isStreaming}
       aria-label="Chat transcript"
