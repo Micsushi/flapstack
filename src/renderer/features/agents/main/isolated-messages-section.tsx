@@ -161,14 +161,15 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   )
   const virtualizer = useVirtualizer({
     count: userMsgIds.length,
-    getScrollElement: () => scrollElementRef?.current ?? null,
+    // An ancestor's callback ref can be temporarily null during this layout effect.
+    getScrollElement: () => scrollElement,
     getItemKey: (index) => userMsgIds[index] ?? index,
     estimateSize: () => 240,
     overscan: 6,
     rangeExtractor,
     scrollMargin,
     anchorTo: "end",
-    enabled: !renderEagerly && Boolean(scrollElementRef),
+    enabled: !renderEagerly && Boolean(scrollElement),
   })
   const virtualItems = virtualizer.getVirtualItems()
 
