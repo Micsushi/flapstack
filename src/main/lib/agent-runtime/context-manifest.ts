@@ -14,7 +14,7 @@ import {
   type HandoffConversation,
   type HandoffMessage,
 } from "../chat-handoff"
-import { omitPastedTextReferences } from "../attachments/pasted-reference"
+import { omitTextAttachmentReferences } from "../attachments/pasted-reference"
 import { PORTABLE_SECRET_PLACEHOLDER, redactText } from "../portability/secrets"
 
 type OmissionClass = VisibleContextManifest["omissions"][number]["class"]
@@ -267,7 +267,7 @@ function renderMessage(
     }
     return {
       parts: message.content.trim()
-        ? [{ index: 0, text: withoutPastedAttachments(message.content, omissions) }]
+        ? [{ index: 0, text: withoutTextAttachments(message.content, omissions) }]
         : [],
     }
   }
@@ -299,7 +299,7 @@ function renderMessage(
           addOmission(omissions, "secret-or-credential")
           return []
         }
-        const safe = withoutPastedAttachments(text, omissions)
+        const safe = withoutTextAttachments(text, omissions)
         return [{ index, text: type === "data-user-steer" ? "You steered: " + safe : safe }]
       }
       if (type === "tool-AskUserQuestion") {
@@ -311,7 +311,9 @@ function renderMessage(
         if (Object.keys(part).some((key) => !["type", "input", "result", "output"].includes(key))) {
           addOmission(omissions, "hidden-tool-state")
         }
-        return visible.length ? [{ index, text: visible.join("\n") }] : []
+        return visible.length
+          ? [{ index, text: withoutTextAttachments(visible.join("\n"), omissions) }]
+          : []
       }
       if (type === "tool-call" || type.startsWith("tool-")) {
         addOmission(omissions, "hidden-tool-state")
@@ -327,8 +329,8 @@ function renderMessage(
   }
 }
 
-function withoutPastedAttachments(text: string, omissions: Map<OmissionClass, number>) {
-  const safe = omitPastedTextReferences(text)
+function withoutTextAttachments(text: string, omissions: Map<OmissionClass, number>) {
+  const safe = omitTextAttachmentReferences(text)
   if (safe !== text) addOmission(omissions, "unselected-attachment")
   return safe
 }

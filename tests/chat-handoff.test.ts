@@ -305,3 +305,43 @@ describe("provider handoff budget", () => {
     expect(Buffer.byteLength(result.contextText)).toBeLessThanOrEqual(HARD_HANDOFF_BYTE_CAP)
   })
 })
+
+describe("provider handoff attachments", () => {
+  it.each([false, true])("omits local text attachments with compact set to %s", (compact) => {
+    const paste = "@[pasted:42:private-paste\r preview|C:\\profile\\pasted_123.txt]"
+    const history = "@[chatHistory:124:private-history preview|C:\\profile\\chat-history.md]"
+    const result = buildVisibleContextManifest({
+      sourceChatId: "source",
+      sourceRunId: null,
+      compact,
+      conversations: [
+        {
+          subChatId: "sub",
+          subChatName: null,
+          messages: [
+            { role: "user", content: `Previous request ${history}` },
+            {
+              role: "assistant",
+              parts: [
+                {
+                  type: "tool-AskUserQuestion",
+                  input: { questions: [{ question: `Follow-up ${history}` }] },
+                },
+              ],
+            },
+            {
+              role: "user",
+              parts: [{ type: "text", text: `Latest request ${paste} ${history}` }],
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(result.contextText).toContain("Previous request")
+    expect(result.contextText).toContain("Latest request")
+    expect(result.contextText).toContain("Follow-up")
+    expect(result.contextText).not.toMatch(/private-(paste|history)|C:\\profile/)
+    expect(result.manifest.omissions).toContainEqual({ class: "unselected-attachment", count: 3 })
+  })
+})
