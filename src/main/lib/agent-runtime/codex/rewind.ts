@@ -46,7 +46,8 @@ function linkedTurns(db: Database.Database, subChatId: string, threadId: string)
     .prepare(
       `SELECT DISTINCT r.prompt_message_id, a.provider_turn_id
       FROM agent_runs r
-      JOIN agent_activity_events a ON a.run_id=r.id AND a.dedup_key='runtime:turn-started'
+      JOIN agent_activity_events a ON a.run_id=r.id
+        AND a.dedup_key IN ('runtime:runtime:turn-started', 'runtime:turn-started')
       WHERE r.sub_chat_id=? AND r.resolved_runtime='codex' AND r.harness='codex'
         AND a.provider_thread_id=? AND a.provider_turn_id IS NOT NULL
         AND r.prompt_message_id IS NOT NULL`,
