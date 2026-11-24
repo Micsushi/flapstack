@@ -1280,9 +1280,11 @@ async function restoreLeasedCheckpoint(checkpointId: string, db: AppDatabase): P
     await writer.raw(["checkout-index", "-a", "-f"])
     const protectedPaths = exclusions.flatMap((path) => [
       "-e",
-      "/" + path.replace(/[\[\]*?]/g, "\\$&") + "/",
+      "/" + path.replace(/[\[\]*? ]/g, "\\$&"),
     ])
-    await checkout.raw(["clean", "-fd", ...protectedPaths])
+    const cleanConfig =
+      process.platform === "win32" && exclusions.length ? ["-c", "core.ignorecase=true"] : []
+    await checkout.raw([...cleanConfig, "clean", "-fd", ...protectedPaths])
   } finally {
     await rm(temporary, { recursive: true, force: true })
   }
