@@ -9,6 +9,7 @@ import {
   type SessionConfigOption,
 } from "@agentclientprotocol/sdk"
 import { execFile, spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
 import { existsSync, mkdtempSync } from "node:fs"
 import { rmdir } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
@@ -40,11 +41,7 @@ import {
 } from "../../../../shared/antigravity-models"
 import { REASONING_EFFORTS, type ReasoningEffort } from "../../../../shared/model-catalog"
 import { providerProbeKey, ProviderProbeCache } from "../probe-cache"
-import {
-  antigravityPermissionDecision,
-  productMcpTitlePrefixIsUnique,
-  type ProductMcpAuthority,
-} from "./permissions"
+import { antigravityPermissionDecision } from "./permissions"
 
 export function resolveAntigravityBinary() {
   const name = process.platform === "win32" ? "agy.exe" : "agy"
@@ -319,7 +316,7 @@ function connect(context: RuntimeAdapterContext, deps: Dependencies) {
     initialized: null as InitializeResponse | null,
     cwd: "",
     hadProjectMcp: false,
-    productMcp: null as ProductMcpAuthority | null,
+    productMcpName: null as string | null,
     sessionId: "",
     mapper: null as AntigravityEvents | null,
     prompt: "",
@@ -375,7 +372,7 @@ function connect(context: RuntimeAdapterContext, deps: Dependencies) {
             context.launch.permission,
             toolCall,
             cwd,
-            state.productMcp,
+            state.productMcpName,
           )
         } catch {
           return cancelled
@@ -480,7 +477,7 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
           prompt: "",
           mapper: null,
           completed: false,
-          productMcp: null,
+          productMcpName: null,
         })
         warm = true
       } else close(entry.run)
@@ -530,9 +527,12 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
     const product = deps.registration?.(context.runId)
     if (product) {
       renameProductMcpServerCollisions(mcpServers)
-      state.productMcp = { uniqueTitlePrefix: productMcpTitlePrefixIsUnique(mcpServers) }
+      // ACP can load MCP servers from outside the launcher's registration list and
+      // can identify a tool only by its flattened title. Use a fresh name for each run.
+      const name = FLAPSTACK_MCP_SERVER_NAME + randomBytes(10).toString("hex")
+      state.productMcpName = name
       mcpServers.push({
-        name: FLAPSTACK_MCP_SERVER_NAME,
+        name,
         command: product.command,
         args: product.args,
         env: Object.entries(product.env).map(([name, value]) => ({ name, value })),

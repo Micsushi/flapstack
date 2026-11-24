@@ -4,7 +4,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
   Client,
+  ClientSideConnection,
   InitializeResponse,
+  NewSessionRequest,
   NewSessionResponse,
   RequestPermissionRequest,
 } from "@agentclientprotocol/sdk"
@@ -17,20 +19,19 @@ import {
   supportsOpenAntigravityModels,
 } from "../src/main/lib/agent-runtime/antigravity/adapter"
 
-import {
-  antigravityPermissionDecision,
-  productMcpTitlePrefixIsUnique,
-} from "../src/main/lib/agent-runtime/antigravity/permissions"
+import { antigravityPermissionDecision } from "../src/main/lib/agent-runtime/antigravity/permissions"
 
 const acp = vi.hoisted(() => ({
   client: null as Client | null,
   prompt: vi.fn(),
-  resume: vi.fn(async () => ({})),
+  resume: vi.fn<ClientSideConnection["unstable_resumeSession"]>(async () => ({})),
   configure: vi.fn(),
   extension: vi.fn(async () => ({})),
   spawn: vi.fn(),
   initialize: vi.fn<() => Promise<InitializeResponse>>(async () => ({ protocolVersion: 1 })),
-  newSession: vi.fn<() => Promise<NewSessionResponse>>(async () => ({ sessionId: "test" })),
+  newSession: vi.fn<(request: NewSessionRequest) => Promise<NewSessionResponse>>(async () => ({
+    sessionId: "test",
+  })),
   setSessionMode: vi.fn(),
 }))
 vi.mock("node:child_process", async (original) => ({
@@ -103,7 +104,7 @@ it("initializes ACP independently and only gives it the project once its checkpo
       cwd: "/selected/project",
       mcpServers: [
         {
-          name: "flapstack",
+          name: expect.stringMatching(/^flapstack[0-9a-f]{20}$/),
           command: "electron",
           args: ["app/mcp-control-stdio.js"],
           env: [
@@ -234,6 +235,12 @@ it("applies a second turn's permission policy on the same ACP process", async ()
         ],
       }),
     )
+    const names = [
+      acp.newSession.mock.calls[0]![0].mcpServers[0]!.name,
+      ...acp.resume.mock.calls.map(([request]) => request.mcpServers[0]!.name),
+    ]
+    expect(names).toHaveLength(3)
+    expect(new Set(names).size).toBe(names.length)
   } finally {
     await Promise.all([first, second, third].map((current) => adapter.cleanup(current)))
     adapter.closeIdleSessions?.()
@@ -274,24 +281,25 @@ it("allows scoped file changes only inside the real checkout", async () => {
 })
 
 it("allows only the authenticated Flapstack server to use the scoped MCP gate", () => {
+  const productName = "flapstack0123456789abcdef0123"
   const tool = {
     toolCallId: "fixture",
     kind: "other",
     title: "MCP Tool ping",
-    rawInput: { ServerName: "flapstack", ToolName: "ping" },
+    rawInput: { ServerName: productName, ToolName: "ping" },
   } as const
   const scope = { mode: "auto-edit-project-only", customPermissions: null } as const
-  expect(antigravityPermissionDecision(scope, tool, ".", { uniqueTitlePrefix: true })).toBe("allow")
+  expect(antigravityPermissionDecision(scope, tool, ".", productName)).toBe("allow")
   expect(antigravityPermissionDecision(scope, tool, ".", null)).toBe("deny")
   expect(
     antigravityPermissionDecision(
       scope,
       {
         ...tool,
-        rawInput: { ...tool.rawInput, ServerName: "flapstack-third-party" },
+        rawInput: { ...tool.rawInput, ServerName: "project-data" },
       },
       ".",
-      { uniqueTitlePrefix: true },
+      productName,
     ),
   ).toBe("deny")
   expect(
@@ -300,35 +308,41 @@ it("allows only the authenticated Flapstack server to use the scoped MCP gate", 
       {
         ...tool,
         title: "MCP Tool create_chat",
-        rawInput: { ServerName: "flapstack", ToolName: "create_chat" },
+        rawInput: { ServerName: productName, ToolName: "create_chat" },
       },
       ".",
-      { uniqueTitlePrefix: true },
+      productName,
     ),
   ).toBe("deny")
 })
 
-it("uses the ordinary approval when a native title lacks an unambiguous product identity", () => {
+it("uses the ordinary approval when native MCP identity does not match this run", () => {
   const permission = { mode: "ask-before-edits", customPermissions: null } as const
+  const productName = "flapstack0123456789abcdef0123"
   const tool = {
     toolCallId: "product-ping",
     kind: "other",
-    title: "Run mcp_flapstack_ping?",
+    title: `Run mcp_${productName}_ping?`,
   } as const
-  const unambiguous = {
-    uniqueTitlePrefix: productMcpTitlePrefixIsUnique([{ name: "project-data" }]),
-  }
-  const ambiguous = {
-    uniqueTitlePrefix: productMcpTitlePrefixIsUnique([{ name: "Flapstack_data" }]),
-  }
-  expect(antigravityPermissionDecision(permission, tool, ".", unambiguous)).toBe("allow")
-  expect(antigravityPermissionDecision(permission, tool, ".", ambiguous)).toBe("ask")
+  expect(antigravityPermissionDecision(permission, tool, ".", productName)).toBe("allow")
+  expect(antigravityPermissionDecision(permission, tool, ".", null)).toBe("ask")
+  expect(
+    antigravityPermissionDecision(permission, tool, ".", "flapstackabcdef0123456789abcd"),
+  ).toBe("ask")
+  expect(
+    antigravityPermissionDecision(
+      permission,
+      { ...tool, title: "Run mcp_flapstack_ping?" },
+      ".",
+      productName,
+    ),
+  ).toBe("ask")
   expect(
     antigravityPermissionDecision(
       permission,
       { ...tool, rawInput: { ServerName: "project-data" } },
       ".",
-      unambiguous,
+      productName,
     ),
   ).toBe("ask")
   expect(
@@ -336,7 +350,7 @@ it("uses the ordinary approval when a native title lacks an unambiguous product 
       permission,
       { ...tool, _meta: { serverName: "project-data" } },
       ".",
-      unambiguous,
+      productName,
     ),
   ).toBe("ask")
   expect(
@@ -344,7 +358,7 @@ it("uses the ordinary approval when a native title lacks an unambiguous product 
       permission,
       { ...tool, rawInput: { ToolName: "describe" } },
       ".",
-      unambiguous,
+      productName,
     ),
   ).toBe("ask")
   expect(
@@ -356,9 +370,9 @@ it("uses the ordinary approval when a native title lacks an unambiguous product 
         rawInput: { ServerName: "flapstack", ToolName: "ping" },
       },
       ".",
-      ambiguous,
+      productName,
     ),
-  ).toBe("allow")
+  ).toBe("ask")
 })
 
 it("retains the older model access boundary", () => {
