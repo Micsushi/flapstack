@@ -8,7 +8,7 @@ import type { RuntimeCapabilitySnapshot, RuntimeLaunchControls } from "../src/sh
 import { activity } from "./runtime-activity-test-helpers"
 
 describe("Runtime activity component", () => {
-  it("keeps diagnostic identities and exact states in closed details while showing readable run labels", () => {
+  it("leaves closed diagnostics out of the markup while showing readable run labels", () => {
     const html = renderToStaticMarkup(
       <RuntimeActivityTimeline
         events={[
@@ -25,16 +25,16 @@ describe("Runtime activity component", () => {
       />,
     )
     const details = html.slice(html.indexOf("<details"), html.indexOf("</details>"))
-    expect(details).toContain("thread-opaque-identifier")
-    expect(details).toContain("turn-started")
-    expect(details).toContain("codex-app-server")
+    expect(details).toContain("Technical details")
     expect(details).not.toContain(" open")
-    expect(html.slice(0, html.indexOf("<details"))).not.toContain("thread-opaque-identifier")
+    expect(html).not.toContain("thread-opaque-identifier")
+    expect(html).not.toContain("turn-started")
+    expect(html).not.toContain("codex-app-server")
     expect(html).toContain("Run started")
     expect(html).toContain('data-ui="button"')
   })
 
-  it("preserves meaningful lifecycle failures and unknown lifecycle content", () => {
+  it("shows meaningful lifecycle failures without mounting closed diagnostics", () => {
     const html = renderToStaticMarkup(
       <RuntimeActivityTimeline
         events={[
@@ -53,7 +53,7 @@ describe("Runtime activity component", () => {
     )
     expect(html.slice(0, html.indexOf("<details"))).toContain("Permission denied for project file")
     expect(html).toContain("Run failed")
-    expect(html).toContain("future-provider-state: Keep this exact evidence")
+    expect(html).not.toContain("future-provider-state: Keep this exact evidence")
   })
 
   it("renders chat-sized timelines at their measured heights so scrolling stays stable", () => {
