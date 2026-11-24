@@ -338,6 +338,7 @@ async function createClaudeAgentRun(input: {
       subChatId: input.subChatId,
       harness: HARNESS,
       model: input.model ?? undefined,
+      reasoningEffort: input.reasoningEffort ?? null,
       permissionMode: input.permissionMode,
       customPermissions: input.customPermissions ?? null,
       worktreePath: input.worktreePath ?? null,
@@ -351,6 +352,7 @@ async function createClaudeAgentRun(input: {
     .set({
       harness: HARNESS,
       model: input.model ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
       permissionMode: input.permissionMode,
       worktreePath: input.worktreePath ?? null,
       runStatus: "running",
@@ -360,7 +362,11 @@ async function createClaudeAgentRun(input: {
 
   // Keep the chat-level identity chip in sync with the latest run
   db.update(chats)
-    .set({ harness: HARNESS, model: input.model ?? null })
+    .set({
+      harness: HARNESS,
+      model: input.model ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
+    })
     .where(eq(chats.id, input.chatId))
     .run()
 
@@ -455,8 +461,8 @@ export function cancelActiveClaudeSession(input: { subChatId: string; runId?: st
   ignoredStale: boolean
 } {
   const session = activeSessions.get(input.subChatId)
-  if (session && input.runId && session.runId !== input.runId) {
-    return { cancelled: false, ignoredStale: true }
+  if (input.runId && session?.runId !== input.runId) {
+    return { cancelled: false, ignoredStale: Boolean(session) }
   }
   if (session) {
     session.cancelRequested = true
@@ -3325,9 +3331,9 @@ ${prompt}
   /**
    * Cancel active session
    */
-  cancel: publicProcedure.input(z.object({ subChatId: z.string() })).mutation(({ input }) => {
-    return cancelActiveClaudeSession(input)
-  }),
+  cancel: publicProcedure
+    .input(z.object({ subChatId: z.string(), runId: z.string().optional() }))
+    .mutation(({ input }) => cancelActiveClaudeSession(input)),
 
   /**
    * Check if session is active
