@@ -7,7 +7,7 @@ import { drainPendingMcpRuns } from "../src/main/lib/run-launch-service"
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
-import { mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -25,6 +25,7 @@ import {
   readProductMcpRuntimePointer,
 } from "../src/main/lib/mcp-control/live-discovery"
 import { startDesktopMcpTransport } from "../src/main/lib/mcp-control/live-transport"
+import { openDesktopMcpEndpoint } from "../src/main/lib/mcp-control/stdio-relay"
 import { createProductMcpInvalidationEndpoint } from "../src/main/lib/mcp-control/invalidation-bridge"
 import { createExternalMcpRegistration } from "../src/main/lib/mcp-control/external-registration"
 import { testRuntimeSnapshotSqlValues } from "./agent-runtime-test-db"
@@ -184,6 +185,55 @@ describe("live app control", () => {
       await desktop.stop()
     }
     expect(readProductMcpRuntimePointer()).toBeNull()
+  })
+
+  it("only uses offline discovery for a refused endpoint when its publisher is confirmed gone", async () => {
+    await expect(openDesktopMcpEndpoint()).resolves.toBeNull()
+    const desktop = await startDesktopMcpTransport(databasePath, async () => ({
+      ok: true,
+      data: {},
+    }))
+    const pointer = {
+      version: 1 as const,
+      databasePath,
+      invalidationEndpoint: createProductMcpInvalidationEndpoint(),
+      controlEndpoint: desktop.endpoint,
+    }
+    const withdraw = advertiseProductMcpRuntime(directory, pointer)
+    try {
+      await expect(openDesktopMcpEndpoint()).resolves.toBe(desktop.endpoint)
+    } finally {
+      await desktop.stop()
+    }
+    const kill = vi.spyOn(process, "kill")
+    try {
+      await expect(openDesktopMcpEndpoint()).rejects.toThrow(/could not confirm/i)
+      expect(kill).toHaveBeenLastCalledWith(process.pid, 0)
+      kill.mockImplementationOnce(() => {
+        throw Object.assign(new Error("Access denied"), { code: "EPERM" })
+      })
+      await expect(openDesktopMcpEndpoint()).rejects.toThrow(/could not confirm/i)
+      kill.mockImplementationOnce(() => {
+        advertiseProductMcpRuntime(directory, {
+          ...pointer,
+          invalidationEndpoint: createProductMcpInvalidationEndpoint(),
+        })
+        throw Object.assign(new Error("No such process"), { code: "ESRCH" })
+      })
+      await expect(openDesktopMcpEndpoint()).rejects.toThrow(/could not confirm/i)
+      kill.mockImplementationOnce(() => {
+        throw Object.assign(new Error("No such process"), { code: "ESRCH" })
+      })
+      await expect(openDesktopMcpEndpoint()).resolves.toBeNull()
+    } finally {
+      kill.mockRestore()
+      withdraw()
+    }
+  })
+
+  it("fails closed when a runtime pointer exists but cannot be validated", async () => {
+    writeFileSync(join(directory, "product-mcp-runtime.json"), "{", { mode: 0o600 })
+    await expect(openDesktopMcpEndpoint()).rejects.toThrow(/could not read/i)
   })
 
   it("discovers the selected profile and wakes its pending run from a separate stdio process", async () => {

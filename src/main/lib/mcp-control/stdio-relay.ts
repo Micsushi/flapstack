@@ -6,29 +6,54 @@ import {
 import type { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { isJSONRPCRequest, isJSONRPCResultResponse } from "@modelcontextprotocol/sdk/types.js"
 import { signedMcpHttpFetch } from "./http-auth"
-import { readProductMcpRuntimePointer } from "./live-discovery"
+import {
+  productMcpLocalEndpointPid,
+  readProductMcpRuntimePointer,
+  validProductMcpHttpEndpoint,
+} from "./live-discovery"
 import { boundedMcpResult } from "./response-budget"
 import type { McpCallerIdentity } from "./types"
 import type { ToolExposure } from "./server"
 
 export async function openDesktopMcpEndpoint() {
-  const pointer = readProductMcpRuntimePointer()
+  const readPointer = () =>
+    readProductMcpRuntimePointer(undefined, undefined, { failIfInvalid: true })
+  const pointer = readPointer()
   if (!pointer) return null
-  const url = new URL(pointer.controlEndpoint)
-  // A stale pointer from an unclean desktop shutdown must not disable the offline owner.
-  // Once connected, HTTP failures never fall back to a second dispatch path.
-  return await new Promise<string | null>((resolve, reject) => {
-    const probe = createConnection({ host: url.hostname, port: Number(url.port) })
-    probe.once("connect", () => {
-      probe.destroy()
-      resolve(pointer.controlEndpoint)
+
+  if (validProductMcpHttpEndpoint(pointer.controlEndpoint)) {
+    const url = new URL(pointer.controlEndpoint)
+    const reachable = await new Promise<boolean>((resolve) => {
+      const probe = createConnection({ host: url.hostname, port: Number(url.port) })
+      probe.once("connect", () => {
+        probe.destroy()
+        resolve(true)
+      })
+      probe.once("error", () => resolve(false))
+      probe.setTimeout(2500, () => probe.destroy(new Error("Connection timed out.")))
     })
-    probe.once("error", (error: NodeJS.ErrnoException) => {
-      if (error.code === "ECONNREFUSED") resolve(null)
-      else reject(new Error("Could not confirm the local Flapstack MCP endpoint."))
-    })
-    probe.setTimeout(2500, () => probe.destroy(new Error("Connection timed out.")))
-  })
+    if (reachable) return pointer.controlEndpoint
+  }
+
+  // A failed TCP probe alone does not establish that the desktop has stopped.
+  // Signal zero checks process existence without sending a signal.
+  const pid = productMcpLocalEndpointPid(pointer.invalidationEndpoint)
+  if (pid !== null) {
+    try {
+      process.kill(pid, 0)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+        const current = readPointer()
+        if (
+          !current ||
+          (current.controlEndpoint === pointer.controlEndpoint &&
+            current.invalidationEndpoint === pointer.invalidationEndpoint)
+        )
+          return null
+      }
+    }
+  }
+  throw new Error("Could not confirm the local Flapstack MCP endpoint.")
 }
 
 export async function relayDesktopMcpStdio(
