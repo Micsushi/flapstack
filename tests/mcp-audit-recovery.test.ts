@@ -14,6 +14,7 @@ import {
   redactMcpAuditSummary,
   reconcileMcpDispatchClaim,
   recoverMcpDispatchClaims,
+  summarizeMcpAuditInput,
 } from "../src/main/lib/mcp-control/audit-storage"
 
 let directory = ""
@@ -139,7 +140,10 @@ describe("MCP terminal audit recovery", () => {
     expect(listMcpDispatchRecoveryClaims(db())).toEqual([])
   })
 
-  it("preserves an unresolved project claim whose legacy audit only stored input keys", () => {
+  it.each([
+    { keys: ["name", "path"] },
+    summarizeMcpAuditInput("create_project", { path: "/first" }),
+  ])("preserves an unresolved project claim with legacy input summary %j", (legacySummary) => {
     db()
       .insert(schema.mcpAuditRecords)
       .values({
@@ -152,7 +156,7 @@ describe("MCP terminal audit recovery", () => {
         callerSnapshot: "null",
         chatSnapshot: "null",
         runSnapshot: "null",
-        inputSummary: redactMcpAuditSummary({ keys: ["name", "path"] }),
+        inputSummary: redactMcpAuditSummary(legacySummary),
         resultSummary: "null",
         durationMs: 0,
       })

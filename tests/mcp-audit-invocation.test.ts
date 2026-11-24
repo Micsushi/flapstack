@@ -1,9 +1,9 @@
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join, resolve, sep } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   appendMcpAuditRecord,
@@ -212,6 +212,12 @@ describe("MCP invocation audit", () => {
     }
     const firstPath = join(directory, "first-project")
     const secondPath = join(directory, "second-project")
+    const junction = join(directory, "project-alias")
+    mkdirSync(firstPath)
+    mkdirSync(secondPath)
+    symlinkSync(firstPath, junction, process.platform === "win32" ? "junction" : "dir")
+    const aliases = [firstPath, junction, firstPath + sep + ".." + sep + "first-project"]
+    if (process.platform === "win32") aliases.push(join(directory, "FIRST-PROJECT"))
     let releaseFirst!: () => void
     const pending = new Promise<void>((resolve) => {
       releaseFirst = resolve
@@ -234,13 +240,15 @@ describe("MCP invocation audit", () => {
       await expect(register("second-project", secondPath, "Second")).resolves.toMatchObject({
         ok: true,
       })
-      await expect(register("matching-retry", firstPath, "Renamed")).resolves.toMatchObject({
-        ok: false,
-        error: {
-          code: "reconciliation-required",
-          message: expect.stringContaining("first-project"),
-        },
-      })
+      for (const [index, alias] of aliases.entries()) {
+        await expect(register("matching-retry-" + index, alias, "Renamed")).resolves.toMatchObject({
+          ok: false,
+          error: {
+            code: "reconciliation-required",
+            message: expect.stringContaining("first-project"),
+          },
+        })
+      }
     } finally {
       releaseFirst()
     }
@@ -249,13 +257,16 @@ describe("MCP invocation audit", () => {
     expect(statuses("first-project")).toEqual(["allowed", "dispatch-started", "completed"])
     expect(statuses("second-project")).toEqual(["allowed", "dispatch-started", "completed"])
     const summaries = sqlite
-      .prepare("SELECT input_summary FROM mcp_audit_records WHERE status='completed'")
+      .prepare("SELECT input_summary FROM mcp_audit_records WHERE status='dispatch-started'")
       .pluck()
       .all() as string[]
     expect(new Set(summaries).size).toBe(2)
     for (const summary of summaries) {
       expect(JSON.parse(summary)).toEqual({
-        path: { byteLength: expect.any(Number), sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+        canonicalPath: {
+          byteLength: expect.any(Number),
+          sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        },
       })
       expect(summary).not.toContain(directory)
     }
