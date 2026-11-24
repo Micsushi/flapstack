@@ -530,6 +530,72 @@ describe("top-level chat forks", () => {
       shouldForkResume: true,
     })
   })
+
+  it("keeps a pending Codex rewind from copying the native session into a fork", async () => {
+    const db = getDatabase()
+    const chat = insertChat({ scope: "global", harness: "codex" })
+    const conversation = db
+      .insert(subChats)
+      .values({
+        chatId: chat.id,
+        harness: "codex",
+        sessionId: "native-thread",
+        messages: JSON.stringify([{ id: "selected", role: "user" }]),
+        codexRewindIntent: JSON.stringify({
+          messageId: "selected",
+          threadId: "native-thread",
+          targetId: "native-turn",
+          headBefore: "native-turn",
+          headAfter: null,
+          transcriptHash: "fixture",
+        }),
+      })
+      .returning()
+      .get()
+
+    await expect(
+      chatsRouter.createCaller(ctx).forkSubChat({
+        subChatId: conversation.id,
+        messageId: "selected",
+      }),
+    ).rejects.toThrow(/pending Codex rewind/)
+    expect(db.select().from(chats).all()).toHaveLength(1)
+    expect(
+      db.select().from(subChats).where(eq(subChats.sessionId, "native-thread")).all(),
+    ).toHaveLength(1)
+  })
+})
+
+it("filters a delayed full transcript save after a confirmed Codex rewind", async () => {
+  const db = getDatabase()
+  const chat = insertChat({ scope: "global", harness: "codex" })
+  const keep = { id: "kept", role: "user" }
+  const conversation = db
+    .insert(subChats)
+    .values({
+      chatId: chat.id,
+      harness: "codex",
+      messages: JSON.stringify([keep]),
+      codexRewindDiscarded: JSON.stringify({
+        messageIds: ["discarded"],
+        runIds: ["discarded-run"],
+      }),
+    })
+    .returning()
+    .get()
+
+  const saved = await chatsRouter.createCaller(ctx).updateSubChatMessages({
+    id: conversation.id,
+    messages: JSON.stringify([
+      keep,
+      { id: "discarded", role: "user" },
+      { id: "alternate-assistant-id", role: "assistant", metadata: { runId: "discarded-run" } },
+    ]),
+  })
+  expect(JSON.parse(saved!.messages)).toEqual([keep])
+  expect(db.select().from(subChats).where(eq(subChats.id, conversation.id)).get()?.messages).toBe(
+    saved?.messages,
+  )
 })
 
 describe("chat export visibility", () => {

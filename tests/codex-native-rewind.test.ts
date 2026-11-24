@@ -6,6 +6,7 @@ import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
 import { createAgentActivityStore } from "../src/main/lib/agent-runtime/activity-store"
+import { persistInteractiveRuntimeAssistantFallback } from "../src/main/lib/agent-runtime/interactive-chat"
 import {
   codexRewindTargets,
   filterCodexDiscardedMessages,
@@ -90,6 +91,34 @@ describe("native conversation rewind", () => {
     expect(codexRewindTargets(db, "conversation").messageIds.sort()).toEqual(["u1", "u2", "u3"])
   })
 
+  it.each([false, true])(
+    "rejects a shared native thread before dispatch when the fork races: %s",
+    async (duringRead) => {
+      const fork = () => {
+        db.exec("INSERT INTO chats(id,scope,harness) VALUES ('fork','global','codex')")
+        db.exec(
+          "INSERT INTO sub_chats(id,chat_id,session_id,harness) VALUES ('sibling','fork','thread-1','codex')",
+        )
+      }
+      const client = new FakeCodexProtocolClient()
+      if (duringRead) {
+        client.responses.set("thread/turns/list", () => {
+          fork()
+          return { data: [turn("turn-3"), turn("turn-2"), turn("turn-1")], nextCursor: null }
+        })
+      } else {
+        fork()
+        expect(codexRewindTargets(db, "conversation").messageIds).toEqual([])
+      }
+      await expect(rewindCodexToUserMessage(db, request, () => client)).rejects.toThrow(
+        /shares this Codex thread/,
+      )
+      expect(local().codex_rewind_intent).toBeNull()
+      expect(local().messages).toBe(transcript)
+      expect(client.requests.some((entry) => entry.method === "thread/revert")).toBe(false)
+    },
+  )
+
   it("paginates to the exact removed native turn, confirms readback and keeps the same thread", async () => {
     const client = new FakeCodexProtocolClient()
     let reverted = false
@@ -133,6 +162,12 @@ describe("native conversation rewind", () => {
     expect(JSON.parse(filterCodexDiscardedMessages(discarded, staleCopy))).toEqual([
       { id: "new", role: "user" },
     ])
+    persistInteractiveRuntimeAssistantFallback(
+      db,
+      "run-2",
+      "Late completion for the discarded turn.",
+    )
+    expect(local().messages).toBe(JSON.stringify(now.messages))
     expect(readFileSync(file, "utf8")).toBe("keep")
     expect(client.closed).toBe(true)
   })

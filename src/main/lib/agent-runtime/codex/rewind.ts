@@ -55,9 +55,19 @@ function linkedTurns(db: Database.Database, subChatId: string, threadId: string)
     .all(subChatId, threadId) as Turn[]
 }
 
+function isThreadShared(db: Database.Database, subChatId: string, threadId: string) {
+  return Boolean(
+    db
+      .prepare("SELECT 1 FROM sub_chats WHERE session_id=? AND id<>? LIMIT 1")
+      .get(threadId, subChatId),
+  )
+}
+
 export function codexRewindTargets(db: Database.Database, subChatId: string) {
   const sub = readSubChat(db, subChatId)
   if (!sub?.session_id) return { messageIds: [], pendingMessageId: null }
+  if (isThreadShared(db, subChatId, sub.session_id))
+    return { messageIds: [], pendingMessageId: null }
   const pending = sub.codex_rewind_intent
     ? intentSchema.parse(JSON.parse(sub.codex_rewind_intent))
     : null
@@ -94,6 +104,16 @@ export function filterCodexDiscardedMessages(discarded: string | null, messages:
       return !droppedIds.has(message.id) && (typeof runId !== "string" || !droppedRuns.has(runId))
     }),
   )
+}
+
+export function isCodexDiscardedTurn(
+  discarded: string | null,
+  runId: string,
+  promptId: string | null,
+) {
+  if (!discarded) return false
+  const { messageIds, runIds } = discardedMessages(discarded)
+  return runIds.includes(runId) || (promptId !== null && messageIds.includes(promptId))
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -220,6 +240,10 @@ export async function rewindCodexToUserMessage(
     const sub = readSubChat(db, subChatId)
     if (!sub?.session_id) throw new Error("This conversation has no native Codex history.")
     const threadId = sub.session_id
+    const assertExclusiveThread = () => {
+      if (isThreadShared(db, subChatId, threadId))
+        throw new Error("Another conversation shares this Codex thread. Rewind is unavailable.")
+    }
     const assertIdle = () => {
       const active = db
         .prepare("SELECT 1 FROM agent_runs WHERE sub_chat_id=? AND status IN ('pending','running')")
@@ -227,6 +251,7 @@ export async function rewindCodexToUserMessage(
       if (active) throw new Error("Stop the current response first.")
     }
     assertIdle()
+    assertExclusiveThread()
     const messages = JSON.parse(sub.messages) as Message[]
     const index = messages.findIndex((msg) => msg.id === userMessageId && msg.role === "user")
     if (index < 0) throw new Error("The selected user message is no longer in this conversation.")
@@ -282,6 +307,7 @@ export async function rewindCodexToUserMessage(
           const serialized = JSON.stringify(intent)
           db.transaction(() => {
             assertIdle()
+            assertExclusiveThread()
             const marked = db
               .prepare(
                 "UPDATE sub_chats SET codex_rewind_intent=? WHERE id=? AND session_id=? AND messages=? AND codex_rewind_intent IS NULL",

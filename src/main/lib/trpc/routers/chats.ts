@@ -1809,55 +1809,75 @@ export const chatsRouter = router({
       }
 
       // 7. Create a new sidebar chat with one internal conversation row.
-      const { newChat, newSubChat } = db.transaction((tx) => {
-        const newChat = tx
-          .insert(chats)
-          .values({
-            name: forkName,
-            projectId: sourceChat.projectId,
-            taskId: sourceChat.taskId,
-            scope: sourceChat.scope,
-            permissionMode: sourceChat.permissionMode,
-            customPermissions: sourceChat.customPermissions,
-            mcpExposureEnabled: sourceChat.mcpExposureEnabled,
-            harness: sourceChat.harness,
-            model: sourceChat.model,
-            runtimePreference: sourceChat.runtimePreference,
-            reasoningEffort: sourceChat.reasoningEffort,
-            worktreePath: sourceChat.worktreePath,
-            branch: sourceChat.branch,
-            baseBranch: sourceChat.baseBranch,
-          })
-          .returning()
-          .get()
-        const newSubChat = tx
-          .insert(subChats)
-          .values({
-            chatId: newChat.id,
-            name: forkName,
-            mode: sourceSubChat.mode,
-            harness: sourceSubChat.harness,
-            model: sourceSubChat.model,
-            reasoningEffort: sourceSubChat.reasoningEffort,
-            needsProviderHandoff: sourceSubChat.needsProviderHandoff,
-            permissionMode: sourceSubChat.permissionMode,
-            worktreePath: sourceSubChat.worktreePath,
-            messages: JSON.stringify(forkedMessages),
-            sessionId: sourceSubChat.sessionId,
-          })
-          .returning()
-          .get()
-        const binding = tx
-          .select()
-          .from(agentProfileChatBindings)
-          .where(eq(agentProfileChatBindings.chatId, sourceChat.id))
-          .get()
-        if (binding)
-          tx.insert(agentProfileChatBindings)
-            .values({ ...binding, chatId: newChat.id, boundAt: new Date(), frozenAt: null })
-            .run()
-        return { newChat, newSubChat }
-      })
+      const { newChat, newSubChat } = db.transaction(
+        (tx) => {
+          const current = tx
+            .select({
+              sessionId: subChats.sessionId,
+              messages: subChats.messages,
+              rewindIntent: subChats.codexRewindIntent,
+            })
+            .from(subChats)
+            .where(eq(subChats.id, sourceSubChat.id))
+            .get()
+          if (current?.rewindIntent)
+            throw new Error("Confirm the pending Codex rewind before forking this conversation.")
+          if (
+            !current ||
+            current.sessionId !== sourceSubChat.sessionId ||
+            current.messages !== sourceSubChat.messages
+          )
+            throw new Error("The conversation changed. Select the message again.")
+          const newChat = tx
+            .insert(chats)
+            .values({
+              name: forkName,
+              projectId: sourceChat.projectId,
+              taskId: sourceChat.taskId,
+              scope: sourceChat.scope,
+              permissionMode: sourceChat.permissionMode,
+              customPermissions: sourceChat.customPermissions,
+              mcpExposureEnabled: sourceChat.mcpExposureEnabled,
+              harness: sourceChat.harness,
+              model: sourceChat.model,
+              runtimePreference: sourceChat.runtimePreference,
+              reasoningEffort: sourceChat.reasoningEffort,
+              worktreePath: sourceChat.worktreePath,
+              branch: sourceChat.branch,
+              baseBranch: sourceChat.baseBranch,
+            })
+            .returning()
+            .get()
+          const newSubChat = tx
+            .insert(subChats)
+            .values({
+              chatId: newChat.id,
+              name: forkName,
+              mode: sourceSubChat.mode,
+              harness: sourceSubChat.harness,
+              model: sourceSubChat.model,
+              reasoningEffort: sourceSubChat.reasoningEffort,
+              needsProviderHandoff: sourceSubChat.needsProviderHandoff,
+              permissionMode: sourceSubChat.permissionMode,
+              worktreePath: sourceSubChat.worktreePath,
+              messages: JSON.stringify(forkedMessages),
+              sessionId: sourceSubChat.sessionId,
+            })
+            .returning()
+            .get()
+          const binding = tx
+            .select()
+            .from(agentProfileChatBindings)
+            .where(eq(agentProfileChatBindings.chatId, sourceChat.id))
+            .get()
+          if (binding)
+            tx.insert(agentProfileChatBindings)
+              .values({ ...binding, chatId: newChat.id, boundAt: new Date(), frozenAt: null })
+              .run()
+          return { newChat, newSubChat }
+        },
+        { behavior: "immediate" },
+      )
 
       // 8. Copy .jsonl session files to the new isolated config dir
       if (sourceSubChat.sessionId) {
@@ -1911,12 +1931,26 @@ export const chatsRouter = router({
     .input(z.object({ id: z.string(), messages: z.string() }))
     .mutation(({ input }) => {
       const db = getDatabase()
-      return db
-        .update(subChats)
-        .set({ messages: input.messages, updatedAt: new Date() })
-        .where(eq(subChats.id, input.id))
-        .returning()
-        .get()
+      return db.transaction(
+        (tx) => {
+          const current = tx
+            .select({ discarded: subChats.codexRewindDiscarded })
+            .from(subChats)
+            .where(eq(subChats.id, input.id))
+            .get()
+          if (!current) return undefined
+          return tx
+            .update(subChats)
+            .set({
+              messages: filterCodexDiscardedMessages(current.discarded, input.messages),
+              updatedAt: new Date(),
+            })
+            .where(eq(subChats.id, input.id))
+            .returning()
+            .get()
+        },
+        { behavior: "immediate" },
+      )
     }),
 
   mergeRuntimeSubChatMessages: publicProcedure

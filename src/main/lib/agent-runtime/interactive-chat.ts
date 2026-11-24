@@ -21,6 +21,7 @@ import { nowEpochSeconds } from "../db/timestamps"
 import { assertSubChatNotRewinding } from "../sub-chat-rewind-guard"
 import type { QueuedAgentRun } from "../run-launch-service"
 import { createAgentActivityStore } from "./activity-store"
+import { isCodexDiscardedTurn } from "./codex/rewind"
 import {
   constructRuntimeSnapshot,
   resolvedLaunchFromSnapshotRow,
@@ -439,7 +440,7 @@ export function persistInteractiveRuntimeAssistantFallback(
         .prepare(
           `SELECT r.chat_id chat_id, r.sub_chat_id sub_chat_id, r.resolved_runtime resolved_runtime, r.harness harness,
                   r.started_at started_at, r.completed_at completed_at, r.prompt_message_id prompt_message_id,
-                  s.messages messages
+                  s.messages messages, s.codex_rewind_intent, s.codex_rewind_discarded
            FROM agent_runs r
            JOIN sub_chats s ON s.id = r.sub_chat_id
            WHERE r.id = ?`,
@@ -454,9 +455,16 @@ export function persistInteractiveRuntimeAssistantFallback(
             completed_at: number | null
             prompt_message_id: string | null
             messages: string
+            codex_rewind_intent: string | null
+            codex_rewind_discarded: string | null
           }
         | undefined
-      if (!row) return
+      if (
+        !row ||
+        row.codex_rewind_intent ||
+        isCodexDiscardedTurn(row.codex_rewind_discarded, runId, row.prompt_message_id)
+      )
+        return
       const messages = parseMessages(row.messages)
       const hotline = resolveAgentHotlineEnabled(messages)
       const replyParts = parts.map((part) => ({
