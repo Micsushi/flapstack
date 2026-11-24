@@ -38,8 +38,9 @@ describe("global Chat runtime directory", () => {
       routerSource.match(/ensureGlobalChatRuntimePath\(app\.getPath\("userData"\), chat\.id\)/g),
     ).toHaveLength(2)
     expect(chatSource).toContain(
-      "activeTargetWorktreePath || worktreePath || globalRuntimePath || sandboxUrl",
+      "const localRuntimePath = worktreePath || globalRuntimePath || originalProjectPath",
     )
-    expect(chatSource).toContain("targetWorktreePath || worktreePath || globalRuntimePath")
+    expect(chatSource).toContain("activeTargetWorktreePath || localRuntimePath || sandboxUrl")
+    expect(chatSource).toContain("targetWorktreePath || localRuntimePath")
   })
 })

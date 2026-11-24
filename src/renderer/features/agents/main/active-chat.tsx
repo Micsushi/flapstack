@@ -6558,8 +6558,9 @@ function ChatViewScoped({
   const sandboxId = agentChat?.sandbox_id
   const sandboxUrl = sandboxId ? `https://3003-${sandboxId}.e2b.app` : null
   const globalRuntimePath = (agentChat as any)?.globalRuntimePath as string | undefined
-  // Global Chats use an app-owned runtime directory without gaining a project checkout.
-  const chatWorkingDir = activeTargetWorktreePath || worktreePath || globalRuntimePath || sandboxUrl
+  // A project chat can start in its project folder before it has a dedicated checkout.
+  const localRuntimePath = worktreePath || globalRuntimePath || originalProjectPath
+  const chatWorkingDir = activeTargetWorktreePath || localRuntimePath || sandboxUrl
 
   // Plugin MCP approval - disabled for now since official marketplace plugins
   // are trusted by default. Will re-enable when third-party plugin support is added.
@@ -7616,7 +7617,7 @@ Make sure to preserve all functionality from both branches when resolving confli
       const chatSandboxUrl = chatSandboxId ? `https://3003-${chatSandboxId}.e2b.app` : null
       const isRemoteChat = !!(agentChat as any)?.isRemote || !!chatSandboxId
       const targetWorktreePath = appStore.get(selectedTargetWorktreePathAtomFamily(subChatId))
-      const runWorktreePath = targetWorktreePath || worktreePath || globalRuntimePath
+      const runWorktreePath = targetWorktreePath || localRuntimePath
       const desiredSubChat = agentSubChats.find((sc) => sc.id === subChatId)
       const savedConversation = desiredSubChat as
         | {
@@ -7942,7 +7943,7 @@ Make sure to preserve all functionality from both branches when resolving confli
       agentChat,
       agentSubChats,
       chatWorkingDir,
-      worktreePath,
+      localRuntimePath,
       chatId,
       currentMode,
       inferProviderFromMessages,
