@@ -1,113 +1,60 @@
 import type { AgentRuntimePreference } from "../../../../shared/agent-runtime"
-import { Check, ChevronDown, LockKeyhole } from "lucide-react"
+import { Check, ChevronDown, Settings2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../../components/ui/dropdown-menu"
-import { AgentIcon, ClaudeCodeIcon, CodexIcon, SparklesIcon } from "../../../components/ui/icons"
-import {
-  allowedRuntimePreferences,
-  productRuntime,
-  runtimePreferenceLabel,
-} from "./runtime-settings-model"
+import { productRuntime, runtimePreferenceLabel } from "./runtime-settings-model"
 
 export function RuntimeSelector({
   harness,
-  value,
-  onChange,
+  preference,
+  onSelectDefault,
   disabled = false,
-  locked = false,
-  id,
-  automaticPreference,
+  started = false,
 }: {
   harness: string
-  value: AgentRuntimePreference
-  onChange(value: AgentRuntimePreference): void
+  preference: AgentRuntimePreference
+  onSelectDefault?: () => void
   disabled?: boolean
-  locked?: boolean
-  id?: string
-  automaticPreference?: Exclude<AgentRuntimePreference, "auto">
+  started?: boolean
 }) {
-  const preferences = allowedRuntimePreferences(harness)
-  const automaticRuntimeLabel = runtimePreferenceLabel(
-    automaticPreference ?? productRuntime(harness),
-  )
-  const selectedLabel =
-    value === "auto"
-      ? `Automatic runtime (${automaticRuntimeLabel})`
-      : runtimePreferenceLabel(value)
-
-  if (locked) {
-    return (
-      <button
-        id={id}
-        data-tour="runtime"
-        type="button"
-        aria-label={`Runtime locked after the first message: ${selectedLabel}`}
-        title="Runtime locked after the first message"
-        disabled
-        className="flex h-7 max-w-[220px] cursor-not-allowed items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground opacity-70"
-      >
-        <RuntimePreferenceIcon preference={value} />
-        <span className="truncate">{selectedLabel}</span>
-        <LockKeyhole className="h-3 w-3 shrink-0" aria-hidden="true" />
-      </button>
-    )
-  }
+  const defaultRuntime = productRuntime(harness)
+  const archived = preference !== "auto" && preference !== defaultRuntime
+  const label = archived ? `Archived: ${runtimePreferenceLabel(preference)}` : "Default"
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          id={id}
           data-tour="runtime"
           type="button"
-          aria-label="Runtime"
+          aria-label={`Runtime: ${label}`}
           disabled={disabled}
-          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-[background-color,color] duration-150 ease-out hover:bg-muted/50 hover:text-foreground outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-7 max-w-[200px] items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-offset-2 hover:bg-muted/50 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70 disabled:opacity-50"
         >
-          <RuntimePreferenceIcon preference={value} />
-          <span className="truncate">{selectedLabel}</span>
-          <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+          <Settings2 className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-3 shrink-0 opacity-50" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={6}
-        className="min-w-[180px]"
-        onCloseAutoFocus={(event) => event.preventDefault()}
-      >
-        {preferences.map((preference) => (
-          <DropdownMenuItem
-            key={preference}
-            onSelect={() => onChange(preference)}
-            className="justify-between gap-2"
-          >
-            <span className="flex items-center gap-2">
-              <RuntimePreferenceIcon preference={preference} />
-              <span>
-                {preference === "auto"
-                  ? `Automatic runtime (${automaticRuntimeLabel})`
-                  : runtimePreferenceLabel(preference)}
-              </span>
+      <DropdownMenuContent align="start" sideOffset={6} className="min-w-[160px]">
+        <DropdownMenuItem
+          className="justify-between gap-3"
+          disabled={archived && !onSelectDefault}
+          onSelect={onSelectDefault}
+        >
+          <span className="flex flex-col">
+            <span>{archived && started ? "Continue with Default" : "Default"}</span>
+            <span className="text-xs text-muted-foreground">
+              {harness === "antigravity" ? "Antigravity" : runtimePreferenceLabel(defaultRuntime)}
             </span>
-            {value === preference ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-          </DropdownMenuItem>
-        ))}
+          </span>
+          {!archived && <Check className="size-3.5 shrink-0" aria-label="Selected" />}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-function RuntimePreferenceIcon({ preference }: { preference: AgentRuntimePreference }) {
-  const className = "h-3.5 w-3.5 shrink-0 text-muted-foreground"
-  if (preference === "auto") return <SparklesIcon className={className} aria-hidden="true" />
-  if (preference === "codex" || preference === "codex-enhanced") {
-    return <CodexIcon className={className} aria-hidden="true" />
-  }
-  if (preference === "claude-code" || preference === "claude-code-enhanced")
-    return <ClaudeCodeIcon className={className} aria-hidden="true" />
-  return <AgentIcon className={className} aria-hidden="true" />
 }

@@ -122,147 +122,164 @@ export function AgentsRuntimesTab() {
         <h1 id="runtime-settings-heading" className="text-lg font-semibold">
           Agent Runtimes
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Runtime controls how one harness starts, resumes, and reports activity. It does not change
-          the model, permissions, worktree, or coordination engine.
-        </p>
+        <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="font-medium">Mode</dt>
+          <dd>Default</dd>
+          <dt className="font-medium">Codex</dt>
+          <dd>Codex</dd>
+          <dt className="font-medium">Claude</dt>
+          <dd>Claude Code</dd>
+          <dt className="font-medium">Gemini</dt>
+          <dd>Antigravity</dd>
+          <dt className="font-medium">Other providers</dt>
+          <dd>Flapstack Native</dd>
+        </dl>
       </div>
 
-      <label className="block space-y-1 text-sm">
-        <span className="font-medium">Scope</span>
-        <select
-          aria-label="Runtime settings scope"
-          value={projectId}
-          onChange={(event) => setProjectId(event.target.value)}
-          className="block h-9 w-full rounded-md border border-input bg-background px-3"
-        >
-          <option value="">Global defaults</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              Project: {project.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <details className="rounded-lg border p-4">
+        <summary className="cursor-pointer font-medium">Archived runtime settings</summary>
+        <div className="mt-3 space-y-4">
+          <p className="text-sm text-muted-foreground">
+            These overrides remain available for diagnostics and rollback on chats and workflows
+            that use Automatic runtime selection.
+          </p>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Scope</span>
+            <select
+              aria-label="Runtime settings scope"
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              className="block h-9 w-full rounded-md border border-input bg-background px-3"
+            >
+              <option value="">Global defaults</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  Project: {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
-      <RuntimeQueryStatus
-        label="project scope"
-        isLoading={projectsLoading}
-        isError={projectsError}
-        isFetching={projectsFetching}
-        onRetry={() => void refetchProjects()}
-      />
-      <RuntimeQueryStatus
-        label="defaults"
-        isLoading={defaultsLoading}
-        isError={defaultsError}
-        isFetching={defaultsFetching}
-        onRetry={() => void refetchDefaults()}
-      />
-      <RuntimeQueryStatus
-        label="capabilities"
-        isLoading={releasesLoading}
-        isError={releasesError}
-        isFetching={releasesFetching}
-        onRetry={() => void refetchReleases()}
-      />
-      {defaultsData ? (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Runtime defaults by agent harness</caption>
-            <thead className="bg-muted/40 text-left">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Harness
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Runtime
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  State
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const selected = row.options.find((option) => option.value === row.selected)
-                return (
-                  <tr key={row.harness} className="border-t align-top">
-                    <th scope="row" className="px-3 py-3 text-left font-medium">
-                      {row.label}
+          <RuntimeQueryStatus
+            label="project scope"
+            isLoading={projectsLoading}
+            isError={projectsError}
+            isFetching={projectsFetching}
+            onRetry={() => void refetchProjects()}
+          />
+          <RuntimeQueryStatus
+            label="defaults"
+            isLoading={defaultsLoading}
+            isError={defaultsError}
+            isFetching={defaultsFetching}
+            onRetry={() => void refetchDefaults()}
+          />
+          <RuntimeQueryStatus
+            label="capabilities"
+            isLoading={releasesLoading}
+            isError={releasesError}
+            isFetching={releasesFetching}
+            onRetry={() => void refetchReleases()}
+          />
+          {defaultsData ? (
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Runtime defaults by agent harness</caption>
+                <thead className="bg-muted/40 text-left">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Harness
                     </th>
-                    <td className="px-3 py-3">
-                      <select
-                        aria-label={`${row.label} Runtime`}
-                        value={row.selected}
-                        disabled={settingsUnavailable || write.isPending || remove.isPending}
-                        onChange={(event) => {
-                          const preference = event.target.value as typeof row.selected
-                          write.mutate({
-                            scope,
-                            harness: row.harness,
-                            preference,
-                            expectedVersion: row.version,
-                          })
-                        }}
-                        className="h-8 rounded-md border border-input bg-background px-2"
-                      >
-                        {row.options.map((option) => (
-                          <option
-                            key={option.value}
-                            value={option.value}
-                            disabled={
-                              !option.compatible ||
-                              (!option.available && option.value !== row.selected)
-                            }
-                          >
-                            {option.label}
-                            {!option.compatible
-                              ? " — incompatible"
-                              : !option.available
-                                ? " — unavailable"
-                                : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="max-w-xs px-3 py-3 text-xs text-muted-foreground">
-                      {projectId && row.version === 0
-                        ? `Inherited ${runtimePreferenceLabel(row.inherited ?? "auto")}`
-                        : `Version ${row.version || "new"}`}
-                      {selected?.reason ? (
-                        <span className="mt-1 block">{selected.reason}</span>
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-3">
-                      {projectId && row.version > 0 ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={settingsUnavailable || remove.isPending}
-                          onClick={() =>
-                            remove.mutate({
-                              scope,
-                              harness: row.harness,
-                              expectedVersion: row.version,
-                            })
-                          }
-                        >
-                          Reset
-                        </Button>
-                      ) : null}
-                    </td>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Runtime
+                    </th>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      State
+                    </th>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Actions
+                    </th>
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const selected = row.options.find((option) => option.value === row.selected)
+                    return (
+                      <tr key={row.harness} className="border-t align-top">
+                        <th scope="row" className="px-3 py-3 text-left font-medium">
+                          {row.label}
+                        </th>
+                        <td className="px-3 py-3">
+                          <select
+                            aria-label={`${row.label} Runtime`}
+                            value={row.selected}
+                            disabled={settingsUnavailable || write.isPending || remove.isPending}
+                            onChange={(event) => {
+                              const preference = event.target.value as typeof row.selected
+                              write.mutate({
+                                scope,
+                                harness: row.harness,
+                                preference,
+                                expectedVersion: row.version,
+                              })
+                            }}
+                            className="h-8 rounded-md border border-input bg-background px-2"
+                          >
+                            {row.options.map((option) => (
+                              <option
+                                key={option.value}
+                                value={option.value}
+                                disabled={
+                                  !option.compatible ||
+                                  (!option.available && option.value !== row.selected)
+                                }
+                              >
+                                {option.label}
+                                {!option.compatible
+                                  ? " — incompatible"
+                                  : !option.available
+                                    ? " — unavailable"
+                                    : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="max-w-xs px-3 py-3 text-xs text-muted-foreground">
+                          {projectId && row.version === 0
+                            ? `Inherited ${runtimePreferenceLabel(row.inherited ?? "auto")}`
+                            : `Version ${row.version || "new"}`}
+                          {selected?.reason ? (
+                            <span className="mt-1 block">{selected.reason}</span>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-3">
+                          {projectId && row.version > 0 ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={settingsUnavailable || remove.isPending}
+                              onClick={() =>
+                                remove.mutate({
+                                  scope,
+                                  harness: row.harness,
+                                  expectedVersion: row.version,
+                                })
+                              }
+                            >
+                              Reset
+                            </Button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </details>
 
       <div data-settings-id="runtime-diagnostics" tabIndex={-1} className="rounded-lg border p-4">
         <h2 className="font-medium">Launch diagnostics</h2>

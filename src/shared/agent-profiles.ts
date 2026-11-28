@@ -67,7 +67,9 @@ export const agentCapabilityProfileSchema = z
     harness: z.enum(["codex", "claude-code"]),
     runtimePreference: agentRuntimePreferenceSchema,
     modelPreference: z.string().trim().min(1).max(200).nullable(),
-    reasoningEffort: z.enum(["minimal", "low", "medium", "high", "xhigh"]).nullable(),
+    reasoningEffort: z
+      .enum(["minimal", "low", "medium", "high", "xhigh", "max", "ultra"])
+      .nullable(),
     speedPreference: z.enum(["standard", "fast"]).nullable().default(null),
     tools: z.array(idSchema).max(128),
     skills: z.array(idSchema).max(128),
@@ -219,7 +221,9 @@ export const agentProfileBoundedOverrideSchema = z
   .object({
     instructionAppend: boundedText(20_000).nullable(),
     modelPreference: z.string().trim().min(1).max(200).nullable(),
-    reasoningEffort: z.enum(["minimal", "low", "medium", "high", "xhigh"]).nullable(),
+    reasoningEffort: z
+      .enum(["minimal", "low", "medium", "high", "xhigh", "max", "ultra"])
+      .nullable(),
     speedPreference: z.enum(["standard", "fast"]).nullable().default(null),
     presentation: agentPresentationStyleSchema.partial().nullable(),
   })

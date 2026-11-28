@@ -76,6 +76,8 @@ interface AgentModelSelectorProps {
   selectedAgentId: AgentProviderId
   onSelectedAgentIdChange: (provider: AgentProviderId) => void
   selectedModelLabel: string
+  reasoningEnabled: boolean
+  onReasoningEnabledChange: (enabled: boolean) => void
   allowProviderSwitch?: boolean
   triggerClassName?: string
   contentClassName?: string
@@ -94,8 +96,6 @@ interface AgentModelSelectorProps {
     recommendedOllamaModel?: string
     onSelectOllamaModel: (modelId: string) => void
     isConnected: boolean
-    reasoningOutputEnabled: boolean
-    onReasoningOutputChange: (enabled: boolean) => void
     selectedEffort: ClaudeEffortLevel
     onSelectEffort: (effort: ClaudeEffortLevel) => void
   }
@@ -124,6 +124,8 @@ interface AgentModelSelectorProps {
     status: string | null
     canRetry: boolean
     retry: () => void
+    efforts: { id: string; label: string; selected: boolean; onSelect: () => void }[]
+    selectedEffort?: string
   }
   opencode?: Record<
     "openrouter" | "nanogpt",
@@ -166,44 +168,12 @@ type ModelGroup = {
   items: FlatModelItem[]
 }
 
-interface AgentModelTuningSelectorProps {
-  antigravity?: {
-    efforts: { id: string; label: string; selected: boolean; onSelect: () => void }[]
-    selectedEffort?: string
-  }
-  selectedAgentId: AgentProviderId
-  reasoningEnabled: boolean
-  onReasoningEnabledChange: (enabled: boolean) => void
-  claude: Pick<
-    AgentModelSelectorProps["claude"],
-    | "models"
-    | "selectedModelId"
-    | "hasCustomModelConfig"
-    | "isOffline"
-    | "selectedEffort"
-    | "onSelectEffort"
-  >
-  codex: Pick<
-    AgentModelSelectorProps["codex"],
-    | "models"
-    | "selectedModelId"
-    | "selectedReasoning"
-    | "onSelectReasoning"
-    | "fastModeEnabled"
-    | "onFastModeChange"
-  >
-}
-
-export function AgentModelTuningSelector({
+function getModelTuning({
   selectedAgentId,
-  reasoningEnabled,
-  onReasoningEnabledChange,
   claude,
   codex,
   antigravity,
-}: AgentModelTuningSelectorProps) {
-  if (selectedAgentId === "local")
-    return <span className="sr-only">Reasoning unavailable for local models.</span>
+}: Pick<AgentModelSelectorProps, "selectedAgentId" | "claude" | "codex" | "antigravity">) {
   const selectedClaudeModel = claude.models.find((model) => model.id === claude.selectedModelId)
   const claudeEfforts =
     selectedAgentId === "claude-code" && !claude.isOffline && !claude.hasCustomModelConfig
@@ -259,75 +229,7 @@ export function AgentModelTuningSelector({
             }))
           : []
 
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Model tuning: reasoning ${reasoningEnabled ? "on" : "off"}${selectedValue ? `, ${selectedValue}` : ""}${fastModeEnabled ? ", Fast" : ""}`}
-          className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-accent outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70"
-        >
-          <Brain className="h-3 w-3 text-muted-foreground" />
-          <span>{reasoningEnabled ? selectedValue || "Reasoning" : "Reasoning off"}</span>
-          {fastModeEnabled && (
-            <span className="flex items-center gap-0.5 text-amber-500">
-              <Zap className="h-3 w-3" />
-              <span>Fast</span>
-            </span>
-          )}
-          <IconChevronDown className="h-2.5 w-2.5 opacity-50" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-48 p-1" align="start" side="top" forceDark={false}>
-        <div className="flex min-h-[32px] items-center justify-between px-2 py-1.5">
-          <span className="flex items-center gap-1.5 text-sm">
-            <Brain className="h-3.5 w-3.5 text-muted-foreground" />
-            Show reasoning
-          </span>
-          <Switch
-            aria-label="Show reasoning"
-            checked={reasoningEnabled}
-            onCheckedChange={onReasoningEnabledChange}
-            className="scale-75"
-          />
-        </div>
-        {options?.length ? <div className="my-1 h-px bg-border" /> : null}
-        {options?.length ? (
-          <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-            {selectedAgentId === "codex" ? "Reasoning depth" : "Effort"}
-          </div>
-        ) : null}
-        {options?.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={option.onSelect}
-            className="flex min-h-[32px] w-full items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-accent"
-          >
-            <span>{option.label}</span>
-            {option.selected && <CheckIcon className="h-3.5 w-3.5" />}
-          </button>
-        ))}
-        {fastModeAvailable && (
-          <>
-            <div className="my-1 h-px bg-border" />
-            <div className="flex min-h-[32px] items-center justify-between px-2 py-1.5">
-              <span className="flex items-center gap-1.5 text-sm">
-                <Zap className="h-3.5 w-3.5 text-amber-500" />
-                Fast mode
-              </span>
-              <Switch
-                aria-label="Fast mode"
-                checked={fastModeEnabled}
-                onCheckedChange={codex.onFastModeChange}
-                className="scale-75"
-              />
-            </div>
-          </>
-        )}
-      </PopoverContent>
-    </Popover>
-  )
+  return { selectedValue, options, fastModeAvailable, fastModeEnabled }
 }
 
 function CrossProviderConfirmDialog({
@@ -407,6 +309,8 @@ export function AgentModelSelector({
   selectedAgentId,
   onSelectedAgentIdChange,
   selectedModelLabel,
+  reasoningEnabled,
+  onReasoningEnabledChange,
   allowProviderSwitch = true,
   triggerClassName,
   contentClassName,
@@ -779,6 +683,12 @@ export function AgentModelSelector({
     provider === "claude-code" && (claude.isOffline || claude.hasCustomModelConfig)
       ? null
       : selectQuota(provider)
+  const { selectedValue, options, fastModeAvailable, fastModeEnabled } = getModelTuning({
+    selectedAgentId,
+    claude,
+    codex,
+    antigravity,
+  })
   const filterQuota = currentFilter === "all" ? null : sharedQuota(currentFilter)
   const showSwitchNotice =
     currentFilter !== "all" && !canSelectProvider(currentFilter) && Boolean(onContinueWithProvider)
@@ -788,6 +698,7 @@ export function AgentModelSelector({
         <button
           ref={modelTriggerRef}
           data-tour="model"
+          aria-label={`Model & Effort: ${selectedModelLabel}${selectedValue ? `, ${selectedValue}` : ""}`}
           className={cn(
             "flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs transition-[background-color,color,border-color] duration-150 ease-out outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70",
             selectedProviderMeta.className,
@@ -796,6 +707,8 @@ export function AgentModelSelector({
         >
           {triggerIcon}
           <span className="truncate">{selectedModelLabel}</span>
+          {selectedValue && <span className="shrink-0 opacity-75">· {selectedValue}</span>}
+          {fastModeEnabled && <Zap className="size-3 shrink-0 text-amber-500" aria-label="Fast" />}
           <IconChevronDown className="h-2.5 w-2.5 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -963,6 +876,60 @@ export function AgentModelSelector({
           </CommandList>
 
           <div className="shrink-0">
+            {selectedAgentId !== "local" && (
+              <div
+                className="space-y-1.5 border-t px-2.5 py-2 text-xs"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") event.stopPropagation()
+                }}
+              >
+                {options?.length ? (
+                  <div
+                    className="flex flex-wrap items-center gap-1"
+                    role="group"
+                    aria-label="Effort"
+                  >
+                    <span className="mr-1 font-medium">Effort</span>
+                    {options.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={option.selected}
+                        onClick={option.onSelect}
+                        className={cn(
+                          "min-h-6 rounded border border-transparent px-1.5 hover:bg-accent focus-visible:outline focus-visible:outline-ring",
+                          option.selected && "border-border bg-muted font-medium",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                  <label className="flex items-center gap-1">
+                    <Brain className="size-3.5" aria-hidden="true" />
+                    Show reasoning
+                    <Switch
+                      checked={reasoningEnabled}
+                      onCheckedChange={onReasoningEnabledChange}
+                      className="scale-75"
+                    />
+                  </label>
+                  {fastModeAvailable && (
+                    <label className="flex items-center gap-1">
+                      <Zap className="size-3.5 text-amber-500" aria-hidden="true" />
+                      Fast mode
+                      <Switch
+                        checked={fastModeEnabled}
+                        onCheckedChange={codex.onFastModeChange}
+                        className="scale-75"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
             {filterQuota && (
               <p className="flex flex-wrap gap-x-2 gap-y-0.5 border-t px-2.5 py-1.5 text-xs tabular-nums">
                 {filterQuota.windows.map((window) => (

@@ -51,7 +51,7 @@ export function PermissionSelector({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Permission mode"
+          aria-label={`Permissions: ${selectedLabel}`}
           disabled={disabled}
           className="flex h-7 max-w-[150px] items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-[background-color,color] duration-150 ease-out hover:bg-muted/50 hover:text-foreground outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70 disabled:cursor-not-allowed disabled:opacity-50"
         >
