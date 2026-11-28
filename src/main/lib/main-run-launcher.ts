@@ -242,6 +242,7 @@ export class MainRuntimeLaunchService {
   private readonly persistedOperations = new Map<string, Promise<void>>()
   private readonly checkpointCheckouts = new Map<string, RunCheckpointCheckout>()
   private readonly databasePath: string
+  private readonly usesBuiltInCodexAdapter: boolean
   private readonly hookStore: HookStateStore
   private readonly hookRuntimeExecutor: ManagedHookRuntimeExecutor
   private permissionHandler?: MainRunLauncherOptions["permissionHandler"]
@@ -249,6 +250,7 @@ export class MainRuntimeLaunchService {
 
   constructor(options: MainRunLauncherOptions) {
     this.databasePath = options.databasePath ?? getDatabasePath()
+    this.usesBuiltInCodexAdapter = !options.registry && !options.codexFactory
     this.hookStore = options.hookStore ?? new FileHookStateStore()
     this.hookRuntimeExecutor = options.hookRuntimeExecutor ?? new NodeManagedHookRuntimeExecutor()
     this.permissionHandler =
@@ -458,7 +460,13 @@ export class MainRuntimeLaunchService {
         )
         void workspace.catch(() => {})
       }
-      const workspaceInstructions = await this.resolveDirectRuntimeInstructions(run)
+      const persistedSession = await this.loadPersistedSession(run.runId)
+      // The built-in Codex adapter sends workspace startup instructions on thread/start only.
+      const codexResume =
+        this.usesBuiltInCodexAdapter &&
+        resolvedLaunch.resolvedRuntime === "codex" &&
+        Boolean(persistedSession)
+      const workspaceInstructions = await this.resolveDirectRuntimeInstructions(run, !codexResume)
       const instructions =
         [
           resolvedLaunch.resolvedRuntime !== "flapstack-native" && run.profileInstructions,
@@ -469,7 +477,6 @@ export class MainRuntimeLaunchService {
       if (this.prelaunchCancellations.has(run.runId)) {
         throw new RuntimeLaunchCancelledError(run.runId)
       }
-      const persistedSession = await this.loadPersistedSession(run.runId)
       let recordTaskContext = ""
       if (
         resolvedLaunch.resolvedRuntime === "codex" ||
@@ -1852,7 +1859,10 @@ export class MainRuntimeLaunchService {
     }
   }
 
-  private async resolveDirectRuntimeInstructions(run: QueuedAgentRun): Promise<string | null> {
+  private async resolveDirectRuntimeInstructions(
+    run: QueuedAgentRun,
+    includeWorkspaceStartupContext: boolean,
+  ): Promise<string | null> {
     const runtime = run.runtimeLaunch?.resolvedRuntime
     if (runtime !== "codex" && runtime !== "claude-code") return null
     if (!usesFlapstackRuntimeEnhancements(run.runtimeLaunch!.requestedPreference)) return null
@@ -1862,7 +1872,7 @@ export class MainRuntimeLaunchService {
       const database = drizzle(sqlite, { schema })
       const cwd = run.worktreePath || run.projectPath
       const contextBundle =
-        cwd && existsSync(cwd)
+        includeWorkspaceStartupContext && cwd && existsSync(cwd)
           ? await buildHarnessContextBundle({
               cwd,
               ...(run.projectPath ? { projectPath: run.projectPath } : {}),

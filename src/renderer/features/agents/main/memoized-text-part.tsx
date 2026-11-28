@@ -107,6 +107,7 @@ const MemoizedTextPartInner = memo(
         data-message-id={messageId}
         data-part-index={partIndex}
         data-part-type="text"
+        data-assistant-text
       >
         <MemoizedMarkdown content={text} id={`${messageId}-${partIndex}`} size="sm" />
       </div>

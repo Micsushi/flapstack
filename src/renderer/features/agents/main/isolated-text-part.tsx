@@ -318,7 +318,7 @@ export const IsolatedTextPart = memo(function IsolatedTextPart({
           Response
         </div>
       )}
-      <div ref={contentRef}>
+      <div ref={contentRef} data-assistant-text>
         <MemoizedMarkdown content={text} id={`${messageId}-${partIndex}`} size="sm" />
       </div>
     </div>

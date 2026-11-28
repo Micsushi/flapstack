@@ -40,6 +40,7 @@ const profile = `Flapstack Dev ${instance}`
 const profilePath = flapstackProfilePath(profile)
 const descriptorPath = resolveDevMcpDescriptorPath(profile)
 const samples = []
+const startupPhases = []
 const sampleRendererProcessIds = []
 const buildIdentities = []
 let stableIdentity = null
@@ -63,7 +64,11 @@ try {
 
   if (warmAction && startupAction) {
     const priming = await launchExactProcess()
-    await teardown(priming)
+    try {
+      await waitForProductReadiness(priming.client)
+    } finally {
+      await teardown(priming)
+    }
   }
 
   if (warmAction && firstUseAction) {
@@ -131,6 +136,7 @@ try {
         checkout: repositoryRoot,
         profile,
         processOwnership: "verified",
+        ...(startupAction ? { startupPhases } : {}),
         fixture: fixture
           ? {
               messageCount: fixture.messageCount,
@@ -170,6 +176,7 @@ async function launchExactProcess() {
     )
   }
   const startedAt = performance.now()
+  const startedAtEpochMs = performance.timeOrigin + startedAt
   const launchedAtEpoch = Date.now()
   for (const relativePath of [
     "out/main/index.js",
@@ -187,6 +194,7 @@ async function launchExactProcess() {
     FLAPSTACK_DEV_MCP_PROFILE: profile,
     FLAPSTACK_KEEP_RENDERER_ACTIVE: "1",
     FLAPSTACK_STAGE6_PERFORMANCE_PROFILE: "1",
+    ...(startupAction ? { FLAPSTACK_STARTUP_TRACE: "1" } : {}),
   }
   delete launchEnv.ELECTRON_RUN_AS_NODE
   delete launchEnv.ELECTRON_RENDERER_URL
@@ -210,6 +218,8 @@ async function launchExactProcess() {
     descriptorCreationDate: null,
     launchedAtEpoch,
     startedAt,
+    startedAtEpochMs,
+    readChildOutput,
   }
   ownedLaunches.add(owned)
   const descriptor = await waitForDescriptor(child, launchedAtEpoch, readChildOutput)
@@ -293,16 +303,26 @@ async function connect(descriptor) {
 }
 
 async function observeShellReady(launched) {
-  await waitForProductReadiness(launched.client)
-  const response = await callTool(launched.client, "control_electron_performance_measurement", {
-    budgetId,
-    action,
-    operation: "read",
-  })
-  return {
-    durationMs: performance.now() - launched.startedAt,
-    buildIdentity: response.buildIdentity,
+  const response = await waitForProductReadiness(launched.client)
+  const { shellReadyAtEpochMs, shellSurface } = response.state ?? {}
+  const durationMs = shellReadyAtEpochMs - launched.startedAtEpochMs
+  if (!Number.isFinite(durationMs) || durationMs < 0 || !shellSurface || !response.buildIdentity) {
+    throw new Error("Stage 6 Electron process returned invalid actionable startup evidence.")
   }
+  startupPhases.push({
+    shellSurface,
+    shellReadyMs: durationMs,
+    main: launched
+      .readChildOutput()
+      .split(/\r?\n/)
+      .flatMap((line) => {
+        const prefix = "[StartupTrace] "
+        if (!line.startsWith(prefix)) return []
+        const { phase, atEpochMs, windowId } = JSON.parse(line.slice(prefix.length))
+        return [{ phase, elapsedMs: atEpochMs - launched.startedAtEpochMs, windowId }]
+      }),
+  })
+  return { durationMs, buildIdentity: response.buildIdentity }
 }
 
 async function waitForRendererControlReady(client) {
@@ -367,12 +387,11 @@ async function waitForProductReadiness(client) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {
-      await callTool(client, "control_electron_performance_measurement", {
+      return await callTool(client, "control_electron_performance_measurement", {
         budgetId,
         action,
         operation: "read",
       })
-      return
     } catch {
       await pollTick()
     }

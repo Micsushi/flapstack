@@ -107,6 +107,7 @@ export function readRunTimings(db: Database.Database, runId: string) {
     ORDER BY sequence`)
   // The provider can label an item as commentary on completion, after its first delta.
   const text = new Map<string, { phase: string | null; first: number | null }>()
+  let firstOutputWasDelta: boolean | null = null
   for (const e of events.iterate(runId) as Iterable<{
     kind: string
     phase: string
@@ -127,11 +128,22 @@ export function readRunTimings(db: Database.Database, runId: string) {
       )
         first("provider-ready", e.received_at)
       if (e.state === "session-started") first("spawn-end", e.received_at)
+      if (e.provider !== "runtime" && e.state === "turn-started")
+        first("provider-turn-started", e.received_at)
+      if (e.provider !== "runtime" && e.state === "turn-completed")
+        first("provider-turn-completed", e.received_at)
     } else if (e.kind === "agent-text") {
       const key = e.provider_item_id ?? e.provider_message_id ?? e.provider
       const item = text.get(key) ?? { phase: null, first: null }
       if (e.section_boundary) item.phase = e.section_boundary
-      if (e.has_text) item.first ??= e.received_at
+      if (e.has_text) {
+        item.first ??= e.received_at
+        if (e.received_at < (marks.get("first-output") ?? Infinity)) {
+          marks.set("first-output", e.received_at)
+          firstOutputWasDelta = e.phase === "delta"
+        }
+        if (e.phase === "delta") first("first-output-delta", e.received_at)
+      }
       text.set(key, item)
     } else if (e.kind === "tool" || e.kind === "command") {
       const id = e.provider_tool_id ?? e.provider_item_id
@@ -164,6 +176,30 @@ export function readRunTimings(db: Database.Database, runId: string) {
     afterCheckpointMs: elapsed("after-end", "after-start"),
     postRunMs: elapsed("end", "after-start"),
     totalMs: elapsed("end"),
+    phasesAtMs: {
+      submitted: submitted ?? null,
+      prepared: prepared ?? null,
+      launchReceived: marks.get("launch-received") ?? null,
+      runCreated: rowStarted ?? null,
+      checkoutReady: marks.get("checkout-ready") ?? null,
+      providerProbed: marks.get("provider-probed") ?? null,
+      extensionPolicyStarted: marks.get("extension-policy-start") ?? null,
+      extensionPolicyEnded: marks.get("extension-policy-end") ?? null,
+      beforeCheckpointStarted: marks.get("before-start") ?? null,
+      beforeCheckpointEnded: marks.get("before-end") ?? null,
+      launchIntentPersisted: marks.get("spawn-start") ?? null,
+      providerReady: marks.get("provider-ready") ?? null,
+      sessionPersisted: marks.get("spawn-end") ?? null,
+      providerTurnStarted: marks.get("provider-turn-started") ?? null,
+      firstOutput: marks.get("first-output") ?? null,
+      firstOutputDelta: marks.get("first-output-delta") ?? null,
+      providerTurnCompleted: marks.get("provider-turn-completed") ?? null,
+      runCompleted: marks.get("end") ?? null,
+      undoRequested: marks.get("undo-requested") ?? null,
+      afterCheckpointStarted: marks.get("after-start") ?? null,
+      afterCheckpointEnded: marks.get("after-end") ?? null,
+    },
+    firstOutputWasDelta,
     tools: [...tools].map(([id, t]) => ({
       id,
       ...t,

@@ -1,5 +1,6 @@
 import ReactDOM from "react-dom/client"
 import { App } from "./App"
+import { observeStage6StartupReadiness } from "./lib/stage6-electron-performance-control"
 import "./styles/globals.css"
 
 if (import.meta.env.DEV && import.meta.env.VITE_PROFILE_RENDERS === "true") {
@@ -35,5 +36,6 @@ window.onerror = (message, source, lineno, colno, error) => {
 const rootElement = document.getElementById("root")
 
 if (rootElement) {
+  observeStage6StartupReadiness()
   ReactDOM.createRoot(rootElement).render(<App />)
 }

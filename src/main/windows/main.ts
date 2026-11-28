@@ -1,3 +1,4 @@
+import { isStartupTraceEnabled, traceStartupPhase } from "../lib/startup-trace"
 import {
   BrowserWindow,
   Notification,
@@ -1372,6 +1373,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
 
     // Show window when ready
     createdWindow.on("ready-to-show", () => {
+      traceStartupPhase("window-ready-to-show", createdWindow.id)
       if (headlessPerformance) return
       console.log("[Main] Window", createdWindow.id, "ready to show")
       // Start with traffic lights hidden - the renderer will show them
@@ -1536,6 +1538,11 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
 
     const buildParams = (params: URLSearchParams) => {
       params.set("windowId", windowId)
+      if (!app.isPackaged && isStartupTraceEnabled()) {
+        if (devServerUrl) params.set("startupTrace", "1")
+        if (process.env.FLAPSTACK_STAGE6_PERFORMANCE_PROFILE === "1")
+          params.set("stage6StartupReadiness", "1")
+      }
       if (options?.chatId) params.set("chatId", options.chatId)
       if (options?.subChatId) params.set("subChatId", options.subChatId)
       if (options?.projectId) params.set("projectId", options.projectId)
@@ -1561,6 +1568,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
 
     // Log page load - traffic light visibility is managed by the renderer
     createdWindow.webContents.on("did-finish-load", () => {
+      traceStartupPhase("renderer-document-loaded", createdWindow.id)
       windowBudget.markAvailable(stableWindowId!)
       console.log("[Main] Page finished loading in window", createdWindow.id)
     })

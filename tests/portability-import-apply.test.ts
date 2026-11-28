@@ -252,9 +252,24 @@ describe("portability-import-apply", () => {
     )
     committed.close()
 
-    await expect(recoverInterruptedImports(stateRoot, targetPath)).resolves.toEqual([
-      { operationId: journalFiles[0].replace(/\.json$/, ""), action: "rolled-back" },
+    const lifecycle: string[] = []
+    const hooks = {
+      beforeApply: () => {
+        lifecycle.push("before")
+      },
+      afterApply: () => {
+        lifecycle.push("after")
+      },
+    }
+    const operationId = journalFiles[0].replace(/\.json$/, "")
+    await expect(recoverInterruptedImports(stateRoot, targetPath, hooks)).resolves.toEqual([
+      { operationId, action: "rolled-back" },
     ])
+    expect(lifecycle).toEqual(["before", "after"])
+    await expect(recoverInterruptedImports(stateRoot, targetPath, hooks)).resolves.toEqual([
+      { operationId, action: "none" },
+    ])
+    expect(lifecycle).toEqual(["before", "after"])
     expect(await readFile(targetFile, "utf8")).toBe("local")
     const recovered = new Database(targetPath, { readonly: true })
     expect(recovered.prepare("SELECT name FROM projects WHERE id = 'p1'").pluck().get()).toBe(

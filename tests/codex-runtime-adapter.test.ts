@@ -19,7 +19,7 @@ describe("direct Codex Runtime adapter", () => {
       createClient: () => client,
       resolveThreadParams: () => ({ cwd: "/fixture" }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       appendActivity: () => undefined,
     })()
     const ctx = runtimeContext()
@@ -60,7 +60,7 @@ describe("direct Codex Runtime adapter", () => {
       requestPermission: async () => ({ decision: "accept" }),
       onUsage: async (_context, event) => usage.push(event),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })()
     const context = runtimeContext()
@@ -127,7 +127,7 @@ describe("direct Codex Runtime adapter", () => {
       createClient,
       resolveThreadParams: () => ({ cwd: "/project", config: { features: { hooks: true } } }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       appendActivity: () => undefined,
     })()
     const first = runtimeContext()
@@ -158,6 +158,48 @@ describe("direct Codex Runtime adapter", () => {
       summary: "concise",
     })
     await adapter.cleanup(next)
+  })
+
+  it("retains the cancelled-first-turn prompt and resume config when a rollout is missing", async () => {
+    const client = new FakeCodexProtocolClient()
+    client.responses.set(
+      "thread/resume",
+      new Error(
+        "[codex-runtime] thread/resume failed: no rollout found for thread id prior-thread",
+      ),
+    )
+    const resolveThreadParams = vi.fn(() => ({
+      cwd: "/project",
+      config: { features: { hooks: true } },
+    }))
+    const adapter = createCodexRuntimeAdapterFactory({
+      createClient: () => client,
+      resolveThreadParams,
+      resolveCommand: () => "/fake/codex",
+      getBinaryVersion: async () => "0.172.0",
+      cancelledFirstThreadContext: () => "Earlier cancelled user request.\n\n",
+      appendActivity: () => undefined,
+    })()
+    const context = runtimeContext()
+    try {
+      const session = await adapter.resumeSession(context, {
+        providerThreadId: "prior-thread",
+        providerSessionId: null,
+      })
+      await adapter.startTurn(context, session, "Continue")
+
+      expect(resolveThreadParams).toHaveBeenCalledExactlyOnceWith(context, "resume")
+      const resumed = client.requests.find(({ method }) => method === "thread/resume")?.params
+      const started = client.requests.find(({ method }) => method === "thread/start")?.params
+      expect(started?.config).toEqual(resumed?.config)
+      expect(started).not.toHaveProperty("developerInstructions")
+      expect(client.requests.find(({ method }) => method === "turn/start")?.params).toMatchObject({
+        threadId: session.providerThreadId,
+        input: [{ type: "text", text: "Earlier cancelled user request.\n\nContinue" }],
+      })
+    } finally {
+      await adapter.cleanup(context)
+    }
   })
 
   it("coalesces public text by turn, item, stream and index without crossing a tool event", async () => {
@@ -221,7 +263,7 @@ describe("direct Codex Runtime adapter", () => {
       appendActivity: collectActivity().append,
       resolveThreadParams: () => ({ cwd: "/worktree" }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })
     const first = factory()
@@ -256,7 +298,7 @@ describe("direct Codex Runtime adapter", () => {
       appendActivity: collectActivity().append,
       resolveThreadParams: () => ({ cwd: "/worktree" }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })()
 
@@ -286,7 +328,7 @@ describe("direct Codex Runtime adapter", () => {
       appendActivity: activity.append,
       resolveThreadParams: () => ({ cwd: "/worktree" }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })()
     const context = runtimeContext()

@@ -41,6 +41,7 @@ import { getAgentActivityStore } from "../agent-runtime/activity-service"
 import { constructRuntimeSnapshot, runtimePermissionSnapshot } from "../agent-runtime/snapshot"
 import { resolveProviderAccountSnapshot } from "../provider-accounts/snapshot"
 import { getSqliteDatabase } from "../db"
+import { readRunTimings } from "../run-timings"
 import { isPreviewExecutable, resolveFlapstackProtocol } from "./lifecycle"
 import { DEFAULT_CLAUDE_MODEL_ID, normalizeOpencodeModelId } from "../../../shared/model-catalog"
 import {
@@ -780,11 +781,13 @@ export async function controlElectronPerformanceMeasurement(input: {
     throw new Error("Stage 6 Electron performance action does not match its budget.")
   }
   const window = getDevRendererWindow()
+  const state = await requestDevRendererControlForWindow(
+    { command: "performance.measure", ...input },
+    window,
+    { timeoutMs: stage6PerformanceRendererSelectionTimeoutMs() },
+  )
   electronExecutableSha256 ??= sha256File(process.execPath)
-  const [state, executableSha256, applicationSha256] = await Promise.all([
-    requestDevRendererControlForWindow({ command: "performance.measure", ...input }, window, {
-      timeoutMs: stage6PerformanceRendererSelectionTimeoutMs(),
-    }),
+  const [executableSha256, applicationSha256] = await Promise.all([
     electronExecutableSha256,
     runningApplicationManifestSha256(),
   ])
@@ -2134,9 +2137,18 @@ function compactTimestamp(value: Date | null) {
   return normalized.toISOString()
 }
 
-export function getRunState(input: { runId: string }) {
+export function getRunState(input: { runId: string; detail?: "status" | "timings" }) {
   const db = getDatabase()
   const run = db.select().from(agentRuns).where(eq(agentRuns.id, input.runId)).get()
+  if (input.detail) {
+    return {
+      found: !!run,
+      run: run ? compactRun(run) : null,
+      ...(input.detail === "timings"
+        ? { timings: run ? readRunTimings(getSqliteDatabase(), run.id) : null }
+        : {}),
+    }
+  }
   if (!run) return { found: false, run: null, assistant: null, pendingApprovals: [] }
   const subChat = run.subChatId
     ? db.select().from(subChats).where(eq(subChats.id, run.subChatId)).get()

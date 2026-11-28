@@ -43,6 +43,7 @@ import {
 } from "../../lib/hooks/use-remote-chats"
 import { usePrefetchLocalChat } from "../../lib/hooks/use-prefetch-local-chat"
 import { isReservedArchivedAccentColor } from "../agents/lib/open-chat-tabs"
+import { markNewChatPhase } from "../agents/lib/new-chat-performance"
 import { configureChatDragFeedback } from "../agents/lib/chat-drag-feedback"
 import {
   ChevronDown,
@@ -6167,6 +6168,7 @@ function AgentsSidebarInner({
   )
 
   const openNewGlobalChat = useCallback(() => {
+    markNewChatPhase("open")
     triggerHaptic("light")
     localStorage.setItem("flapstack:new-chat-scope", "global")
     localStorage.removeItem("flapstack:new-chat-task-id")
@@ -6199,6 +6201,7 @@ function AgentsSidebarInner({
       const project = projects?.find((candidate) => candidate.id === projectId)
       if (!project) return
 
+      markNewChatPhase("open")
       remindAboutProjectDrafts(project)
 
       triggerHaptic("light")

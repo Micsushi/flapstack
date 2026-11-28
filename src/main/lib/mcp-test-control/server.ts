@@ -707,8 +707,11 @@ function registerTools(server: McpServer): void {
   server.registerTool(
     "get_run_state",
     {
-      description: "Inspect one persisted run and matching assistant result.",
-      inputSchema: { runId: z.string().min(1) },
+      description: "Inspect one persisted run. Request status or timings to omit transcript data.",
+      inputSchema: {
+        runId: z.string().min(1),
+        detail: z.enum(["status", "timings"]).optional(),
+      },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (input) => result(getRunState(input)),

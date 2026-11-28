@@ -3,15 +3,10 @@ import type { AgentActivityInvalidation } from "../../../shared/agent-activity"
 import { getDatabase } from "../db"
 import { createAgentActivityStore, type AgentActivityStore } from "./activity-store"
 
-let store: AgentActivityStore | null = null
-
 export function getAgentActivityStore(): AgentActivityStore {
-  if (!store) {
-    store = createAgentActivityStore(getDatabase(), {
-      onInvalidated: broadcastAgentActivityInvalidation,
-    })
-  }
-  return store
+  return createAgentActivityStore(getDatabase(), {
+    onInvalidated: broadcastAgentActivityInvalidation,
+  })
 }
 
 export function broadcastAgentActivityInvalidation(invalidation: AgentActivityInvalidation): void {
@@ -25,8 +20,4 @@ export function broadcastAgentActivityInvalidation(invalidation: AgentActivityIn
       continue
     }
   }
-}
-
-export function resetAgentActivityStoreForTests(): void {
-  store = null
 }

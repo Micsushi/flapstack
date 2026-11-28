@@ -522,7 +522,10 @@ export function BillingMethodPage() {
   }
 
   return (
-    <div className="h-screen w-full overflow-y-auto bg-background">
+    <div
+      className="h-screen w-full overflow-y-auto bg-background"
+      data-startup-interactive-surface="provider-setup"
+    >
       <div
         className="fixed inset-x-0 top-0 z-10 h-8 bg-background"
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}

@@ -49,6 +49,8 @@ function parseReasoningSummary(value: unknown): CodexReasoningSummary | undefine
 }
 
 type ClientPurpose = { cwd?: string; env?: NodeJS.ProcessEnv }
+type ReadyLaunchConnection = { client: CodexProtocolClient; models: LiveCodexModel[] }
+class CodexProtocolVersionError extends Error {}
 
 type CodexRunState = {
   effort: string | null
@@ -129,7 +131,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   readonly runtime = "codex" as const
   readonly preparesSessionBeforeWorkspace = true
   private readonly states = new Map<string, CodexRunState>()
-  private readonly connections = new Map<string, Promise<CodexProtocolClient>>()
+  private readonly connections = new Map<string, Promise<ReadyLaunchConnection>>()
 
   private readonly readiness?: CodexReadinessConnection
   constructor(private readonly options: CodexRuntimeAdapterOptions) {
@@ -148,7 +150,22 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       if (this.connections.get(runId) !== connection) return
       this.connections.delete(runId)
       const unused = await connection.catch(() => null)
-      await this.closeForProbe(unused)
+      await this.closeForProbe(unused?.client ?? null)
+    }
+  }
+
+  async probePreparedConnection(harness: string, runId: string): Promise<RuntimeAdapterProbe> {
+    const connection = this.connections.get(runId)
+    if (!connection || harness !== "codex") return await this.probe(harness)
+    try {
+      const { models } = await connection
+      return readyProbe(harness, models, this.now())
+    } catch (error) {
+      return unavailableProbe(
+        harness,
+        error instanceof CodexProtocolVersionError ? "protocol-unsupported" : "runtime-unavailable",
+        safeMessage(error),
+      )
     }
   }
 
@@ -210,15 +227,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         if (await this.readiness.keep(lease, client, account.account)) client = null
         else if (reused) return await this.probeOnce(harness)
       }
-      return {
-        runtime: "codex",
-        harness,
-        available: true,
-        codexModels: models,
-        versions: versions(),
-        capabilities: capabilities(this.now()),
-        reason: null,
-      }
+      return readyProbe(harness, models, this.now())
     } catch (error) {
       if (reused) return await this.probeOnce(harness)
       return unavailableProbe(
@@ -592,18 +601,24 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     }
   }
 
-  private async openConnection(): Promise<CodexProtocolClient> {
+  private async openConnection(): Promise<ReadyLaunchConnection> {
     const command = await this.resolveCommand()
     const version = await (this.options.getBinaryVersion ?? readCodexVersion)(command)
     if (version !== PINNED_CODEX_APP_SERVER_VERSION) {
-      throw new Error(
+      throw new CodexProtocolVersionError(
         `[codex-runtime] Refusing Codex ${version}; pinned protocol requires ${PINNED_CODEX_APP_SERVER_VERSION}.`,
       )
     }
     const client = await this.createClient({ cwd: process.cwd() }, command)
     try {
       await initialize(client)
-      return client
+      const account = record(await client.request("account/read", { refreshToken: false }))
+      if (!account.account)
+        throw new Error("[codex-runtime] Codex account authentication unavailable.")
+      const models = await discoverModels(client)
+      if (models.length === 0)
+        throw new Error("[codex-runtime] Codex App Server returned no available models.")
+      return { client, models }
     } catch (error) {
       await this.closeForProbe(client)
       throw error
@@ -616,7 +631,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     }
     const connection = this.connections.get(context.runId)
     this.connections.delete(context.runId)
-    const client = await (connection ?? this.openConnection())
+    const { client, models } = await (connection ?? this.openConnection())
     const state: CodexRunState = {
       effort: normalizeCodexRuntimeEffort(context.launch.controls.modelEffort),
       summary: context.launch.controls.reasoningDisplay ? "auto" : "none",
@@ -639,10 +654,6 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     client.setRequestHandler((request) => this.handleServerRequest(context, request))
     this.states.set(context.runId, state)
     try {
-      const account = record(await client.request("account/read", { refreshToken: false }))
-      if (!account.account)
-        throw new Error("[codex-runtime] Codex account authentication unavailable.")
-      const models = await discoverModels(client)
       const selected = context.launch.model
         ? models.find((model) => model.id === context.launch.model)
         : models.find((model) => model.isDefault)
@@ -976,6 +987,22 @@ async function readCodexVersion(command: string): Promise<string> {
   )
   if (!match) throw new Error("Unable to parse Codex binary version.")
   return match[1]
+}
+
+function readyProbe(
+  harness: string,
+  models: LiveCodexModel[],
+  checkedAt: Date,
+): RuntimeAdapterProbe {
+  return {
+    runtime: "codex",
+    harness,
+    available: true,
+    codexModels: models,
+    versions: versions(),
+    capabilities: capabilities(checkedAt),
+    reason: null,
+  }
 }
 
 function unavailableProbe(
