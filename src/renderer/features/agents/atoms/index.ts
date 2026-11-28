@@ -16,13 +16,13 @@ import {
   type ReasoningEffort,
 } from "../../../../shared/model-catalog"
 import type { FileMentionOption } from "../mentions/agents-mentions-editor"
-import { CHAT_MODES, normalizeChatMode, type ChatMode } from "../../../../shared/chat-mode"
+import { CHAT_ROLES, normalizeChatMode, type ChatMode } from "../../../../shared/chat-mode"
 import { DEFAULT_AGENTS_SIDEBAR_WIDTH } from "../lib/sidebar-width"
 
 export type AgentMode = ChatMode
 
 // Ordered list of modes - Shift+Tab cycles through these
-export const AGENT_MODES: AgentMode[] = [...CHAT_MODES]
+export const AGENT_MODES: AgentMode[] = [...CHAT_ROLES]
 
 // Get next mode in cycle (for Shift+Tab toggle)
 export function getNextMode(current: AgentMode): AgentMode {

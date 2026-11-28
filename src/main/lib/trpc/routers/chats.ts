@@ -1631,7 +1631,10 @@ export const chatsRouter = router({
       }),
     )
     .mutation(({ input }) =>
-      createRuntimeChatLifecycleService(getDatabase()).setEmptyChatProvider(input),
+      createRuntimeChatLifecycleService(getDatabase()).setEmptyChatProvider({
+        ...input,
+        useDefaultRuntime: true,
+      }),
     ),
 
   setRuntimePreference: publicProcedure

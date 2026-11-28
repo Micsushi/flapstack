@@ -72,6 +72,7 @@ import {
 } from "../atoms"
 import {
   RuntimeSelector,
+  productRuntime,
   resolveConfiguredRuntimePreference,
   resolvedRuntimeAdapter,
   runtimePreferenceLabel,
@@ -79,11 +80,7 @@ import {
 import { useAgentSubChatStoreApi } from "../stores/sub-chat-store"
 import { agentChatStore } from "../stores/agent-chat-store"
 import { AgentsSlashCommand, type SlashCommandOption } from "../commands"
-import {
-  AgentModelSelector,
-  AgentModelTuningSelector,
-  type AgentProviderId,
-} from "../components/agent-model-selector"
+import { AgentModelSelector, type AgentProviderId } from "../components/agent-model-selector"
 import { AgentQuotaPill } from "../components/agent-quota-pill"
 import { AgentSendButton, AgentVoiceButton } from "../components/agent-send-button"
 import { AgentModeSelector } from "../components/agent-mode-selector"
@@ -526,7 +523,7 @@ export const ChatInputArea = memo(function ChatInputArea({
   const trpcUtils = trpc.useUtils()
   const handleRuntimeChange = useCallback(
     async (preference: AgentRuntimePreference) => {
-      if (preference === runtimePreference || isStreaming) return
+      if (preference === resolvedRuntimePreference || isStreaming) return
       try {
         await setRuntimePreferenceMutation.mutateAsync({ chatId: parentChatId, preference })
         await Promise.all([
@@ -548,7 +545,7 @@ export const ChatInputArea = memo(function ChatInputArea({
     [
       isStreaming,
       parentChatId,
-      runtimePreference,
+      resolvedRuntimePreference,
       setRuntimePreferenceMutation,
       trpcUtils.chats.get,
       trpcUtils.chats.getMetadata,
@@ -1905,15 +1902,15 @@ export const ChatInputArea = memo(function ChatInputArea({
             toast.info("Create a new chat from the left sidebar")
             return
           case "plan":
-            if (subChatMode !== "plan") {
-              updateMode("plan")
+            if (subChatMode !== "planner") {
+              updateMode("planner")
             }
             return
           case "write":
             updateMode("write")
             return
           case "review":
-            updateMode("review")
+            updateMode("reviewer")
             return
           case "compact":
             // Trigger context compaction
@@ -2144,9 +2141,9 @@ export const ChatInputArea = memo(function ChatInputArea({
   )
 
   const composerSettingLabels = [
-    ...(featureVisibility.isVisible("runtimes") ? ["Runtime"] : []),
+    "Runtime",
     "Permissions",
-    "Mode",
+    "Role",
     ...(featureVisibility.isVisible("agent-profiles") ? ["Agent profile"] : []),
     ...(permissionPreview?.degraded ? ["Warning"] : []),
     ...(requestedPermissionMode === "custom" ? ["Capabilities"] : []),
@@ -2378,6 +2375,8 @@ export const ChatInputArea = memo(function ChatInputArea({
                         !canSwitchProvider ? onDelegateWithProvider : undefined
                       }
                       selectedModelLabel={selectedModelLabel}
+                      reasoningEnabled={reasoningOutputEnabled}
+                      onReasoningEnabledChange={setReasoningOutputEnabled}
                       onOpenModelsSettings={() => {
                         setSettingsTab("models")
                         setSettingsOpen(true)
@@ -2398,8 +2397,6 @@ export const ChatInputArea = memo(function ChatInputArea({
                         recommendedOllamaModel: availableModels.recommendedModel,
                         onSelectOllamaModel: setSelectedOllamaModel,
                         isConnected: isClaudeConnected,
-                        reasoningOutputEnabled,
-                        onReasoningOutputChange: setReasoningOutputEnabled,
                         selectedEffort: selectedClaudeEffort,
                         onSelectEffort: (effort) => {
                           setSelectedSubChatClaudeEffort(effort)
@@ -2493,40 +2490,6 @@ export const ChatInputArea = memo(function ChatInputArea({
                         },
                       }}
                     />
-                    <AgentModelTuningSelector
-                      antigravity={antigravity}
-                      selectedAgentId={provider}
-                      reasoningEnabled={reasoningOutputEnabled}
-                      onReasoningEnabledChange={setReasoningOutputEnabled}
-                      claude={{
-                        models: availableModels.models.filter(
-                          (model) => !hiddenModels.includes(model.id),
-                        ),
-                        selectedModelId: selectedSubChatModelId,
-                        hasCustomModelConfig: hasCustomClaudeConfig,
-                        isOffline: availableModels.isOffline && availableModels.hasOllama,
-                        selectedEffort: selectedClaudeEffort,
-                        onSelectEffort: (effort) => {
-                          setSelectedSubChatClaudeEffort(effort)
-                          setLastSelectedClaudeEffort(effort)
-                        },
-                      }}
-                      codex={{
-                        models: codexModels,
-                        selectedModelId: selectedSubChatCodexModelId,
-                        selectedReasoning: selectedCodexReasoning,
-                        onSelectReasoning: (reasoning) => {
-                          setSelectedSubChatCodexReasoning(reasoning)
-                          setLastSelectedCodexReasoning(reasoning)
-                        },
-                        fastModeEnabled: codexFastModeEnabled,
-                        onFastModeChange: (enabled) => {
-                          const nextEnabled = selectedCodexModel?.supportsFastMode ? enabled : false
-                          setSelectedSubChatCodexFastMode(nextEnabled)
-                          setLastSelectedCodexFastMode(nextEnabled)
-                        },
-                      }}
-                    />
                     {!(
                       provider === "claude-code" &&
                       (availableModels.isOffline || hasCustomClaudeConfig)
@@ -2561,16 +2524,13 @@ export const ChatInputArea = memo(function ChatInputArea({
                     overflowLabels={composerSettingLabels}
                     overflowLayout="rows"
                   >
-                    {featureVisibility.isVisible("runtimes") && (
-                      <RuntimeSelector
-                        harness={provider}
-                        value={runtimePreference}
-                        automaticPreference={resolvedRuntimePreference}
-                        onChange={(preference) => void handleRuntimeChange(preference)}
-                        disabled={isStreaming || setRuntimePreferenceMutation.isPending}
-                        locked={hasStartedChat}
-                      />
-                    )}
+                    <RuntimeSelector
+                      harness={provider}
+                      preference={resolvedRuntimePreference}
+                      onSelectDefault={() => void handleRuntimeChange(productRuntime(provider))}
+                      disabled={isStreaming || setRuntimePreferenceMutation.isPending}
+                      started={hasStartedChat}
+                    />
                     <PermissionSelector
                       harness={provider}
                       value={effectivePermissionMode}
@@ -3106,10 +3066,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => updateMode("plan")}>
+                        <DropdownMenuItem onSelect={() => updateMode("planner")}>
                           <ListTodo className="h-4 w-4" />
-                          Plan mode
-                          {subChatMode === "plan" && <CheckIcon className="ml-auto h-3.5 w-3.5" />}
+                          Planner
+                          {subChatMode === "planner" && (
+                            <CheckIcon className="ml-auto h-3.5 w-3.5" />
+                          )}
                         </DropdownMenuItem>
                         {provider === "codex" && (
                           <DropdownMenuItem

@@ -6,7 +6,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/pop
 import { trpc } from "../../lib/trpc"
 import { handleListboxKeyDown } from "../../lib/listbox-keyboard"
 import type { AgentRuntimePreference } from "../../../shared/agent-runtime"
-import { AGENT_PROFILE_LAUNCH_BLOCKING_CONFLICT_CODES } from "../../../shared/agent-profiles"
+import {
+  AGENT_PROFILE_LAUNCH_BLOCKING_CONFLICT_CODES,
+  type AgentCapabilityProfile,
+} from "../../../shared/agent-profiles"
 
 export type NewChatAgentProfileSelection = {
   profile: { profileId: string; version: number }
@@ -15,7 +18,7 @@ export type NewChatAgentProfileSelection = {
   model: string | null
   runtimePreference: AgentRuntimePreference
   permissionMode: string
-  reasoningEffort: "minimal" | "low" | "medium" | "high" | "xhigh" | null
+  reasoningEffort: AgentCapabilityProfile["reasoningEffort"]
   speedPreference: "standard" | "fast" | null
 }
 export type NewChatAgentProfileSelectionState =

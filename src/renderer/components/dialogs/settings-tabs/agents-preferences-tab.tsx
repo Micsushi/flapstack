@@ -22,7 +22,7 @@ import {
 } from "../../../lib/atoms"
 import type { ChatTitleStyle } from "../../../../shared/chat-metadata"
 import type { CodexThreadVisibility } from "../../../../shared/codex-thread-visibility"
-import { CHAT_MODES, CHAT_MODE_META } from "../../../../shared/chat-mode"
+import { CHAT_ROLES, CHAT_MODE_META } from "../../../../shared/chat-mode"
 import { APP_META, type ExternalApp } from "../../../../shared/external-apps"
 import { initAnalytics, shutdown as shutdownAnalytics } from "../../../lib/analytics"
 import { toast } from "sonner"
@@ -283,17 +283,17 @@ export function AgentsPreferencesTab() {
           tabIndex={-1}
         >
           <div className="flex flex-col space-y-1">
-            <span className="text-sm font-medium text-foreground">Default chat mode</span>
+            <span className="text-sm font-medium text-foreground">Default role</span>
           </div>
           <Select
             value={defaultAgentMode}
             onValueChange={(value: AgentMode) => setDefaultAgentMode(value)}
           >
-            <SelectTrigger aria-label="Default chat mode" className="w-auto px-2">
+            <SelectTrigger aria-label="Default role" className="w-auto px-2">
               <span className="text-xs">{CHAT_MODE_META[defaultAgentMode].label}</span>
             </SelectTrigger>
             <SelectContent>
-              {CHAT_MODES.map((mode) => (
+              {CHAT_ROLES.map((mode) => (
                 <SelectItem key={mode} value={mode}>
                   {CHAT_MODE_META[mode].label}
                 </SelectItem>

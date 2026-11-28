@@ -35,6 +35,24 @@ describe("Agent Runtime chat selection", () => {
     })
   })
 
+  it("switches an empty composer to the new provider's default Runtime", () => {
+    const source = seedRuntimeChat(database)
+    const service = createRuntimeChatLifecycleService(database)
+    service.setEmptyChatPreference({ chatId: source.chatId, preference: "codex" })
+
+    service.setEmptyChatProvider({
+      ...source,
+      harness: "claude-code",
+      useDefaultRuntime: true,
+    })
+
+    expect(
+      database
+        .prepare("SELECT harness, runtime_preference FROM chats WHERE id = ?")
+        .get(source.chatId),
+    ).toEqual({ harness: "claude-code", runtime_preference: "claude-code" })
+  })
+
   it("blocks active and started chats and rejects incompatible choices", () => {
     const active = seedRuntimeChat(database, { chatId: "active" })
     database

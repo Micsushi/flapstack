@@ -3,7 +3,6 @@
 import { formatModelDisplayName } from "../../../../shared/model-catalog"
 
 import { useVirtualizer } from "@tanstack/react-virtual"
-import type { AgentRuntimePreference } from "../../../../shared/agent-runtime"
 import { markNewChatPhase, startupTraceEnabled } from "../lib/new-chat-performance"
 import { initialChatName } from "../../../../shared/chat-title"
 import type { RunPermissionMode } from "../../../../shared/harness-types"
@@ -94,12 +93,7 @@ import { useLocalDictationSetup } from "../hooks/use-local-dictation-setup"
 import { useVoiceInputHotkey } from "../hooks/use-voice-input-hotkey"
 import { useLocalModelPickerSurface } from "../../local-models/use-local-model-picker-surface"
 import { useBetaFeatures } from "../../settings/use-beta-features"
-import {
-  RuntimeSelector,
-  allowedRuntimePreferences,
-  resolveConfiguredRuntimePreference,
-  resolvedRuntimeAdapter,
-} from "../runtime-settings"
+import { RuntimeSelector, productRuntime, resolvedRuntimeAdapter } from "../runtime-settings"
 import {
   AgentsFileMention,
   AgentsMentionsEditor,
@@ -126,11 +120,7 @@ import {
 import { AgentSendButton, AgentVoiceButton } from "../components/agent-send-button"
 import { AgentModeSelector } from "../components/agent-mode-selector"
 import { PermissionSelector } from "../components/permission-selector"
-import {
-  AgentModelSelector,
-  AgentModelTuningSelector,
-  type AgentProviderId,
-} from "../components/agent-model-selector"
+import { AgentModelSelector, type AgentProviderId } from "../components/agent-model-selector"
 import { AgentQuotaPill } from "../components/agent-quota-pill"
 import { CreateBranchDialog } from "../components/create-branch-dialog"
 import { formatTimeAgo } from "../utils/format-time-ago"
@@ -319,11 +309,9 @@ export function NewChatForm({
   const chatTitleGenerationEnabled = useAtomValue(chatTitleGenerationEnabledAtom)
   const [agentMode, setAgentMode] = useState<AgentMode>(() => defaultAgentMode)
   const featureVisibility = useFeatureVisibility()
-  const [runtimePreference, setRuntimePreference] = useState<AgentRuntimePreference>("auto")
   const [permissionModeOverride, setPermissionModeOverride] =
     useState<NewChatPermissionMode | null>(null)
   const { data: runtimeReleases = [] } = trpc.agentRuntimeDefaults.capabilities.useQuery()
-  const { data: runtimeDefaults = [] } = trpc.agentRuntimeDefaults.list.useQuery()
   const { data: permissionPreferences } = trpc.permissions.getPreferences.useQuery()
   const inheritedPermissionMode = parseRunPermissionMode(
     chatScope === "task"
@@ -428,31 +416,23 @@ export function NewChatForm({
     }
   }, [enabledAgents, fallbackAgent, preferredAgentId, selectedAgent.id])
 
-  useEffect(() => {
-    if (!allowedRuntimePreferences(selectedAgent.id).includes(runtimePreference)) {
-      setRuntimePreference("auto")
-    }
-  }, [runtimePreference, selectedAgent.id])
   const selectableNewChatPermissionModes = useMemo(
     () => getSelectableRunPermissionModes(selectedAgent.id).filter((mode) => mode !== "custom"),
     [selectedAgent.id],
   )
-  const resolvedRuntimePreference = resolveConfiguredRuntimePreference({
-    harness: selectedAgent.id,
-    chatPreference: runtimePreference,
-    projectId: validatedProject?.id,
-    defaults: runtimeDefaults,
-  })
-  const resolvedRuntime = resolvedRuntimeAdapter(resolvedRuntimePreference, selectedAgent.id)
-  const runtimeBlockedReason = runtimeReleases.find(
-    (release) => release.runtime === resolvedRuntime && !release.enabledForNewLaunches,
-  )?.reason
-
   // Get available models (with offline support)
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false)
   const profile =
     agentProfileSelection && !("invalid" in agentProfileSelection) ? agentProfileSelection : null
   const newChatHarness = profile?.harness ?? selectedAgent.id
+  const runtimePreference = productRuntime(selectedAgent.id)
+  const resolvedRuntime = resolvedRuntimeAdapter(
+    profile?.runtimePreference ?? runtimePreference,
+    newChatHarness,
+  )
+  const runtimeBlockedReason = runtimeReleases.find(
+    (release) => release.runtime === resolvedRuntime && !release.enabledForNewLaunches,
+  )?.reason
   const availableModels = useAvailableModels(
     isModelDropdownOpen || newChatHarness === "claude-code",
   )
@@ -1559,7 +1539,7 @@ export function NewChatForm({
       name: initialChatName(message, chatTitleGenerationEnabled),
       harness: agentProfileSelection?.harness ?? selectedAgent.id,
       model: submissionModel,
-      runtimePreference: agentProfileSelection?.runtimePreference ?? runtimePreference,
+      runtimePreference: agentProfileSelection ? "auto" : runtimePreference,
       permissionMode:
         (agentProfileSelection?.permissionMode as NewChatPermissionMode | undefined) ??
         permissionModeOverride ??
@@ -1750,15 +1730,15 @@ export function NewChatForm({
             editorRef.current?.clear()
             return
           case "plan":
-            if (agentMode !== "plan") {
-              setAgentMode("plan")
+            if (agentMode !== "planner") {
+              setAgentMode("planner")
             }
             return
           case "write":
             setAgentMode("write")
             return
           case "review":
-            setAgentMode("review")
+            setAgentMode("reviewer")
             return
         }
       }
@@ -2339,7 +2319,7 @@ export function NewChatForm({
                   projectId={chatScope === "global" ? undefined : validatedProject?.id}
                   taskId={chatScope === "task" ? selectedTask?.id : undefined}
                   permissionMode={effectivePermissionMode}
-                  runtimePreference={runtimePreference}
+                  runtimePreference="auto"
                   onSelectionChange={setAgentProfileSelection}
                 />
               )}
@@ -2396,6 +2376,8 @@ export function NewChatForm({
                           setLastSelectedAgentId(provider)
                         }}
                         selectedModelLabel={selectedModelLabel}
+                        reasoningEnabled={reasoningOutputEnabled}
+                        onReasoningEnabledChange={setReasoningOutputEnabled}
                         triggerClassName="max-w-[250px] min-w-0"
                         onOpenModelsSettings={() => {
                           setSettingsActiveTab("models")
@@ -2416,8 +2398,6 @@ export function NewChatForm({
                           recommendedOllamaModel: availableModels.recommendedModel,
                           onSelectOllamaModel: setSelectedOllamaModel,
                           isConnected: isClaudeConnected,
-                          reasoningOutputEnabled,
-                          onReasoningOutputChange: setReasoningOutputEnabled,
                           selectedEffort: selectedClaudeEffort,
                           onSelectEffort: setLastSelectedClaudeEffort,
                         }}
@@ -2503,33 +2483,6 @@ export function NewChatForm({
                             setSettingsActiveTab("local-models")
                             setSettingsDialogOpen(true)
                           },
-                        }}
-                      />
-                      <AgentModelTuningSelector
-                        antigravity={antigravity}
-                        selectedAgentId={selectedAgent.id as AgentProviderId}
-                        reasoningEnabled={reasoningOutputEnabled}
-                        onReasoningEnabledChange={setReasoningOutputEnabled}
-                        claude={{
-                          models: availableModels.models.filter(
-                            (model) => !hiddenModels.includes(model.id),
-                          ),
-                          selectedModelId: selectedModel?.id,
-                          hasCustomModelConfig: hasCustomClaudeConfig,
-                          isOffline: availableModels.isOffline && availableModels.hasOllama,
-                          selectedEffort: selectedClaudeEffort,
-                          onSelectEffort: setLastSelectedClaudeEffort,
-                        }}
-                        codex={{
-                          models: codexModels,
-                          selectedModelId: newCodexModelId ?? "",
-                          selectedReasoning: selectedCodexReasoning,
-                          onSelectReasoning: setLastSelectedCodexReasoning,
-                          fastModeEnabled: codexFastModeEnabled,
-                          onFastModeChange: (enabled) =>
-                            setLastSelectedCodexFastMode(
-                              selectedCodexModel?.supportsFastMode ? enabled : false,
-                            ),
                         }}
                       />
                       {!(
@@ -2636,15 +2589,11 @@ export function NewChatForm({
               ) : null}
 
               <div className="mt-1.5 ml-[5px] flex flex-wrap items-center gap-2 md:mt-2">
-                {featureVisibility.isVisible("runtimes") && (
-                  <RuntimeSelector
-                    harness={selectedAgent.id}
-                    value={runtimePreference}
-                    automaticPreference={resolvedRuntimePreference}
-                    onChange={setRuntimePreference}
-                    disabled={createChatMutation.isPending}
-                  />
-                )}
+                <RuntimeSelector
+                  harness={newChatHarness}
+                  preference={profile?.runtimePreference ?? runtimePreference}
+                  disabled={createChatMutation.isPending}
+                />
                 <PermissionSelector
                   harness={selectedAgent.id}
                   value={effectivePermissionMode}

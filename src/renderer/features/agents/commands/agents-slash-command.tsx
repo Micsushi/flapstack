@@ -109,9 +109,9 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
     // Hide the command for the active work mode.
     if (mode !== undefined) {
       builtinFiltered = builtinFiltered.filter((cmd) => {
-        if (mode === "plan" && cmd.name === "plan") return false
+        if ((mode === "plan" || mode === "planner") && cmd.name === "plan") return false
         if (mode === "write" && cmd.name === "write") return false
-        if (mode === "review" && cmd.name === "review") return false
+        if ((mode === "review" || mode === "reviewer") && cmd.name === "review") return false
         return true
       })
     }

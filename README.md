@@ -39,6 +39,17 @@ Plan/Kanban contracts are documented in [Plan and Kanban](docs/plan-and-kanban.m
   and bounded floating workbench windows without reviving nested conversations.
   Existing `sub_chats` rows remain internal storage compatibility.
 
+### Chat controls
+
+- **Model & Effort** selects the provider's model and supported reasoning effort.
+- **Permissions** sets what the chat can read, edit, or run.
+- **Role** selects Default, Planner, Reviewer, or Coordinator. Roles guide how the
+  assistant approaches the request within the selected Permissions.
+- **Runtime** uses Default. Codex and Claude use their own engines, local and API
+  providers use Flapstack Native, and Gemini uses Antigravity. Existing chats
+  can continue on their saved runtime. Advanced runtime overrides remain in
+  **Settings → Agent Runtimes → Archived runtime settings**.
+
 ### Using Gemini through Antigravity
 
 Connect Antigravity during onboarding or sign in through the installed CLI.

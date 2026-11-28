@@ -162,7 +162,12 @@ export class RuntimeChatLifecycleService {
       .immediate()
   }
 
-  setEmptyChatProvider(input: { chatId: string; subChatId: string; harness: string }) {
+  setEmptyChatProvider(input: {
+    chatId: string
+    subChatId: string
+    harness: string
+    useDefaultRuntime?: boolean
+  }) {
     return this.sqlite
       .transaction(() => {
         const chat = this.requireChat(input.chatId)
@@ -181,12 +186,17 @@ export class RuntimeChatLifecycleService {
             "chat-missing",
             "Conversation is missing from this Chat.",
           )
-        const preference = (chat.runtime_preference ?? "auto") as AgentRuntimePreference
+        const currentPreference = (chat.runtime_preference ?? "auto") as AgentRuntimePreference
+        const preference = input.useDefaultRuntime
+          ? productRuntimeForHarness(input.harness)
+          : currentPreference
         assertCompatible(input.harness, preference)
         const timestamp = millisecondsToEpochSeconds(Date.now())
         this.sqlite
-          .prepare("UPDATE chats SET harness = ?, model = NULL, updated_at = ? WHERE id = ?")
-          .run(input.harness, timestamp, input.chatId)
+          .prepare(
+            "UPDATE chats SET harness = ?, model = NULL, runtime_preference = ?, updated_at = ? WHERE id = ?",
+          )
+          .run(input.harness, preference, timestamp, input.chatId)
         this.sqlite
           .prepare("UPDATE sub_chats SET harness = ?, model = NULL, updated_at = ? WHERE id = ?")
           .run(input.harness, timestamp, input.subChatId)
