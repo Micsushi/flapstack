@@ -288,7 +288,7 @@ async function createClaudeAgentRun(input: {
   worktreePath?: string | null
   promptMessageId?: string
   images?: ImageAttachment[]
-  reasoningEffort?: "low" | "medium" | "high" | "xhigh"
+  reasoningEffort?: "low" | "medium" | "high" | "xhigh" | "max" | "ultra"
   serviceTier?: string | null
 }) {
   assertSubChatNotRewinding(input.subChatId)
