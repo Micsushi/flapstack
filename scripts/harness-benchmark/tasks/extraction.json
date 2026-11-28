@@ -1,0 +1,39 @@
+{
+  "title": "Event ledger extraction",
+  "prompts": [
+    "Use only this prompt. Do not use tools or external sources. Return a JSON object and no prose. Event times are integer ticks. For each ticket, status is the event with the greatest tick. At the same tick, cancellation wins, then a human event wins over an automation event. A replay with the same event ID counts once. Owner is the explicit owner from the highest-ranked event that contains one, using the same ordering. Missing owners are null. Sort tickets by ID. Include `tickets`, each with `id`, `status`, `owner`; `unique_events`; and `status_counts`, containing only statuses present.\n\nEvents in arrival order, columns event ID | ticket | tick | actor | status | owner:\ne1 | A | 5 | human | open | Jo\ne2 | B | 2 | automation | pending | -\ne3 | A | 8 | automation | done | Li\ne4 | C | 7 | human | done | Uma\ne5 | A | 8 | human | blocked | -\ne6 | B | 6 | automation | cancelled | -\ne7 | B | 6 | human | open | Pat\ne3 | A | 8 | automation | done | Li\ne8 | C | 4 | human | open | Kim\ne9 | D | 1 | automation | open | -\ne10 | C | 7 | automation | cancelled | -"
+  ],
+  "tool_policy": "none",
+  "expected_json": [
+    {
+      "tickets": [
+        {
+          "id": "A",
+          "status": "blocked",
+          "owner": "Li"
+        },
+        {
+          "id": "B",
+          "status": "cancelled",
+          "owner": "Pat"
+        },
+        {
+          "id": "C",
+          "status": "cancelled",
+          "owner": "Uma"
+        },
+        {
+          "id": "D",
+          "status": "open",
+          "owner": null
+        }
+      ],
+      "unique_events": 10,
+      "status_counts": {
+        "blocked": 1,
+        "cancelled": 2,
+        "open": 1
+      }
+    }
+  ]
+}

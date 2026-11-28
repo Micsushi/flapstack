@@ -1,0 +1,30 @@
+{
+  "title": "Multi-turn estimate revision",
+  "prompts": [
+    "Use only this conversation. Do not use tools or external sources. Return JSON only. Prepare an invoice from these line items, listed as (name, quantity, unit price): design (2,120), build (3,85), review (1,60). Apply a 10% discount to design and build only, then charge 8% tax on the discounted design and build totals. Review is tax-exempt. Round each line's discount to cents and round tax once to cents. Return `lines` as an object mapping each name to its amount after discount, `subtotal`, `tax`, and `total`. Keep all amounts numeric.",
+    "Use only this conversation and return JSON only, in the same shape. Revise the invoice: build quantity is now 4, review has been removed, and add travel (2 at 35 each), which is taxable but gets no discount. All other original rules still apply. Recalculate every total."
+  ],
+  "tool_policy": "none",
+  "expected_json": [
+    {
+      "lines": {
+        "design": 216,
+        "build": 229.5,
+        "review": 60
+      },
+      "subtotal": 505.5,
+      "tax": 35.64,
+      "total": 541.14
+    },
+    {
+      "lines": {
+        "design": 216,
+        "build": 306,
+        "travel": 70
+      },
+      "subtotal": 592,
+      "tax": 47.36,
+      "total": 639.36
+    }
+  ]
+}

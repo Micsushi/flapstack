@@ -1,0 +1,251 @@
+{
+  "suite_version": "v2-vault-context",
+  "scored_repeats": 1,
+  "cache_modes": [
+    "cold",
+    "warm"
+  ],
+  "warmups_per_warm_run": 1,
+  "warmup_interval_seconds": 1,
+  "turn_timeout_seconds": 480,
+  "tasks": [
+    "routing",
+    "portfolio",
+    "code",
+    "extraction",
+    "revision",
+    "scheduling",
+    "vault-lookup",
+    "vault-policy",
+    "repo-debug",
+    "connector-lookup"
+  ],
+  "model_efforts": [
+    {
+      "id": "luna-low",
+      "name": "GPT-6 Luna Low",
+      "model_id": "gpt-6-luna",
+      "effort": "low"
+    },
+    {
+      "id": "luna-max",
+      "name": "GPT-6 Luna Max",
+      "model_id": "gpt-6-luna",
+      "effort": "max"
+    },
+    {
+      "id": "sol-low",
+      "name": "GPT-6.2 Sol Low",
+      "model_id": "gpt-6.2-sol",
+      "effort": "low"
+    },
+    {
+      "id": "sol-high",
+      "name": "GPT-6.2 Sol High",
+      "model_id": "gpt-6.2-sol",
+      "effort": "high"
+    },
+    {
+      "id": "astra-low",
+      "name": "GPT-6 Astra Low",
+      "model_id": "gpt-6-astra",
+      "effort": "low"
+    },
+    {
+      "id": "astra-high",
+      "name": "GPT-6 Astra High",
+      "model_id": "gpt-6-astra",
+      "effort": "high"
+    }
+  ],
+  "harnesses": [
+    {
+      "id": "flapstack",
+      "name": "Flapstack Sandbox",
+      "command": [
+        "{python}",
+        "flapstack_bench.py"
+      ],
+      "tool_policies": [
+        "none",
+        "fixture-read"
+      ],
+      "policy_gaps": {
+        "fixture-write": "Project-only repo-debug pilot failed before a completed native turn"
+      }
+    },
+    {
+      "id": "codex-desktop",
+      "name": "Codex Desktop",
+      "adapter_gap": "Desktop chat creation lacks a supported isolated profile, fixture root, and per-case tool policy"
+    },
+    {
+      "id": "codex-cli",
+      "name": "Codex CLI",
+      "command": [
+        "{python}",
+        "codex_cli.py"
+      ],
+      "tool_policies": [
+        "none",
+        "fixture-read",
+        "fixture-write",
+        "connector-read"
+      ],
+      "vault_modes": [
+        "off",
+        "fixture-on",
+        "connector-only"
+      ]
+    },
+    {
+      "id": "t3",
+      "name": "T3 Code (patched)",
+      "command": [
+        "{python}",
+        "t3_bench.py"
+      ],
+      "tool_policies": [
+        "none"
+      ],
+      "policy_gaps": {
+        "fixture-read": "Patched T3 read-only mode still requested approval in both pilots"
+      }
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "command": [
+        "{python}",
+        "opencode.py"
+      ],
+      "tool_policies": [
+        "none",
+        "fixture-read",
+        "connector-read"
+      ]
+    },
+    {
+      "id": "orca",
+      "name": "Orca",
+      "adapter_gap": "Prepared headless CLI launches full-access chats and has no supported follow-up command or isolated Codex home"
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "command": [
+        "{python}",
+        "pi_adapter.py"
+      ],
+      "tool_policies": [
+        "none",
+        "fixture-read",
+        "connector-read"
+      ],
+      "vault_modes": [
+        "off",
+        "fixture-on",
+        "connector-only"
+      ]
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "command": [
+        "{python}",
+        "goose_adapter.py"
+      ],
+      "tool_policies": [
+        "none"
+      ],
+      "policy_gaps": {
+        "fixture-read": "Pilot reached the vault fixture but also exposed an unclassified native exec operation",
+        "connector-read": "Pilot reached the Records fixture but also exposed an unclassified native exec operation"
+      }
+    },
+    {
+      "id": "cline",
+      "name": "Cline (local Max patch)",
+      "command": [
+        "{python}",
+        "cline_adapter.py"
+      ],
+      "tool_policies": [
+        "none"
+      ]
+    },
+    {
+      "id": "kilo",
+      "name": "Kilo",
+      "command": [
+        "{python}",
+        "opencode.py",
+        "kilo"
+      ],
+      "tool_policies": [
+        "none",
+        "fixture-read",
+        "connector-read"
+      ]
+    }
+  ],
+  "rates_per_million": {
+    "gpt-6-luna": [
+      0.1,
+      0.01,
+      0.125,
+      0.5
+    ],
+    "gpt-6.2-sol": [
+      2,
+      0.1,
+      2.5,
+      10
+    ],
+    "gpt-6-astra": [
+      10,
+      1,
+      12.5,
+      50
+    ]
+  },
+  "vault_modes_by_task": {
+    "routing": [
+      "off",
+      "fixture-on"
+    ],
+    "portfolio": [
+      "off",
+      "fixture-on"
+    ],
+    "code": [
+      "off",
+      "fixture-on"
+    ],
+    "extraction": [
+      "off",
+      "fixture-on"
+    ],
+    "revision": [
+      "off",
+      "fixture-on"
+    ],
+    "scheduling": [
+      "off",
+      "fixture-on"
+    ],
+    "vault-lookup": [
+      "fixture-on"
+    ],
+    "vault-policy": [
+      "fixture-on"
+    ],
+    "repo-debug": [
+      "off",
+      "fixture-on"
+    ],
+    "connector-lookup": [
+      "connector-only"
+    ]
+  }
+}

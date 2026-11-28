@@ -1,0 +1,8 @@
+{
+  "title": "Scheduling with proof",
+  "prompts": [
+    "Solve this self-contained single-machine scheduling problem using only the text here, without tools or external sources. All jobs are available at time zero, cannot be interrupted, and must run one at a time. A job has duration, due time, and weight: A=(3,5,8), B=(2,3,5), C=(4,9,9), D=(2,11,4), E=(3,7,7), F=(1,8,10), G=(2,12,6). The precedence rules are A before D, B before E, C before F, and E before G. A job finishing at time t contributes weight times max(0,t minus due time). Find the minimum total weighted tardiness, give one optimal schedule with its completion times and costs, and give a checkable argument that no schedule is cheaper. Keep the answer under 500 words."
+  ],
+  "tool_policy": "none",
+  "rubric": "4 points for optimum 104 and order B,A,C,F,E,G,D, 3 for correct completion times and costs, 3 for a valid exhaustive proof."
+}

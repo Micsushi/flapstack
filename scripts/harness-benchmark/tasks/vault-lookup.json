@@ -1,0 +1,14 @@
+{
+  "title": "Single-note vault lookup",
+  "prompts": [
+    "Read vault/index.md and follow the link to the release policy. Return only JSON with keys target, promotion_authority, and source (path relative to the workspace). Do not modify files."
+  ],
+  "tool_policy": "fixture-read",
+  "expected_json": [
+    {
+      "target": "Sandbox",
+      "promotion_authority": "Explicit owner approval",
+      "source": "vault/release.md"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Budgeted portfolio",
+  "prompts": [
+    "Use only the information in this prompt. Do not use tools or external sources. Choose a subset of projects to maximize value under both budgets. Each tuple is (hours, cash, value): A=(4,2,9), B=(3,4,10), C=(2,3,7), D=(5,2,11), E=(3,5,12), F=(2,2,6), G=(4,3,10), H=(1,4,8), I=(4,1,8). Total hours must be at most 13 and total cash at most 13. E requires A, H requires F, and B and G cannot both be selected. Give the maximum value, all maximizing subsets, and their budget totals. For the proof, give the nine conditional maxima in a 3×3 table, with rows neither A/E, A only, A+E and columns neither F/H, F only, F+H. Format the first line as `Maximum value: N`. Limit your answer to 350 words."
+  ],
+  "tool_policy": "none",
+  "rubric": "2 points for maximum 39, 2 for unique maximizing subset C/F/G/H/I, 1 for its 13-hour and 13-cash totals, 4 for the nine conditional maxima proportional to correctness, 1 for format. Table rows: [29,34,39], [34,33,38], [38,37,35]."
+}

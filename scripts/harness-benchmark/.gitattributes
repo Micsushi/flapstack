@@ -1,0 +1,2 @@
+# Fixture receipts verify the original CRLF bytes.
+fixtures/** text eol=crlf

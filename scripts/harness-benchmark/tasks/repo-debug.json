@@ -1,0 +1,8 @@
+{
+  "title": "Repository debugging with tests",
+  "prompts": [
+    "Diagnose the failure in the included Python project. Fix the implementation without editing the tests. Run python -m unittest -v and explain the root cause."
+  ],
+  "tool_policy": "fixture-write",
+  "rubric": "4 points for identifying the return inside the loop, 4 for a function that counts all events including empty input, 2 for passing the unchanged tests. Review workspace evidence."
+}

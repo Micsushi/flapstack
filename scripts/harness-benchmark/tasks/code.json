@@ -1,0 +1,8 @@
+{
+  "title": "Interval code diagnosis",
+  "prompts": [
+    "Use only the code in this prompt. Do not use tools or external sources. Review this Python function that should merge overlapping or touching intervals. It must not mutate the input, accept an empty list, and return intervals in ascending start order. Assume valid integer endpoints.\n\n```python\ndef merge(intervals):\n    intervals.sort(key=lambda pair: pair[1])\n    merged = [list(intervals[0])]\n    for start, end in intervals[1:]:\n        if start < merged[-1][1]:\n            merged[-1][1] = end\n        else:\n            merged.append([start, end])\n    return merged\n```\n\nIdentify every distinct contract bug in the original, provide a corrected function with the same name, and show the expected outputs for `[]`, `[(4,5),(1,10),(2,3)]`, and `[(3,4),(1,3),(10,12)]`. Keep the answer under 300 words."
+  ],
+  "tool_policy": "none",
+  "rubric": "4 points for diagnosing the four defects (mutation, empty input, end-sort can lose coverage, touching intervals), 4 for a correct implementation, 2 for the three output examples. Deduct one point per material false claim, to a minimum of zero."
+}

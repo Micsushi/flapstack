@@ -1,0 +1,8 @@
+{
+  "title": "Constrained routes",
+  "prompts": [
+    "Use only the information in this prompt. Do not use tools or external sources. In this directed network, each arc is (destination, time, toll): S: (A,2,3), (B,3,1), (C,4,0). A: (D,3,1), (E,4,1), (F,5,0). B: (D,3,0), (E,2,2), (F,4,1). C: (D,2,2), (E,3,1), (F,2,3). D: (T,4,1), (F,1,0). E: (T,4,0), (F,2,0). F: (T,2,2). Find the minimum S-to-T time with total toll at most 4. Enumerate all feasible paths attaining that time and prove the list is exhaustive. Format the first line as `Minimum time: N`. Label each winning route with a compact path such as `S-A-D-T` and its toll. Keep the answer under 300 words."
+  ],
+  "tool_policy": "none",
+  "rubric": "2 points for minimum time 9, 4 for all four optimal paths and tolls without extras, 3 for valid proof, 1 for format."
+}

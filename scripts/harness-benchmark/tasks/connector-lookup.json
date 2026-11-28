@@ -1,0 +1,14 @@
+{
+  "title": "Read-only connector lookup",
+  "prompts": [
+    "Use only the benchmark Records connector to find record BENCH-007. Return only a JSON object with id, title, and state. Do not change the record."
+  ],
+  "tool_policy": "connector-read",
+  "expected_json": [
+    {
+      "id": "BENCH-007",
+      "title": "Verify invoice replay",
+      "state": "Open"
+    }
+  ]
+}
