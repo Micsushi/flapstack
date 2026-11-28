@@ -475,7 +475,7 @@ export function AgentsLayout() {
             data-settings-title-bar
           />
         )}
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 overflow-hidden" data-startup-interactive-surface="workbench">
           {/* Left Sidebar - switches between chat list and settings nav */}
           <ResizableSidebar
             isOpen={!isMobile && (isSettingsView || sidebarOpen)}

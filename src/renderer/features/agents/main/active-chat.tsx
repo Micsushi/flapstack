@@ -272,6 +272,11 @@ import { SubChatSelector } from "../ui/sub-chat-selector"
 import { SubChatStatusCard } from "../ui/sub-chat-status-card"
 import { SplitViewContainer } from "../ui/split-view-container"
 import { TextSelectionPopover } from "../ui/text-selection-popover"
+import {
+  markNewChatPhase,
+  observeFirstVisibleNewChatText,
+  startupTraceEnabled,
+} from "../lib/new-chat-performance"
 import { autoRenameAgentChat } from "../utils/auto-rename"
 import { ChatTitleSuggestion } from "../ui/chat-title-suggestion"
 import { useAcknowledgeChatAttention } from "../ui/chat-status-indicators"
@@ -4203,6 +4208,8 @@ const ChatViewInner = memo(function ChatViewInner({
       })
     ) {
       hasTriggeredAutoGenerateRef.current = true
+      if (startupTraceEnabled)
+        markNewChatPhase("initial-dispatch", { chatId: parentChatId, subChatId })
       setPendingInitialGenerationIds((current) => {
         const next = new Set(current)
         next.delete(subChatId)
@@ -4231,7 +4238,15 @@ const ChatViewInner = memo(function ChatViewInner({
     status,
     streamId,
     subChatId,
+    parentChatId,
   ])
+
+  useEffect(() => {
+    const container = chatContainerRef.current
+    if (startupTraceEnabled && isVisiblePane && container) {
+      return observeFirstVisibleNewChatText(container, parentChatId)
+    }
+  }, [isVisiblePane, parentChatId, subChatId])
 
   // Initialize scroll position on mount or tab re-activation.
   // Strategy: restore saved position if user was scrolled up, otherwise scroll to bottom.
@@ -8529,7 +8544,7 @@ Make sure to preserve all functionality from both branches when resolving confli
         parentChatId: chatId,
         userMessage,
         generateName: async (msg) => {
-          const metadata = await generateSubChatNameMutation.mutateAsync({
+          const input = {
             userMessage: msg,
             chatId,
             generateTitle: chatTitleGenerationEnabled,
@@ -8537,7 +8552,26 @@ Make sure to preserve all functionality from both branches when resolving confli
             autoTag: shouldAutoTag,
             tagConfidencePercent: chatAutoTaggingConfidence,
             ollamaModel: selectedOllamaModel,
-          })
+          }
+          if (startupTraceEnabled) {
+            markNewChatPhase("naming-requested", {
+              chatId,
+              subChatId,
+              generateTitle: input.generateTitle,
+              autoTag: input.autoTag,
+            })
+          }
+          let metadata
+          try {
+            metadata = await generateSubChatNameMutation.mutateAsync(input)
+          } finally {
+            if (startupTraceEnabled)
+              markNewChatPhase("naming-settled", {
+                chatId,
+                subChatId,
+                ...metadata?.namingProviderTiming,
+              })
+          }
           if (metadata.appliedTags.length > 0) {
             void Promise.all([
               trpcUtils.chats.listTags.invalidate(),

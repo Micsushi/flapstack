@@ -4,6 +4,7 @@ import { formatModelDisplayName } from "../../../../shared/model-catalog"
 
 import { useVirtualizer } from "@tanstack/react-virtual"
 import type { AgentRuntimePreference } from "../../../../shared/agent-runtime"
+import { markNewChatPhase, startupTraceEnabled } from "../lib/new-chat-performance"
 import { initialChatName } from "../../../../shared/chat-title"
 import type { RunPermissionMode } from "../../../../shared/harness-types"
 import { isReadOnlyChatMode, resolveChatModePermission } from "../../../../shared/chat-mode"
@@ -1123,19 +1124,6 @@ export function NewChatForm({
     branches,
   ])
 
-  // Auto-focus input when NewChatForm is shown (when clicking "New Chat")
-  // Skip on mobile to prevent keyboard from opening automatically
-  useEffect(() => {
-    if (isMobileFullscreen) return // Don't autofocus on mobile
-
-    // Small delay to ensure DOM is ready and animations complete
-    const timeoutId = setTimeout(() => {
-      editorRef.current?.focus()
-    }, 150)
-
-    return () => clearTimeout(timeoutId)
-  }, [isMobileFullscreen]) // Run on mount and when mobile state changes
-
   // Track last saved text to avoid unnecessary updates
   const lastSavedTextRef = useRef<string>("")
 
@@ -1221,6 +1209,18 @@ export function NewChatForm({
   }, [onDraftIdChange, projectsList, selectedDraftId, setSelectedProject, validatedProject?.path])
 
   useEffect(() => {
+    const editor = editorRef.current
+    const element = editor?.element
+    if (!element?.isConnected || !element.isContentEditable) return
+
+    // Restore the draft before focusing, and avoid opening the keyboard on mobile.
+    if (!isMobileFullscreen) editor?.focus()
+    if (startupTraceEnabled && element.checkVisibility({ visibilityProperty: true })) {
+      markNewChatPhase("composer-editable", { focused: document.activeElement === element })
+    }
+  }, [isMobileFullscreen])
+
+  useEffect(() => {
     onDraftIdChange?.(selectedDraftId)
   }, [onDraftIdChange, selectedDraftId])
 
@@ -1281,6 +1281,8 @@ export function NewChatForm({
       antigravityEffort: antigravity.nativeEffort,
     }),
     onSuccess: (data, input, selection) => {
+      if (startupTraceEnabled && "creationTiming" in data)
+        markNewChatPhase("create-acknowledged", { chatId: data.id, ...data.creationTiming })
       appStore.set(
         lastMessagedProjectIdAtom,
         chatScope === "global" ? null : (validatedProject?.id ?? null),
@@ -1391,6 +1393,7 @@ export function NewChatForm({
   const trpcUtils = trpc.useUtils()
 
   const handleSend = useCallback(async () => {
+    markNewChatPhase("send")
     await finishVoiceBeforeSend()
 
     if (agentProfileSelection && "invalid" in agentProfileSelection) {
@@ -1548,6 +1551,7 @@ export function NewChatForm({
     }
 
     // Create chat with selected scope, branch, and initial message
+    markNewChatPhase("create-requested")
     createChatMutation.mutate({
       projectId: chatScope === "global" ? undefined : validatedProject?.id,
       taskId: chatScope === "task" ? selectedTask?.id : undefined,

@@ -79,7 +79,10 @@ export function FeatureVisibilityOnboardingPage(props: {
   }
 
   return (
-    <main className="h-screen w-screen overflow-auto bg-background px-5 py-12 text-foreground">
+    <main
+      data-startup-interactive-surface="feature-setup"
+      className="h-screen w-screen overflow-auto bg-background px-5 py-12 text-foreground"
+    >
       <div className="mx-auto flex min-h-full w-full max-w-3xl items-center">
         <section
           aria-labelledby="visibility-guide-title"

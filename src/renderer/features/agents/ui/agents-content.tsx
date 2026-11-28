@@ -50,6 +50,7 @@ import {
   chatSourceModeAtom,
   type GroupCloseBehavior,
 } from "../../../lib/atoms"
+import { markNewChatPhase } from "../lib/new-chat-performance"
 import { NewChatForm } from "../main/new-chat-form"
 import { ChatView } from "../main/active-chat"
 import { api } from "../../../lib/mock-api"
@@ -611,6 +612,7 @@ function AgentsContentInner() {
   }, [projects])
 
   const handleOpenNewChatFromMainBar = useCallback(() => {
+    markNewChatPhase("open")
     const project = lastMessagedProjectId ? (projectsMap.get(lastMessagedProjectId) ?? null) : null
     localStorage.setItem("flapstack:new-chat-scope", project ? "project" : "global")
     localStorage.removeItem("flapstack:new-chat-task-id")
@@ -3762,6 +3764,7 @@ function AgentsContentInner() {
                     size="sm"
                     className="gap-1.5"
                     onClick={() => {
+                      markNewChatPhase("open")
                       setSelectedDraftId(null)
                       setNewChatFormSession((session) => session + 1)
                       setShowNewChatForm(true)

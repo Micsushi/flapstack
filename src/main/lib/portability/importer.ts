@@ -897,35 +897,30 @@ export async function recoverInterruptedImports(
   expectedDatabasePath: string,
   hooks?: ImportApplyHooks,
 ): Promise<Array<{ operationId: string; action: "rolled-back" | "none" }>> {
-  let lifecycleStarted = false
-  try {
-    await hooks?.beforeApply?.()
-    lifecycleStarted = true
-    return await recoverInterruptedImportsInsideLifecycle(stateRoot, expectedDatabasePath, hooks)
-  } finally {
-    if (lifecycleStarted) await hooks?.afterApply?.()
-  }
-}
-
-async function recoverInterruptedImportsInsideLifecycle(
-  stateRoot: string,
-  expectedDatabasePath: string,
-  hooks?: ImportApplyHooks,
-): Promise<Array<{ operationId: string; action: "rolled-back" | "none" }>> {
   const journalRoot = join(stateRoot, "journals")
   if (!(await pathExists(journalRoot))) return []
   const results: Array<{ operationId: string; action: "rolled-back" | "none" }> = []
-  for (const file of await listFiles(journalRoot)) {
-    if (!file.endsWith(".json")) continue
-    const journal = importJournalSchema.parse(await readJsonFile(join(journalRoot, file)))
-    if (journal.phase === "complete" || journal.phase === "rolled-back") {
-      results.push({ operationId: journal.operationId, action: "none" })
-      continue
+  let lifecycleStarted = false
+  try {
+    for (const file of await listFiles(journalRoot)) {
+      if (!file.endsWith(".json")) continue
+      const journal = importJournalSchema.parse(await readJsonFile(join(journalRoot, file)))
+      if (journal.phase === "complete" || journal.phase === "rolled-back") {
+        results.push({ operationId: journal.operationId, action: "none" })
+        continue
+      }
+      // Callers hold the exclusive portability lock during inspection and recovery.
+      if (!lifecycleStarted) {
+        await hooks?.beforeApply?.()
+        lifecycleStarted = true
+      }
+      await rollbackJournal(journal, expectedDatabasePath, hooks)
+      journal.phase = "rolled-back"
+      await writeJournal(stateRoot, journal)
+      results.push({ operationId: journal.operationId, action: "rolled-back" })
     }
-    await rollbackJournal(journal, expectedDatabasePath, hooks)
-    journal.phase = "rolled-back"
-    await writeJournal(stateRoot, journal)
-    results.push({ operationId: journal.operationId, action: "rolled-back" })
+  } finally {
+    if (lifecycleStarted) await hooks?.afterApply?.()
   }
   return results
 }

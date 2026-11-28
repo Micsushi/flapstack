@@ -65,8 +65,12 @@ import { readDiffReview } from "../../diff-annotations/review"
 import { execWithShellEnv } from "../../git/shell-env"
 import { applyRollbackStash } from "../../git/stash"
 import { checkInternetConnection, checkOllamaStatus } from "../../ollama"
-import { generateChatMetadataWithOllama } from "../../ollama/chat-metadata"
+import {
+  generateChatMetadataWithOllama,
+  type OllamaMetadataRequestTiming,
+} from "../../ollama/chat-metadata"
 import { applyAutomaticChatTitle } from "../../automatic-chat-title"
+import { isStartupTraceEnabled } from "../../startup-trace"
 import { terminalManager } from "../../terminal/manager"
 import {
   getDetachedChatCheckoutPath,
@@ -1029,6 +1033,8 @@ export const chatsRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      const traceStarted =
+        !app.isPackaged && isStartupTraceEnabled() ? performance.now() : undefined
       console.log("[chats.create] called with:", input)
       const db = getDatabase()
       const requestingWindowId = ctx.getWindow?.()?.id ?? null
@@ -1171,6 +1177,8 @@ export const chatsRouter = router({
         })
         .returning()
         .get()
+      const transcriptPersistedMs =
+        traceStarted === undefined ? undefined : performance.now() - traceStarted
       console.log(`[chats.create] created sub-chat ${subChat.id}`)
       if (input.agentProfile) {
         try {
@@ -1308,7 +1316,11 @@ export const chatsRouter = router({
       })
 
       console.log(`[chats.create] returning chat ${chat.id}`)
-      return response
+      if (traceStarted === undefined) return response
+      return {
+        ...response,
+        creationTiming: { transcriptPersistedMs, readyMs: performance.now() - traceStarted },
+      }
     }),
 
   /**
@@ -2770,6 +2782,8 @@ export const chatsRouter = router({
     )
     .mutation(async ({ input }) => {
       const fallback = fallbackChatMetadata(input.userMessage, input.titleStyle)
+      const traceEnabled = !app.isPackaged && isStartupTraceEnabled()
+      let namingProviderTiming: OllamaMetadataRequestTiming | undefined
       try {
         const generated =
           input.generateTitle || input.autoTag
@@ -2778,6 +2792,11 @@ export const chatsRouter = router({
                 titleStyle: input.titleStyle,
                 includeTags: input.autoTag,
                 model: input.ollamaModel,
+                onRequestSettled: traceEnabled
+                  ? (timing) => {
+                      namingProviderTiming = timing
+                    }
+                  : undefined,
               })
             : null
         const inferredCandidates = input.autoTag
@@ -2819,6 +2838,7 @@ export const chatsRouter = router({
           name: input.generateTitle ? (generated?.title ?? fallback.title) : null,
           appliedTags: appliedTags.map((tag) => tag.name),
           appliedAgentLabels: appliedAgentLabels.map((label) => label.key),
+          ...(traceEnabled && { namingProviderTiming }),
         }
       } catch (error) {
         console.error("[generateSubChatName] Error:", error)
@@ -2826,6 +2846,7 @@ export const chatsRouter = router({
           name: input.generateTitle ? fallback.title : null,
           appliedTags: [] as string[],
           appliedAgentLabels: [] as string[],
+          ...(traceEnabled && { namingProviderTiming }),
         }
       }
     }),

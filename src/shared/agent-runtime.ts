@@ -187,6 +187,7 @@ export interface HarnessAdapter<TActivity = unknown> {
   probe(harness: string): Promise<RuntimeAdapterProbe>
   /** May initialize a run-owned connection, without starting a provider session or sending a prompt. */
   prepareConnection?(runId: string): () => Promise<void>
+  probePreparedConnection?(harness: string, runId: string): Promise<RuntimeAdapterProbe>
   startSession(context: RuntimeAdapterContext): Promise<RuntimeAdapterSession>
   resumeSession(
     context: RuntimeAdapterContext,

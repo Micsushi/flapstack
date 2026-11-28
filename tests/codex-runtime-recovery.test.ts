@@ -25,7 +25,7 @@ describe("direct Codex Runtime recovery", () => {
         providerThreadId: "thread-1",
       }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => active,
     })()
     expect(await activeAdapter.reconcile(runtimeContext())).toBe("running")
@@ -48,7 +48,7 @@ describe("direct Codex Runtime recovery", () => {
         providerThreadId: "thread-1",
       }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => completed,
     })()
     expect(await completedAdapter.reconcile(runtimeContext())).toBe("completed")
@@ -58,7 +58,7 @@ describe("direct Codex Runtime recovery", () => {
       resolveThreadParams: () => ({ cwd: "/worktree" }),
       resolvePersistedSession: () => null,
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => new FakeCodexProtocolClient(),
     })()
     expect(await uncertainAdapter.reconcile(runtimeContext())).toBe("uncertain")
@@ -75,7 +75,7 @@ describe("direct Codex Runtime recovery", () => {
       }),
       resolvePersistedTurn: () => ({ providerTurnId: "turn-restart" }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })()
 
@@ -94,7 +94,7 @@ describe("direct Codex Runtime recovery", () => {
       appendActivity: collectActivity().append,
       resolveThreadParams: () => ({ cwd: "/worktree" }),
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })()
     const context = runtimeContext()
@@ -125,7 +125,7 @@ describe("direct Codex Runtime recovery", () => {
       requestPermission,
       permissionTimeoutMs: 5,
       resolveCommand: () => "/fake/codex",
-      getBinaryVersion: async () => "0.166.0-alpha.6",
+      getBinaryVersion: async () => "0.172.0",
       createClient: () => client,
     })()
     const context = runtimeContext()

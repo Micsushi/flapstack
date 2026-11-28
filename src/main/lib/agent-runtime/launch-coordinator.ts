@@ -149,7 +149,8 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
     const [probe] = await Promise.all([
       request.launch.preferenceSource === "legacy"
         ? null
-        : this.registry.probe(request.launch.resolvedRuntime, request.launch.harness),
+        : (adapter.probePreparedConnection?.(request.launch.harness, request.runId) ??
+          this.registry.probe(request.launch.resolvedRuntime, request.launch.harness)),
       adapter.preparesSessionBeforeWorkspace ? undefined : workspace,
     ])
     if (probe) {

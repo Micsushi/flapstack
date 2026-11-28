@@ -146,6 +146,9 @@ import {
 } from "./lib/beta-features/settings"
 
 import { IS_DEV, AUTH_SERVER_PORT } from "./constants"
+import { traceStartupPhase } from "./lib/startup-trace"
+
+traceStartupPhase("main-entry")
 
 let devMcpServer: DevMcpServerHandle | null = null
 let productMcpInvalidationBridge: ProductMcpInvalidationBridge | null = null
@@ -745,6 +748,7 @@ if (gotTheLock) {
 
   // App ready
   app.whenReady().then(async () => {
+    traceStartupPhase("electron-ready")
     try {
       const stopRecords = await startProjectRecordsRuntime({
         userData: app.getPath("userData"),
@@ -757,6 +761,7 @@ if (gotTheLock) {
       // Keep the app usable, but explicit Records mode still blocks legacy writes.
       console.error("[Records] Startup failed; no fallback task store was opened:", error)
     }
+    traceStartupPhase("records-settled")
     try {
       initDatabase()
     } catch (error) {
@@ -769,6 +774,7 @@ if (gotTheLock) {
       app.exit(1)
       return
     }
+    traceStartupPhase("database-initialized")
     if (IS_HEADLESS_PERFORMANCE) app.dock?.hide()
     if (!IS_ISOLATED_VERIFICATION) {
       initializeSleepPrevention(() => ({
@@ -798,6 +804,8 @@ if (gotTheLock) {
         error,
       )
     }
+
+    traceStartupPhase("credential-migration-settled")
 
     // Register protocol handler (must be after app is ready)
     initialRegistration = registerProtocol()
@@ -1217,6 +1225,7 @@ if (gotTheLock) {
     // Track app opened without hosted account identity.
     trackAppOpened()
 
+    traceStartupPhase("required-startup-begin")
     const startupReady = await runRequiredStartup({
       initialize: async () => {
         const releasePortability = await beginExclusivePortabilityOperation()
@@ -1233,6 +1242,7 @@ if (gotTheLock) {
         } finally {
           releasePortability()
         }
+        traceStartupPhase("portability-recovery-complete")
         const recovered = portabilityRecovery.filter((entry) => entry.action === "rolled-back")
         if (recovered.length > 0) {
           console.warn(
@@ -1257,6 +1267,7 @@ if (gotTheLock) {
         console.log("[App] Database initialized")
       },
       continueStartup: async () => {
+        traceStartupPhase("required-startup-complete")
         await runIsolatedStartupTasks(
           [
             {
@@ -1518,7 +1529,9 @@ if (gotTheLock) {
           }
           previousBetaSettings = settings
         })
+        traceStartupPhase("window-restore-begin")
         restoreWorkbenchWindows()
+        traceStartupPhase("window-restore-enqueued")
       },
       cleanup: async () => {
         if (pendingRunTimer) clearInterval(pendingRunTimer)

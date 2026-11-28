@@ -12,6 +12,38 @@ type MeasurementSession = {
 
 const sessions = new Map<string, MeasurementSession>()
 
+let startupReadiness: {
+  shellReadyAtEpochMs: number
+  shellSurface: string
+} | null = null
+
+export function observeStage6StartupReadiness(): void {
+  const params = new URLSearchParams(window.location.search || window.location.hash.slice(1))
+  if (params.get("stage6StartupReadiness") !== "1") return
+
+  const deadline = performance.now() + 240_000
+  let previousShell: HTMLElement | null = null
+  let firstFrame = 0
+  const observe = (frame: number) => {
+    const shell = findActionableShell()
+    if (shell !== previousShell) {
+      previousShell = shell
+      firstFrame = frame
+    }
+    const shellSurface = shell?.dataset.startupInteractiveSurface
+    // The second frame permits the browser to paint the first actionable one.
+    if (shellSurface && frame > firstFrame) {
+      startupReadiness = {
+        shellReadyAtEpochMs: performance.timeOrigin + frame,
+        shellSurface,
+      }
+    } else if (frame < deadline) {
+      requestAnimationFrame(observe)
+    }
+  }
+  requestAnimationFrame(observe)
+}
+
 export async function controlStage6ElectronMeasurement(input: {
   budgetId: string
   action: Stage6ElectronMeasurementAction
@@ -51,6 +83,16 @@ export async function controlStage6ElectronMeasurement(input: {
     }
     sessions.set(contract.budgetId, session)
     return state(contract, session)
+  }
+  if (
+    input.operation === "read" &&
+    (contract.action === "observe-cold-shell-ready" ||
+      contract.action === "observe-warm-shell-ready")
+  ) {
+    if (!startupReadiness) {
+      throw new Error("Electron startup requires a painted, actionable surface.")
+    }
+    return { ...state(contract, null), ...startupReadiness }
   }
   const session = sessions.get(contract.budgetId)
   if (!session) {
@@ -98,6 +140,35 @@ async function observeContractAction(action: Stage6ElectronMeasurementAction): P
 
 function nextAnimationFrame(): Promise<number> {
   return new Promise((resolveReady) => requestAnimationFrame(resolveReady))
+}
+
+function findActionableShell(): HTMLElement | null {
+  const shell = document.querySelector<HTMLElement>("[data-startup-interactive-surface]")
+  if (!shell) return null
+  const isActionable = Array.from(
+    shell.querySelectorAll<HTMLElement>(
+      'button:enabled, input:enabled, a[href], [contenteditable="true"], [role="button"][tabindex="0"]',
+    ),
+  ).some((control) => {
+    if (
+      !control.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+        contentVisibilityAuto: true,
+      }) ||
+      control.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]')
+    ) {
+      return false
+    }
+    const bounds = control.getBoundingClientRect()
+    const left = Math.max(0, bounds.left)
+    const right = Math.min(window.innerWidth, bounds.right)
+    const top = Math.max(0, bounds.top)
+    const bottom = Math.min(window.innerHeight, bounds.bottom)
+    if (left >= right || top >= bottom) return false
+    return control.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+  })
+  return isActionable ? shell : null
 }
 
 async function observeFirstUsePaint(): Promise<void> {

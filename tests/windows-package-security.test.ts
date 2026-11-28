@@ -36,27 +36,35 @@ describe("Windows package security report", () => {
     const service = "sk-svcacct-fedramp-"
     const cases = [
       [
+        "resources/bin/codex.exe",
+        "3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6",
+        project + service + "Account",
+      ],
+      [
+        "resources/bin/codex",
         "61e3d01014af380737cff11499d7e624595869920097dff24a395d5607b8a150",
         project + service.slice(3) + service.slice(0, 16) + "oauth_provenance",
       ],
       [
+        "resources/bin/codex",
         "4aa059a94ec7070ec18ef4f6e20bf9e0935714c43cc09ce75f424d864ab5697f",
         project + service + "authentication",
       ],
       [
+        "resources/bin/codex",
         "6bd852705cfd966fac4471c4b8f2125a26d35de66239b454852c9a3072698a1a",
         project + service + "auth",
       ],
     ]
-    for (const [sha, literal] of cases) {
+    for (const [path, sha, literal] of cases) {
       const buffer = Buffer.from(literal)
-      expect(findSecretFindings("resources/bin/codex", buffer, sha)[0].reviewedAs).toBe(
+      expect(findSecretFindings(path, buffer, sha)[0].reviewedAs).toBe(
         "upstream pooled string literals",
       )
       for (const [file, value, hash] of [
-        ["resources/bin/codex", literal, "bad-digest"],
+        [path, literal, "bad-digest"],
         ["resources/bin/other", literal, sha],
-        ["resources/bin/codex", literal + "x", sha],
+        [path, literal + "x", sha],
       ]) {
         const findings = findSecretFindings(file, Buffer.from(value), hash)
         expect(findings).toHaveLength(1)
