@@ -101,6 +101,7 @@ interface AgentModelSelectorProps {
   }
   codex: {
     models: CodexModelOption[]
+    selectedModel: CodexModelOption | undefined
     selectedModelId: string
     onSelectModel: (modelId: string) => void
     selectedReasoning: CodexReasoningLevel
@@ -185,7 +186,7 @@ function getModelTuning({
       ? "high"
       : claudeEfforts?.[0]
 
-  const selectedCodexModel = codex.models.find((model) => model.id === codex.selectedModelId)
+  const selectedCodexModel = codex.selectedModel
   const codexReasoningLevels =
     selectedAgentId === "codex" ? selectedCodexModel?.reasoningLevels : undefined
   const selectedCodexReasoning =
