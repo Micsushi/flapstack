@@ -2405,6 +2405,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                       }}
                       codex={{
                         models: codexUiModels,
+                        selectedModel: selectedCodexModel,
                         selectedModelId: selectedSubChatCodexModelId,
                         onSelectModel: (modelId) => {
                           const model = codexUiModels.find((item) => item.id === modelId)

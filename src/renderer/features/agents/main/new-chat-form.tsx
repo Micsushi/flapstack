@@ -2403,6 +2403,7 @@ export function NewChatForm({
                         }}
                         codex={{
                           models: codexUiModels,
+                          selectedModel: selectedCodexModel,
                           selectedModelId: newCodexModelId ?? "",
                           onSelectModel: (modelId) => {
                             const model = codexUiModels.find((item) => item.id === modelId)
