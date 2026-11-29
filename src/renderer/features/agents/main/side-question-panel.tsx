@@ -1,5 +1,13 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { MessageCircleQuestion, X } from "lucide-react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { Files, MessageCircleQuestion, X } from "lucide-react"
 import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
 import { Button } from "../../../components/ui/button"
 import { Textarea } from "../../../components/ui/textarea"
@@ -8,6 +16,7 @@ import { trpc, trpcClient } from "../../../lib/trpc"
 import { appStore } from "../../../lib/jotai-store"
 import { openAgentChatIdsAtom, selectedAgentChatIdAtom } from "../atoms"
 import type { AskSideQuestion, SideQuestionMessage } from "../../../../shared/side-questions"
+import { ChatFilesPanel } from "../ui/chat-files-panel"
 
 export function sideQuestionSnapshot(
   messages: Array<{ id: string; role: string; parts?: Array<{ type: string; text?: string }> }>,
@@ -30,10 +39,18 @@ export function sideQuestionSnapshot(
 }
 
 const SideQuestionControls = createContext<{
+  subChatId: string
   open: boolean
   toggle: () => void
+  openWithQuote: (quote: string, origin?: HTMLElement) => void
   trigger: React.RefObject<HTMLButtonElement | null>
+  filesOpen: boolean
+  toggleFiles: (trigger: HTMLButtonElement) => void
 } | null>(null)
+
+export function useSideQuestionControls() {
+  return useContext(SideQuestionControls)
+}
 
 export function SideQuestionTrigger({ inMenu = false }: { inMenu?: boolean }) {
   const controls = useContext(SideQuestionControls)
@@ -48,6 +65,7 @@ export function SideQuestionTrigger({ inMenu = false }: { inMenu?: boolean }) {
     <Button
       variant="ghost"
       size="sm"
+      ref={controls.trigger}
       aria-expanded={controls.open}
       onClick={(event) => {
         controls.trigger.current = event.currentTarget
@@ -59,38 +77,108 @@ export function SideQuestionTrigger({ inMenu = false }: { inMenu?: boolean }) {
   )
 }
 
+export function ChatFilesTrigger() {
+  const controls = useSideQuestionControls()
+  if (!controls) return null
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-label="Chat files"
+      aria-expanded={controls.filesOpen}
+      title="Chat files"
+      onClick={(event) => controls.toggleFiles(event.currentTarget)}
+    >
+      <Files className="size-4" aria-hidden="true" />
+      <span className="hidden sm:inline">Chat files</span>
+    </Button>
+  )
+}
+
 export function SideQuestionWorkspace({
   subChatId,
   messages,
+  chatId,
+  taskId,
+  worktreePath,
   children,
 }: {
   subChatId: string
   messages: Parameters<typeof sideQuestionSnapshot>[0]
+  chatId: string
+  taskId?: string | null
+  worktreePath?: string | null
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [panel, setPanel] = useState<"files" | "question" | null>(null)
+  const [selection, setSelection] = useState<{ quote: string } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const filesTrigger = useRef<HTMLButtonElement>(null)
+  const quoteOrigin = useRef<HTMLElement | undefined>(undefined)
   const workspace = useRef<HTMLDivElement>(null)
+  const consumeSelection = useCallback((applied: { quote: string }) => {
+    setSelection((current) => (current === applied ? null : current))
+  }, [])
   return (
-    <div ref={workspace} className="relative flex min-h-0 min-w-0 flex-1">
-      <div className={`${open ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
-        <SideQuestionControls.Provider value={{ open, toggle: () => setOpen(!open), trigger }}>
+    <div
+      ref={workspace}
+      data-side-question-chat={subChatId}
+      className="relative flex min-h-0 min-w-0 flex-1"
+    >
+      <div className={`${panel ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
+        <SideQuestionControls.Provider
+          value={{
+            subChatId,
+            open: panel === "question",
+            toggle: () => setPanel((current) => (current === "question" ? null : "question")),
+            openWithQuote: (quote, origin) => {
+              quoteOrigin.current = origin
+              setSelection({ quote })
+              setPanel("question")
+            },
+            trigger,
+            filesOpen: panel === "files",
+            toggleFiles: (button) => {
+              filesTrigger.current = button
+              setPanel((current) => (current === "files" ? null : "files"))
+            },
+          }}
+        >
           {children}
         </SideQuestionControls.Provider>
       </div>
-      {open && (
+      {panel === "files" && (
+        <ChatFilesPanel
+          chatId={chatId}
+          taskId={taskId}
+          worktreePath={worktreePath}
+          messages={messages}
+          onClose={() => {
+            setPanel(null)
+            requestAnimationFrame(() => filesTrigger.current?.focus())
+          }}
+        />
+      )}
+      {panel === "question" && (
         <SideQuestionPanel
           key={subChatId}
           subChatId={subChatId}
           messages={messages}
+          selection={selection}
+          onSelectionApplied={consumeSelection}
           onClose={() => {
-            setOpen(false)
+            setPanel(null)
+            const origin = quoteOrigin.current
+            quoteOrigin.current = undefined
             requestAnimationFrame(() => {
-              const target = trigger.current?.isConnected
-                ? trigger.current
-                : workspace.current?.querySelector<HTMLButtonElement>(
-                    'button[aria-label="More chat actions"]',
-                  )
+              const target = origin?.isConnected
+                ? origin
+                : trigger.current?.isConnected
+                  ? trigger.current
+                  : workspace.current?.querySelector<HTMLButtonElement>(
+                      'button[aria-label="More chat actions"]',
+                    )
               target?.focus()
             })
           }}
@@ -100,7 +188,9 @@ export function SideQuestionWorkspace({
   )
 }
 
-function readDraft(key: string): { text: string; request?: AskSideQuestion } {
+type SideQuestionDraft = { text: string; quote?: string; request?: AskSideQuestion }
+
+function readDraft(key: string): SideQuestionDraft {
   try {
     return JSON.parse(localStorage.getItem(key) || "null") ?? { text: "" }
   } catch {
@@ -112,10 +202,14 @@ export function SideQuestionPanel({
   subChatId,
   messages,
   onClose,
+  selection,
+  onSelectionApplied,
 }: {
   subChatId: string
   messages: Parameters<typeof sideQuestionSnapshot>[0]
   onClose: () => void
+  selection?: { quote: string } | null
+  onSelectionApplied?: (selection: { quote: string }) => void
 }) {
   const key = `flapstack:side-question:${subChatId}`
   const [draft, setDraft] = useState(() => readDraft(key))
@@ -138,16 +232,25 @@ export function SideQuestionPanel({
   useEffect(() => {
     input.current?.focus()
   }, [])
-  const saveDraft = (next: typeof draft) => {
-    // Save before changing the composer so a storage error cannot discard a draft.
-    try {
-      localStorage.setItem(key, JSON.stringify(next))
-      draftRef.current = next
-      setDraft(next)
-    } catch {
-      setError("Could not save this draft. Keep this panel open and try again.")
-    }
-  }
+  const saveDraft = useCallback(
+    (next: SideQuestionDraft) => {
+      // Save before changing the composer so a storage error cannot discard a draft.
+      try {
+        localStorage.setItem(key, JSON.stringify(next))
+        draftRef.current = next
+        setDraft(next)
+      } catch {
+        setError("Could not save this draft. Keep this panel open and try again.")
+      }
+    },
+    [key],
+  )
+  useEffect(() => {
+    if (!selection) return
+    saveDraft({ text: draftRef.current.text, quote: selection.quote })
+    onSelectionApplied?.(selection)
+    input.current?.focus()
+  }, [onSelectionApplied, saveDraft, selection])
   const refresh = () => utils.sideQuestions.list.invalidate({ subChatId })
   const action = async (operation: () => Promise<unknown>) => {
     if (busyRef.current) return
@@ -180,6 +283,7 @@ export function SideQuestionPanel({
             subChatId,
             requestId: current.request?.requestId ?? crypto.randomUUID(),
             question: current.text.trim(),
+            quote: current.quote,
             ...(currentThread && !currentThread.promotedChatId
               ? { threadId: currentThread.threadId }
               : {}),
@@ -255,6 +359,11 @@ export function SideQuestionPanel({
         )}
         {entries.map((entry) => (
           <article key={entry.id} className="mb-6 space-y-3">
+            {entry.quote && (
+              <blockquote className="max-h-24 overflow-auto border-l pl-3 text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                {entry.quote}
+              </blockquote>
+            )}
             <p className="whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 text-sm">
               {entry.question}
             </p>
@@ -322,13 +431,38 @@ export function SideQuestionPanel({
             {error}
           </p>
         )}
+        {draft.quote && (
+          <div className="flex items-start gap-2 rounded-md border p-2">
+            <blockquote
+              aria-label="Selected quote"
+              className="max-h-24 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground"
+            >
+              {draft.quote}
+            </blockquote>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Remove selected quote"
+              className="size-7 shrink-0"
+              onClick={() => {
+                saveDraft({ text: draftRef.current.text })
+                input.current?.focus()
+              }}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        )}
         <Textarea
           ref={input}
           aria-label="Ask a side question"
           placeholder="Ask a question…"
           maxLength={12_000}
           value={draft.text}
-          onChange={(event) => saveDraft({ text: event.target.value })}
+          onChange={(event) =>
+            saveDraft({ text: event.target.value, quote: draftRef.current.quote })
+          }
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault()

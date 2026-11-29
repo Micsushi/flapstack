@@ -339,7 +339,13 @@ function parseMention(id: string): ParsedMention | null {
 /**
  * Component to render a single file/folder/skill/agent/tool/quote/diff mention chip (matching canvas style)
  */
-function MentionChip({ mention }: { mention: ParsedMention }) {
+function MentionChip({
+  mention,
+  selectionActions,
+}: {
+  mention: ParsedMention
+  selectionActions: boolean
+}) {
   // Quote and diff mentions render as block cards
   if (mention.type === "quote") {
     // Get a short title from the label
@@ -382,7 +388,9 @@ function MentionChip({ mention }: { mention: ParsedMention }) {
   }
 
   const onOpenFile = useContext(FileOpenContext)
-  const isClickable = (mention.type === "file" || mention.type === "folder") && !!onOpenFile
+  const isPath = mention.type === "file" || mention.type === "folder"
+  const isClickable = isPath && !!onOpenFile
+  const isSelectionChip = isPath && selectionActions
 
   const Icon =
     mention.type === "skill"
@@ -406,9 +414,19 @@ function MentionChip({ mention }: { mention: ParsedMention }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1 px-[6px] rounded-[6px] text-sm align-middle bg-black/[0.04] dark:bg-white/[0.08] text-foreground/80 select-none${isClickable ? " cursor-pointer hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-colors" : ""}`}
+      className={`inline-flex items-center gap-1 px-[6px] rounded-[6px] text-sm align-middle bg-black/[0.04] dark:bg-white/[0.08] text-foreground/80 ${isSelectionChip ? "select-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" : "select-none"}${isClickable || isSelectionChip ? " cursor-pointer hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-colors" : ""}`}
       title={title}
-      onClick={isClickable ? () => onOpenFile(mention.path) : undefined}
+      role={isSelectionChip ? "button" : undefined}
+      tabIndex={isSelectionChip ? 0 : undefined}
+      data-chat-chip={isSelectionChip ? mention.path : undefined}
+      data-chat-path={isSelectionChip ? "" : undefined}
+      onClick={
+        isClickable
+          ? (event) => {
+              if (!isSelectionChip || event.ctrlKey || event.metaKey) onOpenFile(mention.path)
+            }
+          : undefined
+      }
     >
       <Icon
         className={
@@ -445,7 +463,7 @@ function renderTextWithUltrathink(text: string): React.ReactNode {
  * Hook to render text with file/folder mentions and ultrathink highlighting
  * Returns array of React nodes with mentions rendered as chips
  */
-export function useRenderFileMentions(text: string): React.ReactNode[] {
+export function useRenderFileMentions(text: string, selectionActions = false): React.ReactNode[] {
   return useMemo(() => {
     const nodes: React.ReactNode[] = []
     const regex = /@\[([^\]]+)\]/g
@@ -467,7 +485,13 @@ export function useRenderFileMentions(text: string): React.ReactNode[] {
       const mention = parseMention(id)
 
       if (mention) {
-        nodes.push(<MentionChip key={`mention-${key++}`} mention={mention} />)
+        nodes.push(
+          <MentionChip
+            key={`mention-${key++}`}
+            mention={mention}
+            selectionActions={selectionActions}
+          />,
+        )
       } else {
         // Fallback: show as plain text if not a valid mention
         nodes.push(<span key={`unknown-${key++}`}>{match[0]}</span>)
@@ -484,14 +508,22 @@ export function useRenderFileMentions(text: string): React.ReactNode[] {
     }
 
     return nodes
-  }, [text])
+  }, [text, selectionActions])
 }
 
 /**
  * Component to render text with file mentions
  */
-export function RenderFileMentions({ text, className }: { text: string; className?: string }) {
-  const nodes = useRenderFileMentions(text)
+export function RenderFileMentions({
+  text,
+  className,
+  selectionActions = false,
+}: {
+  text: string
+  className?: string
+  selectionActions?: boolean
+}) {
+  const nodes = useRenderFileMentions(text, selectionActions)
   return <span className={className}>{nodes}</span>
 }
 

@@ -169,12 +169,26 @@ type ModelGroup = {
   items: FlatModelItem[]
 }
 
-function getModelTuning({
+function ModelTuningPopover({
+  open,
+  onOpenChange,
   selectedAgentId,
+  reasoningEnabled,
+  onReasoningEnabledChange,
   claude,
   codex,
   antigravity,
-}: Pick<AgentModelSelectorProps, "selectedAgentId" | "claude" | "codex" | "antigravity">) {
+}: Pick<
+  AgentModelSelectorProps,
+  | "open"
+  | "onOpenChange"
+  | "selectedAgentId"
+  | "reasoningEnabled"
+  | "onReasoningEnabledChange"
+  | "claude"
+  | "codex"
+  | "antigravity"
+>) {
   const selectedClaudeModel = claude.models.find((model) => model.id === claude.selectedModelId)
   const claudeEfforts =
     selectedAgentId === "claude-code" && !claude.isOffline && !claude.hasCustomModelConfig
@@ -230,7 +244,71 @@ function getModelTuning({
             }))
           : []
 
-  return { selectedValue, options, fastModeAvailable, fastModeEnabled }
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Effort and reasoning${selectedValue ? `, ${selectedValue}` : ""}, reasoning ${reasoningEnabled ? "on" : "off"}${fastModeEnabled ? ", Fast mode on" : ""}`}
+          className="flex max-w-28 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-accent outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70"
+        >
+          <Brain className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="truncate">
+            {selectedValue || (reasoningEnabled ? "Reasoning" : "Reasoning off")}
+          </span>
+          {fastModeEnabled && <Zap className="size-3 shrink-0 text-amber-500" aria-hidden="true" />}
+          <IconChevronDown className="size-2.5 shrink-0 opacity-50" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        aria-label="Effort and reasoning"
+        className="w-48 max-h-[var(--radix-popover-content-available-height)] p-1"
+        align="start"
+        side="top"
+        collisionPadding={8}
+        forceDark={false}
+      >
+        {options?.length ? (
+          <div className="mb-1 border-b pb-1" role="group" aria-label="Effort">
+            <div className="px-2 py-1 text-xs font-medium text-muted-foreground">Effort</div>
+            {options.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={option.selected}
+                onClick={option.onSelect}
+                className={cn(
+                  "flex min-h-8 w-full items-center justify-between rounded-md px-2 py-1 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:outline-ring",
+                  option.selected && "bg-muted font-medium",
+                )}
+              >
+                <span>{option.label}</span>
+                {option.selected && <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <label className="flex min-h-8 items-center justify-between px-2 text-sm">
+          Show reasoning
+          <Switch
+            checked={reasoningEnabled}
+            onCheckedChange={onReasoningEnabledChange}
+            className="scale-75"
+          />
+        </label>
+        {fastModeAvailable && (
+          <label className="flex min-h-8 items-center justify-between px-2 text-sm">
+            Fast mode
+            <Switch
+              checked={fastModeEnabled}
+              onCheckedChange={codex.onFastModeChange}
+              className="scale-75"
+            />
+          </label>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 function CrossProviderConfirmDialog({
@@ -326,6 +404,7 @@ export function AgentModelSelector({
   opencode = EMPTY_OPENCODE_PROVIDERS,
   local,
 }: AgentModelSelectorProps) {
+  const [tuningOpen, setTuningOpen] = useState(false)
   const [showLegacyModels, setShowLegacyModels] = useAtom(showLegacyModelsAtom)
   const [search, setSearch] = useState("")
   const setClaudeLoginOpen = useSetAtom(agentsLoginModalOpenAtom)
@@ -340,6 +419,8 @@ export function AgentModelSelector({
   const [providerFilter, setProviderFilter] = useState<AgentProviderId | "all" | null>(null)
   const selectQuota = useRemainingQuota(open)
   const currentFilter = providerFilter ?? selectedAgentId
+  const showTuning = selectedAgentId !== "local"
+  if (tuningOpen && (open || !showTuning)) setTuningOpen(false)
 
   const canSelectProvider = (provider: AgentProviderId) =>
     allowProviderSwitch || selectedAgentId === provider
@@ -684,22 +765,17 @@ export function AgentModelSelector({
     provider === "claude-code" && (claude.isOffline || claude.hasCustomModelConfig)
       ? null
       : selectQuota(provider)
-  const { selectedValue, options, fastModeAvailable, fastModeEnabled } = getModelTuning({
-    selectedAgentId,
-    claude,
-    codex,
-    antigravity,
-  })
   const filterQuota = currentFilter === "all" ? null : sharedQuota(currentFilter)
   const showSwitchNotice =
     currentFilter !== "all" && !canSelectProvider(currentFilter) && Boolean(onContinueWithProvider)
-  return (
+  const modelPicker = (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           ref={modelTriggerRef}
+          type="button"
           data-tour="model"
-          aria-label={`Model & Effort: ${selectedModelLabel}${selectedValue ? `, ${selectedValue}` : ""}`}
+          aria-label={`Model: ${selectedModelLabel}`}
           className={cn(
             "flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs transition-[background-color,color,border-color] duration-150 ease-out outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70",
             selectedProviderMeta.className,
@@ -708,8 +784,6 @@ export function AgentModelSelector({
         >
           {triggerIcon}
           <span className="truncate">{selectedModelLabel}</span>
-          {selectedValue && <span className="shrink-0 opacity-75">· {selectedValue}</span>}
-          {fastModeEnabled && <Zap className="size-3 shrink-0 text-amber-500" aria-label="Fast" />}
           <IconChevronDown className="h-2.5 w-2.5 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -877,60 +951,6 @@ export function AgentModelSelector({
           </CommandList>
 
           <div className="shrink-0">
-            {selectedAgentId !== "local" && (
-              <div
-                className="space-y-1.5 border-t px-2.5 py-2 text-xs"
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") event.stopPropagation()
-                }}
-              >
-                {options?.length ? (
-                  <div
-                    className="flex flex-wrap items-center gap-1"
-                    role="group"
-                    aria-label="Effort"
-                  >
-                    <span className="mr-1 font-medium">Effort</span>
-                    {options.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={option.selected}
-                        onClick={option.onSelect}
-                        className={cn(
-                          "min-h-6 rounded border border-transparent px-1.5 hover:bg-accent focus-visible:outline focus-visible:outline-ring",
-                          option.selected && "border-border bg-muted font-medium",
-                        )}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-                  <label className="flex items-center gap-1">
-                    <Brain className="size-3.5" aria-hidden="true" />
-                    Show reasoning
-                    <Switch
-                      checked={reasoningEnabled}
-                      onCheckedChange={onReasoningEnabledChange}
-                      className="scale-75"
-                    />
-                  </label>
-                  {fastModeAvailable && (
-                    <label className="flex items-center gap-1">
-                      <Zap className="size-3.5 text-amber-500" aria-hidden="true" />
-                      Fast mode
-                      <Switch
-                        checked={fastModeEnabled}
-                        onCheckedChange={codex.onFastModeChange}
-                        className="scale-75"
-                      />
-                    </label>
-                  )}
-                </div>
-              </div>
-            )}
             {filterQuota && (
               <p className="flex flex-wrap gap-x-2 gap-y-0.5 border-t px-2.5 py-1.5 text-xs tabular-nums">
                 {filterQuota.windows.map((window) => (
@@ -1030,5 +1050,26 @@ export function AgentModelSelector({
         onClose={handleCloseConfirmDialog}
       />
     </Popover>
+  )
+
+  return (
+    <>
+      {modelPicker}
+      {showTuning && (
+        <ModelTuningPopover
+          open={tuningOpen}
+          onOpenChange={(nextOpen) => {
+            if (nextOpen && open) handleOpenChange(false)
+            setTuningOpen(nextOpen)
+          }}
+          selectedAgentId={selectedAgentId}
+          reasoningEnabled={reasoningEnabled}
+          onReasoningEnabledChange={onReasoningEnabledChange}
+          claude={claude}
+          codex={codex}
+          antigravity={antigravity}
+        />
+      )}
+    </>
   )
 }

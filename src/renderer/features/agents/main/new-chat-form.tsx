@@ -1989,6 +1989,7 @@ export function NewChatForm({
               url={img.url}
               isLoading={img.isLoading}
               onRemove={() => removeImage(img.id)}
+              onAttachMarked={(file) => void handleAddAttachments([file])}
               allImages={allImages}
               imageIndex={idx}
             />
@@ -2359,7 +2360,7 @@ export function NewChatForm({
                 </div>
                 <PromptInputActions className="w-full">
                   <div className="flex items-center gap-0.5 flex-1 min-w-0">
-                    <div className="group/model-controls flex min-w-0 items-center gap-0.5">
+                    <div className="group/model-controls flex min-w-0 items-center gap-1.5">
                       <AgentModelSelector
                         antigravity={antigravity}
                         open={isModelDropdownOpen}

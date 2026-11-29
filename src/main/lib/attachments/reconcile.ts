@@ -1,10 +1,10 @@
 import { app } from "electron"
 import { createHash } from "node:crypto"
-import { lstat, opendir } from "node:fs/promises"
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path"
+import { lstat, opendir, realpath } from "node:fs/promises"
+import { basename, dirname, relative, resolve } from "node:path"
 import { attachments, getDatabase } from "../db"
 import { readFileInsideRoot, removeFileInsideRoot, renamePathInsideRoot } from "../path-safety"
-import { attachmentRootForUserData } from "./paths"
+import { attachmentRootForUserData, relativeStoredAttachmentPath } from "./paths"
 
 const DELETE_QUARANTINE_PREFIX = ".flapstack-delete-"
 const DELETE_QUARANTINE_SUFFIX = ".quarantine"
@@ -33,11 +33,6 @@ function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT"
 }
 
-function isInsideRoot(rootPath: string, candidatePath: string): boolean {
-  const relativePath = relative(rootPath, candidatePath)
-  return relativePath !== ".." && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
-}
-
 /**
  * Bounded startup-safe reconciliation for import orphans and interrupted
  * delete quarantines. It never follows symlinks and only mutates regular files
@@ -57,6 +52,13 @@ export async function reconcileAttachmentStorage(
     skipped: 0,
     errors: 0,
     truncated: false,
+  }
+  let canonicalRoot: string
+  try {
+    canonicalRoot = await realpath(rootPath)
+  } catch (error) {
+    if (missing(error)) return result
+    throw error
   }
   const referencedPaths = new Set<string>()
   const referencedByDirectory = new Map<
@@ -78,8 +80,11 @@ export async function reconcileAttachmentStorage(
     .from(attachments)
     .all()) {
     if (!row.storedPath) continue
-    const storedPath = resolve(row.storedPath)
-    if (!isInsideRoot(rootPath, storedPath)) continue
+    const relativePath =
+      relativeStoredAttachmentPath(rootPath, row.storedPath) ??
+      relativeStoredAttachmentPath(canonicalRoot, row.storedPath)
+    if (!relativePath) continue
+    const storedPath = resolve(rootPath, relativePath)
     referencedPaths.add(storedPath)
     referencedByDirectory.set(dirname(storedPath), {
       path: storedPath,

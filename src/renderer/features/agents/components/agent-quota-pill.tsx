@@ -3,6 +3,17 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/
 import { cn } from "../../../lib/utils"
 import { quotaSeverityClass, useRemainingQuota } from "../lib/remaining-quota"
 
+const meterWindows = [
+  { label: "5h", name: "5-hour limit" },
+  { label: "7d", name: "Weekly limit" },
+]
+
+const meterFillClass = {
+  neutral: "bg-foreground/65",
+  warning: "bg-amber-600 dark:bg-amber-400",
+  critical: "bg-red-600 dark:bg-red-400",
+}
+
 export function AgentQuotaPill({
   provider,
   modelId,
@@ -19,21 +30,54 @@ export function AgentQuotaPill({
   const quota = selectQuota(provider, modelId)
   if (!quota) return null
   const { effective, windows } = quota
+  const meters = meterWindows.flatMap(({ label, name }) => {
+    const window = windows.find(
+      (window) => window.scope === "shared-provider" && window.windowLabel === label,
+    )
+    return window?.percentLeft == null
+      ? []
+      : [{ label, name, window, percentUsed: 100 - window.percentLeft }]
+  })
+  const quotaLabel = meters.length
+    ? meters.map(({ name, window }) => `${name} ${window.displayValue}`).join(", ")
+    : effective.displayValue
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={
-            "Remaining quota, " + effective.displayValue + (effective.stale ? ", last known" : "")
-          }
+          aria-label={`Remaining quota, ${quotaLabel}${effective.stale ? ", last known" : ""}`}
           className={cn(
             "shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 py-0.5 text-xs tabular-nums hover:bg-accent focus-visible:outline focus-visible:outline-ring",
-            quotaSeverityClass[effective.severity],
+            meters.length
+              ? "min-h-7 text-muted-foreground"
+              : quotaSeverityClass[effective.severity],
           )}
         >
-          {effective.stale && <span aria-hidden>~</span>}
-          {effective.displayValue}
+          {meters.length ? (
+            <span aria-hidden="true" className="grid">
+              {meters.map(({ label, window, percentUsed }) => (
+                <span key={label} className="grid grid-cols-[1.25rem_2rem] items-center">
+                  <span className="text-left text-[10px] leading-3">
+                    {window.stale && "~"}
+                    {label}
+                  </span>
+                  <span className="h-1.5 overflow-hidden rounded-full bg-foreground/20">
+                    <span
+                      className={cn("block h-full rounded-full", meterFillClass[window.severity])}
+                      style={{ width: `${percentUsed}%` }}
+                    />
+                  </span>
+                </span>
+              ))}
+            </span>
+          ) : (
+            <>
+              {effective.stale && <span aria-hidden>~</span>}
+              {effective.displayValue}
+            </>
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent

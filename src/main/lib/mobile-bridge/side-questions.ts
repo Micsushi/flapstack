@@ -56,6 +56,7 @@ export function createMobileSideQuestionDispatch(options: {
     const safe = (entry: SideQuestion) => ({
       ...entry,
       question: redactMobileText(entry.question, entry.question.length),
+      quote: entry.quote ? redactMobileText(entry.quote, 2000) : undefined,
       answer: redactMobileText(entry.answer, entry.answer.length),
       error: entry.error ? "Could not answer. Retry or check the desktop." : null,
     })

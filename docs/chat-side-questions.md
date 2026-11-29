@@ -1,5 +1,14 @@
 # Replies and side questions
 
+Select text in a chat message and choose **Add quote to chat** to put it in the
+main composer. Choose **Ask in side chat** to open the side panel with the
+selected quote attached. The quote stays with the side draft until you send or
+remove it.
+
+Click an inline command, script, or path for the same actions and a copy
+button. When you select part of a chip, the quote uses that text and the copy
+action still uses the full snippet or path.
+
 Choose **Reply** from a message's options to reference your message or an agent's message. The composer shows the reference before sending. Remove it with the close button. The selected text is captured when you choose Reply and stays with drafts and queued messages. Editing a sent reply preserves its reference.
 
 Choose **Side question** to ask about the conversation while the main agent keeps working. Answers use a snapshot of the visible conversation and public activity at the moment you ask. They cannot inspect files, run tools, change the project, or redirect the main task. A snapshot may omit older or very long messages; the responder is told when context is shortened.

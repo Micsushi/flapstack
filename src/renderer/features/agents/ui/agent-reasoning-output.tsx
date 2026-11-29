@@ -148,7 +148,12 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
     if (!reasoningOutputText.trim()) return null
     return (
       <div className="min-w-0 break-words px-2 py-1 text-muted-foreground">
-        <ChatMarkdownRenderer content={reasoningOutputText} size="sm" isStreaming={isStreaming} />
+        <ChatMarkdownRenderer
+          content={reasoningOutputText}
+          size="sm"
+          isStreaming={isStreaming}
+          className="chat-reasoning-copy"
+        />
       </div>
     )
   }
@@ -214,6 +219,7 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
               content={reasoningOutputText}
               size="sm"
               isStreaming={isStreaming}
+              className="chat-reasoning-copy"
             />
           </div>
         </div>

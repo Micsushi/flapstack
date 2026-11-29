@@ -12,16 +12,46 @@ import {
 
 // Discriminated union for selection source
 export type TextSelectionSource =
-  | { type: "assistant-message"; messageId: string }
+  | { type: "assistant-message" | "user-message"; messageId: string; subChatId?: string }
   | { type: "diff"; filePath: string; lineNumber?: number; lineType?: "old" | "new" }
   | { type: "tool-edit"; filePath: string; isWrite: boolean }
   | { type: "plan"; planPath: string }
   | { type: "file-viewer"; filePath: string }
 
+export type InlineChatChip = { element: HTMLElement; text: string; isPath: boolean }
+
+export function readInlineChatChip(element: Element | null): InlineChatChip | undefined {
+  const chip = element?.closest<HTMLElement>("[data-chat-chip]")
+  const text = chip?.dataset.chatChip
+  if (!chip || !text) return
+  return { element: chip, text, isPath: chip.hasAttribute("data-chat-path") }
+}
+
+export function readChatSelectionSource(element: Element | null, end?: Node) {
+  const selector = "[data-assistant-message-id], [data-user-message-id]"
+  const message = element?.closest<HTMLElement>(selector)
+  if (!message) return
+  const area = message.closest<HTMLElement>("[data-side-question-chat]")
+  if (end && !message.contains(end)) {
+    const endElement = end instanceof Element ? end : end.parentElement
+    if (!area || endElement?.closest(selector)?.closest("[data-side-question-chat]") !== area)
+      return
+  }
+  const userMessageId = message.dataset.userMessageId
+  const messageId = userMessageId ?? message.dataset.assistantMessageId
+  if (!messageId) return
+  return {
+    type: userMessageId ? ("user-message" as const) : ("assistant-message" as const),
+    messageId,
+    subChatId: area?.dataset.sideQuestionChat,
+  }
+}
+
 export interface TextSelectionState {
   selectedText: string | null
   source: TextSelectionSource | null
   selectionRect: DOMRect | null
+  chip?: InlineChatChip
 }
 
 interface TextSelectionContextValue extends TextSelectionState {
@@ -103,7 +133,8 @@ function getSelectionRange(
         const container = staticRange.startContainer
         const element =
           container.nodeType === Node.TEXT_NODE ? container.parentElement : (container as Element)
-        const text = liveRange.toString()
+        const text =
+          element?.getRootNode() instanceof ShadowRoot ? liveRange.toString() : selection.toString()
         return { range: liveRange, element, text }
       }
     } catch {
@@ -114,7 +145,7 @@ function getSelectionRange(
   // Legacy path - works for light DOM selections
   if (selection.rangeCount === 0 || selection.isCollapsed) return null
   const range = selection.getRangeAt(0)
-  const container = range.commonAncestorContainer
+  const container = range.startContainer
   const element =
     container.nodeType === Node.TEXT_NODE ? container.parentElement : (container as Element)
   const text = selection.toString()
@@ -211,11 +242,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
           // Check for plan sidebar content
           const planElement = element.closest?.("[data-plan-path]") as HTMLElement | null
 
-          // Check for assistant message
-          const messageElement = element.closest?.(
-            "[data-assistant-message-id]",
-          ) as HTMLElement | null
-
           // Check for tool-edit (Edit/Write tool in chat)
           const toolEditElement = element.closest?.(
             '[data-part-type="tool-Edit"], [data-part-type="tool-Write"]',
@@ -273,12 +299,7 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
             }
           }
 
-          if (!source && messageElement) {
-            const messageId = messageElement.getAttribute("data-assistant-message-id")
-            if (messageId) {
-              source = { type: "assistant-message", messageId }
-            }
-          }
+          source ??= readChatSelectionSource(element, range.endContainer) ?? null
         }
 
         // Selection is not within a supported element
@@ -293,11 +314,17 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
 
         // Get the bounding rect of the selection
         const rect = range.getBoundingClientRect()
+        const chip =
+          source.type === "assistant-message" || source.type === "user-message"
+            ? readInlineChatChip(element)
+            : undefined
 
+        const containedChip = chip?.element.contains(range.endContainer) ? chip : undefined
         setState({
-          selectedText: text,
+          selectedText: containedChip ? rawText : text,
           source,
           selectionRect: rect,
+          chip: containedChip,
         })
       })
     }

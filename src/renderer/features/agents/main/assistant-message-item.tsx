@@ -8,8 +8,17 @@ import { MessageReplyContext } from "./message-reply-context"
 import { chatSearchCurrentMatchAtom } from "../search/chat-search-atoms"
 import { useAtomValue } from "jotai"
 import { DiscussionAnnotationAction } from "../../discussions"
-import { ChevronRight, MoreHorizontal } from "lucide-react"
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { ChevronRight, ListTree, MoreHorizontal } from "lucide-react"
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { normalizeCodexToolPart } from "../../../../shared/codex-tool-normalizer"
 
 import {
@@ -335,6 +344,89 @@ function groupTaskTools(parts: any[], nestedToolIds: Set<string>): any[] {
     result.push({ type: "task-group", parts: currentGroup })
   }
   return result
+}
+
+const ACTIVITY_LABELS = {
+  command: ["command", "commands"],
+  web: ["web lookup", "web lookups"],
+  file: ["file operation", "file operations"],
+} as const
+
+type ActivityKind = keyof typeof ACTIVITY_LABELS
+type ActivityRow = {
+  index: number
+  kind: ActivityKind | "reasoning"
+  heading?: string
+  body: ReactNode
+}
+
+function getActivityKind(part: any): ActivityRow["kind"] | undefined {
+  if (isReasoningPart(part)) return "reasoning"
+  if (part.type === "tool-Bash") return "command"
+  if (part.type === "tool-WebSearch" || part.type === "tool-WebFetch") return "web"
+  if (
+    EXPLORING_TOOLS.has(part.type) ||
+    ["tool-Edit", "tool-Write", "tool-ApplyPatch"].includes(part.type)
+  )
+    return "file"
+}
+
+function ReasoningActivityGroup({
+  rows,
+  isStreaming,
+  searchPart,
+}: {
+  rows: ActivityRow[]
+  isStreaming: boolean
+  searchPart?: number
+}) {
+  const [expanded, setExpanded] = useState<boolean>()
+  const reasoning = rows[0]?.kind === "reasoning" ? rows[0] : undefined
+  const hasGroup = Boolean(reasoning || rows.length > 1)
+  const hasMatch = searchPart !== undefined && rows.some((row) => row.index === searchPart)
+  const isExpanded = expanded ?? (hasMatch || (isStreaming && !reasoning))
+  useEffect(() => {
+    if (hasMatch) setExpanded(true)
+  }, [hasMatch, searchPart])
+
+  const label = reasoning
+    ? reasoning.heading || (isStreaming && rows.length === 1 ? "Thinking" : "Reasoning")
+    : (Object.keys(ACTIVITY_LABELS) as ActivityKind[])
+        .flatMap((kind) => {
+          const count = rows.filter((row) => row.kind === kind).length
+          return count ? [`${count} ${ACTIVITY_LABELS[kind][count === 1 ? 0 : 1]}`] : []
+        })
+        .join(" · ")
+
+  return (
+    <div className="min-w-0">
+      {hasGroup && (
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => setExpanded(!isExpanded)}
+          className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {!reasoning && <ListTree aria-hidden="true" className="size-3.5 shrink-0" />}
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("size-3.5 shrink-0", isExpanded && "rotate-90")}
+          />
+        </button>
+      )}
+      {(!hasGroup || isExpanded) && (
+        <div
+          className={cn(
+            hasGroup &&
+              "ml-3 max-h-64 overflow-y-auto overscroll-y-contain border-l border-border pl-1",
+          )}
+        >
+          {rows.map((row) => row.body)}
+        </div>
+      )}
+    </div>
+  )
 }
 
 // Collapsible steps component
@@ -961,12 +1053,11 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
       if (part.type === "tool-Bash")
         return (
           <AgentBashTool
-            key={idx}
+            key={part.toolCallId ?? idx}
             part={part}
             messageId={message.id}
             partIndex={part.sourceIndex ?? idx}
             chatStatus={status}
-            inline
           />
         )
       if (isReasoningPart(part)) {
@@ -1165,10 +1256,52 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
   )
 
   if (!message) return null
+  const searchPart = searchMatch?.messageId === message.id ? searchMatch.partIndex : undefined
+
+  function renderReasoningActivity() {
+    const detail: ReactNode[] = []
+    let rows: ActivityRow[] = []
+    function flushGroup() {
+      if (!rows.length) return
+      detail.push(
+        <ReasoningActivityGroup
+          key={`activity-${rows[0].index}`}
+          rows={rows}
+          isStreaming={isStreaming && isLastMessage}
+          searchPart={searchPart}
+        />,
+      )
+      rows = []
+    }
+
+    for (const [index, part] of stepParts.entries()) {
+      const body = renderPart(part, index, false)
+      if (!body || (isReasoningPart(part) && !getReasoningOutputText(part).trim())) continue
+      const kind = orphanToolCallIds.has(part.toolCallId) ? undefined : getActivityKind(part)
+      if (!kind || kind === "reasoning") flushGroup()
+      if (!kind) {
+        detail.push(body)
+        continue
+      }
+      const heading =
+        kind === "reasoning"
+          ? getReasoningOutputText(part)
+              .trim()
+              .match(/^(?:\*\*([^*\n]{1,80})\*\*|#{1,3} ([^\n]{1,80}))(?=\s|$)/)
+          : undefined
+      rows.push({
+        index: part.sourceIndex ?? index,
+        kind,
+        heading: heading?.[1] ?? heading?.[2],
+        body,
+      })
+    }
+    flushGroup()
+    return detail
+  }
 
   return (
     <div data-assistant-message-id={message.id} className="group/message w-full mb-4">
-      <DiscussionAnnotationAction messageId={message.id} role="assistant" />
       <ProducerChips metadata={msgMetadata} />
       <div className="flex flex-col gap-1.5">
         {((hasActivity && visibleStepsCount > 0) || wasStopped || wasInterrupted) && (
@@ -1178,15 +1311,13 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
             wasInterrupted={wasInterrupted}
             hasDetails={hasActivity && visibleStepsCount > 0}
             searchPart={
-              searchMatch &&
-              searchMatch.messageId === message.id &&
-              stepParts.some((part) => part.sourceIndex === searchMatch.partIndex)
-                ? searchMatch.partIndex
+              searchPart !== undefined && stepParts.some((part) => part.sourceIndex === searchPart)
+                ? searchPart
                 : undefined
             }
             durationMs={msgMetadata?.durationMs}
             startedAt={reasoningStartedAtRef.current}
-            renderDetails={() => stepParts.map((part, index) => renderPart(part, index, false))}
+            renderDetails={renderReasoningActivity}
           />
         )}
         {!isStreaming && <AgentChangedFilesCard runId={msgMetadata?.runId} />}
@@ -1252,6 +1383,17 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
           />
         )}
       </div>
+
+      {messageParts.some(
+        (part: any) =>
+          part.type === "data-image" ||
+          part.type === "image" ||
+          part.type === "image_url" ||
+          (part.type === "file" &&
+            typeof part.mediaType === "string" &&
+            part.mediaType.startsWith("image/")) ||
+          (part.type === "text" && /!\[[^\]\n]*\]\(/.test(part.text ?? "")),
+      ) && <DiscussionAnnotationAction messageId={message.id} role="assistant" />}
 
       {(hasTextContent && (!isStreaming || !isLastMessage)) ||
       (isStreaming && isLastMessage && resolveMessageTokenUsage(msgMetadata).totalTokens > 0) ? (

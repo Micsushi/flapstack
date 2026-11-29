@@ -1,8 +1,8 @@
 import { and, desc, eq } from "drizzle-orm"
 import { app } from "electron"
 import { createHash, randomUUID } from "node:crypto"
-import { mkdir } from "node:fs/promises"
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { mkdir, realpath } from "node:fs/promises"
+import { basename, join, relative, resolve } from "node:path"
 import { z } from "zod"
 import { attachments, chats, getDatabase, projects, tasks } from "../../db"
 import { createId } from "../../db/utils"
@@ -20,7 +20,11 @@ import {
   bindFilesystemRootIdentity,
   PathValidationError,
 } from "../../git/security/path-validation"
-import { attachmentRelativeStoragePath, attachmentRootForUserData } from "../../attachments/paths"
+import {
+  attachmentRelativeStoragePath,
+  attachmentRootForUserData,
+  relativeStoredAttachmentPath,
+} from "../../attachments/paths"
 import { attachmentDeletionQuarantineName } from "../../attachments/reconcile"
 import {
   IMPORTED_FILE_MIME_TYPES,
@@ -274,13 +278,10 @@ export const attachmentsRouter = router({
         registeredRoot = assertRegisteredWorktree(input.worktreePath)
       }
 
-      const storedTarget = attachment.storedPath
-        ? storedAttachmentTarget(attachment.storedPath)
-        : null
-      if (!storedTarget && attachment.contentText === null) {
+      if (!attachment.storedPath && attachment.contentText === null) {
         throw new Error("Attachment has no stored content")
       }
-      const storedData = storedTarget ? await readStoredAttachment(attachment) : null
+      const storedData = attachment.storedPath ? await readStoredAttachment(attachment) : null
       try {
         return await writeFileInsideRoot(
           registeredRoot.canonicalPath,
@@ -364,7 +365,7 @@ export const attachmentsRouter = router({
           }
         | undefined
       if (attachment.storedPath) {
-        const target = storedAttachmentTarget(attachment.storedPath)
+        const target = await storedAttachmentTarget(attachment.storedPath)
         const quarantineName = attachmentDeletionQuarantineName(
           basename(target.relativePath),
           randomUUID(),
@@ -425,16 +426,18 @@ export const attachmentsRouter = router({
     }),
 })
 
-function storedAttachmentTarget(storedPath: string): { rootPath: string; relativePath: string } {
+async function storedAttachmentTarget(storedPath: string) {
   const rootPath = resolve(attachmentRoot())
-  const absolutePath = resolve(storedPath)
-  const relativePath = relative(rootPath, absolutePath)
-  if (
-    !isAbsolute(storedPath) ||
-    relativePath === ".." ||
-    relativePath.startsWith(`..${sep}`) ||
-    isAbsolute(relativePath)
-  ) {
+  let relativePath = relativeStoredAttachmentPath(rootPath, storedPath)
+  if (!relativePath) {
+    // Rooted writes return the canonical path, including Windows redirected profiles.
+    const canonicalRoot = await realpath(rootPath).catch((error) => {
+      if (error?.code === "ENOENT") return rootPath
+      throw error
+    })
+    relativePath = relativeStoredAttachmentPath(canonicalRoot, storedPath)
+  }
+  if (!relativePath) {
     throw new Error("Attachment storage path is outside the durable attachment namespace")
   }
   return { rootPath, relativePath }
@@ -462,7 +465,7 @@ async function readVerifiedStoredAttachment(
     throw new Error("Attachment integrity metadata has no stored content")
   }
 
-  const target = storedAttachmentTarget(attachment.storedPath)
+  const target = await storedAttachmentTarget(attachment.storedPath)
   let data: Buffer
   try {
     data = await readFileInsideRoot(target.rootPath, target.relativePath, {
@@ -498,7 +501,7 @@ async function readStoredAttachment(
     throw new Error("Attachment legacy provenance is inconsistent")
   }
 
-  const target = storedAttachmentTarget(attachment.storedPath)
+  const target = await storedAttachmentTarget(attachment.storedPath)
   try {
     return await readFileInsideRoot(target.rootPath, target.relativePath, { maxBytes })
   } catch (error) {

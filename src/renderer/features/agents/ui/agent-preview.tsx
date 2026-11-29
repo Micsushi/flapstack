@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { useAtom } from "jotai"
 import { Button } from "../../../components/ui/button"
-import { RotateCw } from "lucide-react"
+import { Pencil, RotateCw } from "lucide-react"
 import {
   ExternalLinkIcon,
   IconDoubleChevronRight,
@@ -22,6 +22,7 @@ import { ScaleControl } from "./scale-control"
 import { DevicePresetsBar } from "./device-presets-bar"
 import { ResizeHandle } from "./resize-handle"
 import { MobileCopyLinkButton } from "./mobile-copy-link-button"
+import { VisualMarkup } from "./visual-markup"
 import { DEVICE_PRESETS, AGENTS_PREVIEW_CONSTANTS } from "../constants"
 // import { getSandboxPreviewUrl } from "@/app/(alpha)/canvas/{components}/settings-tabs/repositories/preview-url"
 const getSandboxPreviewUrl = (sandboxId: string, port: number, _type: string) =>
@@ -48,6 +49,8 @@ export function AgentPreview({
   const [isLoaded, setIsLoaded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [markedView, setMarkedView] = useState<string | null>(null)
+  const drawButton = useRef<HTMLButtonElement>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const resizeCleanupRef = useRef<(() => void) | null>(null)
@@ -125,6 +128,37 @@ export function AgentPreview({
   const previewUrl = useMemo(() => {
     return `${previewBaseUrl}${loadedPath}`
   }, [previewBaseUrl, loadedPath])
+  const viewKey = JSON.stringify([
+    previewUrl,
+    currentPath,
+    reloadKey,
+    viewportMode,
+    scale,
+    device.width,
+    device.height,
+  ])
+  const isMarking = isLoaded && markedView === viewKey
+  const closeMarkup = () => {
+    setMarkedView(null)
+    drawButton.current?.focus()
+  }
+  const drawAction = (
+    <Button
+      ref={drawButton}
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Draw on web preview"
+      aria-pressed={isMarking}
+      title="Draw on web preview"
+      disabled={!isLoaded}
+      className="size-7 shrink-0"
+      onClick={() => setMarkedView(isMarking ? null : viewKey)}
+    >
+      <Pencil className="size-3.5" />
+    </Button>
+  )
+  const markup = isMarking && <VisualMarkup key={viewKey} onClose={closeMarkup} />
 
   // Handle path selection from URL bar
   const handlePathSelect = useCallback(
@@ -341,6 +375,7 @@ export function AgentPreview({
             <ScaleControl value={scale} onChange={setScale} />
 
             {/* Copy link button */}
+            {drawAction}
             <MobileCopyLinkButton url={previewUrl} />
           </div>
         </div>
@@ -380,6 +415,7 @@ export function AgentPreview({
 
           {/* Right: External link + Mode toggle + Close */}
           <div className="flex items-center justify-end gap-1 flex-1">
+            {drawAction}
             <Button
               variant="ghost"
               className="h-7 w-7 p-0 hover:bg-muted transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] rounded-md"
@@ -450,6 +486,7 @@ export function AgentPreview({
                 onError={() => setIsLoaded(true)}
               />
             </div>
+            {markup}
             {/* Loading overlay */}
             {!isLoaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-background z-10">
@@ -552,6 +589,7 @@ export function AgentPreview({
                   </div>
                 )}
               </div>
+              {markup}
             </div>
 
             {/* Right resize handle - only in mobile viewport mode (not on actual mobile devices) */}

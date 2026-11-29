@@ -28,6 +28,7 @@ import {
   TextMentionBlock,
 } from "../mentions/render-file-mentions"
 import { AgentImageItem } from "../ui/agent-image-item"
+import { DiscussionAnnotationAction } from "../../discussions"
 import { IconTextUndo } from "../../../components/ui/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
 import { cn } from "../../../lib/utils"
@@ -357,6 +358,9 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
                 />
               ))
             })()}
+          {!isImageOnlyMessage && imageParts.length > 0 && (
+            <DiscussionAnnotationAction messageId={userMsgId} role="user" />
+          )}
           {textMentions.map((mention, idx) => (
             <TextMentionBlock key={`mention-${idx}`} mention={mention} />
           ))}

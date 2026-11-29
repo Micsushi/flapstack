@@ -1,8 +1,11 @@
 "use client"
 import { parseMessageReply } from "../../../../shared/message-replies"
-import { markStoppedChatTurns } from "../../../../shared/stopped-chat-turn"
+import {
+  latestStoppedChatPromptId,
+  markStoppedChatTurns,
+} from "../../../../shared/stopped-chat-turn"
 import { textContextMention } from "../lib/queue-utils"
-import { SideQuestionTrigger, SideQuestionWorkspace } from "./side-question-panel"
+import { ChatFilesTrigger, SideQuestionTrigger, SideQuestionWorkspace } from "./side-question-panel"
 import { MessageReplyContext } from "./message-reply-context"
 
 import { stripEmojis } from "../../../components/chat-markdown-renderer"
@@ -82,10 +85,11 @@ import {
 } from "../../../lib/atoms"
 import { useFileChangeListener, useGitWatcher } from "../../../lib/hooks/use-file-change-listener"
 import { useRemoteChat } from "../../../lib/hooks/use-remote-chats"
-import { useResolvedHotkeyDisplay } from "../../../lib/hotkeys"
+import { getResolvedHotkey, useResolvedHotkeyDisplay } from "../../../lib/hotkeys"
 import { appStore } from "../../../lib/jotai-store"
 import { api } from "../../../lib/mock-api"
 import { recordAppAction } from "../../../lib/app-action-history"
+import { matchesHotkey } from "../lib/agents-hotkeys-manager"
 import { getSteerableRun } from "../lib/direct-runtime-chat-transport"
 import { trpc, trpcClient } from "../../../lib/trpc"
 import { prepareReplyAudio } from "../../../lib/prepare-reply-audio"
@@ -258,7 +262,6 @@ import { resolveChatTokenUsage, type AgentMessageMetadata } from "../ui/agent-me
 import { AgentQueueIndicator } from "../ui/agent-queue-indicator"
 import { AgentToolCall } from "../ui/agent-tool-call"
 import { AgentToolRegistry } from "../ui/agent-tool-registry"
-import { AttachmentTray } from "../ui/attachment-tray"
 import { isPlanFile } from "../ui/agent-tool-utils"
 import { AgentUserMessageBubble } from "../ui/agent-user-message-bubble"
 import { AgentInputDialog, useAgentInputDisclosure } from "../ui/agent-input-dialog"
@@ -2554,6 +2557,7 @@ const ChatViewInner = memo(function ChatViewInner({
 
   // Message queue for sending messages while streaming
   const queue = useMessageQueueStore((s) => s.queues[subChatId] ?? EMPTY_QUEUE)
+  const isProcessingMessage = useMessageQueueStore((s) => Boolean(s.processingQueues[subChatId]))
   const addToQueue = useMessageQueueStore((s) => s.addToQueue)
   const removeFromQueue = useMessageQueueStore((s) => s.removeFromQueue)
   const popItemFromQueue = useMessageQueueStore((s) => s.popItem)
@@ -2649,6 +2653,7 @@ const ChatViewInner = memo(function ChatViewInner({
   }, [projectId])
 
   const isStreaming = status === "streaming" || status === "submitted"
+  const stoppedPromptId = status === "ready" ? latestStoppedChatPromptId(messages) : null
   const { data: activityPage } = trpc.agentActivity.list.useQuery(
     {
       chatId: parentChatId,
@@ -2660,14 +2665,26 @@ const ChatViewInner = memo(function ChatViewInner({
     // A 100-row activity list is not perceptibly staler at 0.4 Hz than at 1 Hz.
     { enabled: isActive, refetchInterval: isStreaming ? 2_500 : false },
   )
-  const { data: latestRun, refetch: refetchLatestRun } = trpc.runs.latestForSubChat.useQuery(
+  const {
+    data: latestRun,
+    isFetching: isCheckingLatestRun,
+    refetch: refetchLatestRun,
+  } = trpc.runs.latestForSubChat.useQuery(
     { chatId: parentChatId, subChatId },
-    { enabled: isActive },
+    {
+      enabled: isActive,
+      refetchInterval: (query) =>
+        stoppedPromptId &&
+        (query.state.data?.status === "pending" || query.state.data?.status === "running")
+          ? 500
+          : false,
+    },
   )
+  const isLatestRunActive = latestRun?.status === "pending" || latestRun?.status === "running"
   const retryingPersistedRunId = useRef<string | null>(null)
   useEffect(() => {
     if (isActive) void refetchLatestRun()
-  }, [isActive, isStreaming, activityPage, refetchLatestRun])
+  }, [isActive, isStreaming, stoppedPromptId, activityPage, refetchLatestRun])
   useEffect(() => {
     if (latestRun && latestRun.id !== retryingPersistedRunId.current) {
       retryingPersistedRunId.current = null
@@ -2709,7 +2726,7 @@ const ChatViewInner = memo(function ChatViewInner({
   // Wrapper for addTextContext that handles TextSelectionSource
   const addTextContext = useCallback(
     (text: string, source: TextSelectionSource) => {
-      if (source.type === "assistant-message") {
+      if (source.type === "assistant-message" || source.type === "user-message") {
         addTextContextOriginal(text, source.messageId)
       } else if (source.type === "diff") {
         addDiffTextContext(text, source.filePath, source.lineNumber, source.lineType)
@@ -4075,86 +4092,36 @@ const ChatViewInner = memo(function ChatViewInner({
     setIsRollingBackAtom(isRollingBack)
   }, [isRollingBack, setIsRollingBackAtom])
 
-  // ESC, Ctrl+C and Cmd+Shift+Backspace handler for stopping stream
   useEffect(() => {
-    // Skip keyboard handlers for inactive tabs (keep-alive)
-    if (!isActive) return
+    if (!isActive || !isStreaming) return
+    const stopHotkey = getResolvedHotkey("stop-generation", undefined)
 
     const handleKeyDown = async (e: KeyboardEvent) => {
-      let shouldStop = false
-      let shouldSkipQuestions = false
-
-      // Check for Escape key without modifiers (works even from input fields, like terminal Ctrl+C)
-      // Ignore if Cmd/Ctrl is pressed (reserved for Cmd+Esc to focus input)
-      if (
-        e.key === "Escape" &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.shiftKey &&
-        !e.altKey &&
-        isStreaming
-      ) {
-        const target = e.target as HTMLElement
-
-        // Allow ESC to propagate if it originated from a modal/dialog/dropdown
-        const isInsideOverlay = target.closest(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-state="open"]',
-        )
-
-        // Also check if any dialog/modal is open anywhere in the document (not just at event target)
-        // This prevents stopping stream when settings dialog is open but not focused
-        const hasOpenDialog = document.querySelector(
-          '[role="dialog"][aria-modal="true"], [data-modal="agents-settings"]',
-        )
-
-        if (!isInsideOverlay && !hasOpenDialog) {
-          // If there are pending/expired questions for this chat, skip/dismiss them instead of stopping stream
-          if (displayQuestions) {
-            shouldSkipQuestions = true
-          } else {
-            shouldStop = true
-          }
-        }
-      }
-
-      // Check for Ctrl+C (only Ctrl, not Cmd on Mac)
-      if (e.ctrlKey && !e.metaKey && e.code === "KeyC") {
-        if (!isStreaming) return
-
-        const selection = window.getSelection()
-        const hasSelection = selection && selection.toString().length > 0
-
-        // If there's a text selection, let browser handle copy
-        if (hasSelection) return
-
-        shouldStop = true
-      }
-
-      // Check for Cmd+Shift+Backspace (Mac) or Ctrl+Shift+Backspace (Windows/Linux)
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Backspace" && isStreaming) {
-        shouldStop = true
-      }
-
-      if (shouldSkipQuestions) {
-        e.preventDefault()
-        await handleQuestionsSkip()
-      } else if (shouldStop) {
+      if (e.defaultPrevented || e.isComposing) return
+      if (stopHotkey && matchesHotkey(e, stopHotkey)) {
         e.preventDefault()
         await handleStop()
+        return
       }
+
+      if (!displayQuestions || !matchesHotkey(e, "esc")) return
+      const isInsideOverlay =
+        e.target instanceof Element &&
+        e.target.closest(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-state="open"]',
+        )
+      const hasOpenDialog = document.querySelector(
+        '[role="dialog"][aria-modal="true"], [data-modal="agents-settings"]',
+      )
+      if (isInsideOverlay || hasOpenDialog) return
+
+      e.preventDefault()
+      await handleQuestionsSkip()
     }
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [
-    acceptsGlobalShortcuts,
-    displayQuestions,
-    handleStop,
-    handleQuestionsSkip,
-    isActive,
-    isStreaming,
-    subChatId,
-  ])
+  }, [displayQuestions, handleStop, handleQuestionsSkip, isActive, isStreaming])
 
   // Keyboard shortcut: Enter to focus input when not already focused
   useFocusInputOnEnter(editorRef, isActive && acceptsGlobalShortcuts)
@@ -5393,7 +5360,14 @@ const ChatViewInner = memo(function ChatViewInner({
   return (
     <ChatDiscussionSurface projectId={projectId} chatId={parentChatId} subChatId={subChatId}>
       <SearchHighlightProvider>
-        <SideQuestionWorkspace key={subChatId} subChatId={subChatId} messages={messages}>
+        <SideQuestionWorkspace
+          key={subChatId}
+          subChatId={subChatId}
+          chatId={parentChatId}
+          taskId={taskId}
+          worktreePath={projectPath}
+          messages={messages}
+        >
           <div className="flex flex-col flex-1 min-h-0 min-w-0 relative">
             {/* Text selection popover for adding text to context - only render for active tab to avoid keep-alive portal collision */}
             {isActive && (
@@ -5421,6 +5395,7 @@ const ChatViewInner = memo(function ChatViewInner({
             {isMobile && (
               <div className="flex shrink-0 justify-end gap-1 px-2">
                 <SideQuestionTrigger />
+                <ChatFilesTrigger />
                 <ChatRuntimeActivity chatId={parentChatId} live={isStreaming} />
               </div>
             )}
@@ -5466,6 +5441,7 @@ const ChatViewInner = memo(function ChatViewInner({
                   onDismissAgentWait={handleDismissAgentWait}
                   workspaceBranch={workspaceBranch}
                   localFolderPath={localFolderPath}
+                  pinnedAction={<ChatFilesTrigger />}
                   headerActions={
                     <>
                       {isActive && headerActions}
@@ -5487,11 +5463,7 @@ const ChatViewInner = memo(function ChatViewInner({
                 chatId={parentChatId}
                 name={workspaceName ?? ""}
                 turns={transcriptTurns}
-                ready={
-                  status === "ready" &&
-                  latestRun?.status !== "pending" &&
-                  latestRun?.status !== "running"
-                }
+                ready={status === "ready" && !isLatestRunActive}
                 onApply={applySuggestedTitle}
                 onClose={() => editorRef.current?.focus()}
               />
@@ -5578,6 +5550,40 @@ const ChatViewInner = memo(function ChatViewInner({
                       />
                     </MessageReplyContext.Provider>
                     {showStreamingCue && <StreamingCue compacting={isCompacting} />}
+                    {stoppedPromptId &&
+                      !persistedRunFailed &&
+                      !isArchived &&
+                      !isRollingBack &&
+                      !isCompacting &&
+                      !pendingQuestions &&
+                      sandboxSetupStatus === "ready" && (
+                        <div className="px-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="px-2.5 text-xs"
+                            disabled={
+                              isProcessingMessage || isCheckingLatestRun || isLatestRunActive
+                            }
+                            onClick={(event) => {
+                              if (
+                                chat.status !== "ready" ||
+                                latestStoppedChatPromptId(chat.messages) !== stoppedPromptId
+                              )
+                                return
+                              if (document.activeElement === event.currentTarget)
+                                editorRef.current?.focus()
+                              clearPendingQuestionCallback()
+                              void sendUserMessage("Continue from where you left off.").catch(() =>
+                                toast.error("Could not resume this response. Try again."),
+                              )
+                            }}
+                          >
+                            Resume
+                          </Button>
+                        </div>
+                      )}
                     {(status === "error" || persistedRunFailed) && (
                       <div
                         role="alert"
@@ -5714,20 +5720,12 @@ const ChatViewInner = memo(function ChatViewInner({
                         isCompacting={isCompacting}
                         changedFiles={changedFilesForSubChat}
                         worktreePath={projectPath}
-                        onStop={handleStop}
                         hasQueueCardAbove={queue.length > 0}
                       />
                     )}
                   </div>
                 </div>
               )}
-
-              <AttachmentTray
-                chatId={parentChatId}
-                taskId={taskId ?? null}
-                worktreePath={projectPath ?? null}
-                onFocusComposer={() => editorRef.current?.focus()}
-              />
 
               {/* Input - isolated component to prevent re-renders */}
               <ChatInputArea
@@ -7976,7 +7974,7 @@ Make sure to preserve all functionality from both branches when resolving confli
           useStreamingStatusStore.getState().setStatus(subChatId, "ready")
           syncFinishedMessagesToChatCache(subChatId, newChat)
 
-          // Check if this was a manual abort (ESC/Ctrl+C) - skip sound if so
+          // Skip the completion sound after a manual stop.
           const wasManuallyAborted = agentChatStore.wasManuallyAborted(subChatId)
           agentChatStore.clearManuallyAborted(subChatId)
           if (!wasManuallyAborted && !event?.isAbort && !event?.isError)
@@ -8322,7 +8320,7 @@ Make sure to preserve all functionality from both branches when resolving confli
           useStreamingStatusStore.getState().setStatus(newId, "ready")
           syncFinishedMessagesToChatCache(newId, newChat)
 
-          // Check if this was a manual abort (ESC/Ctrl+C) - skip sound if so
+          // Skip the completion sound after a manual stop.
           const wasManuallyAborted = agentChatStore.wasManuallyAborted(newId)
           agentChatStore.clearManuallyAborted(newId)
           if (!wasManuallyAborted && !event?.isAbort && !event?.isError)

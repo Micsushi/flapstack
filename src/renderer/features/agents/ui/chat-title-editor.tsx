@@ -55,6 +55,7 @@ interface ChatTitleEditorProps {
   workspaceBranch?: string | null
   localFolderPath?: string
   headerActions?: ReactNode
+  pinnedAction?: ReactNode
 }
 
 function flattenOverflowChildren(node: ReactNode): ReactNode[] {
@@ -89,7 +90,8 @@ function areTitlePropsEqual(prev: ChatTitleEditorProps, next: ChatTitleEditorPro
     prev.onDismissAgentWait === next.onDismissAgentWait &&
     prev.workspaceBranch === next.workspaceBranch &&
     prev.localFolderPath === next.localFolderPath &&
-    prev.headerActions === next.headerActions
+    prev.headerActions === next.headerActions &&
+    prev.pinnedAction === next.pinnedAction
   )
 }
 
@@ -114,6 +116,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
   workspaceBranch,
   localFolderPath,
   headerActions,
+  pinnedAction,
 }: ChatTitleEditorProps) {
   const auxiliaryTagCount =
     chatTags.length +
@@ -449,6 +452,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
             gap={8}
             collapseOrder={headerCollapseOrder}
             forceOverflow
+            pinnedEnd={pinnedAction}
             pinnedStart={
               hasHeaderTags ? (
                 <div className="flex shrink-0 items-center gap-2">

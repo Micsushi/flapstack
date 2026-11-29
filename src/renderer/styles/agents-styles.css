@@ -403,3 +403,20 @@ body:has([data-agents-page]) .canvas-dialog,
   margin-top: 0;
   margin-bottom: 0;
 }
+
+[data-assistant-text]:not([data-reasoning-timeline] *) {
+  --chat-prose-color: hsl(var(--foreground));
+}
+
+.dark [data-assistant-text]:not([data-reasoning-timeline] *) {
+  --chat-prose-color: white;
+}
+
+.chat-reasoning-copy {
+  --chat-prose-color: hsl(var(--muted-foreground));
+}
+
+:is([data-assistant-text]:not([data-reasoning-timeline] *), .chat-reasoning-copy)
+  :is(p, li, strong, blockquote, th, td, h1, h2, h3, h4, h5, h6):not(a *) {
+  color: var(--chat-prose-color);
+}

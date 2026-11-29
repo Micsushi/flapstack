@@ -39,7 +39,6 @@ interface SubChatStatusCardProps {
   isCompacting?: boolean
   changedFiles: SubChatFileChange[]
   worktreePath?: string | null // For git status check to hide committed files
-  onStop?: () => void
   /** Whether there's a queue card above this one - affects border radius */
   hasQueueCardAbove?: boolean
 }
@@ -51,7 +50,6 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
   isCompacting,
   changedFiles,
   worktreePath,
-  onStop,
   hasQueueCardAbove = false,
 }: SubChatStatusCardProps) {
   const isBusy = isStreaming || isCompacting
@@ -199,39 +197,19 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
           )}
         </div>
 
-        {/* Right side: buttons */}
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Stop button */}
-          {isBusy && onStop && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation()
-                onStop()
-              }}
-              className="h-6 px-2 text-xs font-normal rounded-md transition-transform duration-150 active:scale-[0.97]"
-            >
-              Stop
-              <span className="text-muted-foreground/60 ml-1">⌃C</span>
-            </Button>
-          )}
-
-          {/* Review button */}
-          {uncommittedFiles.length > 0 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation()
-                handleReview()
-              }}
-              className="h-6 px-3 text-xs font-medium rounded-md transition-transform duration-150 active:scale-[0.97]"
-            >
-              Review
-            </Button>
-          )}
-        </div>
+        {hasExpandableContent && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              handleReview()
+            }}
+            className="h-6 px-3 text-xs font-medium rounded-md transition-transform duration-150 active:scale-[0.97] shrink-0"
+          >
+            Review
+          </Button>
+        )}
       </div>
 
       {/* Expanded content - files */}

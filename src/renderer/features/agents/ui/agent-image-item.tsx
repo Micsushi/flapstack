@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { createPortal } from "react-dom"
-import { X, ImageOff, ChevronLeft, ChevronRight, Copy, Download } from "lucide-react"
+import { X, ImageOff, ChevronLeft, ChevronRight, Copy, Download, Pencil } from "lucide-react"
 import { IconSpinner } from "../../../components/ui/icons"
 import {
   ContextMenu,
@@ -10,6 +10,8 @@ import {
   ContextMenuContent,
   ContextMenuItem,
 } from "../../../components/ui/context-menu"
+import { Button } from "../../../components/ui/button"
+import { VisualMarkup } from "./visual-markup"
 
 interface ImageData {
   id: string
@@ -23,6 +25,7 @@ interface AgentImageItemProps {
   url: string
   isLoading?: boolean
   onRemove?: () => void
+  onAttachMarked?: (file: File) => void
   /** All images in the group for gallery navigation */
   allImages?: ImageData[]
   /** Index of this image in the group */
@@ -35,6 +38,7 @@ export function AgentImageItem({
   url,
   isLoading = false,
   onRemove,
+  onAttachMarked,
   allImages,
   imageIndex = 0,
 }: AgentImageItemProps) {
@@ -43,6 +47,9 @@ export function AgentImageItem({
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [currentIndex, setCurrentIndex] = useState(imageIndex)
   const [isContextMenuOpen, setIsContextMenuOpen] = useState(false)
+  const [isMarking, setIsMarking] = useState(false)
+  const fullImage = useRef<HTMLImageElement>(null)
+  const drawButton = useRef<HTMLButtonElement>(null)
 
   // Use allImages if provided, otherwise create single-image array
   const images = allImages || [{ id, filename, url }]
@@ -55,12 +62,18 @@ export function AgentImageItem({
   }
 
   const openFullscreen = () => {
-    setCurrentIndex(imageIndex)
+    const index = images.findIndex((image) => image.id === id)
+    setCurrentIndex(index === -1 ? imageIndex : index)
     setIsFullscreen(true)
   }
 
   const closeFullscreen = useCallback(() => {
+    setIsMarking(false)
     setIsFullscreen(false)
+  }, [])
+  const closeMarkup = useCallback(() => {
+    setIsMarking(false)
+    requestAnimationFrame(() => drawButton.current?.focus())
   }, [])
 
   const goToPrevious = useCallback(
@@ -156,13 +169,14 @@ export function AgentImageItem({
         case "Escape":
           e.preventDefault()
           e.stopPropagation()
-          closeFullscreen()
+          if (isMarking) closeMarkup()
+          else closeFullscreen()
           break
         case "ArrowLeft":
-          if (hasMultipleImages) goToPrevious()
+          if (hasMultipleImages && !isMarking) goToPrevious()
           break
         case "ArrowRight":
-          if (hasMultipleImages) goToNext()
+          if (hasMultipleImages && !isMarking) goToNext()
           break
       }
     }
@@ -170,7 +184,15 @@ export function AgentImageItem({
     // Use capture phase to intercept before other handlers
     window.addEventListener("keydown", handleKeyDown, true)
     return () => window.removeEventListener("keydown", handleKeyDown, true)
-  }, [isFullscreen, hasMultipleImages, closeFullscreen, goToPrevious, goToNext])
+  }, [
+    isFullscreen,
+    isMarking,
+    hasMultipleImages,
+    closeFullscreen,
+    closeMarkup,
+    goToPrevious,
+    goToNext,
+  ])
 
   return (
     <>
@@ -191,13 +213,19 @@ export function AgentImageItem({
             <ImageOff className="size-4 text-destructive/50" />
           </div>
         ) : url ? (
-          <img
-            src={url}
-            alt={filename}
-            className="w-full h-full object-cover rounded cursor-pointer"
+          <button
+            type="button"
+            aria-label={`Open ${filename}`}
+            className="block size-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             onClick={openFullscreen}
-            onError={handleImageError}
-          />
+          >
+            <img
+              src={url}
+              alt={filename}
+              className="size-full rounded object-cover"
+              onError={handleImageError}
+            />
+          </button>
         ) : (
           <div className="w-full h-full bg-muted rounded flex items-center justify-center">
             <IconSpinner className="size-4 text-muted-foreground" />
@@ -206,13 +234,14 @@ export function AgentImageItem({
 
         {onRemove && (
           <button
+            aria-label={`Remove ${filename}`}
             onClick={(e) => {
               e.stopPropagation()
               onRemove()
             }}
             className={`absolute -top-1.5 -right-1.5 size-4 rounded-full bg-background border border-border
                        flex items-center justify-center transition-[opacity,transform] duration-150 ease-out active:scale-[0.97] z-10
-                       text-muted-foreground hover:text-foreground
+                       text-muted-foreground hover:text-foreground focus-visible:opacity-100
                        ${isHovered ? "opacity-100" : "opacity-0"}`}
             type="button"
           >
@@ -228,9 +257,10 @@ export function AgentImageItem({
           <div
             role="dialog"
             aria-modal="true"
+            aria-label="Image preview"
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
             onClick={() => {
-              if (!isContextMenuOpen) closeFullscreen()
+              if (!isContextMenuOpen && !isMarking) closeFullscreen()
             }}
           >
             {/* Close button */}
@@ -242,9 +272,25 @@ export function AgentImageItem({
             >
               <X className="size-6" />
             </button>
+            {!isMarking && (
+              <Button
+                ref={drawButton}
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="absolute right-16 top-4 z-10"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setIsMarking(true)
+                }}
+              >
+                <Pencil className="size-4" />
+                Draw
+              </Button>
+            )}
 
             {/* Previous button */}
-            {hasMultipleImages && (
+            {hasMultipleImages && !isMarking && (
               <button
                 onClick={goToPrevious}
                 className="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/50 hover:bg-black/70 transition-colors text-white z-10"
@@ -256,29 +302,46 @@ export function AgentImageItem({
             )}
 
             {/* Image with context menu */}
-            <ContextMenu onOpenChange={setIsContextMenuOpen}>
-              <ContextMenuTrigger asChild>
-                <img
-                  src={currentImage.url}
-                  alt={currentImage.filename}
-                  className="max-w-[90vw] max-h-[85vh] object-contain"
-                  onClick={(e) => e.stopPropagation()}
+            <div className="relative" onClick={(event) => event.stopPropagation()}>
+              <ContextMenu onOpenChange={setIsContextMenuOpen}>
+                <ContextMenuTrigger asChild>
+                  <img
+                    ref={fullImage}
+                    src={currentImage.url}
+                    alt={currentImage.filename}
+                    className="max-w-[90vw] max-h-[85vh] object-contain"
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <ContextMenuItem onClick={handleCopyImage}>
+                    <Copy className="size-4 mr-2" />
+                    Copy Image
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={handleSaveImage}>
+                    <Download className="size-4 mr-2" />
+                    Save Image
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
+              {isMarking && (
+                <VisualMarkup
+                  imageRef={fullImage}
+                  filename={currentImage.filename}
+                  onClose={closeMarkup}
+                  onAttach={
+                    onAttachMarked &&
+                    ((file) => {
+                      onAttachMarked(file)
+                      closeFullscreen()
+                    })
+                  }
                 />
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuItem onClick={handleCopyImage}>
-                  <Copy className="size-4 mr-2" />
-                  Copy Image
-                </ContextMenuItem>
-                <ContextMenuItem onClick={handleSaveImage}>
-                  <Download className="size-4 mr-2" />
-                  Save Image
-                </ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
+              )}
+            </div>
 
             {/* Next button */}
-            {hasMultipleImages && (
+            {hasMultipleImages && !isMarking && (
               <button
                 onClick={goToNext}
                 className="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-black/50 hover:bg-black/70 transition-colors text-white z-10"
@@ -290,7 +353,7 @@ export function AgentImageItem({
             )}
 
             {/* Image counter and dots */}
-            {hasMultipleImages && (
+            {hasMultipleImages && !isMarking && (
               <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3">
                 {/* Dots indicator */}
                 <div className="flex gap-2">

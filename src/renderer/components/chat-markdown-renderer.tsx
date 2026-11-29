@@ -8,16 +8,39 @@ import { useCodeTheme } from "../lib/hooks/use-code-theme"
 import { highlightCode } from "../lib/themes/shiki-theme-loader"
 import { MermaidBlock } from "./mermaid-block"
 
-type MarkdownNode = { type: string; url?: string; children?: MarkdownNode[] }
+type MarkdownNode = {
+  type: string
+  url?: string
+  value?: string
+  children?: MarkdownNode[]
+  data?: { hProperties: { title: string } }
+}
 
 // Local file references in provider replies are labels. The changed-file card
 // owns opening files inside the registered checkout.
-function remarkLocalFileLabels() {
+function localFileLabels(interactive: boolean) {
+  const label = (node: MarkdownNode): string =>
+    node.value ?? node.children?.map(label).join("") ?? ""
   function visit(parent: MarkdownNode) {
     if (!parent.children) return
     parent.children = parent.children.flatMap((node) => {
       visit(node)
       if (node.type === "link" && /^(?:file:|\/?[a-z]:[\\/]|\/(?!\/))/i.test(node.url ?? "")) {
+        if (interactive && node.url && label(node)) {
+          let path = node.url
+          if (/^file:/i.test(path)) {
+            try {
+              const url = new URL(path)
+              path = (url.hostname ? `//${url.hostname}` : "") + decodeURIComponent(url.pathname)
+            } catch {
+              // Preserve the original destination when it is not a standard file URL.
+            }
+          }
+          path = path.replace(/^\/([a-z]:[\\/])/i, "$1")
+          return [
+            { type: "inlineCode", value: label(node), data: { hProperties: { title: path } } },
+          ]
+        }
         return node.children ?? []
       }
       return [node]
@@ -26,7 +49,27 @@ function remarkLocalFileLabels() {
   return visit
 }
 
+const remarkLocalFileLabels = () => localFileLabels(false)
+function remarkLocalFileChips() {
+  const preservePathChips = localFileLabels(true)
+  const cleanProse = (node: MarkdownNode) => {
+    if (node.type === "text" && node.value) node.value = stripEmojis(node.value)
+    node.children?.forEach(cleanProse)
+  }
+  return (node: MarkdownNode) => {
+    preservePathChips(node)
+    cleanProse(node)
+  }
+}
 const chatRemarkPlugins = [remarkGfm, remarkBreaks, remarkLocalFileLabels]
+const chipRemarkPlugins = [remarkGfm, remarkBreaks, remarkLocalFileChips]
+
+function looksLikeFilePath(code: string) {
+  const path = code.replace(/^(["'])(.*)\1$/, "$2")
+  if (/\s--?\w|\.[\w]+\s+\S|\s[|<>]/.test(path)) return false
+  if (/^(?:[a-z]:|[~.]*)[\\/]/i.test(path)) return !/\s/.test(path) || /\.\w+$/.test(path)
+  return /^[\w.@+-]+(?:[\\/][\w.@+-]+)+[\\/]?$|^[\w.@+-]+\.\w+$/.test(path)
+}
 
 // Function to strip emojis from text (only common emojis, preserving markdown symbols)
 export function stripEmojis(text: string): string {
@@ -267,6 +310,7 @@ function createCodeComponent(
   size: MarkdownSize,
   styles: typeof sizeStyles.md,
   isStreaming: boolean = false,
+  inlineChips = false,
 ) {
   return function CodeComponent({ className, children, node, ...props }: any) {
     const match = /language-(\w+)/.exec(className || "")
@@ -298,8 +342,23 @@ function createCodeComponent(
       )
     }
 
-    // Inline code
-    return <span className={styles.inlineCode}>{children}</span>
+    if (!inlineChips) return <span className={styles.inlineCode}>{children}</span>
+    const path = typeof props.title === "string" ? props.title : undefined
+    return (
+      <span
+        className={cn(
+          styles.inlineCode,
+          "cursor-pointer select-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
+        )}
+        title={path}
+        role="button"
+        tabIndex={0}
+        data-chat-chip={path ?? codeContent}
+        data-chat-path={path || looksLikeFilePath(codeContent) ? "" : undefined}
+      >
+        {children}
+      </span>
+    )
   }
 }
 
@@ -683,7 +742,7 @@ const MemoizedMarkdownBlock = memo(
           </td>
         ),
         pre: ({ children }: any) => <>{children}</>,
-        code: createCodeComponent(codeTheme, size, styles),
+        code: createCodeComponent(codeTheme, size, styles, false, true),
       }),
       [styles, codeTheme, size],
     )
@@ -692,7 +751,7 @@ const MemoizedMarkdownBlock = memo(
       <Streamdown
         mode="static"
         components={components}
-        remarkPlugins={chatRemarkPlugins}
+        remarkPlugins={chipRemarkPlugins}
         controls={false}
       >
         {content}
@@ -726,12 +785,9 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
 }) {
   const codeTheme = useCodeTheme()
 
-  // Pre-process content - strip emojis
-  const processedContent = useMemo(() => stripEmojis(content), [content])
-
   // Split into blocks - this recalculates when content changes,
   // but each block is individually memoized with content-based keys
-  const blocks = useMemo(() => parseIntoBlocks(processedContent), [processedContent])
+  const blocks = useMemo(() => parseIntoBlocks(content), [content])
 
   return (
     <div

@@ -31,17 +31,21 @@ The control shows the local host. These owner assignments are separate from
 inferred labels and do not start or delegate work. Remove links before moving a
 chat to another project or changing a role that other chats link to.
 
-Use a message's annotation action to select user or assistant text, or an image
-region. Text anchors preserve the exact quote and position. A changed source is
-shown as stale. Follow-ups stay beside the annotation; **Promote to topic**
+Use **Image notes** next to an image to save a note on a selected region. A
+changed source is shown as stale. Follow-ups stay beside the note. **Promote to topic**
 creates a linked topic. Embedded images show a selection overlay and preserve the
 selected crop for reopening and local image questions. Edited or missing source
 messages do not replace the saved crop. External image URLs and local file paths
 are not fetched; annotations without saved pixels remain text-note conversations.
 
-Reopen the source message's annotation action to choose a saved annotation.
+Reopen **Image notes** to see saved notes on that message's images.
 **Open promoted topic** opens its linked discussion, including older topics beyond
 the currently loaded page.
+
+Open an attached picture and select **Draw** to mark it with the pen. Save a
+marked PNG or add a marked copy to a draft that has an attachment. In a site's
+embedded preview, use **Draw on web preview** to mark the visible viewport. Web
+marks last until you close drawing or change the view.
 
 ## Local replies
 

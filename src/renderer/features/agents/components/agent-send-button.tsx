@@ -5,7 +5,7 @@ import { ArrowUp, Loader2 } from "lucide-react"
 import { EnterIcon, IconSpinner, MicrophoneIcon } from "../../../components/ui/icons"
 import { Kbd } from "../../../components/ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
-import { useResolvedHotkeyDisplayWithAlt, useResolvedHotkeyDisplay } from "../../../lib/hotkeys"
+import { useResolvedHotkeyDisplay } from "../../../lib/hotkeys"
 import { cn } from "../../../lib/utils"
 import type { AgentMode } from "../atoms"
 
@@ -144,8 +144,7 @@ export function AgentSendButton({
   onVoiceMouseDown,
   onVoiceMouseUp,
 }: AgentSendButtonProps) {
-  // Resolved hotkeys for stop-generation tooltip
-  const stopHotkey = useResolvedHotkeyDisplayWithAlt("stop-generation")
+  const stopHotkey = useResolvedHotkeyDisplay("stop-generation")
   // Resolved hotkey for voice input
   const voiceHotkey = useResolvedHotkeyDisplay("voice-input")
 
@@ -221,17 +220,7 @@ export function AgentSendButton({
       return (
         <div className="flex flex-col items-start gap-1">
           <span>Stop</span>
-          {stopHotkey.primary && (
-            <span className="flex items-center gap-1.5">
-              <Kbd>{stopHotkey.primary}</Kbd>
-              {stopHotkey.alt && (
-                <>
-                  <span className="text-[10px] opacity-50">or</span>
-                  <Kbd>{stopHotkey.alt}</Kbd>
-                </>
-              )}
-            </span>
-          )}
+          {stopHotkey && <Kbd>{stopHotkey}</Kbd>}
         </div>
       )
     if (isStreaming && hasContent)

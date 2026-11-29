@@ -38,20 +38,19 @@ export function useTextContextSelection(): UseTextContextSelectionReturn {
   diffTextContextsRef.current = diffTextContexts
 
   const addTextContext = useCallback((text: string, sourceMessageId: string) => {
-    const trimmedText = text.trim()
-    if (!trimmedText) return
+    if (!text.trim()) return
 
     // Prevent duplicates - check if same text from same message already exists
     const isDuplicate = textContextsRef.current.some(
-      (ctx) => ctx.text === trimmedText && ctx.sourceMessageId === sourceMessageId,
+      (ctx) => ctx.text === text && ctx.sourceMessageId === sourceMessageId,
     )
     if (isDuplicate) return
 
     const newContext: SelectedTextContext = {
       id: `tc_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-      text: trimmedText,
+      text,
       sourceMessageId,
-      preview: createTextPreview(trimmedText),
+      preview: createTextPreview(text),
       createdAt: new Date(),
     }
 

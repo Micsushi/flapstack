@@ -2140,6 +2140,14 @@ export const ChatInputArea = memo(function ChatInputArea({
     [editorRef, projectPath, onCacheFileContent, onAddAttachments, onPersistAttachments, trpcUtils],
   )
 
+  const hasComposerContent =
+    hasContent ||
+    images.length > 0 ||
+    files.length > 0 ||
+    textContexts.length > 0 ||
+    (diffTextContexts?.length ?? 0) > 0
+  const sendButtonShowsStop = isStreaming && !hasComposerContent
+
   const composerSettingLabels = [
     "Runtime",
     "Permissions",
@@ -2250,6 +2258,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                           url={img.url || ""}
                           isLoading={img.isLoading}
                           onRemove={() => onRemoveImage(img.id)}
+                          onAttachMarked={(file) => onAddAttachments([file])}
                           allImages={allImages}
                           imageIndex={idx}
                         />
@@ -2351,7 +2360,7 @@ export const ChatInputArea = memo(function ChatInputArea({
               </div>
               <PromptInputActions className="w-full">
                 <div className="relative flex min-w-0 flex-[2_1_0%] items-center gap-0.5">
-                  <div className="group/model-controls flex min-w-0 items-center gap-0.5">
+                  <div className="group/model-controls flex min-w-0 items-center gap-1.5">
                     <AgentModelSelector
                       antigravity={antigravity}
                       open={isModelDropdownOpen}
@@ -2964,46 +2973,47 @@ export const ChatInputArea = memo(function ChatInputArea({
                   align="end"
                   side="top"
                   pinnedEnd={
-                    <AgentSendButton
-                      isStreaming={isStreaming}
-                      isSubmitting={false}
-                      disabled={
-                        (!hasContent &&
-                          images.length === 0 &&
-                          files.length === 0 &&
-                          textContexts.length === 0 &&
-                          (diffTextContexts?.length ?? 0) === 0 &&
-                          queueLength === 0) ||
-                        isUploading ||
-                        localModelMissing ||
-                        Boolean(modelBlockedReason) ||
-                        Boolean(runtimeBlockedReason) ||
-                        Boolean(worktreeBlockedReason)
-                      }
-                      hasContent={
-                        hasContent ||
-                        images.length > 0 ||
-                        files.length > 0 ||
-                        textContexts.length > 0 ||
-                        (diffTextContexts?.length ?? 0) > 0
-                      }
-                      onClick={() => {
-                        if (
-                          !hasContent &&
-                          images.length === 0 &&
-                          files.length === 0 &&
-                          queueLength > 0 &&
-                          onSendFromQueue &&
-                          firstQueueItemId
-                        ) {
-                          onSendFromQueue(firstQueueItemId)
-                        } else {
-                          void handleEditorSubmit()
+                    <div className="flex items-center gap-1">
+                      {(isStreaming || isCompacting) && !sendButtonShowsStop && (
+                        <AgentSendButton
+                          isStreaming
+                          className="!bg-muted hover:!bg-muted/80 !text-foreground"
+                          onClick={() => {
+                            editorRef.current?.focus()
+                            void onStop()
+                          }}
+                        />
+                      )}
+                      <AgentSendButton
+                        isStreaming={isStreaming}
+                        isSubmitting={false}
+                        disabled={
+                          (!hasComposerContent && queueLength === 0) ||
+                          isUploading ||
+                          localModelMissing ||
+                          Boolean(modelBlockedReason) ||
+                          Boolean(runtimeBlockedReason) ||
+                          Boolean(worktreeBlockedReason)
                         }
-                      }}
-                      onStop={onStop}
-                      mode={subChatMode}
-                    />
+                        hasContent={hasComposerContent}
+                        onClick={() => {
+                          if (
+                            !hasContent &&
+                            images.length === 0 &&
+                            files.length === 0 &&
+                            queueLength > 0 &&
+                            onSendFromQueue &&
+                            firstQueueItemId
+                          ) {
+                            onSendFromQueue(firstQueueItemId)
+                          } else {
+                            void handleEditorSubmit()
+                          }
+                        }}
+                        onStop={onStop}
+                        mode={subChatMode}
+                      />
+                    </div>
                   }
                 >
                   {isVoiceRecording && (

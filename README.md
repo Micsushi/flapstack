@@ -41,7 +41,8 @@ Plan/Kanban contracts are documented in [Plan and Kanban](docs/plan-and-kanban.m
 
 ### Chat controls
 
-- **Model & Effort** selects the provider's model and supported reasoning effort.
+- **Model** selects the provider and model.
+- **Effort and reasoning** sets the model's supported effort and whether the chat shows reasoning.
 - **Permissions** sets what the chat can read, edit, or run.
 - **Role** selects Default, Planner, Reviewer, or Coordinator. Roles guide how the
   assistant approaches the request within the selected Permissions.

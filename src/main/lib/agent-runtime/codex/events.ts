@@ -571,7 +571,26 @@ function mapItem(
           payload: { name: "Codex hook prompt", state },
         },
       ]
-    case "webSearch":
+    case "webSearch": {
+      const action = record(item.action)
+      const query = [item.query, action.query, ...array(action.queries)].find(
+        (value): value is string => typeof value === "string" && Boolean(value.trim()),
+      )
+      return [
+        {
+          ...base,
+          kind: "tool",
+          phase,
+          displayClass: "tool",
+          privacyClass: "sensitive",
+          payload: {
+            name: "webSearch",
+            state: boundedShort(state),
+            ...(query ? { input: { query: boundedText(query) } } : {}),
+          },
+        },
+      ]
+    }
     case "imageView":
     case "imageGeneration":
     case "sleep":

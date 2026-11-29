@@ -1,232 +1,129 @@
 "use client"
 
-import { memo, useState, useMemo } from "react"
-import { Check, X } from "lucide-react"
-import { useAtomValue } from "jotai"
-import { IconSpinner, ExpandIcon, CollapseIcon } from "../../../components/ui/icons"
+import { memo, useMemo, useState } from "react"
+import { BookOpen, ChevronRight } from "lucide-react"
+import { CustomTerminalIcon, IconSpinner } from "../../../components/ui/icons"
 import { TextShimmer } from "../../../components/ui/text-shimmer"
+import { cn } from "../../../lib/utils"
 import { getToolStatus } from "./agent-tool-registry"
 import { AgentToolInterrupted } from "./agent-tool-interrupted"
 import { areToolPropsEqual } from "./agent-tool-utils"
-import { cn } from "../../../lib/utils"
-import { selectedProjectAtom } from "../atoms"
 
 interface AgentBashToolProps {
   part: any
   messageId?: string
   partIndex?: number
   chatStatus?: string
-  inline?: boolean
 }
 
-// Extract command summary - first word of each command in a pipeline
-function extractCommandSummary(command: string): string {
-  if (!command || typeof command !== "string") return ""
-  // First, normalize line continuations (backslash + newline) into single line
-  const normalizedCommand = command.replace(/\\\s*\n\s*/g, " ")
-  const parts = normalizedCommand.split(/\s*(?:&&|\|\||;|\|)\s*/)
-  const firstWords = parts.map((p) => p.trim().split(/\s+/)[0]).filter(Boolean)
-  // Limit to first 4 commands to keep it concise
-  const limited = firstWords.slice(0, 4)
-  if (firstWords.length > 4) {
-    return limited.join(", ") + "..."
-  }
-  return limited.join(", ")
-}
-
-// Replace absolute project paths with relative paths in a string
-function shortenPaths(text: string, projectPath: string | undefined): string {
-  if (!text || !projectPath || typeof text !== "string") return text || ""
-  // Replace project path (with trailing slash) with empty string
-  return text.replaceAll(projectPath + "/", "").replaceAll(projectPath, ".")
-}
-
-export const AgentBashTool = memo(function AgentBashTool({
-  part,
-  messageId,
-  partIndex,
-  chatStatus,
-  inline = false,
-}: AgentBashToolProps) {
-  const [isOutputExpanded, setIsOutputExpanded] = useState(false)
-  const { isPending } = getToolStatus(part, chatStatus)
-  const selectedProject = useAtomValue(selectedProjectAtom)
-  const projectPath = selectedProject?.path
-
-  const rawCommand = part.input?.command
-  const command = typeof rawCommand === "string" ? rawCommand : rawCommand ? String(rawCommand) : ""
-  const stdout =
-    typeof part.output === "string"
-      ? part.output
-      : part.output?.stdout || part.output?.output || part.output?.summary || ""
-  const stderr = part.output?.stderr || part.errorText || ""
-  const exitCode = part.output?.exitCode ?? part.output?.exit_code
-
-  // For bash tools, success/error is determined by exitCode, not by state
-  // exitCode 0 = success, anything else (or undefined if no output yet) = error
-  const isSuccess = exitCode === 0
-  const isError = exitCode !== undefined && exitCode !== 0
-
-  // Shorten paths in the displayed command
-  const displayCommand = useMemo(() => shortenPaths(command, projectPath), [command, projectPath])
-
-  // Memoize command summary to avoid recalculation on every render
-  const commandSummary = useMemo(() => extractCommandSummary(displayCommand), [displayCommand])
-
-  // Check if command input is still being streamed
-  // Only consider streaming if chat is actively streaming (prevents hang on stop)
-  // Include "submitted" status - this is when request was sent but streaming hasn't started yet
-  const isActivelyStreaming = chatStatus === "streaming" || chatStatus === "submitted"
-  const isInputStreaming = part.state === "input-streaming" && isActivelyStreaming
-
-  // If command is still being generated (input-streaming state), show loading state
-  if (isInputStreaming) {
-    return (
-      <div className="flex items-start gap-1.5 rounded-md py-0.5 px-2">
-        <div className="flex-1 min-w-0 flex items-center gap-1.5">
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
-            <span className="font-medium whitespace-nowrap flex-shrink-0">
-              <TextShimmer
-                as="span"
-                duration={1.2}
-                className="inline-flex items-center text-xs leading-none h-4 m-0"
-              >
-                Generating command
-              </TextShimmer>
-            </span>
-          </div>
-        </div>
-      </div>
+function getSkillReadName(command: string): string | undefined {
+  // Codex on Windows can wrap a single read in an absolute PowerShell invocation.
+  const shellCommand = command
+    .trim()
+    .replace(
+      /^(?:"[^"\r\n]*[\\/](?:pwsh|powershell)(?:\.exe)?"|(?:pwsh|powershell)(?:\.exe)?)\s+-Command\s+"([^\r\n]*)"$/i,
+      "$1",
     )
-  }
+  const read = shellCommand.match(
+    /^(?:Get-Content(?:\s+-(?:LiteralPath|Path|Raw))*|cat(?:\s+--)?)\s+(?:'([^'\r\n]+)'|"([^"\r\n]+)"|([^\s"';&|<>]+))$/i,
+  )
+  const path = read?.[1] ?? read?.[2] ?? read?.[3] ?? ""
+  return path.match(/(?:^|[\\/])([a-z0-9][a-z0-9._-]*)[\\/]SKILL\.md$/i)?.[1]
+}
 
-  // If no command and not streaming, tool was interrupted
-  if (!command) {
-    return <AgentToolInterrupted toolName="Command" />
-  }
+export const AgentBashTool = memo(
+  function AgentBashTool({ part, messageId, partIndex, chatStatus }: AgentBashToolProps) {
+    const [isExpanded, setIsExpanded] = useState(false)
 
-  if (inline) {
+    const { isPending, isError, isInterrupted } = getToolStatus(part, chatStatus)
+    const rawCommand = part.input?.command
+    const command =
+      typeof rawCommand === "string" ? rawCommand : rawCommand ? String(rawCommand) : ""
+    const skillName = useMemo(() => getSkillReadName(command), [command])
+
+    if (isPending && part.state === "input-streaming") {
+      return (
+        <div className="flex min-h-7 items-center gap-2 px-2 text-xs text-muted-foreground">
+          <CustomTerminalIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <TextShimmer as="span" duration={1.2} className="text-xs">
+            Generating command
+          </TextShimmer>
+        </div>
+      )
+    }
+
+    if (!command) return <AgentToolInterrupted toolName="Command" />
+
+    const exitCode = part.output?.exitCode ?? part.output?.exit_code
+    const failed = isError || (exitCode != null && exitCode !== 0)
+    const Icon = skillName ? BookOpen : CustomTerminalIcon
+    let label = skillName ? "Read skill" : "Ran command"
+    if (isPending) label = skillName ? "Reading skill" : "Running command"
+    if (isInterrupted) label = skillName ? "Skill read interrupted" : "Command interrupted"
+    if (failed) label = skillName ? "Skill read failed" : "Command failed"
+
+    const stdout =
+      typeof part.output === "string"
+        ? part.output
+        : part.output?.stdout || part.output?.output || part.output?.summary || ""
+    const stderr = part.output?.stderr || part.errorText || ""
+
     return (
       <div
         data-message-id={messageId}
         data-part-index={partIndex}
         data-part-type="tool-Bash"
-        className="mx-2 min-w-0 py-1 text-xs"
+        className="min-w-0"
       >
-        <div className="flex items-baseline gap-2">
-          <span className="shrink-0 text-muted-foreground">
-            {isPending ? "Running" : "Command"}
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => setIsExpanded((expanded) => !expanded)}
+          className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-7"
+        >
+          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className={cn("min-w-0 truncate", failed && "text-destructive")}>
+            {label}
+            {skillName && <span className="font-medium"> {skillName}</span>}
           </span>
-          <code className="min-w-0 whitespace-pre-wrap break-all">{command}</code>
-        </div>
-        {(stdout || stderr) && (
-          <pre
+          {isPending && <IconSpinner aria-hidden="true" className="size-3 shrink-0" />}
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("size-3.5 shrink-0", isExpanded && "rotate-90")}
+          />
+        </button>
+
+        {isExpanded && (
+          <div
             data-command-details
-            className="mt-1 whitespace-pre-wrap break-all text-muted-foreground"
+            className="ml-4 border-l border-border py-1 pl-3 pr-2 font-mono text-xs"
           >
-            {[stdout, stderr].filter(Boolean).join("\n")}
-          </pre>
-        )}
-        {isError && <span className="text-destructive">Exit code {exitCode}</span>}
-      </div>
-    )
-  }
-
-  return (
-    <div
-      data-message-id={messageId}
-      data-part-index={partIndex}
-      data-part-type="tool-Bash"
-      className="rounded-lg border border-border bg-muted/30 overflow-hidden mx-2"
-    >
-      {/* Header - clickable to expand, fixed height to prevent layout shift */}
-      <div
-        data-transcript-disclosure={!isPending || undefined}
-        onClick={() => !isPending && setIsOutputExpanded(!isOutputExpanded)}
-        className={cn(
-          "flex items-center justify-between pl-2.5 pr-0.5 h-7",
-          !isPending && "cursor-pointer hover:bg-muted/50 transition-colors duration-150",
-        )}
-      >
-        <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">
-          {isPending ? "Running command: " : "Ran command: "}
-          {commandSummary}
-        </span>
-
-        {/* Status and expand button */}
-        <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
-          {/* Status */}
-          {!isPending && (
-            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              {isSuccess ? (
-                <>
-                  <Check className="w-3 h-3" />
-                  <span>Success</span>
-                </>
-              ) : isError ? (
-                <>
-                  <X className="w-3 h-3" />
-                  <span>Failed</span>
-                </>
-              ) : null}
-            </div>
-          )}
-
-          {/* Expand/Collapse button or spinner */}
-          <div className="w-6 h-6 flex items-center justify-center">
-            {isPending ? (
-              <IconSpinner className="w-3 h-3" />
-            ) : (
-              <button
-                type="button"
-                aria-label={
-                  isOutputExpanded ? "Collapse command details" : "Expand command details"
-                }
-                aria-expanded={isOutputExpanded}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIsOutputExpanded(!isOutputExpanded)
-                }}
-                className="p-1 rounded-md hover:bg-accent transition-[background-color,transform] duration-150 ease-out active:scale-95"
-              >
-                {isOutputExpanded ? (
-                  <CollapseIcon className="w-4 h-4 text-muted-foreground" />
-                ) : (
-                  <ExpandIcon className="w-4 h-4 text-muted-foreground" />
+            <pre className="whitespace-pre-wrap break-words text-foreground">{command}</pre>
+            {stdout && (
+              <pre className="mt-1.5 whitespace-pre-wrap break-words text-muted-foreground">
+                {stdout}
+              </pre>
+            )}
+            {stderr && (
+              <pre
+                className={cn(
+                  "mt-1.5 whitespace-pre-wrap break-words",
+                  failed ? "text-destructive" : "text-muted-foreground",
                 )}
-              </button>
+              >
+                {stderr}
+              </pre>
+            )}
+            {failed && exitCode != null && (
+              <p className="mt-1.5 text-destructive">Exit code {exitCode}</p>
             )}
           </div>
-        </div>
+        )}
       </div>
-
-      {(isPending || isOutputExpanded) && (
-        <div data-command-details className="border-t border-border px-2.5 py-1.5">
-          <div className="font-mono text-xs">
-            <span className="text-amber-600 dark:text-amber-400">$ </span>
-            <span className="text-foreground whitespace-pre-wrap break-all">{displayCommand}</span>
-          </div>
-
-          {stdout && (
-            <div className="mt-1.5 font-mono text-xs text-muted-foreground whitespace-pre-wrap break-all">
-              {stdout}
-            </div>
-          )}
-
-          {stderr && (
-            <div
-              className={cn(
-                "mt-1.5 font-mono text-xs whitespace-pre-wrap break-all",
-                exitCode === 0 || exitCode === undefined
-                  ? "text-amber-600 dark:text-amber-400"
-                  : "text-rose-500 dark:text-rose-400",
-              )}
-            >
-              {stderr}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}, areToolPropsEqual)
+    )
+  },
+  (prev, next) =>
+    prev.partIndex === next.partIndex &&
+    prev.part.errorText === next.part.errorText &&
+    areToolPropsEqual(prev, next),
+)

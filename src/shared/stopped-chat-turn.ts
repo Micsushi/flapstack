@@ -1,5 +1,18 @@
 type TurnMessage = { id: string; role: string; metadata?: Record<string, unknown> }
 
+export function latestStoppedChatPromptId(messages: readonly TurnMessage[]): string | null {
+  let reply: TurnMessage | undefined
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role === "assistant") reply ??= message
+    if (message.role === "user") {
+      const stopped = reply ? reply.metadata?.stoppedByUser : message.metadata?.responseStopped
+      return stopped === true ? message.id : null
+    }
+  }
+  return null
+}
+
 /** Attach a terminal state to the actual turn, including turns with no assistant output. */
 export function markStoppedChatTurns<T extends TurnMessage>(
   messages: T[],

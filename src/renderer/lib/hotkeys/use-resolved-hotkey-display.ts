@@ -31,7 +31,6 @@ export function useResolvedHotkeyDisplay(actionId: ShortcutActionId): string | n
 
 /**
  * Hook to get both primary and alternative display strings for a resolved hotkey.
- * Useful for actions with altKeys (e.g., stop-generation: Esc or Ctrl+C)
  *
  * @param actionId - The shortcut action ID from the registry
  * @returns Object with primary and alt display strings, or null values if not found

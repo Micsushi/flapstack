@@ -3,13 +3,12 @@ import { MessageSquarePlus } from "lucide-react"
 import type { DiscussionScope, DiscussionSource } from "../../../shared/discussions"
 import { Button } from "../../components/ui/button"
 import { trpc } from "../../lib/trpc"
-import { quoteOccurrences, selectedMessageQuote } from "./annotation-source"
 import { DiscussionAnnotationThread } from "./discussion-annotation-thread"
 import { TopicDetail } from "./discussions-view"
 import { discussionDraftKey, useDiscussionDraft, useDiscussions } from "./use-discussions"
 import "./discussions.css"
 
-type Request = { messageId: string; role: "user" | "assistant"; quote?: string }
+type Request = { messageId: string; role: "user" | "assistant" }
 const AnnotationContext = createContext<((request: Request, returnTo: HTMLElement) => void) | null>(
   null,
 )
@@ -21,23 +20,15 @@ export function DiscussionAnnotationAction({
   role: Request["role"]
 }) {
   const open = useContext(AnnotationContext)
-  const quote = useRef<string | undefined>(undefined)
   if (!open) return null
   return (
     <button
       type="button"
-      title="Annotate text or image"
-      aria-label={`Annotate ${role} message text or image`}
+      title="Image notes"
+      aria-label="Image notes"
       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-      onPointerDown={() => {
-        quote.current = selectedMessageQuote(messageId)
-      }}
       onClick={(event) => {
-        open(
-          { messageId, role, quote: quote.current ?? selectedMessageQuote(messageId) },
-          event.currentTarget,
-        )
-        quote.current = undefined
+        open({ messageId, role }, event.currentTarget)
       }}
     >
       <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -78,7 +69,7 @@ export function DiscussionAnnotationProvider({
         {request && scope && (
           <aside
             className="discussion-annotation-panel"
-            aria-label="Message annotation"
+            aria-label="Image notes"
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.stopPropagation()
@@ -132,27 +123,21 @@ function AnnotationEditor({
         (annotation) =>
           annotation.source.messageId === request.messageId &&
           annotation.source.subChatId === subChatId &&
-          annotation.source.role === request.role,
+          annotation.source.role === request.role &&
+          annotation.source.target.kind === "image",
       )
       .map((annotation) => ({ topic, annotation })),
   )
-  const [targetKind, setTargetKind] = useState("text")
-  const [occurrence, setOccurrence] = useState("")
+  const [imageIdentity, setImageIdentity] = useState("")
   const [body, setBody, storageError] = useDiscussionDraft(
-    discussionDraftKey(
-      scope,
-      `annotation:${subChatId}:${request.messageId}:${request.quote ?? "whole"}`,
-    ),
+    discussionDraftKey(scope, `image-note:${subChatId}:${request.messageId}`),
     "",
   )
   const [region, setRegion] = useState({ x: 0, y: 0, width: 100, height: 100 })
-  const quote = request.quote ?? message?.text ?? ""
-  const occurrences = quoteOccurrences(message?.text ?? "", quote)
-  const start =
-    occurrences.length === 1 ? occurrences[0] : occurrence ? Number(occurrence) : undefined
   const topic = store.topics.find((item) => item.id === topicId)
   const annotation = topic?.annotations.find((item) => item.id === savedId)
-  const image = message?.images.find((item) => item.imageIdentity === targetKind)
+  const image =
+    message?.images.find((item) => item.imageIdentity === imageIdentity) ?? message?.images[0]
   const validRegion =
     Object.values(region).every(Number.isFinite) &&
     region.x >= 0 &&
@@ -162,29 +147,23 @@ function AnnotationEditor({
     region.x + region.width <= 100 &&
     region.y + region.height <= 100
   const source: DiscussionSource | null =
-    message &&
-    (targetKind === "text"
-      ? start !== undefined && quote.length > 0 && quote.length <= 16384
-      : image && validRegion)
+    message && image && validRegion
       ? {
           subChatId,
           messageId: message.messageId,
           role: message.role,
           revision: message.revision,
-          target:
-            targetKind === "text"
-              ? { kind: "text", quote, start: start!, end: start! + quote.length }
-              : {
-                  kind: "image",
-                  partIndex: image!.partIndex,
-                  imageIdentity: image!.imageIdentity,
-                  region: {
-                    x: region.x / 100,
-                    y: region.y / 100,
-                    width: region.width / 100,
-                    height: region.height / 100,
-                  },
-                },
+          target: {
+            kind: "image",
+            partIndex: image.partIndex,
+            imageIdentity: image.imageIdentity,
+            region: {
+              x: region.x / 100,
+              y: region.y / 100,
+              width: region.width / 100,
+              height: region.height / 100,
+            },
+          },
         }
       : null
   const save = async () => {
@@ -228,21 +207,18 @@ function AnnotationEditor({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Annotation</h2>
+        <h2 className="font-semibold">Image notes</h2>
         <Button variant="ghost" onClick={close}>
           Back to chat
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {request.role === "user" ? "User message" : "Assistant message"} · Local to this chat
-      </p>
       {store.error && (
         <p role="alert" className="text-sm text-destructive">
           {store.error}
         </p>
       )}
-      <section className="space-y-2" aria-label="Saved annotations">
-        <h3 className="text-sm font-medium">Saved annotations</h3>
+      <section className="space-y-2" aria-label="Saved image notes">
+        <h3 className="text-sm font-medium">Saved image notes</h3>
         {existing.length ? (
           <ul className="space-y-1">
             {existing.map((item) => (
@@ -264,7 +240,7 @@ function AnnotationEditor({
           </ul>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {store.loading ? "Loading saved annotations…" : "No annotations in loaded topics."}
+            {store.loading ? "Loading image notes…" : "No saved image notes."}
           </p>
         )}
         {store.hasMore && (
@@ -274,12 +250,12 @@ function AnnotationEditor({
             disabled={store.loadingMore}
             onClick={() => void store.loadMore()}
           >
-            Load more saved annotations
+            Load older image notes
           </Button>
         )}
         {savedId && (
           <Button type="button" variant="ghost" onClick={() => setSavedId(null)}>
-            New annotation
+            New image note
           </Button>
         )}
       </section>
@@ -293,10 +269,8 @@ function AnnotationEditor({
         />
       ) : sources.isLoading ? (
         <p role="status">Loading source…</p>
-      ) : !message ? (
-        <p role="alert">
-          Source unavailable or not saved yet. Return to the message after it finishes saving.
-        </p>
+      ) : !message || !image ? (
+        <p role="alert">Image unavailable. Reopen Image notes after the message finishes saving.</p>
       ) : (
         <form
           className="space-y-3"
@@ -306,13 +280,12 @@ function AnnotationEditor({
           }}
         >
           <label className="block text-sm space-y-1">
-            <span>Source</span>
+            <span>Image</span>
             <select
               className="discussion-field"
-              value={targetKind}
-              onChange={(event) => setTargetKind(event.target.value)}
+              value={image.imageIdentity}
+              onChange={(event) => setImageIdentity(event.target.value)}
             >
-              <option value="text">{request.quote ? "Selected text" : "Message text"}</option>
               {message.images.map((item, imageIndex) => (
                 <option key={item.imageIdentity} value={item.imageIdentity}>
                   Image {imageIndex + 1}
@@ -320,87 +293,50 @@ function AnnotationEditor({
               ))}
             </select>
           </label>
-          {targetKind === "text" ? (
-            <>
-              <blockquote className="max-h-48 overflow-y-auto border-l pl-3 text-sm discussion-copy">
-                {quote || "This message has no text. Choose an image."}
-              </blockquote>
-              {occurrences.length > 1 && (
-                <label className="block text-sm space-y-1">
-                  <span>This quote repeats. Choose its source occurrence.</span>
-                  <select
+          <fieldset className="space-y-2">
+            <legend className="text-sm">Image region (percent from top left)</legend>
+            {image && (
+              <CurrentImagePreview
+                scope={scope}
+                source={{
+                  subChatId,
+                  messageId: message.messageId,
+                  role: message.role,
+                  revision: message.revision,
+                  target: {
+                    kind: "image",
+                    partIndex: image.partIndex,
+                    imageIdentity: image.imageIdentity,
+                    region: { x: 0, y: 0, width: 1, height: 1 },
+                  },
+                }}
+                region={region}
+                validRegion={validRegion}
+              />
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(region).map(([name, value]) => (
+                <label key={name} className="text-sm capitalize">
+                  {name}
+                  <input
                     className="discussion-field"
-                    required
-                    value={occurrence}
-                    onChange={(event) => setOccurrence(event.target.value)}
-                  >
-                    <option value="">Choose occurrence</option>
-                    {occurrences.map((offset, index) => (
-                      <option key={offset} value={offset}>
-                        Occurrence {index + 1}:{" "}
-                        {message.text.slice(Math.max(0, offset - 35), offset + quote.length + 35)}
-                      </option>
-                    ))}
-                  </select>
+                    type="number"
+                    min={name === "width" || name === "height" ? 1 : 0}
+                    max={100}
+                    value={value}
+                    onChange={(event) =>
+                      setRegion({ ...region, [name]: event.target.valueAsNumber })
+                    }
+                  />
                 </label>
-              )}
-              {quote && !occurrences.length && (
-                <p role="alert" className="text-sm">
-                  Selection differs from stored source. Return to the message and select plain text.
-                </p>
-              )}
-              {quote.length > 16384 && (
-                <p role="alert" className="text-sm">
-                  Select a shorter passage to annotate.
-                </p>
-              )}
-            </>
-          ) : (
-            <fieldset className="space-y-2">
-              <legend className="text-sm">Image region (percent from top left)</legend>
-              {image && (
-                <CurrentImagePreview
-                  scope={scope}
-                  source={{
-                    subChatId,
-                    messageId: message.messageId,
-                    role: message.role,
-                    revision: message.revision,
-                    target: {
-                      kind: "image",
-                      partIndex: image.partIndex,
-                      imageIdentity: image.imageIdentity,
-                      region: { x: 0, y: 0, width: 1, height: 1 },
-                    },
-                  }}
-                  region={region}
-                  validRegion={validRegion}
-                />
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                {Object.entries(region).map(([name, value]) => (
-                  <label key={name} className="text-sm capitalize">
-                    {name}
-                    <input
-                      className="discussion-field"
-                      type="number"
-                      min={name === "width" || name === "height" ? 1 : 0}
-                      max={100}
-                      value={value}
-                      onChange={(event) =>
-                        setRegion({ ...region, [name]: event.target.valueAsNumber })
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-              {!validRegion && (
-                <p role="alert" className="text-sm">
-                  Region must stay inside the image.
-                </p>
-              )}
-            </fieldset>
-          )}
+              ))}
+            </div>
+            {!validRegion && (
+              <p role="alert" className="text-sm">
+                Region must stay inside the image.
+              </p>
+            )}
+          </fieldset>
           <label className="block text-sm space-y-1">
             <span>Discussion topic</span>
             <select
@@ -470,7 +406,7 @@ function AnnotationEditor({
             />
           </label>
           <Button disabled={store.busy || !source || !topic || !body.trim()}>
-            Save annotation
+            Save image note
           </Button>
           {storageError && (
             <p role="alert" className="text-sm">
