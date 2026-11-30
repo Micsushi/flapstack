@@ -18,7 +18,6 @@ import {
   messageAtomFamily,
   assistantIdsPerChatAtomFamily,
   isLastUserMessagePerChatAtomFamily,
-  rollbackTargetPerChatAtomFamily,
   isRollingBackAtom,
 } from "../stores/message-store"
 import { MemoizedAssistantMessages } from "./messages-list"
@@ -29,7 +28,6 @@ import {
 } from "../mentions/render-file-mentions"
 import { AgentImageItem } from "../ui/agent-image-item"
 import { DiscussionAnnotationAction } from "../../discussions"
-import { IconTextUndo } from "../../../components/ui/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
 import { cn } from "../../../lib/utils"
 import { useStreamingStatusStore } from "../stores/streaming-status-store"
@@ -78,8 +76,8 @@ interface IsolatedMessageGroupProps {
   stickyTopClass: string
   sandboxSetupError?: string
   onRetrySetup?: () => void
-  onRollback?: (msg: any) => void
-  codexRewind?: { messageIds: string[]; pendingMessageId: string | null }
+  onRecoverRewind?: (msg: any) => void
+  pendingRewindMessageId?: string | null
   onEditLatest?: (msg: any, text: string) => Promise<boolean>
   onFork?: (messageId: string) => void
   // Components passed from parent - must be stable references
@@ -115,8 +113,8 @@ function areGroupPropsEqual(
     prev.stickyTopClass === next.stickyTopClass &&
     prev.sandboxSetupError === next.sandboxSetupError &&
     prev.onRetrySetup === next.onRetrySetup &&
-    prev.onRollback === next.onRollback &&
-    prev.codexRewind === next.codexRewind &&
+    prev.onRecoverRewind === next.onRecoverRewind &&
+    prev.pendingRewindMessageId === next.pendingRewindMessageId &&
     prev.onEditLatest === next.onEditLatest &&
     prev.onFork === next.onFork &&
     prev.UserBubbleComponent === next.UserBubbleComponent &&
@@ -135,8 +133,8 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   stickyTopClass,
   sandboxSetupError,
   onRetrySetup,
-  onRollback,
-  codexRewind,
+  onRecoverRewind,
+  pendingRewindMessageId,
   onEditLatest,
   onFork,
   UserBubbleComponent,
@@ -150,7 +148,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   const userMsg = useAtomValue(messageAtomFamily(getPerChatMessageKey(subChatId, userMsgId)))
   const assistantIds = useAtomValue(assistantIdsPerChatAtomFamily(perChatKey))
   const isLastGroup = useAtomValue(isLastUserMessagePerChatAtomFamily(perChatKey))
-  const rollbackTargetSdkUuid = useAtomValue(rollbackTargetPerChatAtomFamily(perChatKey))
   const subChatStatus = useStreamingStatusStore(
     useCallback((state) => state.statuses[subChatId] ?? "ready", [subChatId]),
   )
@@ -204,23 +201,8 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
     })
   }, [])
 
-  // Show rollback button only when this user turn has a valid rollback target.
-  const codexTarget = codexRewind?.messageIds.includes(userMsgId)
-  const pendingRewind = codexRewind?.pendingMessageId
-  const rewindLabel =
-    pendingRewind === userMsgId
-      ? "Check Codex rewind"
-      : codexTarget
-        ? "Rewind Codex conversation"
-        : "Rollback to here"
-  const canRollback =
-    onRollback &&
-    (codexTarget || !!rollbackTargetSdkUuid) &&
-    !isStreaming &&
-    (!pendingRewind || pendingRewind === userMsgId)
   const canEditLatest =
-    onEditLatest && isLastGroup && !isStreaming && !isRollingBack && !pendingRewind
-  const canFork = !!onFork
+    onEditLatest && isLastGroup && !isStreaming && !isRollingBack && !pendingRewindMessageId
 
   // Extract user message content
   // Note: file-content parts are hidden from UI but sent to agent
@@ -278,17 +260,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
       <DropdownMenuContent align="end" className="min-w-[190px]">
         {includeToolbarActions && (
           <div className="flex items-center gap-0.5 px-1 pb-1">
-            {canRollback && (
-              <button
-                type="button"
-                onClick={() => onRollback(userMsg)}
-                disabled={isRollingBack}
-                className="rounded-md p-1.5 hover:bg-accent"
-                aria-label={rewindLabel}
-              >
-                <IconTextUndo className="h-3.5 w-3.5 text-muted-foreground" />
-              </button>
-            )}
             {textContent.trim() && (
               <>
                 <PlayButton
@@ -309,6 +280,22 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
             onClick={() => onReply({ id: userMsgId, role: "user", text: textContent })}
           >
             Reply
+          </DropdownMenuItem>
+        )}
+        {onFork && !pendingRewindMessageId && (
+          <DropdownMenuItem
+            disabled={isStreaming || isRollingBack}
+            onSelect={() => onFork(userMsgId)}
+          >
+            Fork from here
+          </DropdownMenuItem>
+        )}
+        {onRecoverRewind && pendingRewindMessageId === userMsgId && (
+          <DropdownMenuItem
+            disabled={isStreaming || isRollingBack}
+            onSelect={() => onRecoverRewind(userMsg)}
+          >
+            Check pending rewind
           </DropdownMenuItem>
         )}
         {canEditLatest && (
@@ -483,30 +470,12 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
               )}
 
               {/* Match assistant-message actions below the user bubble. */}
-              <div className="@container mt-1 flex h-6 items-center justify-end gap-0.5 px-2">
+              <div
+                data-message-toolbar
+                className="@container mt-1 flex h-6 items-center justify-end gap-0.5 px-2"
+              >
                 {timestamp && (
                   <span className="mr-1 text-[10px] text-muted-foreground">{timestamp}</span>
-                )}
-                {canRollback && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        data-message-inline-action
-                        onClick={() => onRollback(userMsg)}
-                        disabled={isRollingBack}
-                        className={cn(
-                          "hidden @[420px]:inline-flex",
-                          "p-1.5 rounded-md transition-all duration-150 ease-out hover:bg-accent/80 active:scale-[0.97]",
-                          isRollingBack && "!opacity-50 cursor-not-allowed",
-                        )}
-                      >
-                        <IconTextUndo className="w-3.5 h-3.5 text-muted-foreground" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">
-                      {isRollingBack ? "Rewinding..." : rewindLabel}
-                    </TooltipContent>
-                  </Tooltip>
                 )}
                 {textContent.trim() && (
                   <span data-message-inline-action className="hidden items-center @[420px]:flex">
@@ -577,7 +546,7 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
         </div>
       )}
       {assistantIds.length > 0 && (
-        <ForkContext.Provider value={canFork ? onFork : null}>
+        <ForkContext.Provider value={onFork ?? null}>
           <MemoizedAssistantMessages
             assistantMsgIds={assistantIds}
             subChatId={subChatId}

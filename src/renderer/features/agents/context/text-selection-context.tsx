@@ -18,13 +18,22 @@ export type TextSelectionSource =
   | { type: "plan"; planPath: string }
   | { type: "file-viewer"; filePath: string }
 
-export type InlineChatChip = { element: HTMLElement; text: string; isPath: boolean }
+export type InlineChatChip = {
+  element: HTMLElement
+  text: string
+  kind: "snippet" | "path" | "location"
+}
 
 export function readInlineChatChip(element: Element | null): InlineChatChip | undefined {
   const chip = element?.closest<HTMLElement>("[data-chat-chip]")
   const text = chip?.dataset.chatChip
   if (!chip || !text) return
-  return { element: chip, text, isPath: chip.hasAttribute("data-chat-path") }
+  const path = chip.dataset.chatPath
+  return {
+    element: chip,
+    text,
+    kind: path === "location" ? "location" : path == null ? "snippet" : "path",
+  }
 }
 
 export function readChatSelectionSource(element: Element | null, end?: Node) {

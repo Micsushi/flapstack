@@ -1826,9 +1826,12 @@ export const chatsRouter = router({
 
       // 3. Slice messages up to and including the target
       const messagesToFork = allMessages.slice(0, cutoffIndex + 1)
+      const startsFresh = allMessages[cutoffIndex].role === "user"
 
       // 4. Find sdkMessageUuid of last assistant message (for resumeSessionAt)
-      const lastAssistant = [...messagesToFork].reverse().find((m: any) => m.role === "assistant")
+      const lastAssistant = startsFresh
+        ? undefined
+        : [...messagesToFork].reverse().find((m: any) => m.role === "assistant")
       const forkAtSdkUuid = lastAssistant?.metadata?.sdkMessageUuid || null
 
       // 5. Generate new IDs for all messages + set shouldForkResume on last assistant
@@ -1838,6 +1841,7 @@ export const chatsRouter = router({
         metadata: {
           ...msg.metadata,
           shouldResume: undefined,
+          ...(startsFresh && { shouldForkResume: undefined }),
           ...(msg === lastAssistant &&
             forkAtSdkUuid && {
               shouldForkResume: true,
@@ -1917,11 +1921,11 @@ export const chatsRouter = router({
               harness: sourceSubChat.harness,
               model: sourceSubChat.model,
               reasoningEffort: sourceSubChat.reasoningEffort,
-              needsProviderHandoff: sourceSubChat.needsProviderHandoff,
+              needsProviderHandoff: startsFresh || sourceSubChat.needsProviderHandoff,
               permissionMode: sourceSubChat.permissionMode,
               worktreePath: sourceSubChat.worktreePath,
               messages: JSON.stringify(forkedMessages),
-              sessionId: sourceSubChat.sessionId,
+              sessionId: startsFresh ? null : sourceSubChat.sessionId,
             })
             .returning()
             .get()
@@ -1940,7 +1944,7 @@ export const chatsRouter = router({
       )
 
       // 8. Copy .jsonl session files to the new isolated config dir
-      if (sourceSubChat.sessionId) {
+      if (!startsFresh && sourceSubChat.sessionId) {
         try {
           const { app } = await import("electron")
           const userDataPath = app.getPath("userData")
@@ -2050,7 +2054,7 @@ export const chatsRouter = router({
     .mutation(async ({ input }) => {
       try {
         const result = await withDatabaseOperation(() =>
-          rewindCodexToUserMessage(getSqliteDatabase(), input),
+          rewindCodexToUserMessage(getSqliteDatabase(), { ...input, recoveryOnly: true }),
         )
         return { ...result, messages: result.messages as any[] }
       } catch (error) {

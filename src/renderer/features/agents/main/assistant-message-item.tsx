@@ -40,11 +40,7 @@ import { AgentExploringGroup } from "../ui/agent-exploring-group"
 import { AgentTaskToolsGroup } from "../ui/agent-task-tools"
 import { AgentPlanFileTool } from "../ui/agent-plan-file-tool"
 import { isPlanFile } from "../ui/agent-tool-utils"
-import {
-  AgentMessageUsage,
-  resolveMessageTokenUsage,
-  type AgentMessageMetadata,
-} from "../ui/agent-message-usage"
+import type { AgentMessageMetadata } from "../ui/agent-message-usage"
 import { AgentPlanTool } from "../ui/agent-plan-tool"
 import { AgentTaskTool } from "../ui/agent-task-tool"
 import { AgentReasoningOutput } from "../ui/agent-reasoning-output"
@@ -1395,81 +1391,68 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
           (part.type === "text" && /!\[[^\]\n]*\]\(/.test(part.text ?? "")),
       ) && <DiscussionAnnotationAction messageId={message.id} role="assistant" />}
 
-      {(hasTextContent && (!isStreaming || !isLastMessage)) ||
-      (isStreaming && isLastMessage && resolveMessageTokenUsage(msgMetadata).totalTokens > 0) ? (
-        <div className="@container flex justify-between items-center h-6 px-2 mt-1">
-          <div className="flex items-center gap-0.5">
-            {(!isStreaming || !isLastMessage) && (
-              <>
-                <span className="inline-flex @[420px]:hidden">
-                  <AssistantMessageOptionsMenu
-                    includeToolbarActions
-                    text={getMessageTextContent(message)}
-                    isMobile={isMobile}
-                    chatId={chatId}
-                    subChatId={subChatId}
-                    messageId={message.id}
-                    onReply={
-                      onReply
-                        ? () =>
-                            onReply({
-                              id: message.id,
-                              role: "assistant",
-                              text: getMessageTextContent(message),
-                            })
-                        : undefined
-                    }
-                    onFork={onFork ? () => onFork(message.id) : undefined}
-                  />
-                </span>
-                <span className="hidden @[420px]:inline-flex">
-                  <AssistantMessageOptionsMenu
-                    includeToolbarActions={false}
-                    text={getMessageTextContent(message)}
-                    isMobile={isMobile}
-                    chatId={chatId}
-                    subChatId={subChatId}
-                    messageId={message.id}
-                    onReply={
-                      onReply
-                        ? () =>
-                            onReply({
-                              id: message.id,
-                              role: "assistant",
-                              text: getMessageTextContent(message),
-                            })
-                        : undefined
-                    }
-                    onFork={onFork ? () => onFork(message.id) : undefined}
-                  />
-                </span>
-                <span
-                  data-message-inline-action
-                  className="hidden items-center gap-0.5 @[420px]:flex"
-                >
-                  <CopyButton text={getMessageTextContent(message)} isMobile={isMobile} />
-                  <PlayButton
-                    text={getMessageTextContent(message)}
-                    isMobile={isMobile}
-                    chatId={chatId}
-                    subChatId={subChatId}
-                    messageId={message.id}
-                    highlightColor={
-                      getHarnessChipMeta(
-                        (msgMetadata as AgentMessageMetadata & { harness?: string })?.harness,
-                      ).color
-                    }
-                  />
-                </span>
-                {timestamp && (
-                  <span className="ml-1 text-[10px] text-muted-foreground">{timestamp}</span>
-                )}
-              </>
-            )}
-          </div>
-          <AgentMessageUsage metadata={msgMetadata} isStreaming={isStreaming && isLastMessage} />
+      {hasTextContent && (!isStreaming || !isLastMessage) && (
+        <div data-message-toolbar className="@container mt-1 flex h-6 items-center gap-0.5 px-2">
+          <span className="inline-flex @[420px]:hidden">
+            <AssistantMessageOptionsMenu
+              includeToolbarActions
+              text={getMessageTextContent(message)}
+              isMobile={isMobile}
+              chatId={chatId}
+              subChatId={subChatId}
+              messageId={message.id}
+              onReply={
+                onReply
+                  ? () =>
+                      onReply({
+                        id: message.id,
+                        role: "assistant",
+                        text: getMessageTextContent(message),
+                      })
+                  : undefined
+              }
+              onFork={onFork ? () => onFork(message.id) : undefined}
+            />
+          </span>
+          <span className="hidden @[420px]:inline-flex">
+            <AssistantMessageOptionsMenu
+              includeToolbarActions={false}
+              text={getMessageTextContent(message)}
+              isMobile={isMobile}
+              chatId={chatId}
+              subChatId={subChatId}
+              messageId={message.id}
+              onReply={
+                onReply
+                  ? () =>
+                      onReply({
+                        id: message.id,
+                        role: "assistant",
+                        text: getMessageTextContent(message),
+                      })
+                  : undefined
+              }
+              onFork={onFork ? () => onFork(message.id) : undefined}
+            />
+          </span>
+          <span data-message-inline-action className="hidden items-center gap-0.5 @[420px]:flex">
+            <CopyButton text={getMessageTextContent(message)} isMobile={isMobile} />
+            <PlayButton
+              text={getMessageTextContent(message)}
+              isMobile={isMobile}
+              chatId={chatId}
+              subChatId={subChatId}
+              messageId={message.id}
+              highlightColor={
+                getHarnessChipMeta(
+                  (msgMetadata as AgentMessageMetadata & { harness?: string })?.harness,
+                ).color
+              }
+            />
+          </span>
+          {timestamp && <span className="ml-1 text-[10px] text-muted-foreground">{timestamp}</span>}
         </div>
-      ) : null}
+      )}
 
       {/* Git activity badges - commit/PR pills */}
       {(!isStreaming || !isLastMessage) && (

@@ -19,6 +19,12 @@ interface TextSelectionPopoverProps {
   onFocusInput?: () => void
 }
 
+const copyChipLabel: Record<InlineChatChip["kind"], string> = {
+  snippet: "Copy snippet",
+  path: "Copy path",
+  location: "Copy file location",
+}
+
 export function TextSelectionPopover({
   onAddToContext,
   onQuickComment,
@@ -200,7 +206,7 @@ export function TextSelectionPopover({
     >
       <div className="flex flex-wrap items-center gap-0.5">
         <button type="button" onClick={handleAddToContext} className={buttonClass}>
-          {isChatMessage ? "Add quote to chat" : "Add to context"}
+          {isChatMessage ? "Add to chat" : "Add to context"}
         </button>
         {askInSideChat && (
           <button
@@ -228,7 +234,7 @@ export function TextSelectionPopover({
               }
             }}
           >
-            {chip.isPath ? "Copy full path" : "Copy whole snippet"}
+            {copyChipLabel[chip.kind]}
           </button>
         )}
         {/* Quick comment button shows for diff and tool-edit selections */}

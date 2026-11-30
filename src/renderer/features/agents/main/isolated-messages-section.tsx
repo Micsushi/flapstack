@@ -66,8 +66,8 @@ interface IsolatedMessagesSectionProps {
   stickyTopClass: string
   sandboxSetupError?: string
   onRetrySetup?: () => void
-  onRollback?: (msg: any) => void
-  codexRewind?: { messageIds: string[]; pendingMessageId: string | null }
+  onRecoverRewind?: (msg: any) => void
+  pendingRewindMessageId?: string | null
   onEditLatest?: (msg: any, text: string) => Promise<boolean>
   onFork?: (messageId: string) => void
   // Components passed from parent - must be stable references
@@ -105,8 +105,8 @@ function areSectionPropsEqual(
     prev.stickyTopClass === next.stickyTopClass &&
     prev.sandboxSetupError === next.sandboxSetupError &&
     prev.onRetrySetup === next.onRetrySetup &&
-    prev.onRollback === next.onRollback &&
-    prev.codexRewind === next.codexRewind &&
+    prev.onRecoverRewind === next.onRecoverRewind &&
+    prev.pendingRewindMessageId === next.pendingRewindMessageId &&
     prev.onEditLatest === next.onEditLatest &&
     prev.onFork === next.onFork &&
     prev.UserBubbleComponent === next.UserBubbleComponent &&
@@ -126,8 +126,8 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   stickyTopClass,
   sandboxSetupError,
   onRetrySetup,
-  onRollback,
-  codexRewind,
+  onRecoverRewind,
+  pendingRewindMessageId,
   onEditLatest,
   onFork,
   UserBubbleComponent,
@@ -288,8 +288,8 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
       stickyTopClass={stickyTopClass}
       sandboxSetupError={sandboxSetupError}
       onRetrySetup={onRetrySetup}
-      onRollback={onRollback}
-      codexRewind={codexRewind}
+      onRecoverRewind={onRecoverRewind}
+      pendingRewindMessageId={pendingRewindMessageId}
       onEditLatest={onEditLatest}
       onFork={onFork}
       UserBubbleComponent={UserBubbleComponent}

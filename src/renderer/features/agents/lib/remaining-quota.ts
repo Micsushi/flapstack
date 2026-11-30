@@ -19,8 +19,13 @@ const providers: Partial<Record<string, QuotaProvider>> = {
 const sharedWindows: Record<string, string> = {
   five_hour: "5h",
   seven_day: "7d",
+  monthly_limit: "Monthly",
   total_usage: "Plan",
   credits: "Credits",
+}
+
+export function supportsRemainingQuota(provider: string): boolean {
+  return Boolean(providers[provider])
 }
 
 export type RemainingQuotaWindow = {
@@ -31,17 +36,11 @@ export type RemainingQuotaWindow = {
   resetAt: Date | null
   capturedAt: Date
   stale: boolean
-  severity: "neutral" | "warning" | "critical"
+  severity: "neutral" | "healthy" | "warning" | "critical"
   percentLeft: number | null
 }
 
 export type RemainingQuota = { effective: RemainingQuotaWindow; windows: RemainingQuotaWindow[] }
-
-export const quotaSeverityClass = {
-  neutral: "text-muted-foreground",
-  warning: "text-amber-700 dark:text-amber-300",
-  critical: "text-red-700 dark:text-red-300",
-}
 
 export function useRemainingQuota(enabled: boolean) {
   const options = { enabled, staleTime: 30_000, refetchInterval: 60_000 }
@@ -52,8 +51,35 @@ export function useRemainingQuota(enabled: boolean) {
   const states = trpc.usage.listProviderStates.useQuery(undefined, options)
   const settings = trpc.usage.getSettings.useQuery(undefined, options)
   const now = Math.max(Date.now(), samples.dataUpdatedAt)
-  return (provider: string, model?: string | null) =>
-    selectRemainingQuota(samples.data ?? [], states.data ?? [], settings.data, provider, model, now)
+  return {
+    selectQuota: (provider: string, model?: string | null) =>
+      selectRemainingQuota(
+        samples.data ?? [],
+        states.data ?? [],
+        settings.data,
+        provider,
+        model,
+        now,
+      ),
+    quotaMessage(harness: string): string | null {
+      if (harness === "nanogpt" || harness === "local") return "Usage is tracked per run."
+      const provider = providers[harness]
+      if (!provider || !enabled || settings.isPending || samples.isPending || states.isPending)
+        return null
+      if (settings.data && !settings.data.providers[provider]?.enabled)
+        return "Usage tracking is off."
+      const providerStates = states.data?.filter((state) => state.providerId === provider) ?? []
+      if (
+        providerStates.some(
+          (state) => state.status === "auth-failed" || state.status === "not-logged-in",
+        )
+      )
+        return "Reconnect your account to refresh quota."
+      if (providerStates.length > 0 && providerStates.every((state) => !state.configured))
+        return "Connect an account to see quota."
+      return "Refresh in Usage settings to check current quota."
+    },
+  }
 }
 
 export function selectRemainingQuota(
@@ -135,15 +161,17 @@ export function selectRemainingQuota(
         : percentUsed == null
           ? null
           : Math.max(0, Math.min(100, 100 - percentUsed))
-    const severity = (percentLeft != null ? percentLeft <= 5 : dollars! <= 1)
+    const roundedPercentLeft = percentLeft == null ? null : Math.round(percentLeft * 10) / 10
+    const severity = (roundedPercentLeft != null ? roundedPercentLeft <= 20 : dollars! <= 1)
       ? "critical"
-      : (percentLeft != null ? percentLeft <= 20 : dollars! <= 5)
+      : (roundedPercentLeft != null ? roundedPercentLeft <= 40 : dollars! <= 5)
         ? "warning"
-        : "neutral"
+        : roundedPercentLeft != null
+          ? "healthy"
+          : "neutral"
     windows.set(key || "credits", {
       key: key || "credits",
-      displayValue:
-        dollars == null ? Math.round(percentLeft!) + "% left" : "$" + dollars.toFixed(2) + " left",
+      displayValue: dollars == null ? roundedPercentLeft + "%" : "$" + dollars.toFixed(2),
       scope: scoped ? "model-specific" : "shared-provider",
       windowLabel,
       resetAt: row.resetAt,

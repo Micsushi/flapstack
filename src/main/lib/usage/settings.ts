@@ -100,9 +100,7 @@ const defaultThresholds: UsageAlertThresholds = {
 
 function defaultProviderSettings(): UsageProviderSettings {
   return {
-    // Polling can make network requests and inspect local credentials, so it
-    // stays opt-in.
-    enabled: false,
+    enabled: true,
     cadenceSecondsOverride: null,
     thresholds: { ...defaultThresholds, quotaPercent: [...defaultThresholds.quotaPercent] },
   }
@@ -126,7 +124,7 @@ export const defaultUsageSettings: UsageSettings = {
 // write fail explicitly so unreadable saved settings cannot be replaced by defaults.
 export function getUsageSettings({ strict = false }: { strict?: boolean } = {}): UsageSettings {
   const configPath = getUsageSettingsPath()
-  if (!existsSync(configPath)) return normalizeUsageSettings({})
+  if (!existsSync(configPath)) return normalizeUsageSettings(defaultUsageSettings)
   try {
     const raw = JSON.parse(readFileSync(configPath, "utf8")) as Partial<UsageSettings>
     if (!raw || typeof raw !== "object" || Array.isArray(raw))

@@ -14,6 +14,7 @@ export interface UploadedFile {
   id: string
   filename: string
   url: string
+  storedPath?: string
   isLoading: boolean
   size?: number
   type?: string
@@ -58,54 +59,64 @@ async function fileToBase64(file: File): Promise<string> {
 export function useAgentsFileUpload() {
   const [images, setImages] = useState<UploadedImage[]>([])
   const [files, setFiles] = useState<UploadedFile[]>([])
-  const [isUploading, setIsUploading] = useState(false)
+  const [uploadCount, setUploadCount] = useState(0)
 
-  const handleAddAttachments = useCallback(async (inputFiles: File[]) => {
-    setIsUploading(true)
+  const handleAddAttachments = useCallback(
+    async (inputFiles: File[], persistFiles?: (files: File[]) => Promise<Map<File, string>>) => {
+      setUploadCount((count) => count + 1)
+      try {
+        const storedPaths = await persistFiles?.(inputFiles)
 
-    const imageFiles = inputFiles.filter((f) => f.type.startsWith("image/"))
-    const otherFiles = inputFiles.filter((f) => !f.type.startsWith("image/"))
+        const imageFiles = inputFiles.filter((f) => f.type.startsWith("image/"))
+        const otherFiles = inputFiles.filter((f) => !f.type.startsWith("image/"))
 
-    // Process images with base64 conversion
-    const newImages: UploadedImage[] = await Promise.all(
-      imageFiles.map(async (file) => {
-        const id = crypto.randomUUID()
-        const filename = file.name || `screenshot-${Date.now()}.png`
-        const mediaType = file.type || "image/png"
-        const url = URL.createObjectURL(file)
+        // Process images with base64 conversion
+        const newImages: UploadedImage[] = await Promise.all(
+          imageFiles.map(async (file) => {
+            const id = crypto.randomUUID()
+            const filename = file.name || `screenshot-${Date.now()}.png`
+            const mediaType = file.type || "image/png"
+            const url = URL.createObjectURL(file)
 
-        // Convert to base64 for API
-        let base64Data: string | undefined
-        try {
-          base64Data = await fileToBase64(file)
-        } catch (err) {
-          console.error("[useAgentsFileUpload] Failed to convert image to base64:", err)
-        }
+            // Convert to base64 for API
+            let base64Data: string | undefined
+            try {
+              base64Data = await fileToBase64(file)
+            } catch (err) {
+              console.error("[useAgentsFileUpload] Failed to convert image to base64:", err)
+            }
 
-        return {
-          id,
-          filename,
-          url,
-          base64Data,
-          isLoading: false,
-          mediaType,
-        }
-      }),
-    )
+            return {
+              id,
+              filename,
+              url,
+              base64Data,
+              isLoading: false,
+              mediaType,
+            }
+          }),
+        )
 
-    const newFiles: UploadedFile[] = otherFiles.map((file) => ({
-      id: crypto.randomUUID(),
-      filename: file.name,
-      url: URL.createObjectURL(file),
-      isLoading: false,
-      size: file.size,
-      type: file.type,
-    }))
+        const newFiles: UploadedFile[] = otherFiles
+          .filter((file) => !storedPaths || storedPaths.has(file))
+          .map((file) => ({
+            id: crypto.randomUUID(),
+            filename: file.name,
+            url: URL.createObjectURL(file),
+            storedPath: storedPaths?.get(file),
+            isLoading: false,
+            size: file.size,
+            type: file.type,
+          }))
 
-    setImages((prev) => [...prev, ...newImages])
-    setFiles((prev) => [...prev, ...newFiles])
-    setIsUploading(false)
-  }, [])
+        setImages((prev) => [...prev, ...newImages])
+        setFiles((prev) => [...prev, ...newFiles])
+      } finally {
+        setUploadCount((count) => count - 1)
+      }
+    },
+    [],
+  )
 
   const removeImage = useCallback((id: string) => {
     setImages((prev) => prev.filter((img) => img.id !== id))
@@ -146,7 +157,7 @@ export function useAgentsFileUpload() {
     clearImages,
     clearFiles,
     clearAll,
-    isUploading,
+    isUploading: uploadCount > 0,
     setImagesFromDraft,
     setFilesFromDraft,
   }

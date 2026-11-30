@@ -344,6 +344,7 @@ function createCodeComponent(
 
     if (!inlineChips) return <span className={styles.inlineCode}>{children}</span>
     const path = typeof props.title === "string" ? props.title : undefined
+    const showsPath = looksLikeFilePath(codeContent)
     return (
       <span
         className={cn(
@@ -354,7 +355,7 @@ function createCodeComponent(
         role="button"
         tabIndex={0}
         data-chat-chip={path ?? codeContent}
-        data-chat-path={path || looksLikeFilePath(codeContent) ? "" : undefined}
+        data-chat-path={showsPath ? "path" : path ? "location" : undefined}
       >
         {children}
       </span>

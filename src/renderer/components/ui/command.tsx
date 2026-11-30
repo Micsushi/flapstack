@@ -24,20 +24,24 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>(
   ({ className, shouldFilter, value, onValueChange, children, ...props }, ref) => {
     const [selectedValue, setSelectedValue] = React.useState<string | null>(null)
     const itemsRef = React.useRef<Map<string, HTMLDivElement>>(new Map())
-    const orderedKeysRef = React.useRef<string[]>([])
 
     const registerItem = React.useCallback((value: string, element: HTMLDivElement | null) => {
       if (element) {
         itemsRef.current.set(value, element)
-        // Keep track of order based on registration
-        if (!orderedKeysRef.current.includes(value)) {
-          orderedKeysRef.current.push(value)
-        }
       } else {
         itemsRef.current.delete(value)
-        orderedKeysRef.current = orderedKeysRef.current.filter((k) => k !== value)
       }
     }, [])
+
+    const getOrderedKeys = React.useCallback(
+      () =>
+        [...itemsRef.current]
+          .sort(([, a], [, b]) =>
+            a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? 1 : -1,
+          )
+          .map(([key]) => key),
+      [],
+    )
 
     const getItems = React.useCallback(() => itemsRef.current, [])
 
@@ -50,15 +54,16 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>(
 
     // Reset selection when items change
     React.useEffect(() => {
-      const keys = orderedKeysRef.current
-      if (keys.length > 0 && !keys.includes(selectedValue || "")) {
-        setSelectedValue(keys[0] || null)
+      if (!selectedValue || !itemsRef.current.has(selectedValue)) {
+        const firstKey = getOrderedKeys()[0]
+        if (firstKey) setSelectedValue(firstKey)
       }
     })
 
     const handleKeyDown = React.useCallback(
       (e: React.KeyboardEvent) => {
-        const keys = orderedKeysRef.current
+        if (!["ArrowDown", "ArrowUp", "Enter", "Home", "End"].includes(e.key)) return
+        const keys = getOrderedKeys()
         const currentIndex = selectedValue ? keys.indexOf(selectedValue) : -1
 
         switch (e.key) {
@@ -103,7 +108,7 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>(
             break
         }
       },
-      [selectedValue, onSelect],
+      [selectedValue, onSelect, getOrderedKeys],
     )
 
     const contextValue = React.useMemo(

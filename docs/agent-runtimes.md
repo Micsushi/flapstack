@@ -22,11 +22,12 @@ packaged-app, and cleanup checks passed there. Other operating systems remain
 gated until their package qualification passes. Adapter probes still reject a
 missing login, missing binary, or unsupported version instead of falling back.
 
-With the direct Codex Runtime, **Rewind Codex conversation** on a sent message
-removes that turn and later turns from the same native thread. The action applies
-to conversation history. Use run changes to inspect or restore edits to project
-files. If Flapstack could not confirm a rewind, choose **Check Codex rewind** on
-the same message before sending another turn.
+Choose **Fork from here** in a sent message's options to open a new chat with
+the history through that message. The original chat keeps its full history.
+The fork starts a fresh provider session with the copied history as context when
+you send its next message. Use run changes to inspect or restore edits to project
+files. If a rewind from an earlier version is still pending, choose **Check
+pending rewind** on its message before continuing.
 
 ## Select and continue
 

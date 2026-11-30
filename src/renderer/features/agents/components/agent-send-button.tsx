@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "../../../components/ui/button"
-import { ArrowUp, Loader2 } from "lucide-react"
+import { ArrowUp, Loader2, Play } from "lucide-react"
 import { EnterIcon, IconSpinner, MicrophoneIcon } from "../../../components/ui/icons"
 import { Kbd } from "../../../components/ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
@@ -30,6 +30,7 @@ interface AgentSendButtonProps {
   mode?: AgentMode
   /** Whether input has content (used during streaming to show send-to-queue arrow) */
   hasContent?: boolean
+  showResume?: boolean
   /** Whether to show voice input mode (mic icon when no content) */
   showVoiceInput?: boolean
   /** Whether voice is currently recording */
@@ -135,6 +136,7 @@ export function AgentSendButton({
   ariaLabel,
   mode = "write",
   hasContent = false,
+  showResume = false,
   showVoiceInput = false,
   isRecording = false,
   isTranscribing = false,
@@ -153,6 +155,7 @@ export function AgentSendButton({
   // When streaming AND user has typed content, show arrow to add to queue
   // Otherwise during streaming, show stop button
   const shouldShowQueueArrow = isStreaming && hasContent
+  const isResume = showResume && !isStreaming && !isSubmitting && !hasContent
 
   // Determine the actual click handler based on state
   const handleClick = () => {
@@ -166,7 +169,7 @@ export function AgentSendButton({
   }
 
   // Check if currently in voice mode (showing mic/stop when no content)
-  const isVoiceMode = showVoiceInput && !isStreaming && !hasContent
+  const isVoiceMode = showVoiceInput && !isStreaming && !hasContent && !isResume
 
   // Determine if button should be disabled
   // During streaming with content, enable the button for queue
@@ -191,6 +194,14 @@ export function AgentSendButton({
     }
     if (isSubmitting) {
       return <IconSpinner className="size-4" />
+    }
+    if (isResume) {
+      return (
+        <>
+          <Play aria-hidden="true" className="size-3.5 fill-current" />
+          Resume
+        </>
+      )
     }
     return <ArrowUp className="size-4" />
   }
@@ -239,6 +250,7 @@ export function AgentSendButton({
         </span>
       )
     if (isSubmitting) return "Generating..."
+    if (isResume) return "Resume response"
     return (
       <div className="flex flex-col items-start gap-0.5">
         <div className="flex items-center gap-1">
@@ -274,6 +286,7 @@ export function AgentSendButton({
     if (isStreaming && !hasContent) return "Stop generation"
     if (isStreaming && hasContent) return "Add to queue"
     if (isSubmitting) return "Generating..."
+    if (isResume) return "Resume response"
     return "Send message"
   }
 
@@ -330,7 +343,13 @@ export function AgentSendButton({
       <TooltipTrigger asChild>
         <Button
           size={size}
-          className={`h-7 w-7 rounded-full transition-[background-color,transform,opacity] duration-150 ease-out active:scale-[0.97] flex items-center justify-center ${glowClass || ""} ${modeClass} ${className}`}
+          className={cn(
+            "flex h-7 items-center justify-center rounded-full transition-[background-color,transform,opacity] duration-150 ease-out active:scale-[0.97]",
+            isResume ? "w-auto gap-1.5 px-2.5 text-xs" : "w-7",
+            glowClass,
+            modeClass,
+            className,
+          )}
           disabled={isDisabled || isTranscribing}
           type="button"
           onClick={handleButtonClick}

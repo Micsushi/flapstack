@@ -121,6 +121,13 @@ body:has([data-agents-page]) [data-sonner-toast] {
   display: none !important;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  :is([data-user-message-id], [data-assistant-message-id]):not(:hover, :focus-within)
+    [data-message-toolbar]:not(:has([aria-haspopup="menu"][aria-expanded="true"])) {
+    opacity: 0;
+  }
+}
+
 /* ========================================
    4. TL BACKGROUND (Timeline background)
    ======================================== */

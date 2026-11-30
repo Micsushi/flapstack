@@ -231,11 +231,7 @@ import { FileOpenProvider, MENTION_PREFIXES, type AgentsMentionsEditorHandle } f
 import { ChatSearchBar, chatSearchCurrentMatchAtom, SearchHighlightProvider } from "../search"
 import { agentChatStore } from "../stores/agent-chat-store"
 import { EMPTY_QUEUE, useMessageQueueStore } from "../stores/message-queue-store"
-import {
-  findRollbackTargetSdkUuidForUserIndex,
-  isRollingBackAtom,
-  syncMessagesWithStatusAtom,
-} from "../stores/message-store"
+import { isRollingBackAtom, syncMessagesWithStatusAtom } from "../stores/message-store"
 import { clearSubChatRuntimeCaches } from "../stores/sub-chat-runtime-cleanup"
 import { useStreamingStatusStore } from "../stores/streaming-status-store"
 import {
@@ -2425,28 +2421,38 @@ const ChatViewInner = memo(function ChatViewInner({
 
   const persistAttachments = useCallback(
     async (inputFiles: File[]) => {
+      const storedPaths = new Map<File, string>()
       for (const file of inputFiles) {
         if (file.size > MAX_ATTACHMENT_BYTES) {
           toast.error(`Attachment exceeds the ${MAX_ATTACHMENT_BYTES}-byte size limit`)
           continue
         }
-        const bytes = new Uint8Array(await file.arrayBuffer())
+        const buffer = await file.arrayBuffer().catch(() => null)
+        if (!buffer) {
+          toast.error(`Could not read ${file.name}`)
+          continue
+        }
+        const bytes = new Uint8Array(buffer)
         let binary = ""
         for (let offset = 0; offset < bytes.length; offset += 32_768) {
           binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768))
         }
         const dataBase64 = btoa(binary)
-        attachmentImportMutation.mutate({
-          chatId: parentChatId,
-          taskId: taskId ?? undefined,
-          dataBase64,
-          name: file.name,
-          kind: file.type.startsWith("image/") ? "image" : "file",
-          mimeType: file.type.startsWith("image/")
-            ? file.type
-            : normalizeNonImageAttachmentMimeType(file.type),
-        })
+        const attachment = await attachmentImportMutation
+          .mutateAsync({
+            chatId: parentChatId,
+            taskId: taskId ?? undefined,
+            dataBase64,
+            name: file.name,
+            kind: file.type.startsWith("image/") ? "image" : "file",
+            mimeType: file.type.startsWith("image/")
+              ? file.type
+              : normalizeNonImageAttachmentMimeType(file.type),
+          })
+          .catch(() => null)
+        if (attachment?.storedPath) storedPaths.set(file, attachment.storedPath)
       }
+      return storedPaths
     },
     [attachmentImportMutation, parentChatId, taskId],
   )
@@ -2459,8 +2465,7 @@ const ChatViewInner = memo(function ChatViewInner({
         return false
       })
       if (boundedFiles.length === 0) return
-      await handleAddPreviewAttachments(boundedFiles)
-      await persistAttachments(boundedFiles)
+      await handleAddPreviewAttachments(boundedFiles, persistAttachments)
     },
     [handleAddPreviewAttachments, persistAttachments],
   )
@@ -3659,64 +3664,38 @@ const ChatViewInner = memo(function ChatViewInner({
     { subChatId },
     { enabled: provider === "codex" && !isStreaming, staleTime: 0 },
   )
-  const nativeRewind = codexRewind.data
+  const pendingRewindMessageId = provider === "codex" ? codexRewind.data?.pendingMessageId : null
   const refreshCodexRewind = codexRewind.refetch
   useEffect(() => {
     if (provider === "codex" && !isStreaming) void refreshCodexRewind()
   }, [provider, isStreaming, refreshCodexRewind])
 
-  // Rollback handler - triggered from user message bubble
-  // Finds the last assistant message BEFORE this user message, rolls back to it,
-  // and inserts the user message text into the input for easy re-sending
-  const handleRollback = useCallback(
+  const replaceOrRecoverMessage = useCallback(
     async (
       userMsg: (typeof messages)[0],
-      intent: "rollback" | "edit" = "rollback",
+      intent: "recover-rewind" | "edit",
       editedText?: string,
     ) => {
       if (isRollingBack) {
-        toast.error("Rollback already in progress")
+        toast.error("A message update is already in progress")
         return
       }
       if (isStreaming) {
-        toast.error("Cannot rollback while streaming")
+        toast.error("Wait for the response to finish before updating this message")
         return
       }
 
       // Find the index of this user message
       const userMsgIndex = messages.findIndex((m) => m.id === userMsg.id)
       if (userMsgIndex === -1) {
-        toast.error("Cannot rollback: message not found")
+        toast.error("This message is no longer in the chat")
         return
       }
 
-      const isCodexRewind =
-        intent === "rollback" &&
-        provider === "codex" &&
-        nativeRewind?.messageIds.includes(userMsg.id)
-      const confirmsPending = nativeRewind?.pendingMessageId === userMsg.id
-      const sdkUuid =
-        intent === "rollback" && !isCodexRewind
-          ? findRollbackTargetSdkUuidForUserIndex(
-              userMsgIndex,
-              messages.length,
-              (index) => messages[index] as any,
-            )
-          : null
-
-      if (intent === "rollback" && !isCodexRewind && !sdkUuid) {
-        toast.error("Cannot rollback: this turn is not rollbackable")
+      if (intent === "recover-rewind" && pendingRewindMessageId !== userMsg.id) {
+        toast.error("This message has no pending rewind")
         return
       }
-
-      if (
-        isCodexRewind &&
-        !confirmsPending &&
-        !window.confirm(
-          "Rewind this Codex conversation? This removes the selected turn and everything after it from the conversation history.",
-        )
-      )
-        return
 
       // Extract raw text from user message (includes mention tokens)
       const rawText =
@@ -3859,6 +3838,7 @@ const ChatViewInner = memo(function ChatViewInner({
           id: crypto.randomUUID(),
           filename: part.data.filename || "file",
           url: part.data.url || "",
+          storedPath: part.data.storedPath,
           isLoading: false,
           size: part.data.size,
           type: part.data.mediaType,
@@ -3867,23 +3847,17 @@ const ChatViewInner = memo(function ChatViewInner({
       setIsRollingBack(true)
 
       try {
-        // Single call handles both message truncation and git rollback
         const result =
           intent === "edit"
             ? await trpcClient.chats.editLatestUserMessage.mutate({
                 subChatId,
                 userMessageId: userMsg.id,
               })
-            : isCodexRewind
-              ? await trpcClient.chats.rewindCodexToUserMessage.mutate({
-                  subChatId,
-                  userMessageId: userMsg.id,
-                })
-              : await trpcClient.chats.rollbackToMessage.mutate({
-                  subChatId,
-                  sdkMessageUuid: sdkUuid!,
-                })
-        if (isCodexRewind) void refreshCodexRewind()
+            : await trpcClient.chats.rewindCodexToUserMessage.mutate({
+                subChatId,
+                userMessageId: userMsg.id,
+              })
+        if (intent === "recover-rewind") void refreshCodexRewind()
 
         if (!result.success) {
           toast.error(result.error)
@@ -3957,7 +3931,7 @@ const ChatViewInner = memo(function ChatViewInner({
         }
         editorRef.current?.focus()
       } catch (error) {
-        console.error("[handleRollback] Error:", error)
+        console.error("[replaceOrRecoverMessage] Error:", error)
         if (intent === "edit") {
           const editErrorMessage =
             error instanceof Error ? error.message : "The message could not be edited."
@@ -3965,7 +3939,7 @@ const ChatViewInner = memo(function ChatViewInner({
             description: editErrorMessage,
           })
         } else {
-          toast.error("Failed to rollback")
+          toast.error("Could not confirm the pending rewind")
         }
       } finally {
         setIsRollingBack(false)
@@ -3974,8 +3948,7 @@ const ChatViewInner = memo(function ChatViewInner({
     [
       isRollingBack,
       isStreaming,
-      provider,
-      nativeRewind,
+      pendingRewindMessageId,
       refreshCodexRewind,
       messages,
       setMessages,
@@ -3997,12 +3970,15 @@ const ChatViewInner = memo(function ChatViewInner({
 
   const handleEditLatestMessage = useCallback(
     async (userMsg: (typeof messages)[0], text: string) =>
-      Boolean(await handleRollback(userMsg, "edit", text)),
-    [handleRollback],
+      Boolean(await replaceOrRecoverMessage(userMsg, "edit", text)),
+    [replaceOrRecoverMessage],
+  )
+  const handleRecoverRewind = useCallback(
+    (userMsg: (typeof messages)[0]) => replaceOrRecoverMessage(userMsg, "recover-rewind"),
+    [replaceOrRecoverMessage],
   )
 
-  // Fork handler - creates a new sidebar chat with messages up to this point
-  // Preserves SDK session context by copying .jsonl session files
+  // Creates a new sidebar chat with messages through the selected message.
   const isForkingRef = useRef(false)
   // Keep a ref to messages so the fork callback always has the latest
   // without adding `messages` to the dependency array (which would cause
@@ -4419,11 +4395,19 @@ const ChatViewInner = memo(function ChatViewInner({
       const currentDiffTextContexts = diffTextContextsRef.current
       const currentPastedTexts = pastedTextsRef.current
       const hasImages = currentImages.filter((img) => !img.isLoading && img.url).length > 0
+      const hasFiles = currentFiles.some((file) => !file.isLoading && file.url)
       const hasTextContexts = currentTextContexts.length > 0
       const hasDiffTextContexts = currentDiffTextContexts.length > 0
       const hasPastedTexts = currentPastedTexts.length > 0
 
-      if (!hasText && !hasImages && !hasTextContexts && !hasDiffTextContexts && !hasPastedTexts)
+      if (
+        !hasText &&
+        !hasImages &&
+        !hasFiles &&
+        !hasTextContexts &&
+        !hasDiffTextContexts &&
+        !hasPastedTexts
+      )
         return
 
       const isStreamingNow = isStreamingRef.current
@@ -4572,7 +4556,8 @@ const ChatViewInner = memo(function ChatViewInner({
               type: "data-file" as const,
               data: {
                 url: f.url,
-                mediaType: (f as any).mediaType,
+                storedPath: f.storedPath,
+                mediaType: f.type,
                 filename: f.filename,
                 size: f.size,
               },
@@ -4786,6 +4771,7 @@ const ChatViewInner = memo(function ChatViewInner({
           id: file.id,
           filename: file.filename,
           url: file.url,
+          storedPath: file.storedPath,
           isLoading: false,
           size: file.size,
           type: file.mediaType,
@@ -4841,8 +4827,9 @@ const ChatViewInner = memo(function ChatViewInner({
     const currentImages = imagesRef.current
     const currentFiles = filesRef.current
     const hasImages = currentImages.filter((img) => !img.isLoading && img.url).length > 0
+    const hasFiles = currentFiles.some((file) => !file.isLoading && file.url)
 
-    if (!hasText && !hasImages) return
+    if (!hasText && !hasImages && !hasFiles) return
 
     if (sendInFlightRef.current) return
     if (!useMessageQueueStore.getState().tryAcquireProcessing(subChatId)) return
@@ -4922,6 +4909,7 @@ const ChatViewInner = memo(function ChatViewInner({
             type: "data-file" as const,
             data: {
               url: f.url,
+              storedPath: f.storedPath,
               mediaType: f.type,
               filename: f.filename,
               size: f.size,
@@ -5181,6 +5169,47 @@ const ChatViewInner = memo(function ChatViewInner({
     status,
     retryingRunId: retryingPersistedRunId.current,
   })
+  const canResumeStoppedTurn =
+    Boolean(stoppedPromptId) &&
+    !persistedRunFailed &&
+    !isArchived &&
+    !isRollingBack &&
+    !pendingRewindMessageId &&
+    !isCompacting &&
+    !pendingQuestions &&
+    !isProcessingMessage &&
+    !isCheckingLatestRun &&
+    !isLatestRunActive &&
+    sandboxSetupStatus === "ready"
+  const handleResumeStoppedTurn = useCallback(() => {
+    if (
+      !canResumeStoppedTurn ||
+      chat.status !== "ready" ||
+      latestStoppedChatPromptId(chat.messages) !== stoppedPromptId ||
+      editorRef.current?.getValue().trim() ||
+      imagesRef.current.length ||
+      filesRef.current.length ||
+      textContextsRef.current.length ||
+      diffTextContextsRef.current.length ||
+      pastedTextsRef.current.length
+    )
+      return
+
+    editorRef.current?.focus()
+    clearPendingQuestionCallback()
+    void sendUserMessage("Continue from where you left off.").catch(() =>
+      toast.error("Could not resume this response. Try again."),
+    )
+  }, [
+    canResumeStoppedTurn,
+    chat,
+    stoppedPromptId,
+    textContextsRef,
+    diffTextContextsRef,
+    pastedTextsRef,
+    clearPendingQuestionCallback,
+    sendUserMessage,
+  ])
   const runErrorPresentation = useMemo(
     () =>
       presentRunError(
@@ -5543,47 +5572,13 @@ const ChatViewInner = memo(function ChatViewInner({
                         toolRegistry={AgentToolRegistry}
                         scrollElementRef={chatContainerRef}
                         virtualizerRef={messageVirtualizerRef}
-                        onRollback={handleRollback}
-                        codexRewind={provider === "codex" ? nativeRewind : undefined}
+                        onRecoverRewind={handleRecoverRewind}
+                        pendingRewindMessageId={pendingRewindMessageId}
                         onEditLatest={handleEditLatestMessage}
                         onFork={handleForkFromMessage}
                       />
                     </MessageReplyContext.Provider>
                     {showStreamingCue && <StreamingCue compacting={isCompacting} />}
-                    {stoppedPromptId &&
-                      !persistedRunFailed &&
-                      !isArchived &&
-                      !isRollingBack &&
-                      !isCompacting &&
-                      !pendingQuestions &&
-                      sandboxSetupStatus === "ready" && (
-                        <div className="px-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="px-2.5 text-xs"
-                            disabled={
-                              isProcessingMessage || isCheckingLatestRun || isLatestRunActive
-                            }
-                            onClick={(event) => {
-                              if (
-                                chat.status !== "ready" ||
-                                latestStoppedChatPromptId(chat.messages) !== stoppedPromptId
-                              )
-                                return
-                              if (document.activeElement === event.currentTarget)
-                                editorRef.current?.focus()
-                              clearPendingQuestionCallback()
-                              void sendUserMessage("Continue from where you left off.").catch(() =>
-                                toast.error("Could not resume this response. Try again."),
-                              )
-                            }}
-                          >
-                            Resume
-                          </Button>
-                        </div>
-                      )}
                     {(status === "error" || persistedRunFailed) && (
                       <div
                         role="alert"
@@ -5732,6 +5727,7 @@ const ChatViewInner = memo(function ChatViewInner({
                 editorRef={editorRef}
                 fileInputRef={fileInputRef}
                 onSend={handleSend}
+                onResume={canResumeStoppedTurn ? handleResumeStoppedTurn : undefined}
                 onForceSend={handleForceSend}
                 onStop={handleStop}
                 onCompact={supportsManualCompact ? handleCompact : undefined}

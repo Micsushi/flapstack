@@ -3,7 +3,7 @@
 import { useAtom, useSetAtom } from "jotai"
 import { ChevronDown } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
-import { memo, useEffect, useMemo, useState } from "react"
+import { memo, useMemo, useState } from "react"
 import { Button } from "../../../components/ui/button"
 import { useFileChangeListener } from "../../../lib/hooks/use-file-change-listener"
 import { trpc } from "../../../lib/trpc"
@@ -17,20 +17,6 @@ import {
   type SubChatFileChange,
 } from "../atoms"
 import { getFileIconByExtension } from "../mentions/agents-file-mention"
-
-// Animated dots component that cycles through ., .., ...
-function AnimatedDots() {
-  const [dotCount, setDotCount] = useState(1)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setDotCount((prev) => (prev % 3) + 1)
-    }, 400)
-    return () => clearInterval(interval)
-  }, [])
-
-  return <span className="inline-block w-[1em] text-left">{".".repeat(dotCount)}</span>
-}
 
 interface SubChatStatusCardProps {
   chatId: string // Parent chat ID for per-chat diff sidebar state
@@ -117,19 +103,14 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
     return { additions, deletions, fileCount: uncommittedFiles.length }
   }, [uncommittedFiles])
 
-  // Check if there's expandable content (only files now)
-  const hasExpandableContent = uncommittedFiles.length > 0
-
-  // Don't show if no changed files - only show when there are files to review
-  if (!isBusy && uncommittedFiles.length === 0) {
+  if (uncommittedFiles.length === 0) {
     return null
   }
 
   const handleReview = () => {
     // Set filter to only show files from this sub-chat
     // Use displayPath (relative path) to match git diff paths
-    const filePaths = uncommittedFiles.map((f) => f.displayPath)
-    setFilteredDiffFiles(filePaths.length > 0 ? filePaths : null)
+    setFilteredDiffFiles(uncommittedFiles.map((file) => file.displayPath))
     // Also set subchat ID filter for ChangesPanel - use the prop, not activeSubChatId from store
     setFilteredSubChatId(subChatId)
     setDiffSidebarOpen(true)
@@ -147,74 +128,53 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
       <div
         role="button"
         tabIndex={0}
-        onClick={() => hasExpandableContent && setIsExpanded(!isExpanded)}
+        onClick={() => setIsExpanded(!isExpanded)}
         onKeyDown={(e) => {
-          if (hasExpandableContent && (e.key === "Enter" || e.key === " ")) {
+          if (e.key === "Enter" || e.key === " ") {
             e.preventDefault()
             setIsExpanded(!isExpanded)
           }
         }}
-        aria-expanded={hasExpandableContent ? isExpanded : undefined}
+        aria-expanded={isExpanded}
         aria-label={`${isExpanded ? "Collapse" : "Expand"} status details`}
-        className={cn(
-          "flex items-center justify-between pr-1 pl-3 h-8 transition-colors duration-150 focus:outline-none rounded-sm",
-          hasExpandableContent ? "cursor-pointer hover:bg-muted/50" : "cursor-default",
-        )}
+        className="flex h-8 cursor-pointer items-center justify-between rounded-sm pr-1 pl-3 transition-colors duration-150 hover:bg-muted/50 focus:outline-none"
       >
         <div className="flex items-center gap-2 text-xs flex-1 min-w-0">
-          {/* Expand/Collapse chevron - only show when there are files to expand */}
-          {hasExpandableContent && (
-            <ChevronDown
-              className={cn(
-                "w-4 h-4 text-muted-foreground transition-transform duration-200",
-                !isExpanded && "-rotate-90",
-              )}
-            />
-          )}
+          <ChevronDown
+            className={cn(
+              "w-4 h-4 text-muted-foreground transition-transform duration-200",
+              !isExpanded && "-rotate-90",
+            )}
+          />
 
-          {/* Streaming indicator */}
-          {isBusy && (
-            <span className="text-xs text-muted-foreground">
-              {isCompacting ? "Compacting" : "Generating"}
-              <AnimatedDots />
-            </span>
-          )}
-
-          {/* File count and stats - only show when not streaming */}
-          {!isBusy && (
-            <span className="text-xs text-muted-foreground">
-              {totals.fileCount} {totals.fileCount === 1 ? "file" : "files"}
-              {(totals.additions > 0 || totals.deletions > 0) && (
-                <>
-                  {" "}
-                  <span className="text-green-600 dark:text-green-400">
-                    +{totals.additions}
-                  </span>{" "}
-                  <span className="text-red-600 dark:text-red-400">-{totals.deletions}</span>
-                </>
-              )}
-            </span>
-          )}
+          <span className="text-xs text-muted-foreground">
+            {totals.fileCount} {totals.fileCount === 1 ? "file" : "files"}
+            {(totals.additions > 0 || totals.deletions > 0) && (
+              <>
+                {" "}
+                <span className="text-green-600 dark:text-green-400">+{totals.additions}</span>{" "}
+                <span className="text-red-600 dark:text-red-400">-{totals.deletions}</span>
+              </>
+            )}
+          </span>
         </div>
 
-        {hasExpandableContent && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation()
-              handleReview()
-            }}
-            className="h-6 px-3 text-xs font-medium rounded-md transition-transform duration-150 active:scale-[0.97] shrink-0"
-          >
-            Review
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation()
+            handleReview()
+          }}
+          className="h-6 px-3 text-xs font-medium rounded-md transition-transform duration-150 active:scale-[0.97] shrink-0"
+        >
+          Review
+        </Button>
       </div>
 
       {/* Expanded content - files */}
       <AnimatePresence initial={false}>
-        {isExpanded && hasExpandableContent && (
+        {isExpanded && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}

@@ -23,6 +23,7 @@ export interface DraftFile {
   id: string
   filename: string
   base64Data: string
+  storedPath?: string
   size?: number
   type?: string
 }
@@ -482,6 +483,7 @@ export async function toDraftFile(file: UploadedFile): Promise<DraftFile | null>
       id: file.id,
       filename: file.filename,
       base64Data,
+      storedPath: file.storedPath,
       size: file.size,
       type: file.type,
     }
@@ -586,6 +588,7 @@ export function fromDraftFile(draft: DraftFile): UploadedFile | null {
       id: draft.id,
       filename: draft.filename,
       url,
+      storedPath: draft.storedPath,
       size: draft.size,
       type: draft.type,
       isLoading: false,

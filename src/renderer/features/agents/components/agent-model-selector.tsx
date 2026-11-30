@@ -1,8 +1,18 @@
 "use client"
 
-import { Brain, ChevronRight, Zap } from "lucide-react"
+import { Brain, ChevronRight, GripVertical, Zap } from "lucide-react"
 import { useAtom, useSetAtom } from "jotai"
-import { lazy, Suspense, useCallback, useMemo, useRef, useState, type RefObject } from "react"
+import { atomWithStorage } from "jotai/utils"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type RefObject,
+} from "react"
 import {
   showLegacyModelsAtom,
   agentsLoginModalOpenAtom,
@@ -34,7 +44,8 @@ import { isLegacyPickerModel } from "../../../../shared/model-catalog"
 import type { ContinueWithProvider, HandoffSource } from "./compact-handoff-action"
 import { getHarnessChipMeta } from "../constants"
 import { ProviderChipIcon } from "./provider-chip-icon"
-import { quotaSeverityClass, useRemainingQuota } from "../lib/remaining-quota"
+import { useRemainingQuota } from "../lib/remaining-quota"
+import { AntigravityQuotaNote, QuotaMeter, QuotaWindowList } from "./agent-quota-pill"
 
 const CompactHandoffAction = lazy(() => import("./compact-handoff-action"))
 
@@ -167,6 +178,31 @@ type ModelGroup = {
   id: AgentProviderId
   label: string
   items: FlatModelItem[]
+}
+
+const modelPickerOrderAtom = atomWithStorage<Partial<Record<AgentProviderId, string[]>>>(
+  "preferences:model-picker-order",
+  {},
+  undefined,
+  { getOnInit: true },
+)
+
+function getItemKey(item: FlatModelItem): string {
+  switch (item.type) {
+    case "opencode":
+      return `${item.provider}-${item.model.id}`
+    case "ollama":
+      return `ollama-${item.modelName}`
+    case "custom":
+      return "custom"
+    default:
+      return `${item.type}-${item.model.id}`
+  }
+}
+
+function dropPosition(event: DragEvent<HTMLDivElement>): "before" | "after" {
+  const row = event.currentTarget.getBoundingClientRect()
+  return event.clientY < row.top + row.height / 2 ? "before" : "after"
 }
 
 function ModelTuningPopover({
@@ -406,7 +442,16 @@ export function AgentModelSelector({
 }: AgentModelSelectorProps) {
   const [tuningOpen, setTuningOpen] = useState(false)
   const [showLegacyModels, setShowLegacyModels] = useAtom(showLegacyModelsAtom)
+  const [modelOrder, setModelOrder] = useAtom(modelPickerOrderAtom)
   const [search, setSearch] = useState("")
+  const [draggedModel, setDraggedModel] = useState<{ group: AgentProviderId; key: string } | null>(
+    null,
+  )
+  const [dropTarget, setDropTarget] = useState<{
+    key: string
+    position: "before" | "after"
+  } | null>(null)
+  const [reorderStatus, setReorderStatus] = useState("")
   const setClaudeLoginOpen = useSetAtom(agentsLoginModalOpenAtom)
   const setCodexLoginOpen = useSetAtom(codexLoginModalOpenAtom)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
@@ -417,7 +462,7 @@ export function AgentModelSelector({
     targetModelLabel: string
   } | null>(null)
   const [providerFilter, setProviderFilter] = useState<AgentProviderId | "all" | null>(null)
-  const selectQuota = useRemainingQuota(open)
+  const { selectQuota, quotaMessage } = useRemainingQuota(open)
   const currentFilter = providerFilter ?? selectedAgentId
   const showTuning = selectedAgentId !== "local"
   if (tuningOpen && (open || !showTuning)) setTuningOpen(false)
@@ -502,11 +547,16 @@ export function AgentModelSelector({
     selectedAgentId,
   ])
 
-  // Filter by search
   const filteredGroups = useMemo(() => {
-    const groups = modelGroups.filter(
-      (group) => currentFilter === "all" || group.id === currentFilter,
-    )
+    const groups = modelGroups
+      .filter((group) => currentFilter === "all" || group.id === currentFilter)
+      .map((group) => {
+        const saved = modelOrder?.[group.id]
+        if (!Array.isArray(saved) || !saved.length) return group
+        const rank = new Map(saved.map((key, index) => [key, index]))
+        const position = (item: FlatModelItem) => rank.get(getItemKey(item)) ?? saved.length
+        return { ...group, items: group.items.slice().sort((a, b) => position(a) - position(b)) }
+      })
     const q = search.toLowerCase().trim()
     if (!q) return groups
     return groups
@@ -539,7 +589,12 @@ export function AgentModelSelector({
         }),
       }))
       .filter((group) => group.items.length > 0)
-  }, [modelGroups, search, currentFilter])
+  }, [modelGroups, modelOrder, search, currentFilter])
+
+  function clearModelDrag() {
+    setDraggedModel(null)
+    setDropTarget(null)
+  }
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -547,6 +602,9 @@ export function AgentModelSelector({
       if (!nextOpen) {
         setSearch("")
         setProviderFilter(null)
+        setDraggedModel(null)
+        setDropTarget(null)
+        setReorderStatus("")
       }
     },
     [onOpenChange],
@@ -714,25 +772,35 @@ export function AgentModelSelector({
     return item.model.id
   }
 
-  const getItemKey = (item: FlatModelItem): string => {
-    switch (item.type) {
-      case "claude":
-        return `claude-${item.model.id}`
-      case "codex":
-        return `codex-${item.model.id}`
-      case "antigravity":
-        return `antigravity-${item.model.id}`
-      case "cursor":
-        return `cursor-${item.model.id}`
-      case "opencode":
-        return `${item.provider}-${item.model.id}`
-      case "local":
-        return `local-${item.model.id}`
-      case "ollama":
-        return `ollama-${item.modelName}`
-      case "custom":
-        return "custom"
-    }
+  function moveModel(
+    group: ModelGroup,
+    source: string,
+    target: string,
+    position: "before" | "after",
+  ) {
+    const visible = group.items.map(getItemKey)
+    const from = visible.indexOf(source)
+    const to = visible.indexOf(target)
+    if (from === -1 || to === -1 || from === to) return
+    const destination = to + Number(position === "after") - Number(from < to)
+    if (destination === from) return
+    visible.splice(from, 1)
+    visible.splice(destination, 0, source)
+    const catalog = modelGroups.find(({ id }) => id === group.id)?.items ?? []
+    setModelOrder((previous) => {
+      const saved = previous?.[group.id]
+      const all = [...new Set([...(Array.isArray(saved) ? saved : []), ...catalog.map(getItemKey)])]
+      const visibleKeys = new Set(visible)
+      // Replace only visible positions so search and hidden models keep their order.
+      let next = 0
+      return {
+        ...previous,
+        [group.id]: all.map((key) => (visibleKeys.has(key) ? visible[next++]! : key)),
+      }
+    })
+    setReorderStatus(
+      `${getItemLabel(group.items[from]!)} moved to position ${destination + 1} in the ${group.label} list.`,
+    )
   }
 
   function renderHandoffAction(
@@ -761,11 +829,17 @@ export function AgentModelSelector({
     )
   }
 
+  const usesAccountQuota = (provider: AgentProviderId) =>
+    provider !== "claude-code" || (!claude.isOffline && !claude.hasCustomModelConfig)
   const sharedQuota = (provider: AgentProviderId) =>
-    provider === "claude-code" && (claude.isOffline || claude.hasCustomModelConfig)
-      ? null
-      : selectQuota(provider)
+    usesAccountQuota(provider) ? selectQuota(provider) : null
   const filterQuota = currentFilter === "all" ? null : sharedQuota(currentFilter)
+  const filterQuotaNote =
+    currentFilter === "antigravity" ? (
+      <AntigravityQuotaNote />
+    ) : currentFilter !== "all" && usesAccountQuota(currentFilter) ? (
+      quotaMessage(currentFilter)
+    ) : null
   const showSwitchNotice =
     currentFilter !== "all" && !canSelectProvider(currentFilter) && Boolean(onContinueWithProvider)
   const modelPicker = (
@@ -798,11 +872,14 @@ export function AgentModelSelector({
         )}
       >
         <Command shouldFilter={false} className="min-h-0">
+          <span role="status" className="sr-only">
+            {reorderStatus}
+          </span>
           <CommandList className="min-h-0 max-h-[min(360px,50vh)] overflow-y-auto">
             {filteredGroups.length > 0 ? (
               filteredGroups.map((group) => {
                 const groupMeta = getHarnessChipMeta(group.id)
-                const shared = currentFilter === "all" ? sharedQuota(group.id)?.effective : null
+                const shared = currentFilter === "all" ? sharedQuota(group.id)?.windows : undefined
                 return (
                   <CommandGroup key={group.id} aria-label={group.label}>
                     {currentFilter === "all" && (
@@ -813,19 +890,19 @@ export function AgentModelSelector({
                         />
                         <span className="min-w-0 flex-1 truncate font-medium">{group.label}</span>
                         {shared && (
-                          <span
-                            className={cn(
-                              "shrink-0 tabular-nums",
-                              quotaSeverityClass[shared.severity],
-                            )}
-                          >
-                            {shared.windowLabel} {shared.stale ? "~" : ""}
-                            {shared.displayValue}
+                          <span className="flex flex-wrap justify-end gap-x-2.5 gap-y-1">
+                            {shared.map((window) => (
+                              <QuotaMeter key={window.key} window={window} />
+                            ))}
                           </span>
                         )}
                       </div>
                     )}
-                    {group.items.map((item) => {
+                    {group.items.map((item, index) => {
+                      const itemKey = getItemKey(item)
+                      const canReorder = group.items.length > 1
+                      const canDrop =
+                        draggedModel?.group === group.id && draggedModel.key !== itemKey
                       const selected = isItemSelected(item)
                       const disabled = isItemDisabled(item)
                       const crossProvider =
@@ -837,15 +914,86 @@ export function AgentModelSelector({
                       const modelQuota = quota?.scope === "model-specific" ? quota : null
                       return (
                         <CommandItem
-                          key={getItemKey(item)}
-                          value={getItemKey(item)}
+                          key={itemKey}
+                          value={itemKey}
                           onSelect={() => handleItemClick(item)}
                           disabled={disabled}
+                          onDragOver={(event) => {
+                            if (!canDrop) return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            event.dataTransfer.dropEffect = "move"
+                            const position = dropPosition(event)
+                            setDropTarget((current) =>
+                              current?.key === itemKey && current.position === position
+                                ? current
+                                : { key: itemKey, position },
+                            )
+                          }}
+                          onDragLeave={(event) => {
+                            if (
+                              event.relatedTarget instanceof Node &&
+                              event.currentTarget.contains(event.relatedTarget)
+                            )
+                              return
+                            setDropTarget((current) => (current?.key === itemKey ? null : current))
+                          }}
+                          onDrop={(event) => {
+                            if (!canDrop || !draggedModel) return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            moveModel(group, draggedModel.key, itemKey, dropPosition(event))
+                            clearModelDrag()
+                          }}
                           className={cn(
-                            "gap-2 border border-transparent",
+                            "relative gap-2 border border-transparent",
                             selected && groupMeta.className,
+                            canReorder && disabled && "pointer-events-auto",
                           )}
                         >
+                          {dropTarget?.key === itemKey && (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "pointer-events-none absolute inset-x-1 h-0.5 rounded bg-primary",
+                                dropTarget.position === "before" ? "top-0" : "bottom-0",
+                              )}
+                            />
+                          )}
+                          {canReorder && (
+                            <button
+                              type="button"
+                              draggable
+                              title="Drag to reorder, or use arrow keys"
+                              aria-label={`Reorder ${getItemLabel(item)}`}
+                              aria-keyshortcuts="ArrowUp ArrowDown"
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => {
+                                if (["Enter", " ", "ArrowUp", "ArrowDown"].includes(event.key))
+                                  event.stopPropagation()
+                                if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+                                event.preventDefault()
+                                const up = event.key === "ArrowUp"
+                                const neighbor = group.items[index + (up ? -1 : 1)]
+                                if (neighbor)
+                                  moveModel(
+                                    group,
+                                    itemKey,
+                                    getItemKey(neighbor),
+                                    up ? "before" : "after",
+                                  )
+                              }}
+                              onDragStart={(event) => {
+                                event.dataTransfer.effectAllowed = "move"
+                                event.dataTransfer.setData("application/x-flapstack-model", itemKey)
+                                setDraggedModel({ group: group.id, key: itemKey })
+                              }}
+                              onDragEnd={clearModelDrag}
+                              className="-ml-1 flex size-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline focus-visible:outline-ring active:cursor-grabbing"
+                            >
+                              <GripVertical aria-hidden="true" className="size-3.5" />
+                            </button>
+                          )}
                           <ProviderChipIcon provider={group.id} className="size-3.5 shrink-0" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate" title={getItemLabel(item)}>
@@ -863,17 +1011,7 @@ export function AgentModelSelector({
                                 </span>
                               )}
                           </span>
-                          {modelQuota && (
-                            <span
-                              className={cn(
-                                "shrink-0 rounded border px-1 text-[11px] tabular-nums",
-                                quotaSeverityClass[modelQuota.severity],
-                              )}
-                            >
-                              {modelQuota.stale ? "~" : ""}
-                              {modelQuota.displayValue}
-                            </span>
-                          )}
+                          {modelQuota && <QuotaMeter window={modelQuota} />}
                           {selected && <CheckIcon className="h-4 w-4 shrink-0" />}
                         </CommandItem>
                       )
@@ -951,15 +1089,18 @@ export function AgentModelSelector({
           </CommandList>
 
           <div className="shrink-0">
-            {filterQuota && (
-              <p className="flex flex-wrap gap-x-2 gap-y-0.5 border-t px-2.5 py-1.5 text-xs tabular-nums">
-                {filterQuota.windows.map((window) => (
-                  <span key={window.key} className={quotaSeverityClass[window.severity]}>
-                    {window.windowLabel} {window.stale ? "~" : ""}
-                    {window.displayValue}
-                  </span>
-                ))}
-              </p>
+            {filterQuota ? (
+              <QuotaWindowList
+                windows={filterQuota.windows}
+                showBars
+                className="max-h-[min(8rem,25vh)] border-t px-2.5 py-2 text-xs"
+              />
+            ) : (
+              filterQuotaNote && (
+                <p className="border-t px-2.5 py-2 text-xs text-muted-foreground">
+                  {filterQuotaNote}
+                </p>
+              )
             )}
             {showSwitchNotice && (
               <p className="border-t bg-amber-500/10 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-200">

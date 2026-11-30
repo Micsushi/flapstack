@@ -20,6 +20,7 @@ export interface QueuedImage {
 export interface QueuedFile {
   id: string
   url: string
+  storedPath?: string
   filename: string
   mediaType?: string
   size?: number
@@ -121,6 +122,7 @@ export function buildQueuedMessageParts(item: AgentQueueItem): any[] {
       type: "data-file" as const,
       data: {
         url: file.url,
+        storedPath: file.storedPath,
         mediaType: file.mediaType,
         filename: file.filename,
         size: file.size,
@@ -208,6 +210,7 @@ export function toQueuedFile(file: UploadedFile): QueuedFile {
   return {
     id: file.id,
     url: file.url,
+    storedPath: file.storedPath,
     filename: file.filename,
     mediaType: file.type,
     size: file.size,

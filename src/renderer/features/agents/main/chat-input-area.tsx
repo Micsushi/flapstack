@@ -168,6 +168,7 @@ export interface ChatInputAreaProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>
   // Core callbacks
   onSend: (inputValueOverride?: string, intent?: "queue" | "steer") => void
+  onResume?: () => void
   onForceSend: () => void // Opt+Enter: stop stream and send immediately, bypassing queue
   onStop: () => Promise<void>
   onCompact?: () => void
@@ -269,6 +270,7 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
   // Compare callbacks by identity (they should be memoized in parent)
   if (
     prevProps.onSend !== nextProps.onSend ||
+    prevProps.onResume !== nextProps.onResume ||
     prevProps.onForceSend !== nextProps.onForceSend ||
     prevProps.onStop !== nextProps.onStop ||
     prevProps.onCompact !== nextProps.onCompact ||
@@ -405,6 +407,7 @@ export const ChatInputArea = memo(function ChatInputArea({
   editorRef,
   fileInputRef,
   onSend,
+  onResume,
   onForceSend,
   onStop,
   onCompact,
@@ -1655,10 +1658,11 @@ export const ChatInputArea = memo(function ChatInputArea({
   // Content change handler
   const handleContentChange = useCallback(
     (newHasContent: boolean) => {
-      setHasContent(newHasContent)
-      onInputContentChange?.(newHasContent)
       // Sync the draft text ref for unmount save
       const draft = editorRef.current?.getValue() || ""
+      const hasText = newHasContent && draft.trim().length > 0
+      setHasContent(hasText)
+      onInputContentChange?.(hasText)
       currentDraftTextRef.current = draft
       updateSubChatDraftText(parentChatId, subChatId, draft)
     },
@@ -1749,6 +1753,7 @@ export const ChatInputArea = memo(function ChatInputArea({
     isStreaming && (resolvedRuntime === "codex" || resolvedRuntime === "claude-code")
   const handleEditorSubmit = useCallback(
     async (intent?: "queue") => {
+      if (isUploading) return
       if (modelBlockedReason) {
         toast.error(modelBlockedReason)
         return
@@ -1799,7 +1804,8 @@ export const ChatInputArea = memo(function ChatInputArea({
         images.length > 0 ||
         files.length > 0 ||
         textContexts.length > 0 ||
-        (diffTextContexts?.length ?? 0) > 0
+        (diffTextContexts?.length ?? 0) > 0 ||
+        pastedTexts.length > 0
 
       if (!hasText && !hasAttachments && queueLength > 0 && onSendFromQueue && firstQueueItemId) {
         // Input empty, queue has items - stop stream and send from queue
@@ -1814,10 +1820,12 @@ export const ChatInputArea = memo(function ChatInputArea({
     },
     [
       editorRef,
+      isUploading,
       images,
       files,
       textContexts,
       diffTextContexts,
+      pastedTexts,
       queueLength,
       onSendFromQueue,
       firstQueueItemId,
@@ -2145,8 +2153,17 @@ export const ChatInputArea = memo(function ChatInputArea({
     images.length > 0 ||
     files.length > 0 ||
     textContexts.length > 0 ||
-    (diffTextContexts?.length ?? 0) > 0
+    (diffTextContexts?.length ?? 0) > 0 ||
+    pastedTexts.length > 0
   const sendButtonShowsStop = isStreaming && !hasComposerContent
+  const sendButtonShowsResume =
+    Boolean(onResume) &&
+    !hasComposerContent &&
+    queueLength === 0 &&
+    !isUploading &&
+    !isVoiceRecording &&
+    !isVoiceStarting &&
+    !isTranscribing
 
   const composerSettingLabels = [
     "Runtime",
@@ -2339,7 +2356,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                   onContentChange={handleContentChange}
                   onSubmit={onSubmitWithQuestionAnswer || handleEditorSubmit}
                   onQueueSubmit={isStreaming ? () => void handleEditorSubmit("queue") : undefined}
-                  onForceSubmit={onForceSend}
+                  onForceSubmit={isUploading ? undefined : onForceSend}
                   onShiftTab={toggleMode}
                   onHistoryNavigate={handleHistoryNavigate}
                   placeholder={
@@ -2987,8 +3004,9 @@ export const ChatInputArea = memo(function ChatInputArea({
                       <AgentSendButton
                         isStreaming={isStreaming}
                         isSubmitting={false}
+                        showResume={sendButtonShowsResume}
                         disabled={
-                          (!hasComposerContent && queueLength === 0) ||
+                          (!hasComposerContent && queueLength === 0 && !sendButtonShowsResume) ||
                           isUploading ||
                           localModelMissing ||
                           Boolean(modelBlockedReason) ||
@@ -2997,14 +3015,9 @@ export const ChatInputArea = memo(function ChatInputArea({
                         }
                         hasContent={hasComposerContent}
                         onClick={() => {
-                          if (
-                            !hasContent &&
-                            images.length === 0 &&
-                            files.length === 0 &&
-                            queueLength > 0 &&
-                            onSendFromQueue &&
-                            firstQueueItemId
-                          ) {
+                          if (sendButtonShowsResume) {
+                            onResume?.()
+                          } else if (!hasComposerContent && onSendFromQueue && firstQueueItemId) {
                             onSendFromQueue(firstQueueItemId)
                           } else {
                             void handleEditorSubmit()

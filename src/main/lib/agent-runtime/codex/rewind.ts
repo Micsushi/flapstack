@@ -232,13 +232,15 @@ function openRewindClient() {
 
 export async function rewindCodexToUserMessage(
   db: Database.Database,
-  input: { subChatId: string; userMessageId: string },
+  input: { subChatId: string; userMessageId: string; recoveryOnly?: boolean },
   createClient: () => CodexProtocolClient = openRewindClient,
 ) {
   return withSubChatRewindGuard(input.subChatId, async () => {
     const { subChatId, userMessageId } = input
     const sub = readSubChat(db, subChatId)
     if (!sub?.session_id) throw new Error("This conversation has no native Codex history.")
+    if (input.recoveryOnly && !sub.codex_rewind_intent)
+      throw new Error("This conversation has no pending Codex rewind.")
     const threadId = sub.session_id
     const assertExclusiveThread = () => {
       if (isThreadShared(db, subChatId, threadId))
