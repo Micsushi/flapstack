@@ -81,7 +81,7 @@ export function ChatWorkers({
               <button
                 type="button"
                 className="text-sm underline"
-                onClick={() => setBefore(local.data.before ?? undefined)}
+                onClick={() => setBefore(local.data?.before ?? undefined)}
               >
                 Older messages
               </button>
