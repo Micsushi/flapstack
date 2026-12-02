@@ -1,3 +1,11 @@
+import { once } from "node:events"
+import WebSocket, { WebSocketServer } from "ws"
+import { RemoteComputerClient } from "../src/main/lib/mobile-client/service"
+import type { RemoteIdentity } from "../src/main/lib/mobile-client/identity"
+import {
+  mobilePairingRequestSchema,
+  mobileChallengeProofSchema,
+} from "../src/shared/mobile-control"
 import Database from "better-sqlite3"
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 import { resolve } from "node:path"
@@ -81,6 +89,158 @@ afterEach(() => {
 })
 
 describe("mobile-events", () => {
+  it("pairs a desktop client, reads a scoped chat, dispatches on the host and rejects revoked access", async () => {
+    const server = new WebSocketServer({ port: 0, host: "127.0.0.1" })
+    await once(server, "listening")
+    const address = server.address()
+    if (!address || typeof address === "string") throw new Error("Missing test endpoint")
+    let identity: RemoteIdentity | null = null
+    const client = new RemoteComputerClient(
+      {
+        load: () => identity,
+        save: (value) => {
+          identity = value
+          return "encrypted"
+        },
+      },
+      () => ({
+        close: () => {},
+        post: async (path, body) => {
+          if (path === "/mobile/v1/pair")
+            return pairing.pairDevice(mobilePairingRequestSchema.parse(body))
+          if (path === "/mobile/v1/challenge")
+            return pairing.createChallenge((body as { deviceId: string }).deviceId)
+          return pairing.authenticateChallenge(mobileChallengeProofSchema.parse(body))
+        },
+        socket: () => new WebSocket("ws://127.0.0.1:" + address.port),
+      }),
+      () => 0,
+    )
+    const sendChat = vi.fn(() => true)
+    const createChat = vi.fn(() => true)
+    events.stop()
+    events = new MobileEventService({
+      database,
+      pairing,
+      grants,
+      connections,
+      now: () => now,
+      readConversation: () => ({
+        chatId: "chat-1",
+        subChatId: "conversation-1",
+        conversations: [{ id: "conversation-1", name: "Design" }],
+        messages: [{ id: "m1", role: "assistant", text: "Host result" }],
+        pageBefore: null,
+        before: null,
+        status: "idle",
+      }),
+      actions: new MobileActionService({
+        database,
+        pairing,
+        bridgeEnabled: () => true,
+        now: () => now,
+        dispatch: {
+          createChat,
+          sendChat,
+          answerClarification: vi.fn(),
+          controlRun: vi.fn(),
+          steerRun: vi.fn(),
+          controlOrchestration: vi.fn(),
+          controlAutomation: vi.fn(),
+          decideApproval: vi.fn(),
+        },
+      }),
+    })
+    server.on("connection", (socket) => {
+      events.handleWebSocket({
+        id: "socket-" + ++eventId,
+        remoteAddress: "192.168.50.99",
+        send: (data) => {
+          socket.send(data)
+          return true
+        },
+        close: (code, reason) => socket.close(code, reason),
+        onMessage: (listener) => {
+          const read = (data: WebSocket.RawData) => listener(Buffer.from(data as Buffer))
+          socket.on("message", read)
+          return () => socket.off("message", read)
+        },
+        onClose: (listener) => {
+          socket.on("close", listener)
+          return () => socket.off("close", listener)
+        },
+      })
+    })
+    try {
+      const offer = pairing.createPairingOffer({
+        endpoint: "https://192.168.50.24:4317",
+        certificateFingerprint: fingerprint,
+      })
+      const paired = await client.pair({
+        offer,
+        label: "SD",
+        confirmedEndpoint: offer.endpoint,
+        confirmedFingerprint: fingerprint,
+      })
+      const scoped = await grants.createGrant(paired.host!.deviceId, {
+        authority: ["control", "respond"],
+        capabilities: ["chat.create", "chat.send"],
+        resources: [{ kind: "project", id: "project-1" }],
+      })
+      const { connectionId } = await client.connect(scoped.grantId)
+      await vi.waitFor(() => expect(client.status().current).toBe(true))
+      const snapshot = client.status().snapshot!
+      const target = (id: string) => ({
+        connectionId,
+        scopeVersion: snapshot.scopeVersion,
+        targetId: id,
+        targetVersion: snapshot.items.find((item) => item.id === id)!.version,
+        confirmed: true as const,
+      })
+      expect(await client.conversation({ connectionId, chatId: "chat-1" })).toMatchObject({
+        messages: [{ text: "Host result" }],
+      })
+      await expect(client.conversation({ connectionId, chatId: "chat-2" })).rejects.toThrow()
+      const first = client.chat({
+        ...target("project-1"),
+        action: { type: "chat.create", harness: "codex", message: "Start here" },
+      })
+      expect(() =>
+        client.chat({
+          ...target("project-1"),
+          action: { type: "chat.create", harness: "codex", message: "Duplicate" },
+        }),
+      ).toThrow()
+      await vi.waitFor(() => expect(client.status().receipt?.status).toBe("completed"))
+      expect(createChat).toHaveBeenCalledExactlyOnceWith(
+        "project-1",
+        first.pending!.commandId,
+        "Start here",
+        "codex",
+      )
+      const follow = client.chat({
+        ...target("chat-1"),
+        action: { type: "chat.send", subChatId: "conversation-1", message: "Follow up" },
+      })
+      await vi.waitFor(() => expect(client.status().receipt?.status).toBe("completed"))
+      expect(sendChat).toHaveBeenCalledTimes(1)
+      expect(sendChat.mock.calls[0]).toEqual(
+        expect.arrayContaining([
+          "chat-1",
+          "conversation-1",
+          follow.pending!.commandId,
+          "Follow up",
+        ]),
+      )
+      await pairing.revokeDevice(paired.host!.deviceId, "device-lost")
+      await vi.waitFor(() => expect(client.status().current).toBe(false))
+      await expect(client.conversation({ connectionId, chatId: "chat-1" })).rejects.toThrow()
+    } finally {
+      client.disconnect()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
   it("reads conversations only inside the authenticated grant and rechecks revocation", () => {
     const readConversation = vi.fn(() => ({ messages: [] }))
     events.stop()

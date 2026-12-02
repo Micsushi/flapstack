@@ -67,6 +67,7 @@ const launchInputSchema = resolveInputSchema.extend({
   preparedAtMs: z.number().int().nonnegative().optional(),
   runId: z.string().trim().min(1).max(512),
   prompt: z.string().min(1).max(2_000_000),
+  codexSummaryStyle: z.enum(["concise", "detailed"]).optional(),
   codexThreadVisibility: z.enum(CODEX_THREAD_VISIBILITIES).default("hidden"),
   promptMessageId: z.string().trim().min(1).max(512).optional(),
   vaultContextGraphSelection: vaultContextGraphSelectionSchema.optional(),

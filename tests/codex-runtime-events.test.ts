@@ -5,6 +5,39 @@ import {
 } from "../src/main/lib/agent-runtime/codex/events"
 
 describe("direct Codex Runtime event mapping", () => {
+  it("keeps each worker in a batch and its individual result under the parent", () => {
+    const events = mapCodexNotification({
+      method: "item/completed",
+      params: {
+        threadId: "parent",
+        turnId: "turn",
+        item: {
+          type: "collabAgentToolCall",
+          id: "call",
+          tool: "wait",
+          status: "completed",
+          receiverThreadIds: ["first", "second"],
+          agentsStates: {
+            first: { status: "completed", message: "First assignment finished" },
+            second: { status: "errored", message: "Second assignment failed" },
+          },
+        },
+      },
+    })
+    expect(events).toMatchObject([
+      {
+        kind: "subagent",
+        providerThreadId: "parent",
+        payload: { agentId: "first", state: "completed", message: "First assignment finished" },
+      },
+      {
+        kind: "subagent",
+        providerThreadId: "parent",
+        payload: { agentId: "second", state: "errored", message: "Second assignment failed" },
+      },
+    ])
+  })
+
   it("fails closed on unknown execution and permission semantics", () => {
     expect(() =>
       mapCodexNotification({ method: "turn/futureExecution", params: { threadId: "thread-1" } }),

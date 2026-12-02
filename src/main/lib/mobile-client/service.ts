@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto"
 import { performance } from "node:perf_hooks"
 import WebSocket from "ws"
+import { z } from "zod"
 import {
   mobilePairingOfferSchema,
   mobilePairingResultSchema,
@@ -11,6 +12,8 @@ import {
   parseMobileEventEnvelope,
   evaluateMobileEventCursor,
   mobileControlLimits,
+  mobileCommandActionSchema,
+  type remoteChatAction,
   type MobileSessionCredential,
   type MobileSnapshotEnvelope,
 } from "../../../shared/mobile-control"
@@ -19,8 +22,35 @@ import { RemoteTransport, remoteEndpoint } from "./transport"
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex")
 const nonce = () => randomBytes(32).toString("base64url")
-type IdentityStore = { load(): RemoteIdentity | null; save(identity: RemoteIdentity): "encrypted" }
+type ClientTransport = Pick<RemoteTransport, "post" | "socket" | "close">
+type IdentityStore = {
+  all?(): RemoteIdentity[]
+  load(): RemoteIdentity | null
+  save(identity: RemoteIdentity): "encrypted"
+}
+const conversationPage = z.object({
+  chatId: z.string(),
+  subChatId: z.string(),
+  conversations: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+  messages: z
+    .array(
+      z.object({ id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(8000) }),
+    )
+    .max(10),
+  status: z.string(),
+  before: z.number().int().nonnegative().nullable(),
+  pageBefore: z.number().nullable(),
+})
+type ConversationPage = z.infer<typeof conversationPage>
+type Target = {
+  connectionId: string
+  scopeVersion: number
+  targetId: string
+  targetVersion: number
+  confirmed: true
+}
 type Receipt = {
+  action: string
   commandId: string
   host: string
   targetId: string
@@ -30,28 +60,56 @@ type Receipt = {
 
 export class RemoteComputerClient {
   private identity: RemoteIdentity | null = null
-  private transport: RemoteTransport | null = null
+  private transport: ClientTransport | null = null
   private socket: WebSocket | null = null
   private epoch = 0
   private session: MobileSessionCredential | null = null
   private clock: { server: number; monotonic: number } | null = null
   private snapshot: MobileSnapshotEnvelope | null = null
   private ready = false
+  private refreshing = false
+  private partialSnapshot: MobileSnapshotEnvelope | null = null
+  private refreshTimer?: ReturnType<typeof setInterval>
   private grant = ""
   private connectionId = ""
   private pending: Receipt | null = null
   private pendingExpiresAt = 0
   private receipt: Receipt | null = null
+  private readers = new Set<(page: ConversationPage | null) => void>()
   private sentTargets = new Set<string>()
   private error: string | null = null
   private busy = false
   constructor(
     private readonly store: IdentityStore,
-    private readonly createTransport = (endpoint: string, pin: string) =>
-      new RemoteTransport(endpoint, pin),
+    private readonly createTransport: (endpoint: string, pin: string) => ClientTransport = (
+      endpoint,
+      pin,
+    ) => new RemoteTransport(endpoint, pin),
     private readonly monotonic = () => performance.now(),
   ) {}
 
+  hosts() {
+    return (this.store.all?.() ?? []).map(({ fingerprint, label, endpoint }) => ({
+      fingerprint,
+      label,
+      endpoint,
+    }))
+  }
+  selectHost(fingerprint: string) {
+    if (this.busy || this.status().pending)
+      throw new Error("Wait for the current operation to finish before changing computers.")
+    const host = this.store.all?.().find((item) => item.fingerprint === fingerprint)
+    if (!host) throw new Error("This paired computer is unavailable.")
+    this.store.save(host)
+    this.disconnect()
+    this.identity = host
+    this.snapshot = null
+    this.receipt = null
+    this.error = null
+    this.connectionId = ""
+    this.grant = ""
+    return this.status()
+  }
   status() {
     this.identity ??= this.store.load()
     const now = this.now()
@@ -92,6 +150,10 @@ export class RemoteComputerClient {
   }
   disconnect() {
     this.epoch++
+    clearInterval(this.refreshTimer)
+    this.refreshing = false
+    this.partialSnapshot = null
+    for (const reader of this.readers) reader(null)
     this.busy = false
     this.ready = false
     this.clock = null
@@ -244,6 +306,11 @@ export class RemoteComputerClient {
         identity,
       )
       const socket = (this.socket = transport.socket())
+      this.refreshTimer = setInterval(() => {
+        const now = this.now()
+        if (now !== null && this.snapshot && now >= this.snapshot.freshUntil - 10_000)
+          this.refreshSnapshot()
+      }, 5_000)
       socket.on("open", () => {
         if (epoch === this.epoch)
           socket.send(
@@ -281,30 +348,59 @@ export class RemoteComputerClient {
     }
   }
   private receive(value: unknown) {
+    if (
+      value &&
+      typeof value === "object" &&
+      "kind" in value &&
+      value.kind === "conversation" &&
+      "conversation" in value
+    ) {
+      const page = conversationPage.parse(value.conversation)
+      if (
+        this.status().current &&
+        this.snapshot?.items.some((item) => item.kind === "chat" && item.id === page.chatId)
+      ) {
+        for (const reader of this.readers) reader(page)
+      }
+      return
+    }
     const snapshot = parseMobileSnapshotEnvelope(value)
     if (snapshot.ok) {
       const next = snapshot.value
-      if (this.ready) throw new Error("Unexpected replacement snapshot")
-      if (this.snapshot) {
+      if (this.ready && !this.refreshing) throw new Error("Unexpected replacement snapshot")
+      if (
+        this.ready &&
+        this.snapshot &&
+        (this.snapshot.scopeVersion !== next.scopeVersion || next.sequence < this.snapshot.sequence)
+      )
+        throw new Error("Remote authority or event cursor changed")
+      if (this.partialSnapshot) {
+        const partial = this.partialSnapshot
         if (
-          next.snapshotId !== this.snapshot.snapshotId ||
-          next.scopeVersion !== this.snapshot.scopeVersion ||
-          next.sequence !== this.snapshot.sequence
+          next.snapshotId !== partial.snapshotId ||
+          next.scopeVersion !== partial.scopeVersion ||
+          next.sequence !== partial.sequence
         )
           throw new Error("Snapshot pages changed")
-        next.items = [...this.snapshot.items, ...next.items]
+        next.items = [...partial.items, ...next.items]
       }
       if (
         next.items.length > mobileControlLimits.snapshotItems ||
-        new Set(next.items.map((item) => item.kind + item.id)).size !== next.items.length
+        new Set(next.items.map((item) => JSON.stringify([item.kind, item.id]))).size !==
+          next.items.length
       )
         throw new Error("Invalid snapshot size or duplicate")
-      this.snapshot = next
-      if (next.nextCursor)
+      if (next.nextCursor) {
+        this.partialSnapshot = next
         this.socket!.send(
           JSON.stringify({ protocolVersion: 1, kind: "snapshot.page", cursor: next.nextCursor }),
         )
-      else this.ready = true
+      } else {
+        this.partialSnapshot = null
+        this.snapshot = next
+        this.refreshing = false
+        this.ready = true
+      }
       return
     }
     const parsed = parseMobileEventEnvelope(value)
@@ -332,10 +428,11 @@ export class RemoteComputerClient {
     else if (
       payload.type === "action.result" &&
       this.pending?.commandId === payload.commandId &&
-      payload.action === "clarification.answer"
+      payload.action === this.pending.action
     ) {
       this.receipt = { ...this.pending, status: payload.status, summary: payload.summary }
       this.pending = null
+      if (payload.status === "completed" && payload.action === "chat.create") this.refreshSnapshot()
     }
     this.snapshot.freshUntil = Math.min(
       (this.now() ?? 0) + mobileControlLimits.snapshotFreshnessMs,
@@ -350,15 +447,7 @@ export class RemoteComputerClient {
     answers: Record<string, string[]>
     confirmed: true
   }) {
-    const state = this.status()
-    if (
-      !state.current ||
-      input.connectionId !== this.connectionId ||
-      input.confirmed !== true ||
-      this.pending ||
-      input.scopeVersion !== this.snapshot?.scopeVersion
-    )
-      throw new Error("Remote state is stale or changed. Reconnect and review the exact target.")
+    this.checkTarget(input)
     const target = this.snapshot!.items.find(
       (item) => item.kind === "agent-input" && item.id === input.targetId,
     )
@@ -379,6 +468,101 @@ export class RemoteComputerClient {
       if (!question.allowCustom && values.some((value) => !question.options.includes(value)))
         throw new Error(`Choose an offered answer for ${question.question}`)
     }
+    const result = this.send(input, "agent-input", {
+      type: "clarification.answer",
+      requestId: target.id,
+      answers: input.answers,
+    })
+    this.sentTargets.add(key)
+    return result
+  }
+
+  async conversation(input: {
+    connectionId: string
+    chatId: string
+    subChatId?: string
+    before?: number
+  }) {
+    if (
+      input.connectionId !== this.connectionId ||
+      !this.status().current ||
+      !this.snapshot?.items.some((item) => item.kind === "chat" && item.id === input.chatId)
+    )
+      throw new Error("This remote chat is no longer available.")
+    return new Promise<ConversationPage>((resolve, reject) => {
+      const finish = (page: ConversationPage | null) => {
+        if (
+          page &&
+          (page.chatId !== input.chatId ||
+            (input.subChatId && page.subChatId !== input.subChatId) ||
+            page.pageBefore !== (input.before ?? null))
+        )
+          return
+        clearTimeout(timer)
+        this.readers.delete(finish)
+        if (page) resolve(page)
+        else reject(new Error("Remote chat unavailable. Reconnect and try again."))
+      }
+      const timer = setTimeout(() => finish(null), 8000)
+      this.readers.add(finish)
+      this.socket!.send(
+        JSON.stringify({
+          kind: "conversation.read",
+          chatId: input.chatId,
+          subChatId: input.subChatId,
+          before: input.before,
+        }),
+        (error) => {
+          if (error) finish(null)
+        },
+      )
+    })
+  }
+
+  chat(input: Target & { action: z.infer<typeof remoteChatAction> }) {
+    this.checkTarget(input)
+    const kind = input.action.type === "chat.create" ? "project" : "chat"
+    if (
+      !this.snapshot!.items.some(
+        (item) =>
+          item.kind === kind && item.id === input.targetId && item.version === input.targetVersion,
+      ) ||
+      (this.snapshot!.capabilities && !this.snapshot!.capabilities.includes(input.action.type))
+    )
+      throw new Error("The host does not grant this chat action on the selected target.")
+    return this.send(input, kind, input.action)
+  }
+
+  private refreshSnapshot() {
+    if (
+      !this.ready ||
+      this.refreshing ||
+      this.pending ||
+      this.socket?.readyState !== WebSocket.OPEN
+    )
+      return
+    this.refreshing = true
+    this.socket.send(JSON.stringify({ kind: "snapshot.refresh" }))
+  }
+
+  private checkTarget(input: Target) {
+    const state = this.status()
+    if (
+      !state.current ||
+      input.connectionId !== this.connectionId ||
+      input.confirmed !== true ||
+      this.pending ||
+      this.partialSnapshot ||
+      input.scopeVersion !== this.snapshot?.scopeVersion
+    )
+      throw new Error("Remote state is stale or changed. Reconnect and review the exact target.")
+  }
+
+  private send(
+    input: Target,
+    kind: "agent-input" | "chat" | "project",
+    action: z.infer<typeof mobileCommandActionSchema>,
+  ) {
     const now = this.now()!
     const command = mobileCommandEnvelopeSchema.parse({
       protocolVersion: 1,
@@ -392,21 +576,21 @@ export class RemoteComputerClient {
       expiresAt: now + 30_000,
       scopeVersion: this.snapshot!.scopeVersion,
       deviceConfirmedAt: now,
-      target: { kind: "agent-input", id: target.id, version: target.version },
-      action: { type: "clarification.answer", requestId: target.id, answers: input.answers },
+      target: { kind, id: input.targetId, version: input.targetVersion },
+      action,
     })
-    this.sentTargets.add(key)
     this.pending = {
+      action: action.type,
       commandId: command.commandId,
       host: this.identity!.endpoint,
-      targetId: target.id,
+      targetId: input.targetId,
       status: "pending",
     }
     this.receipt = null
     this.pendingExpiresAt = command.expiresAt
     this.socket!.send(JSON.stringify(command), (error) => {
       if (error && input.connectionId === this.connectionId)
-        this.fail("Answer delivery is unknown. Check the host before trying again.")
+        this.fail("Command delivery is unknown. Check the host before trying again.")
     })
     return this.status()
   }

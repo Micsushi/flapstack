@@ -3,7 +3,7 @@ export const FLAPSTACK_MCP_INSTRUCTIONS = [
   "When the user only asks to create a chat, leave it empty and briefly confirm its actual location in this conversation. If they also want a first message and its content is unclear, ask what to send. A short greeting is enough when they request a greeting or leave the wording to you.",
   "To create a chat and send a first message, set the requested or current harness in create_chat and use launch_run with the returned chat ID and the requested message. Report the launch state returned by the tool.",
   "When the user asks to delegate, coordinate, or run work in a subagent, use these tools without requiring the user to say MCP.",
-  "Use spawn_thread for a child on the same or another harness. Call list_models for available providers, models and reasoning efforts.",
+  "For authorized subtasks in the current workspace, prefer native worker tools when they support the requested provider, model, effort and permissions. Give each worker its objective, relevant files, allowed changes and the result to return to the parent. Use spawn_thread for an explicitly separate chat or a child requiring another harness or checkout. Call list_models to verify requested models and effort. Report unavailable combinations to the user.",
   "Coordinated services are available only when their tools are exposed.",
   "If a tool is not listed, call tool_search with its name or purpose, then refresh the tool list to get its schema.",
   "If read_git_diff returns a pending handle, poll dispatch_status to collect it.",

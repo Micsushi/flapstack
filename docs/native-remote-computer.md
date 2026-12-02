@@ -25,10 +25,12 @@ connection ends without a receipt, check the host before resubmitting: the clien
 does not replay uncertain commands. Revoke the device or its grant on the host
 to remove its access.
 
-This client currently supports scoped viewing and clarification answers. It does
-not expose arbitrary remote commands, new remote chats, or a full remote coding
-workspace. Fixture and owned TLS tests cover the protocol boundaries; physical
-Mac/Windows pairing, reconnect and revocation still require a two-computer check.
+Open Remote workspaces from the project picker, or use the remote computer section in Settings. Pair additional hosts using Pair another computer. Use the Computer selector to switch hosts, then connect with a grant from the selected host. After connecting, choose a granted project under Workspace on the remote computer.
+Choose New chat and an agent, or open an existing chat and conversation. Send to
+the named host starts work in its workspace. Results appear in the host
+transcript. A view-only grant permits reading. Chat creation and follow-ups use
+the same host capabilities and command receipts as the phone client. An uncertain
+delivery requires checking the host conversation before sending again.
 
 Pairing fields remain fixed while the request is pending. A rejected request
 keeps the link and label so you can correct them; successful pairing clears the

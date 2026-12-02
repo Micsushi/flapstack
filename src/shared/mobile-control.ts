@@ -737,7 +737,7 @@ const steerRunActionSchema = z
   .object({ type: z.literal("run.steer"), message: boundedText(10_000) })
   .strict()
 
-export const mobileCommandActionSchema = z.discriminatedUnion("type", [
+export const remoteChatAction = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("chat.create"),
@@ -760,6 +760,10 @@ export const mobileCommandActionSchema = z.discriminatedUnion("type", [
       subChatId: identifierSchema,
     })
     .strict(),
+])
+
+export const mobileCommandActionSchema = z.discriminatedUnion("type", [
+  ...remoteChatAction.options,
   clarificationAnswerActionSchema,
   steerRunActionSchema,
   targetOnlyAction("run.pause"),

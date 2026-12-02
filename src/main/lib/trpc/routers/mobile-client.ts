@@ -1,12 +1,16 @@
 import { z } from "zod"
 import { publicProcedure, router } from "../index"
-import { mobilePairingOfferSchema } from "../../../../shared/mobile-control"
+import { mobilePairingOfferSchema, remoteChatAction } from "../../../../shared/mobile-control"
 import { RemoteComputerClient } from "../../mobile-client/service"
 import { RemoteIdentityStore } from "../../mobile-client/identity"
 
 let instance: RemoteComputerClient | undefined
 const client = () => (instance ??= new RemoteComputerClient(new RemoteIdentityStore()))
 export const mobileClientRouter = router({
+  hosts: publicProcedure.query(() => client().hosts()),
+  selectHost: publicProcedure
+    .input(z.object({ fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/) }))
+    .mutation(({ input }) => client().selectHost(input.fingerprint)),
   status: publicProcedure.query(() => client().status()),
   pair: publicProcedure
     .input(
@@ -24,6 +28,32 @@ export const mobileClientRouter = router({
     .input(z.object({ grantId: z.string().trim().min(1).max(200) }).strict())
     .mutation(({ input }) => client().connect(input.grantId)),
   disconnect: publicProcedure.mutation(() => client().disconnect()),
+  conversation: publicProcedure
+    .input(
+      z
+        .object({
+          connectionId: z.string().uuid(),
+          chatId: z.string().min(1).max(200),
+          subChatId: z.string().min(1).max(200).optional(),
+          before: z.number().int().nonnegative().optional(),
+        })
+        .strict(),
+    )
+    .query(({ input }) => client().conversation(input)),
+  chat: publicProcedure
+    .input(
+      z
+        .object({
+          connectionId: z.string().uuid(),
+          scopeVersion: z.number().int().positive(),
+          targetId: z.string().min(1).max(200),
+          targetVersion: z.number().int().positive(),
+          confirmed: z.literal(true),
+          action: remoteChatAction,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) => client().chat(input)),
   answer: publicProcedure
     .input(
       z

@@ -63,22 +63,15 @@ function executable() {
 const catalog = new ProviderProbeCache<AntigravityModelOption[]>(30_000)
 const cliCatalog = new ProviderProbeCache<AntigravityModelOption[]>(30_000)
 
-export function supportsOpenAntigravityModels(version: string | null | undefined) {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:$|\s|\+)/.exec(version?.trim() ?? "")
-  if (!match) return false
-  const [, major, minor, patch] = match.map(Number)
-  return major! > 1 || (major === 1 && (minor! > 5 || (minor === 5 && patch! >= 1)))
-}
-
 export function antigravityModels(): Promise<AntigravityModelOption[]> {
   const command = executable()
   const key = providerProbeKey(command)
   return catalog
     .get(key, () => fetchModelCatalog(command))
-    .catch(() => cliCatalog.get(key, () => fetchCliModelCatalog(command)))
+    .catch(() => cliCatalog.get(key, () => fetchModels(command)))
 }
 
-async function fetchModels(command = executable(), version?: string) {
+async function fetchModels(command = executable()) {
   const exec = promisify(execFile)
   const options = {
     env: childHarnessEnvironment(process.env),
@@ -91,10 +84,9 @@ async function fetchModels(command = executable(), version?: string) {
       cause,
     })
   })
-  const openModels = supportsOpenAntigravityModels(version)
   const models = stdout.split(/\r?\n/).flatMap((line) => {
     const [id, name] = line.trim().split("\t")
-    return id && name && (openModels || id.startsWith("gemini-")) ? [{ id, name }] : []
+    return id && name && id.startsWith("gemini-") ? [{ id, name }] : []
   })
   if (!models.length) throw new Error("Antigravity returned no models. Check CLI sign-in.")
   return models
@@ -134,18 +126,6 @@ function thinkingEfforts(config: SessionConfigOption) {
   )
 }
 
-async function fetchCliModelCatalog(command: string) {
-  const version = await promisify(execFile)(command, ["--version"], {
-    env: childHarnessEnvironment(process.env),
-    windowsHide: true,
-    timeout: 5_000,
-  }).then(
-    ({ stdout }) => stdout.trim(),
-    () => "",
-  )
-  return fetchModels(command, version)
-}
-
 async function fetchModelCatalog(command: string): Promise<AntigravityModelOption[]> {
   const directory = mkdtempSync(join(tmpdir(), "flapstack-agy-catalog-"))
   const child = spawn(command, ["acp"], {
@@ -181,10 +161,7 @@ async function fetchModelCatalog(command: string): Promise<AntigravityModelOptio
     const session = await connection.newSession({ cwd: directory, mcpServers: [] })
     const model = modelConfig(session.configOptions)
     if (!model) throw new Error("Antigravity ACP did not expose its model configuration.")
-    const advertised = configOptions(model).filter(
-      ({ value }) =>
-        supportsOpenAntigravityModels(init.agentInfo?.version) || value.startsWith("gemini-"),
-    )
+    const advertised = configOptions(model).filter(({ value }) => value.startsWith("gemini-"))
     if (!advertised.length) throw new Error("Antigravity ACP did not advertise any usable models.")
     const results: AntigravityModelOption[] = []
     for (const { value, name } of advertised) {
@@ -569,13 +546,9 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
     state.mapper = new AntigravityEvents(sessionId, context.launch.controls.reasoningDisplay)
     const effort = context.launch.controls.modelEffort
     const model = modelConfig(session.configOptions)
-    let selected = context.launch.model ?? (effort ? model?.currentValue : undefined)
-    if (
-      selected &&
-      !selected.startsWith("gemini-") &&
-      !supportsOpenAntigravityModels(init.agentInfo?.version)
-    ) {
-      throw new Error("This version of Antigravity only exposes Gemini models to Flapstack.")
+    let selected = context.launch.model ?? model?.currentValue ?? session.models?.currentModelId
+    if (!selected || !selected.startsWith("gemini-")) {
+      throw new Error("Select an eligible Gemini model for this Antigravity ACP client.")
     }
     if (model && selected && configOptions(model).some((option) => option.value === selected)) {
       let config = session.configOptions
@@ -620,10 +593,7 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
           throw new Error("Antigravity does not offer that reasoning effort for this model.")
         selected = variant.id
       }
-      if (
-        selected &&
-        (selected.startsWith("gemini-") || supportsOpenAntigravityModels(init.agentInfo?.version))
-      ) {
+      if (selected && selected !== session.models?.currentModelId) {
         await bounded(
           connection.unstable_setSessionModel({ sessionId, modelId: selected }),
           "model selection",

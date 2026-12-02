@@ -305,6 +305,7 @@ export class MainRuntimeLaunchService {
             ...codexPermissionOptions(context.launch.permission.mode),
             config: {
               ...config,
+              ...(run?.codexSummaryStyle ? { model_reasoning_summary: run.codexSummaryStyle } : {}),
               ...(product
                 ? {
                     mcp_servers: {
@@ -331,6 +332,27 @@ export class MainRuntimeLaunchService {
                   }
                 : {}),
             },
+          }
+        },
+        resolveThreadName: (context, existingName) => {
+          const db = this.open()
+          try {
+            const row = db
+              .prepare(
+                `SELECT p.name AS project, COALESCE(NULLIF(s.name, 'New Chat'), NULLIF(c.name, 'New Chat')) AS title
+               FROM chats c LEFT JOIN sub_chats s ON s.chat_id=c.id AND s.id=?
+               LEFT JOIN projects p ON p.id=c.project_id WHERE c.id=?`,
+              )
+              .get(context.subChatId, context.chatId) as
+              { project: string | null; title: string | null } | undefined
+            if (!row) return null
+            const project = row.project || "Flapstack"
+            const fallback = `Chat ${(context.subChatId ?? context.chatId).slice(0, 8)}`
+            if (existingName && existingName !== [project, fallback].join(" / ").slice(0, 160))
+              return null
+            return [project, row.title?.trim() || fallback].join(" / ").slice(0, 160)
+          } finally {
+            db.close()
           }
         },
         resolveThreadVisibility: (context) =>
@@ -445,6 +467,11 @@ export class MainRuntimeLaunchService {
     let releaseProductSession: (() => void) | undefined
     let workspace: Promise<void> | undefined
     try {
+      if (run.harness === "antigravity" && !run.interactiveChat) {
+        throw new Error(
+          "Open an interactive Gemini chat. Flapstack uses Antigravity ACP with native sign-in for interactive development.",
+        )
+      }
       assertFrozenProfileToolPolicySupported(run)
       // Give an immediate cancellation precedence over opening the project or provider.
       await Promise.resolve()

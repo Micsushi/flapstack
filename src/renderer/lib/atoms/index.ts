@@ -349,6 +349,13 @@ export const reasoningOutputEnabledAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
+export const codexSummaryPreferencesAtom = atomWithStorage<Record<string, "concise" | "detailed">>(
+  "agents:codex-summary-by-model-effort",
+  {},
+  undefined,
+  { getOnInit: true },
+)
+
 export const codexThreadVisibilityAtom = atomWithStorage<CodexThreadVisibility>(
   "agents:codex-thread-visibility",
   "hidden",

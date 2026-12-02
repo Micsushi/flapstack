@@ -14,6 +14,7 @@ import {
   type RefObject,
 } from "react"
 import {
+  codexSummaryPreferencesAtom,
   showLegacyModelsAtom,
   agentsLoginModalOpenAtom,
   codexLoginModalOpenAtom,
@@ -236,6 +237,11 @@ function ModelTuningPopover({
       ? "high"
       : claudeEfforts?.[0]
 
+  const [summaryPreferences, setSummaryPreferences] = useAtom(codexSummaryPreferencesAtom)
+  const summaryKey = JSON.stringify([
+    codex.selectedModelId,
+    codex.selectedModel?.reasoningLevels.length ? codex.selectedReasoning : null,
+  ])
   const selectedCodexModel = codex.selectedModel
   const codexReasoningLevels =
     selectedAgentId === "codex" ? selectedCodexModel?.reasoningLevels : undefined
@@ -332,6 +338,28 @@ function ModelTuningPopover({
             className="scale-75"
           />
         </label>
+        {selectedAgentId === "codex" && reasoningEnabled && selectedCodexModel && (
+          <label className="block px-2 py-1 text-sm">
+            Summary for this model and effort
+            <select
+              className="w-full rounded border bg-background px-1 py-1"
+              value={summaryPreferences[summaryKey] ?? ""}
+              onChange={(event) => {
+                const choice = event.target.value
+                setSummaryPreferences((previous) => {
+                  const next = { ...previous }
+                  if (choice === "concise" || choice === "detailed") next[summaryKey] = choice
+                  else delete next[summaryKey]
+                  return next
+                })
+              }}
+            >
+              <option value="">Provider default</option>
+              <option value="concise">Concise</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </label>
+        )}
         {fastModeAvailable && (
           <label className="flex min-h-8 items-center justify-between px-2 text-sm">
             Fast mode

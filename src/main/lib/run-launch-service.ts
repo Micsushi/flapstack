@@ -65,6 +65,7 @@ export type QueuedAgentRun = {
   customPermissions: string | null
   worktreePath: string | null
   projectPath: string | null
+  codexSummaryStyle?: "concise" | "detailed"
   codexThreadVisibility?: CodexThreadVisibility
   interactiveChat?: boolean
   localEndpoint?: string

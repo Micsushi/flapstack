@@ -20,6 +20,8 @@ import {
   GitHubIcon,
 } from "../../../components/ui/icons"
 import { ProjectIcon } from "../../../components/ui/project-icon"
+import { RemoteComputerClientSection } from "../../../components/dialogs/settings-tabs/remote-computer-client"
+import { Monitor } from "lucide-react"
 import { trpc } from "../../../lib/trpc"
 import { selectedProjectAtom, type SelectedProject } from "../atoms"
 
@@ -32,6 +34,7 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
   const [open, setOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [githubDialogOpen, setGithubDialogOpen] = useState(false)
+  const [remoteOpen, setRemoteOpen] = useState(false)
   const [githubUrl, setGithubUrl] = useState("")
   const [error, setError] = useState<string | null>(null)
   const busy = useRef(false)
@@ -283,6 +286,17 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
                 </p>
               )}
               <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  setRemoteOpen(true)
+                }}
+                className="flex min-h-8 w-full items-center gap-1.5 rounded px-2 text-sm hover:bg-accent"
+              >
+                <Monitor className="h-4 w-4 text-muted-foreground" />
+                Remote workspaces
+              </button>
+              <button
                 ref={folderButton}
                 onClick={handleOpenFolder}
                 disabled={openFolder.isPending}
@@ -308,6 +322,13 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
           </Command>
         </PopoverContent>
       </Popover>
+
+      <Dialog open={remoteOpen} onOpenChange={setRemoteOpen}>
+        <DialogContent className="max-h-[85vh] overflow-auto" aria-describedby={undefined}>
+          <DialogTitle>Remote workspaces</DialogTitle>
+          {remoteOpen && <RemoteComputerClientSection />}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={githubDialogOpen}

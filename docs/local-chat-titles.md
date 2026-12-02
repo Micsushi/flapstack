@@ -43,3 +43,8 @@ change in focus. Without one, an explicit subject change or repeated unrelated
 subject matter can still produce a suggestion. Applying a suggestion checks
 the current saved title and supports Undo and Redo. Dismissing the suggestion
 keeps the saved title.
+
+Flapstack names a newly created or forked native Codex thread with its project and
+conversation title. An untitled conversation uses a short local identifier.
+On resume, an empty name or the exact generated placeholder can pick up the saved local title. A custom external name is preserved. Hidden while idle archives the native
+thread after completion. An active thread can appear in Codex while it runs.

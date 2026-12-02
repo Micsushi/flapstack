@@ -22,20 +22,25 @@ export class RemoteIdentityStore {
   private path() {
     return join(app.getPath("userData"), "remote-computer-identity.enc")
   }
+  all(): RemoteIdentity[] {
+    if (!existsSync(this.path())) return []
+    if (!inspectSafeStorageBackend(safeStorage).available)
+      throw new Error("Unlock protected storage to use your paired computers.")
+    const saved: unknown = JSON.parse(safeStorage.decryptString(readFileSync(this.path())))
+    if (Array.isArray(saved)) return z.array(identitySchema).parse(saved)
+    return [identitySchema.parse(saved)]
+  }
   load(): RemoteIdentity | null {
-    if (!inspectSafeStorageBackend(safeStorage).available || !existsSync(this.path())) return null
-    try {
-      return identitySchema.parse(JSON.parse(safeStorage.decryptString(readFileSync(this.path()))))
-    } catch {
-      return null
-    }
+    return this.all()[0] ?? null
   }
   save(identity: RemoteIdentity): "encrypted" {
     if (!inspectSafeStorageBackend(safeStorage).available)
       throw new Error(
         "Protected storage is unavailable. Pairing was not saved; retry when OS credential storage is available.",
       )
-    const plaintext = JSON.stringify(identitySchema.parse(identity))
+    const current = identitySchema.parse(identity)
+    const previous = this.all().filter((host) => host.fingerprint !== current.fingerprint)
+    const plaintext = JSON.stringify([current, ...previous])
     const encrypted = safeStorage.encryptString(plaintext)
     if (safeStorage.decryptString(encrypted) !== plaintext)
       throw new Error("Protected identity verification failed.")

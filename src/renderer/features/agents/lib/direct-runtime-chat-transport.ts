@@ -10,6 +10,7 @@ import {
   agentsLoginModalOpenAtom,
   claudeLoginModalConfigAtom,
   codexThreadVisibilityAtom,
+  codexSummaryPreferencesAtom,
 } from "../../../lib/atoms"
 import { appStore } from "../../../lib/jotai-store"
 import { createStreamChunkBatcher } from "../../../lib/stream-chunk-batcher"
@@ -158,6 +159,13 @@ export async function createDirectRuntimeStream(input: {
           mode: input.mode,
           reasoningEffort: input.reasoningEffort,
           reasoningEnabled: input.reasoningEnabled,
+          ...(input.harness === "codex" && input.reasoningEnabled && input.model
+            ? {
+                codexSummaryStyle: appStore.get(codexSummaryPreferencesAtom)[
+                  JSON.stringify([input.model, input.reasoningEffort])
+                ],
+              }
+            : {}),
           codexThreadVisibility: appStore.get(codexThreadVisibilityAtom),
           ...(input.vaultContextGraphSelection
             ? { vaultContextGraphSelection: input.vaultContextGraphSelection }

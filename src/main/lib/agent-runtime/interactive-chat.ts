@@ -48,6 +48,7 @@ export type InteractiveRuntimeInput = {
   mode: ChatMode
   reasoningEffort: "minimal" | "none" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | null
   reasoningEnabled: boolean
+  codexSummaryStyle?: "concise" | "detailed"
   codexThreadVisibility?: CodexThreadVisibility
   antigravityNativeApprovals?: boolean
   expectedRuntimePreference?: AgentRuntimePreference
@@ -313,6 +314,7 @@ export function materializeInteractiveRuntimeRun(
         customPermissions: permissionMode === "custom" ? context.custom_permissions : null,
         worktreePath,
         projectPath: context.project_path,
+        codexSummaryStyle: input.codexSummaryStyle,
         codexThreadVisibility: input.codexThreadVisibility ?? "hidden",
         interactiveChat: true,
         runtimeLaunch: launch,

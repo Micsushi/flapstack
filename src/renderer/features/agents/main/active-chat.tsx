@@ -5,6 +5,7 @@ import {
   markStoppedChatTurns,
 } from "../../../../shared/stopped-chat-turn"
 import { textContextMention } from "../lib/queue-utils"
+import { ChatWorkers } from "./chat-workers"
 import { ChatFilesTrigger, SideQuestionTrigger, SideQuestionWorkspace } from "./side-question-panel"
 import { MessageReplyContext } from "./message-reply-context"
 
@@ -5424,6 +5425,14 @@ const ChatViewInner = memo(function ChatViewInner({
             {isMobile && (
               <div className="flex shrink-0 justify-end gap-1 px-2">
                 <SideQuestionTrigger />
+                {isActive && (
+                  <ChatWorkers
+                    key={subChatId}
+                    chatId={parentChatId}
+                    subChatId={subChatId}
+                    live={isStreaming}
+                  />
+                )}
                 <ChatFilesTrigger />
                 <ChatRuntimeActivity chatId={parentChatId} live={isStreaming} />
               </div>
@@ -5470,7 +5479,19 @@ const ChatViewInner = memo(function ChatViewInner({
                   onDismissAgentWait={handleDismissAgentWait}
                   workspaceBranch={workspaceBranch}
                   localFolderPath={localFolderPath}
-                  pinnedAction={<ChatFilesTrigger />}
+                  pinnedAction={
+                    <>
+                      {isActive && (
+                        <ChatWorkers
+                          key={subChatId}
+                          chatId={parentChatId}
+                          subChatId={subChatId}
+                          live={isStreaming}
+                        />
+                      )}
+                      <ChatFilesTrigger />
+                    </>
+                  }
                   headerActions={
                     <>
                       {isActive && headerActions}

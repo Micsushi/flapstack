@@ -160,6 +160,8 @@ const payloadSchemas = {
   subagent: z
     .object({
       agentId: z.string().max(512).nullable().optional(),
+      label: boundedText.nullable().optional(),
+      assignment: boundedText.nullable().optional(),
       state: shortText,
       message: boundedText.nullable().optional(),
     })
@@ -236,6 +238,7 @@ export type AgentActivityEvent = AgentActivityAppend & {
 }
 
 export type AgentActivityQuery = {
+  subChatId?: string
   runId?: string
   chatId?: string
   kinds?: AgentActivityKind[]
@@ -306,6 +309,7 @@ export const agentActivityQuerySchema = z
   .object({
     runId: z.string().trim().min(1).max(512).optional(),
     chatId: z.string().trim().min(1).max(512).optional(),
+    subChatId: z.string().trim().min(1).max(512).optional(),
     kinds: z.array(z.enum(AGENT_ACTIVITY_KINDS)).max(AGENT_ACTIVITY_KINDS.length).optional(),
     privacyClasses: z
       .array(z.enum(AGENT_ACTIVITY_PRIVACY_CLASSES))

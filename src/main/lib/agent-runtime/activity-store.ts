@@ -265,6 +265,10 @@ export class AgentActivityStore {
       filters.push("chat_id = ?")
       params.push(input.chatId)
     }
+    if (input.subChatId) {
+      filters.push("sub_chat_id = ?")
+      params.push(input.subChatId)
+    }
     if (input.kinds?.length) addInFilter(filters, params, "kind", input.kinds)
     if (input.privacyClasses?.length) {
       addInFilter(filters, params, "privacy_class", input.privacyClasses)

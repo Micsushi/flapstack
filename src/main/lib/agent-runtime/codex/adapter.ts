@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process"
+import { stat } from "node:fs/promises"
+import { isAbsolute } from "node:path"
 import { app } from "electron"
 import { CodexFileChangeApprovals } from "./file-change-approval"
 import { CodexReadinessConnection } from "./readiness"
@@ -85,6 +87,10 @@ type CodexRuntimeAdapterOptions = {
     context: RuntimeAdapterContext,
     prompt: string,
   ) => Promise<unknown[]> | unknown[]
+  resolveThreadName?: (
+    context: RuntimeAdapterContext,
+    existingName?: string | null,
+  ) => string | null
   resolveThreadVisibility?: (
     context: RuntimeAdapterContext,
   ) => Promise<CodexThreadVisibility> | CodexThreadVisibility
@@ -296,6 +302,8 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         )
       }
       this.captureThread(state, response, "thread/resume")
+      const resumed = record(response.thread)
+      if ("name" in resumed) await this.applyThreadName(context, state, string(resumed.name))
       return sessionFromState(state)
     } catch (error) {
       await this.failState(state, error)
@@ -321,6 +329,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         }),
       )
       this.captureThread(state, response, "thread/fork")
+      await this.applyThreadName(context, state)
       return sessionFromState(state)
     } catch (error) {
       await this.failState(state, error)
@@ -745,7 +754,22 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     )
     const response = record(await state.client.request("thread/start", params))
     this.captureThread(state, response, "thread/start")
+    await this.applyThreadName(context, state)
     return sessionFromState(state)
+  }
+
+  private async applyThreadName(
+    context: RuntimeAdapterContext,
+    state: CodexRunState,
+    existingName?: string | null,
+  ) {
+    try {
+      const name = this.options.resolveThreadName?.(context, existingName)
+      if (name && name !== existingName)
+        await state.client.request("thread/name/set", { threadId: state.threadId, name }, 2000)
+    } catch (error) {
+      this.options.onDiagnostic?.(context, `Could not name Codex thread: ${safeMessage(error)}`)
+    }
   }
 
   private captureThread(
@@ -977,7 +1001,27 @@ async function discoverModels(client: CodexProtocolClient): Promise<LiveCodexMod
   )
 }
 
+let versionCache: { fingerprint: string; version: Promise<string> } | undefined
+
 async function readCodexVersion(command: string): Promise<string> {
+  if (!isAbsolute(command)) return queryCodexVersion(command)
+  const file = await stat(command, { bigint: true })
+  const fingerprint = JSON.stringify([
+    command,
+    ...[file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].map(String),
+  ])
+  if (versionCache?.fingerprint === fingerprint) return versionCache.version
+  const version = queryCodexVersion(command)
+  versionCache = { fingerprint, version }
+  try {
+    return await version
+  } catch (error) {
+    if (versionCache?.version === version) versionCache = undefined
+    throw error
+  }
+}
+
+async function queryCodexVersion(command: string): Promise<string> {
   const { stdout, stderr } = await execFileAsync(command, ["--version"], {
     timeout: 10_000,
     windowsHide: true,

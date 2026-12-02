@@ -23,13 +23,22 @@ import { antigravityPermissionDecision } from "../src/main/lib/agent-runtime/ant
 const acp = vi.hoisted(() => ({
   client: null as Client | null,
   prompt: vi.fn(),
-  resume: vi.fn<ClientSideConnection["unstable_resumeSession"]>(async () => ({})),
+  resume: vi.fn<ClientSideConnection["unstable_resumeSession"]>(async () => ({
+    models: {
+      currentModelId: "gemini-default",
+      availableModels: [{ modelId: "gemini-default", name: "Gemini" }],
+    },
+  })),
   configure: vi.fn(),
   extension: vi.fn(async () => ({})),
   spawn: vi.fn(),
   initialize: vi.fn<() => Promise<InitializeResponse>>(async () => ({ protocolVersion: 1 })),
   newSession: vi.fn<(request: NewSessionRequest) => Promise<NewSessionResponse>>(async () => ({
     sessionId: "test",
+    models: {
+      currentModelId: "gemini-default",
+      availableModels: [{ modelId: "gemini-default", name: "Gemini" }],
+    },
   })),
   setSessionMode: vi.fn(),
 }))
@@ -397,7 +406,8 @@ it("refreshes each ACP model's own reasoning options without a prompt", async ()
         currentValue: "gemini-fixture",
         options: [
           { value: "gemini-fixture", name: "Gemini fixture" },
-          { value: "other-fixture", name: "Other fixture" },
+          { value: "gemini-second", name: "Other fixture" },
+          { value: "other-fixture", name: "Ineligible model" },
         ],
       },
       {
@@ -430,7 +440,7 @@ it("refreshes each ACP model's own reasoning options without a prompt", async ()
       nativeEfforts: [{ value: "low", name: "Low" }],
     },
     {
-      id: "other-fixture",
+      id: "gemini-second",
       name: "Other fixture",
       defaultEffort: "high",
       nativeEfforts: [{ value: "high", name: "High" }],
@@ -439,7 +449,7 @@ it("refreshes each ACP model's own reasoning options without a prompt", async ()
   expect(acp.configure).toHaveBeenCalledWith({
     sessionId: "catalog-probe",
     configId: "model",
-    value: "other-fixture",
+    value: "gemini-second",
   })
   expect(acp.prompt).not.toHaveBeenCalled()
 })

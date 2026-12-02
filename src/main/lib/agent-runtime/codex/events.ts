@@ -530,25 +530,42 @@ function mapItem(
       ]
     }
     case "collabAgentToolCall":
-    case "subAgentActivity":
-      return [
-        {
+    case "subAgentActivity": {
+      const states = record(item.agentsStates)
+      const ids = new Set(
+        [
+          string(item.agentThreadId),
+          ...array(item.receiverThreadIds).map(string),
+          ...Object.keys(states),
+        ].filter((id): id is string => Boolean(id)),
+      )
+      const receivers = ids.size ? [...ids] : [null]
+      return receivers.map((id) => {
+        const agent = record(id ? states[id] : null)
+        return {
           ...base,
+          providerThreadId: base.providerThreadId ?? string(item.senderThreadId),
+          ...(base.providerEventId && id
+            ? { dedupKey: `codex:${base.providerEventId}:${id}` }
+            : {}),
           kind: "subagent",
           phase,
           displayClass: "status",
           privacyClass: "sensitive",
           payload: {
-            agentId: boundedNullable(
-              string(item.agentThreadId) ??
-                array(item.receiverThreadIds).map(string).find(Boolean) ??
-                null,
+            agentId: id,
+            state: boundedShort(
+              string(agent.status) ?? string(item.kind) ?? string(item.status) ?? state,
             ),
-            state: boundedShort(string(item.status) ?? string(item.kind) ?? state),
-            message: boundedNullable(string(item.tool)),
+            message: boundedNullable(
+              string(agent.message) ?? string(item.prompt) ?? string(item.tool),
+            ),
+            label: boundedNullable(string(agent.agentNickname) ?? string(item.agentPath)),
+            assignment: boundedNullable(string(item.prompt)),
           },
-        },
-      ]
+        }
+      })
+    }
     case "contextCompaction":
       return [
         {
