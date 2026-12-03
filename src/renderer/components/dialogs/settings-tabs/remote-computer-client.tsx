@@ -19,7 +19,7 @@ export function RemoteComputerClientSection() {
   const [offerText, setOfferText] = useState("")
   const [label, setLabel] = useState("")
   const [confirmed, setConfirmed] = useState(false)
-  const [grant, setGrant] = useState("")
+  const [enteredGrant, setGrant] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [operation, setOperation] = useState<"pair" | "connect" | "disconnect" | null>(null)
   const [now, setNow] = useState(Date.now)
@@ -38,7 +38,7 @@ export function RemoteComputerClientSection() {
       refreshed()
       void utils.mobileClient.hosts.invalidate()
       setOfferText("")
-      setGrant("")
+      setGrant(null)
       setConfirmed(false)
     },
     onError: failed,
@@ -46,7 +46,7 @@ export function RemoteComputerClientSection() {
   const selectHost = trpc.mobileClient.selectHost.useMutation({
     onSuccess: () => {
       refreshed()
-      setGrant("")
+      setGrant(null)
       setOfferText("")
       setConfirmed(false)
     },
@@ -71,6 +71,7 @@ export function RemoteComputerClientSection() {
   }, [expiresAt])
   const expired = !!offer && offer.expiresAt <= now
   const state = status.data
+  const grant = enteredGrant ?? state?.host?.lastGrantId ?? ""
   const busy =
     selectHost.isPending ||
     pair.isPending ||

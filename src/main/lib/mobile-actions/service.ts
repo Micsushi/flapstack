@@ -298,12 +298,18 @@ export function createProductionMobileActionDispatchers(
       const { publishLocalProductInvalidation } = await import("../mcp-control/invalidation-bridge")
       const sqlite = openAppDatabase(databasePath)
       try {
-        const chatId = createMobileChat(sqlite, { projectId, commandId, message, harness })
+        const { chatId, runId } = createMobileChat(sqlite, {
+          projectId,
+          commandId,
+          message,
+          harness,
+        })
         publishLocalProductInvalidation({
           version: 1,
           source: "product-mcp",
           domains: ["chats", "runs"],
           chatIds: [chatId],
+          runIds: [runId],
         })
         return true
       } finally {
@@ -315,14 +321,15 @@ export function createProductionMobileActionDispatchers(
       const { publishLocalProductInvalidation } = await import("../mcp-control/invalidation-bridge")
       const sqlite = openAppDatabase(databasePath)
       try {
-        const result = sendMobileChat(sqlite, { chatId, subChatId, commandId, message, reply })
+        const runId = sendMobileChat(sqlite, { chatId, subChatId, commandId, message, reply })
         publishLocalProductInvalidation({
           version: 1,
           source: "product-mcp",
           domains: ["chats", "runs"],
           chatIds: [chatId],
+          runIds: [runId],
         })
-        return result
+        return true
       } finally {
         sqlite.close()
       }

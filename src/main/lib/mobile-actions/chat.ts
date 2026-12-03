@@ -15,7 +15,7 @@ export function createMobileChat(
     message: string
     harness: "codex" | "claude-code"
   },
-): string {
+): { chatId: string; runId: string } {
   return database
     .transaction(() => {
       const project = database
@@ -65,7 +65,7 @@ export function createMobileChat(
         idempotencyKey: `mobile-${input.commandId}`,
       })
       if (!queued.ok) throw new Error(queued.message)
-      return chatId
+      return { chatId, runId: queued.runId }
     })
     .immediate()
 }
@@ -79,7 +79,7 @@ export function sendMobileChat(
     message: string
     reply?: MessageReply
   },
-): boolean {
+): string {
   if (input.reply) {
     const source = readMobileConversation(
       database,
@@ -107,5 +107,5 @@ export function sendMobileChat(
     idempotencyKey: `mobile-${input.commandId}`,
   })
   if (!queued.ok) throw new Error(queued.message)
-  return true
+  return queued.runId
 }

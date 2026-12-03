@@ -1,4 +1,6 @@
 import { once } from "node:events"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import WebSocket, { WebSocketServer } from "ws"
 import { RemoteComputerClient } from "../src/main/lib/mobile-client/service"
 import type { RemoteIdentity } from "../src/main/lib/mobile-client/identity"
@@ -13,7 +15,11 @@ import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as schema from "../src/main/lib/db/schema"
-import { MobileActionService } from "../src/main/lib/mobile-actions"
+import {
+  createProductionMobileActionDispatchers,
+  MobileActionService,
+} from "../src/main/lib/mobile-actions"
+import * as invalidationBridge from "../src/main/lib/mcp-control/invalidation-bridge"
 import { MobileEventService, MobileScopeGrantService } from "../src/main/lib/mobile-events"
 import type { MobileBridgeTransportSession } from "../src/main/lib/mobile-bridge"
 import {
@@ -89,6 +95,44 @@ afterEach(() => {
 })
 
 describe("mobile-events", () => {
+  it("publishes the exact queued run for remote chat creation and follow-ups", async () => {
+    const directory = mkdtempSync(resolve(tmpdir(), "flapstack-mobile-runs-"))
+    const file = resolve(directory, "app.sqlite")
+    const publish = vi
+      .spyOn(invalidationBridge, "publishLocalProductInvalidation")
+      .mockImplementation(() => {})
+    try {
+      await sqlite.backup(file)
+      const actions = createProductionMobileActionDispatchers(database, file)
+      await actions.createChat!("project-1", "first", "Start here", "codex")
+      const db = new Database(file)
+      try {
+        const { id: subChatId } = db
+          .prepare("SELECT id FROM sub_chats WHERE chat_id = ?")
+          .get("mobile-first") as { id: string }
+        await actions.sendChat!("mobile-first", subChatId, "second", "Continue")
+        for (const [index, prompt] of ["Start here", "Continue"].entries()) {
+          const { id } = db
+            .prepare("SELECT id FROM agent_runs WHERE chat_id = ? AND initial_prompt = ?")
+            .get("mobile-first", prompt) as { id: string }
+          expect(publish).toHaveBeenNthCalledWith(
+            index + 1,
+            expect.objectContaining({
+              domains: ["chats", "runs"],
+              chatIds: ["mobile-first"],
+              runIds: [id],
+            }),
+          )
+        }
+      } finally {
+        db.close()
+      }
+    } finally {
+      publish.mockRestore()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   it("pairs a desktop client, reads a scoped chat, dispatches on the host and rejects revoked access", async () => {
     const server = new WebSocketServer({ port: 0, host: "127.0.0.1" })
     await once(server, "listening")
@@ -189,6 +233,7 @@ describe("mobile-events", () => {
       })
       const { connectionId } = await client.connect(scoped.grantId)
       await vi.waitFor(() => expect(client.status().current).toBe(true))
+      expect(identity).toMatchObject({ lastGrantId: scoped.grantId })
       const snapshot = client.status().snapshot!
       const target = (id: string) => ({
         connectionId,

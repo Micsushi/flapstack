@@ -12,6 +12,7 @@ export const identitySchema = z
     fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/),
     label: z.string().min(1).max(120),
     deviceId: z.string().min(1).max(200),
+    lastGrantId: z.string().min(1).max(200).optional(),
     privateKey: z.string().max(8192),
   })
   .strict()

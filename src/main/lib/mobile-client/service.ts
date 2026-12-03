@@ -136,6 +136,7 @@ export class RemoteComputerClient {
             fingerprint: this.identity.fingerprint,
             label: this.identity.label,
             deviceId: this.identity.deviceId,
+            lastGrantId: this.identity.lastGrantId,
           }
         : null,
       connectionId: this.connectionId,
@@ -396,6 +397,11 @@ export class RemoteComputerClient {
           JSON.stringify({ protocolVersion: 1, kind: "snapshot.page", cursor: next.nextCursor }),
         )
       } else {
+        if (this.identity && this.identity.lastGrantId !== this.grant) {
+          const identity = { ...this.identity, lastGrantId: this.grant }
+          this.store.save(identity)
+          this.identity = identity
+        }
         this.partialSnapshot = null
         this.snapshot = next
         this.refreshing = false
