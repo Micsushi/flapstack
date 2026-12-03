@@ -18,10 +18,11 @@ import {
   type MobileSnapshotEnvelope,
 } from "../../../shared/mobile-control"
 import type { RemoteIdentity } from "./identity"
-import { RemoteTransport, remoteEndpoint } from "./transport"
+import { RemoteConnectionRejected, RemoteTransport, remoteEndpoint } from "./transport"
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex")
 const nonce = () => randomBytes(32).toString("base64url")
+const reconnectDelays = [1_000, 3_000, 8_000, 20_000, 30_000]
 type ClientTransport = Pick<RemoteTransport, "post" | "socket" | "close">
 type IdentityStore = {
   all?(): RemoteIdentity[]
@@ -70,6 +71,11 @@ export class RemoteComputerClient {
   private refreshing = false
   private partialSnapshot: MobileSnapshotEnvelope | null = null
   private refreshTimer?: ReturnType<typeof setInterval>
+  private snapshotDeadline?: ReturnType<typeof setTimeout>
+  private reconnectTimer?: ReturnType<typeof setTimeout>
+  private reconnectAttempts = 0
+  private reconnectExhausted = false
+  private manuallyDisconnected = false
   private grant = ""
   private connectionId = ""
   private pending: Receipt | null = null
@@ -108,6 +114,7 @@ export class RemoteComputerClient {
     this.error = null
     this.connectionId = ""
     this.grant = ""
+    this.manuallyDisconnected = false
     return this.status()
   }
   status() {
@@ -142,18 +149,44 @@ export class RemoteComputerClient {
       connectionId: this.connectionId,
       current,
       busy: this.busy,
+      reconnecting: Boolean(this.reconnectTimer) || (this.busy && this.reconnectAttempts > 0),
       grantId: this.grant,
-      snapshot: this.snapshot,
+      snapshot: current ? this.snapshot : null,
       pending: this.pending,
       receipt: this.receipt,
       error: this.error,
     }
   }
   disconnect() {
+    this.manuallyDisconnected = true
+    this.reconnectAttempts = 0
+    this.closeConnection()
+    this.error = null
+    return this.status()
+  }
+
+  resumeSaved() {
+    this.identity ??= this.store.load()
+    const grant = this.identity?.lastGrantId
+    if (
+      !grant ||
+      this.manuallyDisconnected ||
+      this.busy ||
+      (this.grant && (this.grant !== grant || !this.reconnectExhausted))
+    )
+      return this.status()
+    return this.connect(grant)
+  }
+
+  private closeConnection() {
     this.epoch++
     clearInterval(this.refreshTimer)
+    clearTimeout(this.snapshotDeadline)
+    clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = undefined
     this.refreshing = false
     this.partialSnapshot = null
+    this.snapshot = null
     for (const reader of this.readers) reader(null)
     this.busy = false
     this.ready = false
@@ -173,7 +206,6 @@ export class RemoteComputerClient {
       }
       this.pending = null
     }
-    return this.status()
   }
   async pair(input: {
     offer: unknown
@@ -229,6 +261,8 @@ export class RemoteComputerClient {
       this.store.save(identity)
       this.identity = identity
       this.error = null
+      this.grant = ""
+      this.manuallyDisconnected = false
       return this.status()
     } catch (error) {
       if (epoch === this.epoch)
@@ -243,28 +277,35 @@ export class RemoteComputerClient {
       }
     }
   }
-  async connect(grantId: string) {
+  async connect(grantId: string, reconnect = false) {
     this.identity ??= this.store.load()
     if (!this.identity) throw new Error("Pair a remote computer first.")
-    this.disconnect()
+    if (!reconnect && this.status().pending)
+      throw new Error("Wait for the host to confirm the current request before reconnecting.")
+    this.closeConnection()
+    this.reconnectExhausted = false
+    if (!reconnect) this.reconnectAttempts = 0
+    if (this.grant !== grantId) this.receipt = null
+    this.manuallyDisconnected = false
     this.busy = true
     this.error = null
-    this.snapshot = null
     this.grant = grantId
     this.connectionId = randomUUID()
     const epoch = this.epoch,
       identity = this.identity
-    const transport = (this.transport = this.createTransport(
-      identity.endpoint,
-      identity.fingerprint,
-    ))
     try {
+      const transport = (this.transport = this.createTransport(
+        identity.endpoint,
+        identity.fingerprint,
+      ))
       const challenge = mobileSessionChallengeSchema.parse(
         await transport.post("/mobile/v1/challenge", { deviceId: identity.deviceId }),
       )
       this.checkEpoch(epoch)
       if (challenge.deviceId !== identity.deviceId)
-        throw new Error("Wrong remote device challenge.")
+        throw new RemoteConnectionRejected(
+          "The host returned a different device identity. Check the pairing.",
+        )
       const proof = {
         sessionId: challenge.sessionId,
         deviceId: identity.deviceId,
@@ -283,7 +324,9 @@ export class RemoteComputerClient {
         credential.session.sessionId !== challenge.sessionId ||
         credential.session.revokedAt !== undefined
       )
-        throw new Error("Host session identity mismatch.")
+        throw new RemoteConnectionRejected(
+          "The host returned a different session identity. Check the pairing.",
+        )
       this.session = credential
       this.clock = { server: credential.session.issuedAt, monotonic: this.monotonic() }
       const unsigned = {
@@ -308,10 +351,25 @@ export class RemoteComputerClient {
       )
       const socket = (this.socket = transport.socket())
       this.refreshTimer = setInterval(() => {
+        this.status()
         const now = this.now()
-        if (now !== null && this.snapshot && now >= this.snapshot.freshUntil - 10_000)
+        if (
+          now !== null &&
+          this.snapshot &&
+          now >= this.snapshot.freshUntil - 10_000 &&
+          !this.pending
+        ) {
+          if (this.refreshing && now >= this.snapshot.freshUntil) {
+            this.recover("The host stopped updating this workspace.")
+            return
+          }
           this.refreshSnapshot()
+        }
       }, 5_000)
+      this.snapshotDeadline = setTimeout(
+        () => this.recover("The host did not send a workspace snapshot."),
+        20_000,
+      )
       socket.on("open", () => {
         if (epoch === this.epoch)
           socket.send(
@@ -331,22 +389,28 @@ export class RemoteComputerClient {
           this.fail("Remote state could not be verified. Reconnect for a fresh snapshot.")
         }
       })
-      socket.on("close", () => {
-        if (epoch === this.epoch)
-          this.fail("Remote connection closed. Check the host grant, then reconnect.")
+      socket.on("close", (code, reason) => {
+        if (epoch !== this.epoch) return
+        if (code === 1008 && reason.toString() !== "authorization-expired") {
+          this.fail("The host refused access. Check the pairing and workspace grant.")
+          return
+        }
+        this.recover("The connection to the host closed.")
       })
-      socket.on("error", () => {
-        if (epoch === this.epoch)
-          this.fail("Remote connection failed. Verify the endpoint and fingerprint.")
+      socket.on("error", (error) => {
+        if (epoch !== this.epoch) return
+        if (error instanceof RemoteConnectionRejected) this.fail(error.message)
+        else this.recover("The remote computer could not be reached.")
       })
-      return this.status()
     } catch (error) {
-      if (epoch === this.epoch)
-        this.fail("Could not authenticate with the remote host. Check pairing and grant.")
-      throw error
-    } finally {
-      if (epoch === this.epoch) this.busy = false
+      if (epoch === this.epoch) {
+        if (error instanceof RemoteConnectionRejected) this.fail(error.message)
+        else if (error instanceof z.ZodError)
+          this.fail("The host returned an invalid sign-in response.")
+        else this.recover("The remote computer could not be reached.")
+      }
     }
+    return this.status()
   }
   private receive(value: unknown) {
     if (
@@ -406,18 +470,27 @@ export class RemoteComputerClient {
         this.snapshot = next
         this.refreshing = false
         this.ready = true
+        this.busy = false
+        this.reconnectAttempts = 0
+        clearTimeout(this.snapshotDeadline)
       }
       return
     }
     const parsed = parseMobileEventEnvelope(value)
     if (!parsed.ok || !this.snapshot || !this.ready) throw new Error("Invalid remote event")
     const event = parsed.value
-    if (evaluateMobileEventCursor(this.snapshot, event) !== "accept")
-      throw new Error("Stale remote event")
+    if (evaluateMobileEventCursor(this.snapshot, event) !== "accept") {
+      this.recover("The host's workspace updates are out of date.")
+      return
+    }
     this.snapshot.sequence = event.sequence
     const payload = event.payload
-    if (payload.type === "scope.revoked" || payload.type === "resnapshot.required") {
-      this.fail("Remote authority changed. Reconnect for current access.")
+    if (payload.type === "scope.revoked") {
+      this.fail("The host revoked access. Ask the host to share the workspace again.")
+      return
+    }
+    if (payload.type === "resnapshot.required") {
+      this.recover("The host requested a fresh workspace snapshot.")
       return
     }
     if (payload.type === "entity.upsert") {
@@ -596,7 +669,7 @@ export class RemoteComputerClient {
     this.pendingExpiresAt = command.expiresAt
     this.socket!.send(JSON.stringify(command), (error) => {
       if (error && input.connectionId === this.connectionId)
-        this.fail("Command delivery is unknown. Check the host before trying again.")
+        this.recover("Command delivery is unknown. Check the host before trying again.")
     })
     return this.status()
   }
@@ -612,7 +685,22 @@ export class RemoteComputerClient {
     if (epoch !== this.epoch) throw new Error("Remote connection changed.")
   }
   private fail(message: string) {
-    this.disconnect()
+    this.closeConnection()
+    this.reconnectExhausted = false
     this.error = message
+  }
+
+  private recover(message: string) {
+    this.fail(message)
+    const delay = reconnectDelays[this.reconnectAttempts]
+    if (this.identity?.lastGrantId !== this.grant) return
+    if (delay === undefined) {
+      this.reconnectExhausted = true
+      return
+    }
+    this.reconnectAttempts++
+    this.reconnectTimer = setTimeout(() => {
+      void this.connect(this.grant, true)
+    }, delay)
   }
 }

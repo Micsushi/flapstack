@@ -71,6 +71,8 @@ export class MobileEventAuthorizationError extends Error {
   }
 }
 
+class StaleMobileSnapshotError extends MobileEventAuthorizationError {}
+
 export class MobileEventService {
   private readonly now: () => number
   private readonly randomId: () => string
@@ -133,7 +135,7 @@ export class MobileEventService {
           latestSequence,
         )
       )
-        throw new MobileEventAuthorizationError("Snapshot cursor is stale or mismatched.")
+        throw new StaleMobileSnapshotError("Snapshot cursor is stale or mismatched.")
       snapshotId = cursor.snapshotId
       after = { kind: cursor.kind, id: cursor.id }
       pageSize = cursor.pageSize
@@ -378,8 +380,12 @@ export class MobileEventService {
         connection.snapshotPending = Boolean(snapshot.nextCursor)
         this.send(connection, snapshot)
         if (!connection.snapshotPending) this.pump(connection)
-      } catch {
-        this.closeConnection(connection, 1008, "invalid-snapshot-page")
+      } catch (error) {
+        if (error instanceof StaleMobileSnapshotError) {
+          this.closeConnection(connection, 1012, "resnapshot-required")
+        } else {
+          this.closeConnection(connection, 1008, "invalid-snapshot-page")
+        }
       }
     })
     transport.onClose(() => {
