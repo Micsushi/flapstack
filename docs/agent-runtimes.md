@@ -62,6 +62,29 @@ diagnostics, audit, and continuation context include allowed display content
 only. Provider-visible reasoning is labeled as such; summaries stay summaries;
 generated activity prose is never labeled reasoning.
 
+## Workers in a chat
+
+Open **Workers** in the parent chat header to inspect its workers. On wider
+windows the worker panel opens beside the parent conversation. On narrow
+windows, close the panel to return to the parent. Flapstack shows status
+updates while the panel is open, even after the parent turn ends.
+Select a worker to read the messages its provider exposes. Codex may expose a
+worker's replies without its original assignment. For a Flapstack-managed
+worker, use **Open worker chat** to open its own conversation or reach its
+children. Attached workers stay out of the ordinary sidebar list while their
+parent is available. You can still find them by search or in pinned and starred
+groups.
+
+Completed Codex workers and their replies can be inspected after restart. If
+the Codex engine shuts down while a native worker is running, its unfinished
+turn can reopen as interrupted. The worker panel shows the recovered status.
+
+Flapstack instructs the parent to use native workers for compatible assignments
+in its workspace. Independent assignments can start together, with a specific
+objective, file boundaries and an expected result. Work that requires a
+different provider, runtime settings or checkout uses a Flapstack child chat.
+The parent collects results before reporting completion.
+
 ## Diagnostics and troubleshooting
 
 Open **Runtime diagnostics** above a Runtime activity timeline or in Settings →

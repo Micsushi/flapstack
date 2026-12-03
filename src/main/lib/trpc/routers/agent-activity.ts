@@ -67,11 +67,12 @@ export const agentActivityRouter = router({
         id,
         ...worker,
         localChatId: null as string | null,
+        archived: false,
       }))
       const local = getSqliteDatabase()
         .prepare(
           `
-        SELECT c.id, c.name, c.harness, c.parent_run_id AS parentRunId,
+        SELECT c.id, c.name, c.harness, c.parent_run_id AS parentRunId, c.archived_at AS archivedAt,
           (SELECT status FROM agent_runs WHERE chat_id=c.id ORDER BY started_at DESC, rowid DESC LIMIT 1) AS state
         FROM chats c JOIN agent_runs parent ON c.parent_run_id=parent.id
         WHERE c.parent_chat_id=? AND parent.chat_id=c.parent_chat_id AND parent.sub_chat_id=?
@@ -83,6 +84,7 @@ export const agentActivityRouter = router({
         name: string | null
         harness: string
         parentRunId: string
+        archivedAt: number | null
         state: string | null
       }[]
       return [
@@ -90,6 +92,7 @@ export const agentActivityRouter = router({
         ...local.map((child) => ({
           id: "local:" + child.id,
           localChatId: child.id,
+          archived: child.archivedAt !== null,
           runId: child.parentRunId,
           storageId: null,
           label: child.name || child.harness,
@@ -172,8 +175,9 @@ export const agentActivityRouter = router({
           worker.parent_thread_id !== event.providerThreadId
         )
           throw new Error("Codex could not verify this worker's parent.")
-        const messages = eventArray(thread.turns).flatMap((turn) =>
-          eventArray(eventRecord(turn).items).flatMap((value) => {
+        const turns = eventArray(thread.turns).map(eventRecord)
+        const messages = turns.flatMap((turn) =>
+          eventArray(turn.items).flatMap((value) => {
             const item = eventRecord(value)
             if (item.type === "agentMessage" && typeof item.text === "string")
               return [{ role: "Assistant", text: item.text }]
@@ -192,6 +196,7 @@ export const agentActivityRouter = router({
             eventString(thread.agentNickname) ??
             eventString(worker.agent_nickname) ??
             eventString(worker.agent_path),
+          state: eventString(turns.at(-1)?.status),
           messages,
         }
       } finally {

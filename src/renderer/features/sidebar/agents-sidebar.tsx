@@ -3465,6 +3465,7 @@ function AgentsSidebarInner({
       projectId: string | null
       taskId: string | null
       parentChatId: string | null
+      parentRunId?: string | null
       scope?: "global" | "project" | "task" | null
       harness?: string | null
       model?: string | null
@@ -3494,6 +3495,7 @@ function AgentsSidebarInner({
           projectId: chat.projectId,
           taskId: chat.taskId,
           parentChatId: chat.parentChatId,
+          parentRunId: chat.parentRunId,
           scope: chat.scope as "global" | "project" | "task" | null,
           harness: chat.harness,
           model: chat.model,
@@ -4640,7 +4642,17 @@ function AgentsSidebarInner({
     const starred = activeFiltered.filter((chat) => starredChatIds.has(chat.id))
     const tagged = activeFiltered.filter((chat) => chat.tags.length > 0)
     const remote = activeFiltered.filter((chat) => chat.isRemote)
-    const local = activeFiltered.filter((chat) => !chat.isRemote)
+    const visibleParents = new Set(activeFiltered.map((chat) => chat.id))
+    const local = activeFiltered.filter((chat) => {
+      if (chat.isRemote) return false
+      return (
+        !chat.parentRunId ||
+        !chat.parentChatId ||
+        !visibleParents.has(chat.parentChatId) ||
+        chat.id === selectedChatId ||
+        Boolean(searchQuery.trim())
+      )
+    })
     const global = local.filter(
       (chat) => chat.scope === "global" || (!chat.projectId && !chat.taskId),
     )
@@ -4869,6 +4881,7 @@ function AgentsSidebarInner({
   }, [
     searchQuery,
     agentChats,
+    selectedChatId,
     pinnedChatIds,
     starredChatIds,
     tasks,

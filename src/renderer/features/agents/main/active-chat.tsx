@@ -5,8 +5,12 @@ import {
   markStoppedChatTurns,
 } from "../../../../shared/stopped-chat-turn"
 import { textContextMention } from "../lib/queue-utils"
-import { ChatWorkers } from "./chat-workers"
-import { ChatFilesTrigger, SideQuestionTrigger, SideQuestionWorkspace } from "./side-question-panel"
+import {
+  ChatFilesTrigger,
+  ChatWorkersTrigger,
+  SideQuestionTrigger,
+  SideQuestionWorkspace,
+} from "./side-question-panel"
 import { MessageReplyContext } from "./message-reply-context"
 
 import { stripEmojis } from "../../../components/chat-markdown-renderer"
@@ -5397,6 +5401,8 @@ const ChatViewInner = memo(function ChatViewInner({
           taskId={taskId}
           worktreePath={projectPath}
           messages={messages}
+          workersEnabled={isActive}
+          workersLive={isStreaming}
         >
           <div className="flex flex-col flex-1 min-h-0 min-w-0 relative">
             {/* Text selection popover for adding text to context - only render for active tab to avoid keep-alive portal collision */}
@@ -5425,14 +5431,7 @@ const ChatViewInner = memo(function ChatViewInner({
             {isMobile && (
               <div className="flex shrink-0 justify-end gap-1 px-2">
                 <SideQuestionTrigger />
-                {isActive && (
-                  <ChatWorkers
-                    key={subChatId}
-                    chatId={parentChatId}
-                    subChatId={subChatId}
-                    live={isStreaming}
-                  />
-                )}
+                {isActive && <ChatWorkersTrigger />}
                 <ChatFilesTrigger />
                 <ChatRuntimeActivity chatId={parentChatId} live={isStreaming} />
               </div>
@@ -5481,14 +5480,7 @@ const ChatViewInner = memo(function ChatViewInner({
                   localFolderPath={localFolderPath}
                   pinnedAction={
                     <>
-                      {isActive && (
-                        <ChatWorkers
-                          key={subChatId}
-                          chatId={parentChatId}
-                          subChatId={subChatId}
-                          live={isStreaming}
-                        />
-                      )}
+                      {isActive && <ChatWorkersTrigger />}
                       <ChatFilesTrigger />
                     </>
                   }

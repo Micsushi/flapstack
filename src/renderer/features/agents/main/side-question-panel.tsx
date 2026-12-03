@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { Files, MessageCircleQuestion, X } from "lucide-react"
+import { Files, MessageCircleQuestion, UsersRound, X } from "lucide-react"
 import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
 import { Button } from "../../../components/ui/button"
 import { Textarea } from "../../../components/ui/textarea"
@@ -17,6 +17,7 @@ import { appStore } from "../../../lib/jotai-store"
 import { openAgentChatIdsAtom, selectedAgentChatIdAtom } from "../atoms"
 import type { AskSideQuestion, SideQuestionMessage } from "../../../../shared/side-questions"
 import { ChatFilesPanel } from "../ui/chat-files-panel"
+import { ChatWorkerPanel, useChatWorkers } from "./chat-workers"
 
 export function sideQuestionSnapshot(
   messages: Array<{ id: string; role: string; parts?: Array<{ type: string; text?: string }> }>,
@@ -46,6 +47,9 @@ const SideQuestionControls = createContext<{
   trigger: React.RefObject<HTMLButtonElement | null>
   filesOpen: boolean
   toggleFiles: (trigger: HTMLButtonElement) => void
+  workersOpen: boolean
+  workerCount: number
+  toggleWorkers: (trigger: HTMLButtonElement) => void
 } | null>(null)
 
 export function useSideQuestionControls() {
@@ -96,12 +100,32 @@ export function ChatFilesTrigger() {
   )
 }
 
+export function ChatWorkersTrigger() {
+  const controls = useContext(SideQuestionControls)
+  if (!controls?.workerCount) return null
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-expanded={controls.workersOpen}
+      className="gap-1.5"
+      onClick={(event) => controls.toggleWorkers(event.currentTarget)}
+    >
+      <UsersRound className="size-4" aria-hidden="true" />
+      Workers ({controls.workerCount})
+    </Button>
+  )
+}
+
 export function SideQuestionWorkspace({
   subChatId,
   messages,
   chatId,
   taskId,
   worktreePath,
+  workersEnabled,
+  workersLive,
   children,
 }: {
   subChatId: string
@@ -109,14 +133,24 @@ export function SideQuestionWorkspace({
   chatId: string
   taskId?: string | null
   worktreePath?: string | null
+  workersEnabled: boolean
+  workersLive: boolean
   children: ReactNode
 }) {
-  const [panel, setPanel] = useState<"files" | "question" | null>(null)
+  const [panel, setPanel] = useState<"files" | "question" | "workers" | null>(null)
   const [selection, setSelection] = useState<{ quote: string } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const filesTrigger = useRef<HTMLButtonElement>(null)
+  const workersTrigger = useRef<HTMLButtonElement>(null)
   const quoteOrigin = useRef<HTMLElement | undefined>(undefined)
   const workspace = useRef<HTMLDivElement>(null)
+  const workers = useChatWorkers({
+    chatId,
+    subChatId,
+    live: workersLive,
+    open: panel === "workers",
+    enabled: workersEnabled,
+  })
   const consumeSelection = useCallback((applied: { quote: string }) => {
     setSelection((current) => (current === applied ? null : current))
   }, [])
@@ -143,6 +177,13 @@ export function SideQuestionWorkspace({
               filesTrigger.current = button
               setPanel((current) => (current === "files" ? null : "files"))
             },
+            workersOpen: panel === "workers",
+            workerCount: workers.data?.length ?? 0,
+            toggleWorkers: (button) => {
+              workersTrigger.current = button
+              if (panel !== "workers") void workers.refetch()
+              setPanel((current) => (current === "workers" ? null : "workers"))
+            },
           }}
         >
           {children}
@@ -157,6 +198,17 @@ export function SideQuestionWorkspace({
           onClose={() => {
             setPanel(null)
             requestAnimationFrame(() => filesTrigger.current?.focus())
+          }}
+        />
+      )}
+      {panel === "workers" && (
+        <ChatWorkerPanel
+          chatId={chatId}
+          subChatId={subChatId}
+          workers={workers.data ?? []}
+          onClose={() => {
+            setPanel(null)
+            requestAnimationFrame(() => workersTrigger.current?.focus())
           }}
         />
       )}
