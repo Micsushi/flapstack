@@ -8,8 +8,11 @@ Settings → Mobile companion → Remote computer on the connecting desktop.
    Copy its connection link to the other computer before the offer expires.
 2. On the connecting desktop, paste the link and enter a computer label. Compare
    its address and certificate fingerprint with the host before pairing.
-3. On the host, give the paired device a grant for the intended work. Copy the
-   grant ID into the connecting desktop and select Connect.
+3. On the host, choose the paired device and the workspaces it can access.
+   **Allow workspace chats** lets it read, start and continue chats in those
+   workspaces. Choose **Chats and controls** if it also needs to manage runs or
+   respond to approval requests. Copy the grant ID into the connecting desktop
+   and select **Connect**.
 4. Wait for current host state. Review the exact host, chat and request before
    confirming and sending an answer. A pending delivery is not a completed
    answer; wait for the host receipt.

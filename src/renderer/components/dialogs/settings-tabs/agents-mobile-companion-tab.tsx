@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import {
   mobileActionIds,
+  mobileControlLimits,
   type MobilePairingOffer,
   type MobileResourceRef,
 } from "../../../../shared/mobile-control"
@@ -88,6 +89,17 @@ export function AgentsMobileCompanionTab() {
   const [grantDeviceId, setGrantDeviceId] = useState("")
   const [resourceKind, setResourceKind] = useState<GrantResourceKind>("project")
   const [resourceId, setResourceId] = useState("")
+  const [projectIds, setProjectIds] = useState<string[]>([])
+  const [chatOnly, setChatOnly] = useState(true)
+  const resources: MobileResourceRef[] =
+    resourceKind === "project"
+      ? (projects.data ?? [])
+          .filter((project) => projectIds.includes(project.id))
+          .map((project) => ({ kind: "project", id: project.id }))
+      : resourceId.trim()
+        ? [{ kind: resourceKind, id: resourceId.trim() }]
+        : []
+  const workspaceChats = resourceKind === "project" && chatOnly
   const authorityReadUnavailable =
     devices.isLoading ||
     Boolean(devices.error) ||
@@ -250,20 +262,21 @@ export function AgentsMobileCompanionTab() {
   }
 
   const grantControl = async () => {
-    if (granting.current || !grantDeviceId || !resourceId.trim()) return
+    if (granting.current || authorityReadUnavailable || !grantDeviceId || !resources.length) return
     granting.current = true
     restoreGrantFocus.current = document.activeElement === grantButton.current
     setIsGranting(true)
     try {
-      const resource: MobileResourceRef = { kind: resourceKind, id: resourceId.trim() }
       await createGrant.mutateAsync({
         deviceId: grantDeviceId,
         grant: {
-          authority: ["respond", "control", "approve"],
-          capabilities: mobileActionIds.filter(
-            (action) => action !== "chat.create" || resourceKind === "project",
-          ),
-          resources: [resource],
+          authority: workspaceChats ? ["respond", "control"] : ["respond", "control", "approve"],
+          capabilities: workspaceChats
+            ? ["chat.create", "chat.send"]
+            : mobileActionIds.filter(
+                (action) => action !== "chat.create" || resourceKind === "project",
+              ),
+          resources,
         },
       })
       toast.success("Mobile authority granted")
@@ -565,8 +578,7 @@ export function AgentsMobileCompanionTab() {
         <div>
           <h2 className="text-sm font-semibold">Authority grants</h2>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Grant one exact project, task, Chat, or orchestration. Privileged approval and cancel
-            requests still require strong verification or a desktop decision.
+            Choose the device and the work it can access.
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -590,6 +602,8 @@ export function AgentsMobileCompanionTab() {
             onChange={(event) => {
               setResourceKind(event.target.value as GrantResourceKind)
               setResourceId("")
+              setProjectIds([])
+              setChatOnly(true)
             }}
             disabled={authorityReadUnavailable}
           >
@@ -601,18 +615,14 @@ export function AgentsMobileCompanionTab() {
           </select>
           {resourceKind === "project" ? (
             <select
-              aria-label="Project to allow"
+              aria-label="Workspace permissions"
               className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
-              value={resourceId}
-              onChange={(event) => setResourceId(event.target.value)}
+              value={chatOnly ? "chats" : "controls"}
+              onChange={(event) => setChatOnly(event.target.value === "chats")}
               disabled={authorityReadUnavailable}
             >
-              <option value="">Choose a project</option>
-              {(projects.data ?? []).map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
+              <option value="chats">Read, start and continue chats</option>
+              <option value="controls">Chats and controls</option>
             </select>
           ) : (
             <input
@@ -625,14 +635,44 @@ export function AgentsMobileCompanionTab() {
             />
           )}
         </div>
+        {resourceKind === "project" && (
+          <fieldset disabled={authorityReadUnavailable} className="space-y-1">
+            <legend className="text-sm font-medium">Workspaces to share</legend>
+            <div className="max-h-40 overflow-y-auto">
+              {(projects.data ?? []).map((project) => (
+                <label key={project.id} className="flex items-center gap-2 py-1 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={projectIds.includes(project.id)}
+                    disabled={
+                      !projectIds.includes(project.id) &&
+                      resources.length >= mobileControlLimits.authorityResources
+                    }
+                    onChange={(event) => {
+                      const checked = event.target.checked
+                      setProjectIds((ids) =>
+                        checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
+                      )
+                    }}
+                  />
+                  {project.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <Button
           ref={grantButton}
-          disabled={authorityReadUnavailable || !grantDeviceId || !resourceId.trim()}
+          disabled={authorityReadUnavailable || !grantDeviceId || !resources.length}
           aria-disabled={isGranting || undefined}
           aria-busy={isGranting || undefined}
           onClick={() => void grantControl()}
         >
-          {isGranting ? "Granting access…" : "Allow chats and controls"}
+          {isGranting
+            ? "Granting access…"
+            : workspaceChats
+              ? "Allow workspace chats"
+              : "Allow chats and controls"}
         </Button>
         {grants.error && !grants.data && (
           <p role="alert" className="text-sm text-destructive">
