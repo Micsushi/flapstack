@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -17,7 +18,13 @@ import { appStore } from "../../../lib/jotai-store"
 import { openAgentChatIdsAtom, selectedAgentChatIdAtom } from "../atoms"
 import type { AskSideQuestion, SideQuestionMessage } from "../../../../shared/side-questions"
 import { ChatFilesPanel } from "../ui/chat-files-panel"
-import { ChatWorkerPanel, useChatWorkers } from "./chat-workers"
+import {
+  ChatWorkerPanel,
+  WorkerRow,
+  isWorkerRunning,
+  useChatWorkers,
+  type Worker,
+} from "./chat-workers"
 
 export function sideQuestionSnapshot(
   messages: Array<{ id: string; role: string; parts?: Array<{ type: string; text?: string }> }>,
@@ -49,6 +56,9 @@ const SideQuestionControls = createContext<{
   toggleFiles: (trigger: HTMLButtonElement) => void
   workersOpen: boolean
   workerCount: number
+  runningWorkers: number
+  workersByMessage: Map<string, Worker[]>
+  openWorker: (id: string, button: HTMLButtonElement) => void
   toggleWorkers: (trigger: HTMLButtonElement) => void
 } | null>(null)
 
@@ -100,6 +110,23 @@ export function ChatFilesTrigger() {
   )
 }
 
+export function InlineChatWorkers({ messageId }: { messageId: string }) {
+  const controls = useSideQuestionControls()
+  const workers = controls?.workersByMessage.get(messageId)
+  if (!workers?.length) return null
+  return (
+    <div className="mb-1 space-y-0.5" aria-label="Started workers">
+      {workers.map((worker) => (
+        <WorkerRow
+          key={worker.id}
+          worker={worker}
+          onClick={(button) => controls?.openWorker(worker.id, button)}
+        />
+      ))}
+    </div>
+  )
+}
+
 export function ChatWorkersTrigger() {
   const controls = useContext(SideQuestionControls)
   if (!controls?.workerCount) return null
@@ -110,10 +137,11 @@ export function ChatWorkersTrigger() {
       size="sm"
       aria-expanded={controls.workersOpen}
       className="gap-1.5"
+      data-workers-trigger
       onClick={(event) => controls.toggleWorkers(event.currentTarget)}
     >
       <UsersRound className="size-4" aria-hidden="true" />
-      Workers ({controls.workerCount})
+      Workers{controls.runningWorkers > 0 && ` · ${controls.runningWorkers} running`}
     </Button>
   )
 }
@@ -126,18 +154,21 @@ export function SideQuestionWorkspace({
   worktreePath,
   workersEnabled,
   workersLive,
+  onRetryWorker,
   children,
 }: {
   subChatId: string
-  messages: Parameters<typeof sideQuestionSnapshot>[0]
+  messages: Array<Parameters<typeof sideQuestionSnapshot>[0][number] & { metadata?: unknown }>
   chatId: string
   taskId?: string | null
   worktreePath?: string | null
   workersEnabled: boolean
   workersLive: boolean
+  onRetryWorker: (worker: Worker) => Promise<void>
   children: ReactNode
 }) {
   const [panel, setPanel] = useState<"files" | "question" | "workers" | null>(null)
+  const [selectedWorker, setSelectedWorker] = useState("")
   const [selection, setSelection] = useState<{ quote: string } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const filesTrigger = useRef<HTMLButtonElement>(null)
@@ -151,6 +182,31 @@ export function SideQuestionWorkspace({
     open: panel === "workers",
     enabled: workersEnabled,
   })
+  const workersByMessage = useMemo(() => {
+    const byMessage = new Map<string, Worker[]>()
+    const byRun = new Map<string, string>()
+    const byItem = new Map<string, string>()
+    for (const message of messages) {
+      if (message.role !== "assistant") continue
+      const meta = message.metadata as { runId?: string } | undefined
+      if (meta?.runId) byRun.set(meta.runId, message.id)
+      for (const part of message.parts ?? []) {
+        const id = (part as { toolCallId?: string }).toolCallId
+        if (id) byItem.set(id, message.id)
+      }
+    }
+    for (const worker of workers) {
+      const id =
+        (worker.itemId ? byItem.get(worker.itemId) : undefined) ??
+        byRun.get(worker.anchorRunId) ??
+        worker.promptMessageId
+      if (!id) continue
+      const group = byMessage.get(id) ?? []
+      group.push(worker)
+      byMessage.set(id, group)
+    }
+    return byMessage
+  }, [messages, workers])
   const consumeSelection = useCallback((applied: { quote: string }) => {
     setSelection((current) => (current === applied ? null : current))
   }, [])
@@ -158,7 +214,7 @@ export function SideQuestionWorkspace({
     <div
       ref={workspace}
       data-side-question-chat={subChatId}
-      className="relative flex min-h-0 min-w-0 flex-1"
+      className="relative flex min-h-0 min-w-0 flex-1 @container/chatpanels"
     >
       <div className={`${panel ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
         <SideQuestionControls.Provider
@@ -178,10 +234,16 @@ export function SideQuestionWorkspace({
               setPanel((current) => (current === "files" ? null : "files"))
             },
             workersOpen: panel === "workers",
-            workerCount: workers.data?.length ?? 0,
+            workerCount: workers.length,
+            runningWorkers: workers.filter((worker) => isWorkerRunning(worker.state)).length,
+            workersByMessage,
+            openWorker: (id, button) => {
+              workersTrigger.current = button
+              setSelectedWorker(id)
+              setPanel("workers")
+            },
             toggleWorkers: (button) => {
               workersTrigger.current = button
-              if (panel !== "workers") void workers.refetch()
               setPanel((current) => (current === "workers" ? null : "workers"))
             },
           }}
@@ -205,10 +267,20 @@ export function SideQuestionWorkspace({
         <ChatWorkerPanel
           chatId={chatId}
           subChatId={subChatId}
-          workers={workers.data ?? []}
+          workers={workers}
+          selected={selectedWorker}
+          onSelect={setSelectedWorker}
+          onRetry={onRetryWorker}
           onClose={() => {
             setPanel(null)
-            requestAnimationFrame(() => workersTrigger.current?.focus())
+            requestAnimationFrame(() => {
+              const target = workersTrigger.current
+              if (target?.isConnected && target.getClientRects().length) target.focus()
+              else
+                workspace.current
+                  ?.querySelector<HTMLButtonElement>("button[aria-expanded][data-workers-trigger]")
+                  ?.focus()
+            })
           }}
         />
       )}

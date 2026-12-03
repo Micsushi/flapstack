@@ -325,7 +325,11 @@ export function ProgressiveOverflowRow({
         </DropdownMenu>
       )}
       {pinnedEnd && (
-        <div className="flex shrink-0 items-center" data-progressive-overflow-pinned>
+        <div
+          className="flex shrink-0 items-center"
+          data-progressive-overflow-pinned
+          data-progressive-overflow-pinned-end
+        >
           {pinnedEnd}
         </div>
       )}

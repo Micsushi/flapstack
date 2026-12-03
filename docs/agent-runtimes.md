@@ -64,20 +64,21 @@ generated activity prose is never labeled reasoning.
 
 ## Workers in a chat
 
-Open **Workers** in the parent chat header to inspect its workers. On wider
-windows the worker panel opens beside the parent conversation. On narrow
-windows, close the panel to return to the parent. Flapstack shows status
-updates while the panel is open, even after the parent turn ends.
-Select a worker to read the messages its provider exposes. Codex may expose a
-worker's replies without its original assignment. For a Flapstack-managed
-worker, use **Open worker chat** to open its own conversation or reach its
-children. Attached workers stay out of the ordinary sidebar list while their
+Select a worker in the parent transcript or open **Workers** in the chat
+header. The header counts running workers. On wider windows the panel opens
+beside the parent conversation. On narrow windows use the back arrow. The
+panel updates while open and when reopened.
+
+A running worker shows its latest available step. Select a completed worker to
+read the messages its provider exposes. Codex may withhold the assignment. For
+a Flapstack-managed worker, use **Open worker chat** to open its conversation.
+Attached workers stay out of the ordinary sidebar list while their
 parent is available. You can still find them by search or in pinned and starred
 groups.
 
 Completed Codex workers and their replies can be inspected after restart. If
 the Codex engine shuts down while a native worker is running, its unfinished
-turn can reopen as interrupted. The worker panel shows the recovered status.
+turn can reopen as interrupted. Select **Retry** to ask the parent to rerun it.
 
 Flapstack instructs the parent to use native workers for compatible assignments
 in its workspace. Independent assignments can start together, with a specific

@@ -12,17 +12,6 @@ export const mobileClientRouter = router({
     .input(z.object({ fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/) }))
     .mutation(({ input }) => client().selectHost(input.fingerprint)),
   status: publicProcedure.query(() => client().status()),
-  sidebarWorkspaces: publicProcedure.query(() => {
-    const { host, current, snapshot } = client().status()
-    if (!host || !current || !snapshot) return null
-    return {
-      hostName: host.label,
-      hostKey: JSON.stringify([host.fingerprint, host.deviceId]),
-      projects: snapshot.items
-        .filter((item) => item.kind === "project")
-        .map(({ id, name }) => ({ id, name })),
-    }
-  }),
   resumeSaved: publicProcedure.mutation(() => client().resumeSaved()),
   pair: publicProcedure
     .input(

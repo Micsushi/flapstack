@@ -1,4 +1,5 @@
-"use client"
+import { RemoteChat, remoteTargetAtom } from "../main/remote-chat"
+;("use client")
 
 import { ChatStatusIndicator, ChatStatusProvider } from "./chat-status-indicators"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -452,6 +453,13 @@ function AgentsContentInner() {
   const chatSourceMode = useAtomValue(chatSourceModeAtom)
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
   const [showNewChatForm, setShowNewChatForm] = useAtom(showNewChatFormAtom)
+  const [remoteTarget, setRemoteTarget] = useAtom(remoteTargetAtom)
+  useEffect(() => {
+    if (selectedChatId || selectedDraftId || showNewChatForm) setRemoteTarget(null)
+  }, [selectedChatId, selectedDraftId, showNewChatForm, setRemoteTarget])
+  const remoteChatKey = remoteTarget
+    ? JSON.stringify([remoteTarget.hostKey, remoteTarget.projectId, remoteTarget.chatId])
+    : undefined
   const [newChatFormSession, setNewChatFormSession] = useAtom(newChatFormSessionAtom)
   const drafts = useNewChatDrafts()
   const openNewChatDrafts = useMemo(
@@ -3032,7 +3040,16 @@ function AgentsContentInner() {
             role="region"
             aria-label="Chat"
           >
-            {selectedChatId ? (
+            {remoteTarget && !selectedChatId && !selectedDraftId && !showNewChatForm ? (
+              <RemoteChat
+                key={remoteChatKey}
+                target={remoteTarget}
+                onBack={() => {
+                  setRemoteTarget(null)
+                  setMobileViewMode("chats")
+                }}
+              />
+            ) : selectedChatId ? (
               <ChatView
                 key={`${chatSourceMode}-${selectedChatId}`}
                 chatId={selectedChatId}
@@ -3152,6 +3169,8 @@ function AgentsContentInner() {
               popoutPaneId={workspaceWindowParams.paneId}
               initialSkipPaneId={workspaceWindowParams.skipPaneId}
             />
+          ) : remoteTarget && !selectedChatId && !selectedDraftId && !showNewChatForm ? (
+            <RemoteChat key={remoteChatKey} target={remoteTarget} />
           ) : selectedChatId || selectedDraftId || showNewChatForm ? (
             <div className="h-full flex flex-col relative overflow-hidden">
               {(openChatTabs.length > 0 ||

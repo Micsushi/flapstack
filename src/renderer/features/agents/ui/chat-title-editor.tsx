@@ -258,8 +258,13 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
   ].join("|")
 
   useLayoutEffect(() => {
+    const pinnedActions = headerTailRef.current?.querySelector(
+      "[data-progressive-overflow-pinned-end]",
+    )
     const updateTagLayout = () => {
-      const availableWidth = headerTailRef.current?.getBoundingClientRect().width ?? 0
+      const tailWidth = headerTailRef.current?.getBoundingClientRect().width ?? 0
+      const pinnedWidth = pinnedActions?.getBoundingClientRect().width ?? 0
+      const availableWidth = tailWidth - (pinnedWidth ? pinnedWidth + 8 : 0)
       const compactTagsMeasure = compactTagsMeasureRef.current
       if (availableWidth <= 0 || !compactTagsMeasure) return
 
@@ -298,6 +303,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
     if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(updateTagLayout)
     if (headerTailRef.current) observer.observe(headerTailRef.current)
+    if (pinnedActions) observer.observe(pinnedActions)
     if (fullTagsMeasureRef.current) observer.observe(fullTagsMeasureRef.current)
     if (compactTagsMeasureRef.current) observer.observe(compactTagsMeasureRef.current)
     return () => observer.disconnect()
@@ -368,7 +374,10 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
         {projectLabel && projectDisplayLabel && (
           <span
             title={projectLabel}
-            className="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium leading-none"
+            className={cn(
+              "inline-flex h-7 shrink-0 items-center justify-center rounded-md border text-[13px] font-medium leading-none",
+              mode === "compact" ? "w-7" : "gap-1.5 px-2.5",
+            )}
             data-chat-header-project-tag
             style={{
               color: projectColor ?? undefined,
@@ -381,7 +390,9 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
             }}
           >
             <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{projectDisplayLabel}</span>
+            <span className={mode === "compact" ? "sr-only" : "whitespace-nowrap"}>
+              {projectDisplayLabel}
+            </span>
           </span>
         )}
         {auxiliaryTags.slice(0, visibleAuxiliaryTagCount)}
@@ -419,7 +430,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
         <div
           onClick={handleClick}
           className={cn(
-            "flex h-full min-w-0 items-center text-left",
+            "flex h-full min-w-0 items-center overflow-hidden text-left",
             isMobile ? "flex-1" : "w-[40%] max-w-[40%] flex-none",
             isMobile ? "text-base" : "text-lg",
             "font-medium leading-none",

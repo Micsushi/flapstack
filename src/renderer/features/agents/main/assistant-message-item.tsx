@@ -1,4 +1,5 @@
-"use client"
+import { InlineChatWorkers } from "./side-question-panel"
+;("use client")
 
 import { getLocalToolOutcome } from "../../../../shared/local-tool-outcome"
 import { fileChangeOutcome } from "../utils/git-activity"
@@ -1299,6 +1300,7 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
   return (
     <div data-assistant-message-id={message.id} className="group/message w-full mb-4">
       <ProducerChips metadata={msgMetadata} />
+      <InlineChatWorkers messageId={message.id} />
       <div className="flex flex-col gap-1.5">
         {((hasActivity && visibleStepsCount > 0) || wasStopped || wasInterrupted) && (
           <ReasoningTimeline

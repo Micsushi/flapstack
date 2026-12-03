@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type DragEvent,
   type RefObject,
 } from "react"
@@ -446,6 +447,34 @@ function CrossProviderConfirmDialog({
   )
 }
 
+export function AgentPickerButton({
+  provider,
+  label,
+  icon,
+  className,
+  ...props
+}: ComponentProps<"button"> & {
+  provider: AgentProviderId
+  label: string
+  icon?: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        "flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs transition-[background-color,color,border-color] duration-150 ease-out outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70",
+        getHarnessChipMeta(provider).className,
+        className,
+      )}
+    >
+      {icon ?? <ProviderChipIcon provider={provider} className="size-3 shrink-0" />}
+      <span className="truncate">{label}</span>
+      <IconChevronDown className="size-2.5 shrink-0 opacity-50" aria-hidden="true" />
+    </button>
+  )
+}
+
 export function AgentModelSelector({
   open,
   onOpenChange,
@@ -638,7 +667,6 @@ export function AgentModelSelector({
     [onOpenChange],
   )
 
-  const selectedProviderMeta = getHarnessChipMeta(selectedAgentId)
   const triggerIcon =
     selectedAgentId === "claude-code" && claude.isOffline && claude.ollamaModels.length > 0 ? (
       <Zap className="h-3 w-3" />
@@ -873,21 +901,15 @@ export function AgentModelSelector({
   const modelPicker = (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <button
+        <AgentPickerButton
           ref={modelTriggerRef}
-          type="button"
           data-tour="model"
-          aria-label={`Model: ${selectedModelLabel}`}
-          className={cn(
-            "flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs transition-[background-color,color,border-color] duration-150 ease-out outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70",
-            selectedProviderMeta.className,
-            triggerClassName,
-          )}
-        >
-          {triggerIcon}
-          <span className="truncate">{selectedModelLabel}</span>
-          <IconChevronDown className="h-2.5 w-2.5 shrink-0 opacity-50" />
-        </button>
+          provider={selectedAgentId}
+          label={selectedModelLabel}
+          icon={triggerIcon}
+          aria-label={"Model: " + selectedModelLabel}
+          className={triggerClassName}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -1132,7 +1154,7 @@ export function AgentModelSelector({
             )}
             {showSwitchNotice && (
               <p className="border-t bg-amber-500/10 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-200">
-                This chat uses {selectedProviderMeta.name}. Pick a{" "}
+                This chat uses {getHarnessChipMeta(selectedAgentId).name}. Pick a{" "}
                 {getHarnessChipMeta(currentFilter).name} model to continue in a new chat with this
                 conversation’s history.
               </p>

@@ -1,4 +1,5 @@
-"use client"
+import { InlineChatWorkers } from "./side-question-panel"
+;("use client")
 import { MessageReplyContext } from "./message-reply-context"
 
 import {
@@ -498,6 +499,8 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
                 </span>
               </div>
             </div>
+
+            <InlineChatWorkers messageId={userMsgId} />
 
             {/* Cloning indicator */}
             {shouldShowCloning && (

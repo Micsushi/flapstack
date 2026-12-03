@@ -5403,6 +5403,18 @@ const ChatViewInner = memo(function ChatViewInner({
           messages={messages}
           workersEnabled={isActive}
           workersLive={isStreaming}
+          onRetryWorker={async (worker) => {
+            const text =
+              "Retry the interrupted worker " +
+              worker.label +
+              "." +
+              (worker.assignment ? "\n\n" + worker.assignment : "")
+            if (isStreamingRef.current) {
+              addToQueue(subChatId, createQueueItem(generateQueueId(), text))
+            } else {
+              await sendMessageRef.current({ role: "user", parts: [{ type: "text", text }] })
+            }
+          }}
         >
           <div className="flex flex-col flex-1 min-h-0 min-w-0 relative">
             {/* Text selection popover for adding text to context - only render for active tab to avoid keep-alive portal collision */}

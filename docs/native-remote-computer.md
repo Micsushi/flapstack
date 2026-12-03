@@ -28,26 +28,17 @@ Disconnect stops the local connection and pauses automatic reconnect for this
 app session. Connect again or select a different computer to resume. A connection
 drop, session expiry, or request for a new snapshot triggers a limited series of
 reconnect attempts using the saved grant. Each attempt authenticates again and
-requires a fresh scoped snapshot. If the host is still unreachable, returning
-to the workspace or coming back online gives it another try. Flapstack hides
-remote work while access is unverified and stops retrying if the host rejects
-access or the certificate changes. If the connection ends before you get a receipt, check the conversation
+requires a fresh scoped snapshot. Flapstack hides remote work while access is
+unverified and stops retrying if the host rejects access or the certificate
+changes. If the connection ends before you get a receipt, check the conversation
 before sending again. Reconnect never replays a message. Revoke the device or its
 grant on the host to remove its access.
 
-Open **Remote workspaces** from the **Projects** menu in the sidebar or from the
-new-chat project picker. Flapstack reconnects with the saved grant when you
-first open the workspace after app startup. Choose a computer, then a project
-that it has shared. Once connected, the shared projects also appear in the
-Projects sidebar with the computer name. Select one there to open it directly.
-Flapstack remembers the last workspace and chat per
-computer and restores them when the current grant still allows access. Open
-**Connection settings** to pair another computer, change a grant, or disconnect.
-Choose New chat and an agent, or open an existing chat and conversation. Send to
-the named host starts work in its workspace. Results appear in the host
-transcript. A view-only grant permits reading. Chat creation and follow-ups use
-the same host capabilities and command receipts as the phone client. An uncertain
-delivery requires checking the host conversation before sending again.
+Paired projects appear in the sidebar under their computer. Select a project to
+start a chat or select one of its chats to continue. The header shows the
+connection state. Use **Retry** if the computer is offline. View-only grants
+permit reading. Manage pairing and workspace access under **Settings →
+Mobile companion**.
 
 Pairing fields remain fixed while the request is pending. A rejected request
 keeps the link and label so you can correct them; successful pairing clears the

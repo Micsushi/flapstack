@@ -2,7 +2,7 @@ import { resolveCodexRuntimeCommand } from "../../agent-runtime/codex/binary"
 import { spawnCodexProtocolClient } from "../../agent-runtime/codex/protocol-client"
 import { eventRecord, eventString, eventArray } from "../../agent-runtime/event-values"
 import { agentActivityQuerySchema } from "../../../../shared/agent-activity"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 import { readMobileConversation } from "../../mobile-actions/conversation"
 import { agentRuns, getDatabase, getSqliteDatabase } from "../../db"
 import { z } from "zod"
@@ -17,12 +17,16 @@ export const agentActivityRouter = router({
         string,
         {
           runId: string
+          anchorRunId: string
           storageId: number
           label: string
           state: string
           message: string | null
           assignment: string | null
           hasTranscript: boolean
+          startedAt: number
+          updatedAt: number
+          itemId: string | null
         }
       >()
       let cursor: number | undefined
@@ -47,9 +51,16 @@ export const agentActivityRouter = router({
           )
             continue
           const id = event.payload.agentId
+          if (
+            id === event.providerThreadId ||
+            event.payload.label === "/root" ||
+            event.payload.state === "interacted"
+          )
+            continue
           const prior = workers.get(id)
           workers.set(id, {
             runId: event.runId,
+            anchorRunId: prior?.anchorRunId ?? event.runId,
             storageId: event.storageId,
             hasTranscript:
               event.provider === "codex-app-server" &&
@@ -59,22 +70,60 @@ export const agentActivityRouter = router({
             assignment: prior?.assignment ?? event.payload.assignment ?? null,
             state: event.payload.state,
             message: event.payload.message || prior?.message || null,
+            startedAt: prior?.startedAt ?? event.receivedAt,
+            updatedAt: event.receivedAt,
+            itemId: prior?.itemId ?? event.providerItemId ?? null,
           })
         }
         cursor = page.nextCursor ?? undefined
       } while (cursor)
-      const native = [...workers.entries()].map(([id, worker]) => ({
-        id,
-        ...worker,
-        localChatId: null as string | null,
-        archived: false,
-      }))
+      const parentIds = [
+        ...new Set([...workers.values()].flatMap(({ runId, anchorRunId }) => [runId, anchorRunId])),
+      ]
+      const parents = new Map(
+        parentIds.length
+          ? getDatabase()
+              .select({
+                id: agentRuns.id,
+                status: agentRuns.status,
+                completedAt: agentRuns.completedAt,
+                promptMessageId: agentRuns.promptMessageId,
+              })
+              .from(agentRuns)
+              .where(inArray(agentRuns.id, parentIds))
+              .all()
+              .map((run) => [run.id, run])
+          : [],
+      )
+      const native = [...workers.entries()].map(([id, worker]) => {
+        const parent = parents.get(worker.runId)
+        const interrupted =
+          ["pending", "pendingInit", "running", "started", "inProgress", "spawnAgent"].includes(
+            worker.state,
+          ) && ["failure", "cancelled", "interrupted"].includes(parent?.status ?? "")
+        return {
+          id,
+          ...worker,
+          state: interrupted ? "interrupted" : worker.state,
+          updatedAt: interrupted
+            ? (parent?.completedAt?.getTime() ?? worker.updatedAt)
+            : worker.updatedAt,
+          promptMessageId: parents.get(worker.anchorRunId)?.promptMessageId ?? null,
+          localChatId: null as string | null,
+          archived: false,
+        }
+      })
       const local = getSqliteDatabase()
         .prepare(
           `
         SELECT c.id, c.name, c.harness, c.parent_run_id AS parentRunId, c.archived_at AS archivedAt,
-          (SELECT status FROM agent_runs WHERE chat_id=c.id ORDER BY started_at DESC, rowid DESC LIMIT 1) AS state
+          worker.id AS workerRunId, worker.status AS state, worker.initial_prompt AS assignment,
+          COALESCE(worker.started_at, c.created_at) AS startedAt,
+          worker.completed_at AS updatedAt, parent.prompt_message_id AS promptMessageId
         FROM chats c JOIN agent_runs parent ON c.parent_run_id=parent.id
+        LEFT JOIN agent_runs worker ON worker.id=(
+          SELECT id FROM agent_runs WHERE chat_id=c.id ORDER BY started_at DESC, rowid DESC LIMIT 1
+        )
         WHERE c.parent_chat_id=? AND parent.chat_id=c.parent_chat_id AND parent.sub_chat_id=?
         ORDER BY c.created_at, c.id
       `,
@@ -86,21 +135,50 @@ export const agentActivityRouter = router({
         parentRunId: string
         archivedAt: number | null
         state: string | null
+        workerRunId: string | null
+        promptMessageId: string | null
+        assignment: string | null
+        startedAt: number
+        updatedAt: number | null
       }[]
+      const latestTool = (runId: string | null) =>
+        runId
+          ? getAgentActivityStore().query({
+              runId,
+              kinds: ["tool"],
+              limit: 1,
+              direction: "backward",
+            }).events[0]
+          : undefined
       return [
         ...native,
-        ...local.map((child) => ({
-          id: "local:" + child.id,
-          localChatId: child.id,
-          archived: child.archivedAt !== null,
-          runId: child.parentRunId,
-          storageId: null,
-          label: child.name || child.harness,
-          state: child.state ?? "idle",
-          assignment: null,
-          message: null,
-          hasTranscript: true,
-        })),
+        ...local.map((child) => {
+          const tool = ["running", "pending"].includes(child.state ?? "")
+            ? latestTool(child.workerRunId)
+            : undefined
+          return {
+            id: "local:" + child.id,
+            localChatId: child.id,
+            archived: child.archivedAt !== null,
+            runId: child.parentRunId,
+            anchorRunId: child.parentRunId,
+            storageId: null,
+            label: child.name || child.harness,
+            state: child.state ?? "idle",
+            assignment: child.assignment,
+            message:
+              tool?.kind === "tool" &&
+              tool.redactionState === "none" &&
+              !["private", "encrypted"].includes(tool.privacyClass)
+                ? tool.payload.name
+                : null,
+            startedAt: child.startedAt * 1000,
+            updatedAt: (child.updatedAt ?? child.startedAt) * 1000,
+            itemId: null,
+            promptMessageId: child.promptMessageId,
+            hasTranscript: true,
+          }
+        }),
       ]
     }),
   localChildTranscript: publicProcedure
@@ -197,6 +275,24 @@ export const agentActivityRouter = router({
             eventString(worker.agent_nickname) ??
             eventString(worker.agent_path),
           state: eventString(turns.at(-1)?.status),
+          progress:
+            eventArray(turns.at(-1)?.items)
+              .map(eventRecord)
+              .map((item) => {
+                switch (item.type) {
+                  case "commandExecution":
+                    return "Command"
+                  case "fileChange":
+                    return "File changes"
+                  case "mcpToolCall":
+                    return eventString(item.tool) ?? "Tool"
+                  case "webSearch":
+                    return "Web search"
+                  default:
+                    return null
+                }
+              })
+              .findLast(Boolean) ?? null,
           messages,
         }
       } finally {

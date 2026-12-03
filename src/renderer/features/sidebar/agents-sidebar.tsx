@@ -10,9 +10,11 @@ import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 import flapstackLogo from "../../../../build/icons/32x32.png"
 import { Button as ButtonCustom } from "../../components/ui/button"
 import {
-  RemoteProjectRows,
-  RemoteWorkspacesDialog,
-} from "../../components/dialogs/settings-tabs/remote-computer-client"
+  remoteHostKey,
+  remoteTargetAtom,
+  useRemoteComputer,
+  type RemoteTarget,
+} from "../agents/main/remote-chat"
 import { cn } from "../../lib/utils"
 import { useSetAtom, useAtom, useAtomValue } from "jotai"
 import {
@@ -3234,15 +3236,17 @@ function AgentsSidebarInner({
     isRemote?: boolean
   } | null>(null)
   const [renameLoading, setRenameLoading] = useState(false)
-  const [remoteWorkspacesOpen, setRemoteWorkspacesOpen] = useState(false)
-  const projectsMenuTrigger = useRef<HTMLButtonElement>(null)
-  const remoteProjectTrigger = useRef<HTMLButtonElement | null>(null)
-  const remoteWorkspaces = trpc.mobileClient.sidebarWorkspaces.useQuery(undefined, {
-    enabled: isDesktop,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: false,
-  })
-  const sharedWorkspaces = remoteWorkspaces.error ? null : remoteWorkspaces.data
+  const [remoteTarget, setRemoteTarget] = useAtom(remoteTargetAtom)
+  const remoteStatus = useRemoteComputer(isDesktop)
+  const remoteComputer = isDesktop ? remoteStatus.data?.host : undefined
+  const remoteKey = remoteComputer ? remoteHostKey(remoteComputer) : ""
+  const remoteItems = remoteStatus.error ? [] : (remoteStatus.data?.snapshot?.items ?? [])
+  const remoteProjects = remoteItems.filter((item) => item.kind === "project")
+  const remoteChatsByProject = remoteItems.filter((item) => item.kind === "chat")
+  const { mutate: resumeRemote } = trpc.mobileClient.resumeSaved.useMutation()
+  useEffect(() => {
+    if (isDesktop) resumeRemote()
+  }, [isDesktop, resumeRemote])
   const [projectSectionDialog, setProjectSectionDialog] = useState<
     { mode: "create" } | { mode: "rename"; sectionId: string } | null
   >(null)
@@ -7914,22 +7918,23 @@ function AgentsSidebarInner({
                         type="button"
                         className="flex h-5 w-5 items-center justify-center rounded-sm hover:bg-foreground/10 hover:text-foreground"
                         aria-label="Projects options"
-                        ref={projectsMenuTrigger}
                       >
                         <MoreHorizontal className="h-3.5 w-3.5" />
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
-                      <DropdownMenuItem
-                        className="gap-2"
-                        onSelect={() => {
-                          remoteProjectTrigger.current = null
-                          setRemoteWorkspacesOpen(true)
-                        }}
-                      >
-                        <Monitor className="h-3.5 w-3.5 text-muted-foreground" />
-                        Remote workspaces
-                      </DropdownMenuItem>
+                      {isDesktop && (
+                        <DropdownMenuItem
+                          className="gap-2"
+                          onSelect={() => {
+                            setSettingsActiveTab("mobile-companion")
+                            setDesktopView("settings")
+                            if (isMobileFullscreen) onChatSelect?.()
+                          }}
+                        >
+                          <Monitor className="size-3.5 text-muted-foreground" /> Pair computer
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         className="gap-2"
                         onSelect={() => setProjectSectionDialog({ mode: "create" })}
@@ -8064,7 +8069,7 @@ function AgentsSidebarInner({
                 !isLocalChatsLoading &&
                 !isLocalChatsError &&
                 visibleProjectSections.length === 0 &&
-                !sharedWorkspaces?.projects.length && (
+                !remoteProjects.length && (
                   <div
                     data-sidebar-empty-state="projects"
                     className="mb-0.5 ml-7 flex h-7 items-center text-xs text-muted-foreground/60"
@@ -8077,20 +8082,6 @@ function AgentsSidebarInner({
                   renderSidebarSection(section, index, visibleProjectSections.length),
                 )}
               </AnimatePresence>
-              {sharedWorkspaces && (
-                <RemoteProjectRows
-                  {...sharedWorkspaces}
-                  projects={sharedWorkspaces.projects.filter((project) =>
-                    project.name
-                      .toLocaleLowerCase()
-                      .includes(searchQuery.trim().toLocaleLowerCase()),
-                  )}
-                  onOpen={(button) => {
-                    remoteProjectTrigger.current = button
-                    setRemoteWorkspacesOpen(true)
-                  }}
-                />
-              )}
             </div>
           </SidebarCollapsibleContent>
           {visibleCustomProjectSections.map((customSection) => {
@@ -8168,6 +8159,83 @@ function AgentsSidebarInner({
               </React.Fragment>
             )
           })}
+          {remoteComputer && (
+            <section className="mx-2 mt-3.5 space-y-0.5" aria-label={remoteComputer.label}>
+              <h2 className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-muted-foreground">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    !remoteStatus.error && remoteStatus.data?.current
+                      ? "bg-emerald-500"
+                      : remoteStatus.data?.reconnecting || remoteStatus.data?.busy
+                        ? "bg-amber-500"
+                        : "bg-muted-foreground/50",
+                  )}
+                />
+                <span className="truncate">{remoteComputer.label}</span>
+              </h2>
+              {remoteProjects.map((project) => {
+                const query = searchQuery.trim().toLocaleLowerCase()
+                const projectMatches = project.name.toLocaleLowerCase().includes(query)
+                const chats = remoteChatsByProject.filter(
+                  (chat) =>
+                    chat.projectId === project.id &&
+                    (projectMatches || chat.name.toLocaleLowerCase().includes(query)),
+                )
+                if (!projectMatches && !chats.length) return null
+                const open = (chat?: (typeof chats)[number]) => {
+                  const next: RemoteTarget = {
+                    hostKey: remoteKey,
+                    host: remoteComputer.label,
+                    projectId: project.id,
+                    project: project.name,
+                    chatId: chat?.id,
+                    chat: chat?.name,
+                  }
+                  setSelectedChatId(null)
+                  setSelectedDraftId(null)
+                  setShowNewChatForm(false)
+                  setDesktopView(null)
+                  setRemoteTarget(next)
+                  if (isMobileFullscreen) onChatSelect?.()
+                }
+                const active =
+                  remoteTarget?.hostKey === remoteKey && remoteTarget.projectId === project.id
+                return (
+                  <div key={project.id} className="rounded-md">
+                    <button
+                      type="button"
+                      title={project.name}
+                      aria-current={active && !remoteTarget.chatId ? "page" : undefined}
+                      onClick={() => open()}
+                      className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium hover:bg-foreground/5 aria-[current=page]:bg-accent"
+                    >
+                      <FolderGit2
+                        className="size-3.5 shrink-0 text-foreground/90"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{project.name}</span>
+                    </button>
+                    {chats.map((chat) => (
+                      <button
+                        key={chat.id}
+                        type="button"
+                        title={chat.name}
+                        aria-current={
+                          active && remoteTarget.chatId === chat.id ? "page" : undefined
+                        }
+                        onClick={() => open(chat)}
+                        className="block min-h-7 w-full truncate rounded-md py-1 pl-7 pr-2 text-left text-sm hover:bg-foreground/5 aria-[current=page]:bg-accent"
+                      >
+                        {chat.name}
+                      </button>
+                    ))}
+                  </div>
+                )
+              })}
+            </section>
+          )}
           {(archiveSummary?.total ?? archivedLifecycleItems.length) > 0 && !searchQuery && (
             <div className="mb-4">
               <button
@@ -8520,16 +8588,6 @@ function AgentsSidebarInner({
         }
         title={projectSectionDialog?.mode === "rename" ? "Rename section" : "New section"}
         placeholder="Section name"
-      />
-
-      <RemoteWorkspacesDialog
-        open={remoteWorkspacesOpen}
-        onOpenChange={setRemoteWorkspacesOpen}
-        returnFocus={() =>
-          remoteProjectTrigger.current?.isConnected
-            ? remoteProjectTrigger.current
-            : projectsMenuTrigger.current
-        }
       />
 
       {/* Confirm Archive Dialog */}

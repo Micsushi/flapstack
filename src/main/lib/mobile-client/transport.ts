@@ -64,7 +64,7 @@ export function pinnedAgent(endpoint: string, fingerprint: string) {
       } catch {
         finish(
           new RemoteConnectionRejected(
-            "The host certificate changed or expired. Pair again with a verified link.",
+            "Remote certificate verification failed. Pair again with a verified link.",
           ),
         )
       }
@@ -108,7 +108,9 @@ export class RemoteTransport {
             try {
               if (res.statusCode !== (path === "/mobile/v1/challenge" ? 200 : 201)) {
                 if (res.statusCode === 429 || (res.statusCode ?? 0) >= 500)
-                  throw new Error("The remote host is temporarily unavailable.")
+                  throw new Error(
+                    "The remote host refused the request. Try again when it is available.",
+                  )
                 throw new RemoteConnectionRejected(
                   "The host refused access. Check the pairing and workspace grant.",
                 )
