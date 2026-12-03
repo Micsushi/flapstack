@@ -1,4 +1,5 @@
-"use client"
+import { SidebarUsage } from "./sidebar-usage"
+;("use client")
 
 import { recordsNavigationAtom } from "../project-records/shared-records-board"
 import { ChatStatusIndicator, ChatStatusProvider } from "../agents/ui/chat-status-indicators"
@@ -68,7 +69,6 @@ import {
   MessageSquare,
   ClipboardList,
   Columns3,
-  Activity,
   BookOpenText,
   BookOpen,
   Star,
@@ -8488,6 +8488,14 @@ function AgentsSidebarInner({
             }}
             className="p-2 pt-2"
           >
+            {featureVisibility.isVisible("usage") && (
+              <SidebarUsage
+                onOpenSettings={() => {
+                  setSettingsActiveTab("usage")
+                  setSettingsDialogOpen(true)
+                }}
+              />
+            )}
             <div className="flex items-center gap-1">
               {/* Settings Button */}
               <Tooltip delayDuration={500}>
@@ -8515,26 +8523,6 @@ function AgentsSidebarInner({
                   )}
                 </TooltipContent>
               </Tooltip>
-
-              {/* Usage remains searchable in Settings when its shortcut is hidden. */}
-              {featureVisibility.isVisible("usage") && (
-                <Tooltip delayDuration={500}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSettingsActiveTab("usage")
-                        setSettingsDialogOpen(true)
-                      }}
-                      className="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70"
-                      aria-label="Usage"
-                    >
-                      <Activity className="h-4 w-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>Usage</TooltipContent>
-                </Tooltip>
-              )}
 
               {/* Help Button - isolated component to prevent sidebar re-renders */}
               <HelpSection isMobile={isMobileFullscreen} />

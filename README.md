@@ -161,7 +161,9 @@ Usage tracking (reuses onWatch):
 - Provider quota/spend polling for Anthropic, Codex, Cursor, OpenRouter, and
   NanoGPT.
 - Historical usage in SQLite with threshold alerts before throttling or budget.
-- Usage dashboard reimplemented in the app UI.
+- Expand **Usage** above Settings in the sidebar for quota and reset times.
+  Choose which providers to show. When quota is unavailable, the sidebar
+  shows this device’s Flapstack runs over the last seven days.
 - Exact usage/cost where providers return it; marked estimates from token counts
   and model pricing when exact billing data is absent.
 

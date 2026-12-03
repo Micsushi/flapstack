@@ -86,7 +86,7 @@ function QuotaBar({ window, className }: { window: RemainingQuotaWindow; classNa
   )
 }
 
-function QuotaValue({
+export function QuotaValue({
   window,
   showLeft = false,
 }: {
