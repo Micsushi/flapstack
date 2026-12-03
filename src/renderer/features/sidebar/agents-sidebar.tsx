@@ -9,6 +9,10 @@ import { createPortal, flushSync } from "react-dom"
 import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 import flapstackLogo from "../../../../build/icons/32x32.png"
 import { Button as ButtonCustom } from "../../components/ui/button"
+import {
+  RemoteProjectRows,
+  RemoteWorkspacesDialog,
+} from "../../components/dialogs/settings-tabs/remote-computer-client"
 import { cn } from "../../lib/utils"
 import { useSetAtom, useAtom, useAtomValue } from "jotai"
 import {
@@ -54,6 +58,7 @@ import {
   Pin,
   MessageSquarePlus,
   ListPlus,
+  Monitor,
   FolderGit2,
   FolderOpen,
   GitBranch,
@@ -3229,6 +3234,15 @@ function AgentsSidebarInner({
     isRemote?: boolean
   } | null>(null)
   const [renameLoading, setRenameLoading] = useState(false)
+  const [remoteWorkspacesOpen, setRemoteWorkspacesOpen] = useState(false)
+  const projectsMenuTrigger = useRef<HTMLButtonElement>(null)
+  const remoteProjectTrigger = useRef<HTMLButtonElement | null>(null)
+  const remoteWorkspaces = trpc.mobileClient.sidebarWorkspaces.useQuery(undefined, {
+    enabled: isDesktop,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
+  })
+  const sharedWorkspaces = remoteWorkspaces.error ? null : remoteWorkspaces.data
   const [projectSectionDialog, setProjectSectionDialog] = useState<
     { mode: "create" } | { mode: "rename"; sectionId: string } | null
   >(null)
@@ -7887,11 +7901,22 @@ function AgentsSidebarInner({
                         type="button"
                         className="flex h-5 w-5 items-center justify-center rounded-sm hover:bg-foreground/10 hover:text-foreground"
                         aria-label="Projects options"
+                        ref={projectsMenuTrigger}
                       >
                         <MoreHorizontal className="h-3.5 w-3.5" />
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuItem
+                        className="gap-2"
+                        onSelect={() => {
+                          remoteProjectTrigger.current = null
+                          setRemoteWorkspacesOpen(true)
+                        }}
+                      >
+                        <Monitor className="h-3.5 w-3.5 text-muted-foreground" />
+                        Remote workspaces
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         className="gap-2"
                         onSelect={() => setProjectSectionDialog({ mode: "create" })}
@@ -8025,7 +8050,8 @@ function AgentsSidebarInner({
                 !isProjectsError &&
                 !isLocalChatsLoading &&
                 !isLocalChatsError &&
-                visibleProjectSections.length === 0 && (
+                visibleProjectSections.length === 0 &&
+                !sharedWorkspaces?.projects.length && (
                   <div
                     data-sidebar-empty-state="projects"
                     className="mb-0.5 ml-7 flex h-7 items-center text-xs text-muted-foreground/60"
@@ -8038,6 +8064,20 @@ function AgentsSidebarInner({
                   renderSidebarSection(section, index, visibleProjectSections.length),
                 )}
               </AnimatePresence>
+              {sharedWorkspaces && (
+                <RemoteProjectRows
+                  {...sharedWorkspaces}
+                  projects={sharedWorkspaces.projects.filter((project) =>
+                    project.name
+                      .toLocaleLowerCase()
+                      .includes(searchQuery.trim().toLocaleLowerCase()),
+                  )}
+                  onOpen={(button) => {
+                    remoteProjectTrigger.current = button
+                    setRemoteWorkspacesOpen(true)
+                  }}
+                />
+              )}
             </div>
           </SidebarCollapsibleContent>
           {visibleCustomProjectSections.map((customSection) => {
@@ -8467,6 +8507,16 @@ function AgentsSidebarInner({
         }
         title={projectSectionDialog?.mode === "rename" ? "Rename section" : "New section"}
         placeholder="Section name"
+      />
+
+      <RemoteWorkspacesDialog
+        open={remoteWorkspacesOpen}
+        onOpenChange={setRemoteWorkspacesOpen}
+        returnFocus={() =>
+          remoteProjectTrigger.current?.isConnected
+            ? remoteProjectTrigger.current
+            : projectsMenuTrigger.current
+        }
       />
 
       {/* Confirm Archive Dialog */}

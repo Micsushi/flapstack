@@ -20,7 +20,7 @@ import {
   GitHubIcon,
 } from "../../../components/ui/icons"
 import { ProjectIcon } from "../../../components/ui/project-icon"
-import { RemoteComputerClientSection } from "../../../components/dialogs/settings-tabs/remote-computer-client"
+import { RemoteWorkspacesDialog } from "../../../components/dialogs/settings-tabs/remote-computer-client"
 import { Monitor } from "lucide-react"
 import { trpc } from "../../../lib/trpc"
 import { selectedProjectAtom, type SelectedProject } from "../atoms"
@@ -323,12 +323,11 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
         </PopoverContent>
       </Popover>
 
-      <Dialog open={remoteOpen} onOpenChange={setRemoteOpen}>
-        <DialogContent className="max-h-[85vh] overflow-auto" aria-describedby={undefined}>
-          <DialogTitle>Remote workspaces</DialogTitle>
-          {remoteOpen && <RemoteComputerClientSection />}
-        </DialogContent>
-      </Dialog>
+      <RemoteWorkspacesDialog
+        open={remoteOpen}
+        onOpenChange={setRemoteOpen}
+        returnFocus={() => trigger.current}
+      />
 
       <Dialog
         open={githubDialogOpen}

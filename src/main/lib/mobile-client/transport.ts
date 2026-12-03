@@ -31,6 +31,8 @@ export function verifyRemoteCertificate(raw: Buffer, fingerprint: string, now = 
     throw new Error("Remote certificate changed or expired. Confirm a fresh host offer.")
 }
 
+export class RemoteConnectionRejected extends Error {}
+
 export function pinnedAgent(endpoint: string, fingerprint: string) {
   const url = remoteEndpoint(endpoint)
   const agent = new Agent({ keepAlive: false, maxSockets: 1 })
@@ -60,7 +62,11 @@ export function pinnedAgent(endpoint: string, fingerprint: string) {
         socket.setTimeout(0)
         finish(null)
       } catch {
-        finish(new Error("Remote certificate verification failed."))
+        finish(
+          new RemoteConnectionRejected(
+            "The host certificate changed or expired. Pair again with a verified link.",
+          ),
+        )
       }
     })
     return undefined
@@ -100,8 +106,13 @@ export class RemoteTransport {
           res.on("error", reject)
           res.on("end", () => {
             try {
-              if (res.statusCode !== (path === "/mobile/v1/challenge" ? 200 : 201))
-                throw new Error("Remote host refused the request. Check pairing and grant.")
+              if (res.statusCode !== (path === "/mobile/v1/challenge" ? 200 : 201)) {
+                if (res.statusCode === 429 || (res.statusCode ?? 0) >= 500)
+                  throw new Error("The remote host is temporarily unavailable.")
+                throw new RemoteConnectionRejected(
+                  "The host refused access. Check the pairing and workspace grant.",
+                )
+              }
               resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")))
             } catch (error) {
               reject(error)
