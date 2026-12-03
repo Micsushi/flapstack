@@ -1,4 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto"
+import { EventEmitter } from "node:events"
 import { performance } from "node:perf_hooks"
 import WebSocket from "ws"
 import { z } from "zod"
@@ -13,6 +14,8 @@ import {
   evaluateMobileEventCursor,
   mobileControlLimits,
   mobileCommandActionSchema,
+  remoteComposerCatalogSchema,
+  type RemoteComposerCatalog,
   type remoteChatAction,
   type MobileSessionCredential,
   type MobileSnapshotEnvelope,
@@ -35,12 +38,32 @@ const conversationPage = z.object({
   conversations: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
   messages: z
     .array(
-      z.object({ id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(8000) }),
+      z.object({
+        id: z.string(),
+        role: z.enum(["user", "assistant"]),
+        text: z.string().max(8000),
+        tools: z
+          .array(
+            z.object({
+              title: z.string().max(200),
+              state: z.enum(["running", "done", "failed"]),
+            }),
+          )
+          .max(20)
+          .optional(),
+      }),
     )
     .max(10),
   status: z.string(),
   before: z.number().int().nonnegative().nullable(),
   pageBefore: z.number().nullable(),
+  selection: z
+    .object({
+      harness: z.string().nullable(),
+      model: z.string().nullable(),
+      reasoningEffort: z.string().nullable(),
+    })
+    .optional(),
 })
 type ConversationPage = z.infer<typeof conversationPage>
 type Target = {
@@ -60,6 +83,10 @@ type Receipt = {
 }
 
 export class RemoteComputerClient {
+  private readonly changes = new EventEmitter()
+  private notifying = false
+  private composer: RemoteComposerCatalog | null = null
+  private requestComposer = true
   private identity: RemoteIdentity | null = null
   private transport: ClientTransport | null = null
   private socket: WebSocket | null = null
@@ -94,6 +121,22 @@ export class RemoteComputerClient {
     private readonly monotonic = () => performance.now(),
   ) {}
 
+  subscribe(listener: () => void) {
+    this.changes.on("status", listener)
+    return () => {
+      this.changes.off("status", listener)
+    }
+  }
+
+  private notifyStatus() {
+    if (this.notifying) return
+    this.notifying = true
+    queueMicrotask(() => {
+      this.notifying = false
+      this.changes.emit("status")
+    })
+  }
+
   hosts() {
     return (this.store.all?.() ?? []).map(({ fingerprint, label, endpoint }) => ({
       fingerprint,
@@ -109,6 +152,7 @@ export class RemoteComputerClient {
     this.store.save(host)
     this.disconnect()
     this.identity = host
+    this.requestComposer = true
     this.snapshot = null
     this.receipt = null
     this.error = null
@@ -152,6 +196,7 @@ export class RemoteComputerClient {
       reconnecting: Boolean(this.reconnectTimer) || (this.busy && this.reconnectAttempts > 0),
       grantId: this.grant,
       snapshot: current ? this.snapshot : null,
+      composer: current ? this.composer : null,
       pending: this.pending,
       receipt: this.receipt,
       error: this.error,
@@ -179,6 +224,7 @@ export class RemoteComputerClient {
   }
 
   private closeConnection() {
+    this.notifyStatus()
     this.epoch++
     clearInterval(this.refreshTimer)
     clearTimeout(this.snapshotDeadline)
@@ -187,6 +233,7 @@ export class RemoteComputerClient {
     this.refreshing = false
     this.partialSnapshot = null
     this.snapshot = null
+    this.composer = null
     for (const reader of this.readers) reader(null)
     this.busy = false
     this.ready = false
@@ -274,6 +321,7 @@ export class RemoteComputerClient {
         this.busy = false
         transport.close()
         this.transport = null
+        this.notifyStatus()
       }
     }
   }
@@ -378,6 +426,7 @@ export class RemoteComputerClient {
               kind: "subscribe",
               proof: { ...unsigned, signature: sessionSignature },
               authorityGrantId: grantId,
+              ...(this.requestComposer ? { desktopComposer: true } : {}),
             }),
           )
       })
@@ -392,6 +441,15 @@ export class RemoteComputerClient {
       socket.on("close", (code, reason) => {
         if (epoch !== this.epoch) return
         if (code === 1008 && reason.toString() !== "authorization-expired") {
+          if (
+            !this.ready &&
+            this.requestComposer &&
+            reason.toString() === "authentication-failed"
+          ) {
+            this.requestComposer = false
+            void this.connect(this.grant, true)
+            return
+          }
           this.fail("The host refused access. Check the pairing and workspace grant.")
           return
         }
@@ -413,6 +471,19 @@ export class RemoteComputerClient {
     return this.status()
   }
   private receive(value: unknown) {
+    if (
+      value &&
+      typeof value === "object" &&
+      "kind" in value &&
+      value.kind === "composer.catalog" &&
+      "providers" in value &&
+      this.requestComposer &&
+      this.session
+    ) {
+      this.composer = remoteComposerCatalogSchema.parse(value.providers)
+      this.notifyStatus()
+      return
+    }
     if (
       value &&
       typeof value === "object" &&
@@ -473,6 +544,7 @@ export class RemoteComputerClient {
         this.busy = false
         this.reconnectAttempts = 0
         clearTimeout(this.snapshotDeadline)
+        this.notifyStatus()
       }
       return
     }
@@ -511,12 +583,17 @@ export class RemoteComputerClient {
     ) {
       this.receipt = { ...this.pending, status: payload.status, summary: payload.summary }
       this.pending = null
-      if (payload.status === "completed" && payload.action === "chat.create") this.refreshSnapshot()
+      if (
+        payload.status === "stale" ||
+        (payload.status === "completed" && payload.action === "chat.create")
+      )
+        this.refreshSnapshot()
     }
     this.snapshot.freshUntil = Math.min(
       (this.now() ?? 0) + mobileControlLimits.snapshotFreshnessMs,
       event.occurredAt + mobileControlLimits.snapshotFreshnessMs,
     )
+    if (payload.type !== "heartbeat") this.notifyStatus()
   }
   answer(input: {
     connectionId: string

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { MAX_AGENT_ACTIVITY_METADATA_STRING } from "../../../shared/agent-activity"
 
 const SECRET_KEY =
   /(?:secret|token|password|credential|api[_-]?key|private[_-]?key|authorization|cookie)/i
@@ -34,6 +35,15 @@ export function sanitizeRuntimeText(
       .replace(/[\r\n\t]+/g, " ")
   }
   return safe.slice(0, maxLength)
+}
+
+export function retryableWorkerAssignment(text: string | null | undefined) {
+  if (!text?.trim()) return null
+  const retained = sanitizeRuntimeText(text, {
+    maxLength: MAX_AGENT_ACTIVITY_METADATA_STRING,
+    mode: "agent-content",
+  })
+  return retained === text ? text : null
 }
 
 export function sanitizeRuntimeValue(

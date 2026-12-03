@@ -100,6 +100,7 @@ export function queueChatRun(
     subChatId?: string
     initialPrompt: string
     idempotencyKey: string
+    harness?: AgentHarness
     model?: string
     reasoningEffort?: NonNullable<QueuedAgentRun["reasoningEffort"]>
     vaultContextSectionIds?: string[]
@@ -119,8 +120,12 @@ export function queueChatRun(
     return { ok: false, code: "stale-target", message: "Chat conversation is missing." }
   }
   const turnOverrides =
-    caller || input.model || input.reasoningEffort
-      ? JSON.stringify({ model: input.model, reasoningEffort: input.reasoningEffort })
+    caller || input.harness || input.model || input.reasoningEffort
+      ? JSON.stringify({
+          harness: input.harness,
+          model: input.model,
+          reasoningEffort: input.reasoningEffort,
+        })
       : null
   const promptMessageId = `mcp-${input.idempotencyKey}`
   const vaultSections =
@@ -152,6 +157,7 @@ export function queueChatRun(
   const binding = profiles.get(input.chatId)
   const profile = binding?.snapshot.capability
   if (
+    (input.harness && profile?.harness && input.harness !== profile.harness) ||
     (input.model && profile?.modelPreference && input.model !== profile.modelPreference) ||
     (input.reasoningEffort &&
       profile?.reasoningEffort &&
@@ -163,7 +169,10 @@ export function queueChatRun(
       message: "This turn conflicts with the bound Agent Profile.",
     }
   }
-  const harness = (profile?.harness ?? subChat.harness ?? chat.harness) as AgentHarness
+  const harness = (profile?.harness ??
+    input.harness ??
+    subChat.harness ??
+    chat.harness) as AgentHarness
   if (!AGENT_HARNESSES.includes(harness)) {
     return { ok: false, code: "invalid-input", message: "Chat does not use a launchable harness." }
   }
@@ -174,12 +183,16 @@ export function queueChatRun(
       message: "Message history is being rewound; retry after it finishes.",
     }
   }
-  const model = input.model ?? profile?.modelPreference ?? subChat.model ?? chat.model ?? null
+  const sameHarness = harness === (subChat.harness ?? chat.harness)
+  const model =
+    input.model ??
+    profile?.modelPreference ??
+    (sameHarness ? (subChat.model ?? chat.model) : null) ??
+    null
   const storedEffort =
     input.reasoningEffort ??
     profile?.reasoningEffort ??
-    subChat.reasoning_effort ??
-    chat.reasoning_effort
+    (sameHarness ? (subChat.reasoning_effort ?? chat.reasoning_effort) : null)
   const reasoningEffort = isReasoningEffort(storedEffort) ? storedEffort : null
   if ((harness === "openrouter" || harness === "nanogpt" || harness === "local") && !model) {
     return { ok: false, code: "invalid-input", message: `${harness} chats require a model.` }
@@ -396,6 +409,7 @@ export async function recoverInterruptedMcpRuns(
       )
       .all() as Row[]
     const direct: QueuedAgentRun[] = []
+    const workerRuns = new Set<string>()
     const affectedSubChats = new Set<string>()
     let recovered = 0
     const recover = db.transaction(() => {
@@ -414,6 +428,16 @@ export async function recoverInterruptedMcpRuns(
             const queued = queuedRun(db, run)
             if (!queued) throw new Error("Interrupted direct Runtime has no durable prompt.")
             direct.push(queued)
+            if (
+              hasUnfinishedWorkers(db, queued.runId) ||
+              db
+                .prepare(
+                  `SELECT 1 FROM chats WHERE (id = ? AND parent_run_id IS NOT NULL)
+               OR (parent_run_id = ? AND id IN (SELECT chat_id FROM agent_runs WHERE status = 'running'))`,
+                )
+                .get(queued.chatId, queued.runId)
+            )
+              workerRuns.add(queued.runId)
           } catch {
             markFailed(db, String(run.id), String(run.sub_chat_id))
           }
@@ -445,13 +469,22 @@ export async function recoverInterruptedMcpRuns(
     })
     recover.immediate()
     for (const run of direct) {
+      const workerInterrupted =
+        workerRuns.has(run.runId) &&
+        !db
+          .prepare(
+            "SELECT 1 FROM agent_activity_events WHERE run_id=? AND kind='lifecycle' AND phase IN ('failed','cancelled') LIMIT 1",
+          )
+          .get(run.runId)
       let state: AgentRunReconciliationState = "uncertain"
       try {
         state = authority ? await authority.reconcile(run) : "uncertain"
       } catch {
         state = "uncertain"
       }
-      if (state === "uncertain" || state === "failed") markFailed(db, run.runId, run.subChatId)
+      if (workerInterrupted && ["uncertain", "failed", "cancelled"].includes(state))
+        projectTerminalRun(db, run.runId, run.subChatId, "interrupted")
+      else if (state === "uncertain" || state === "failed") markFailed(db, run.runId, run.subChatId)
       else if (state === "completed") projectTerminalRun(db, run.runId, run.subChatId, "success")
       else if (state === "cancelled") projectTerminalRun(db, run.runId, run.subChatId, "cancelled")
     }
@@ -885,20 +918,42 @@ function markFailed(db: Database.Database, runId: string, subChatId: string): vo
   projectTerminalRun(db, runId, subChatId, "failure")
 }
 
+function hasUnfinishedWorkers(db: Database.Database, runId: string) {
+  return Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM (
+       SELECT json_extract(payload_json, '$.state') AS state,
+         row_number() OVER (PARTITION BY json_extract(payload_json, '$.agentId')
+           ORDER BY sequence DESC) AS latest
+       FROM agent_activity_events WHERE run_id = ? AND kind = 'subagent'
+         AND redaction_state = 'none' AND privacy_class IN ('public', 'sensitive')
+         AND json_valid(payload_json) AND json_extract(payload_json, '$.agentId') IS NOT NULL
+         AND json_extract(payload_json, '$.state') <> 'interacted'
+     ) WHERE latest = 1 AND state IN ('pending','pendingInit','running','started','inProgress','spawnAgent')
+     LIMIT 1`,
+      )
+      .get(runId),
+  )
+}
+
 function projectTerminalRun(
   db: Database.Database,
   runId: string,
   subChatId: string,
-  terminal: "success" | "failure" | "cancelled",
+  terminal: "success" | "failure" | "cancelled" | "interrupted",
 ): void {
   const now = nowEpochSeconds()
   const project = () => {
     const transition = db
       .prepare(
-        `UPDATE agent_runs SET status = ?, completed_at = ?
-         WHERE id = ? AND status IN ('pending','running') AND completed_at IS NULL`,
+        `UPDATE agent_runs SET status = ?, completed_at = COALESCE(completed_at, ?)
+         WHERE id = ? AND (
+           (status IN ('pending','running') AND completed_at IS NULL)
+           OR (? = 'interrupted' AND status IN ('failure','cancelled'))
+         )`,
       )
-      .run(terminal, now, runId)
+      .run(terminal, now, runId, terminal)
     if (transition.changes === 0) return
     db.prepare(
       `UPDATE sub_chats SET run_status = COALESCE((

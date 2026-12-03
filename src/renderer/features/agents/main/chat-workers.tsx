@@ -69,10 +69,12 @@ function WorkerElapsed({ worker }: { worker: Worker }) {
 export function WorkerRow({
   worker,
   selected,
+  showResult,
   onClick,
 }: {
   worker: Worker
   selected?: boolean
+  showResult?: boolean
   onClick: (button: HTMLButtonElement) => void
 }) {
   return (
@@ -81,13 +83,56 @@ export function WorkerRow({
       variant="ghost"
       aria-pressed={selected}
       title={worker.label}
-      className="h-8 w-full justify-start gap-2 px-2 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+      className="h-auto min-h-8 w-full min-w-0 justify-start gap-2 px-2 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
       onClick={(event) => onClick(event.currentTarget)}
     >
-      <span className="min-w-0 flex-1 truncate text-left">{worker.label}</span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate">{worker.label}</span>
+        {showResult && worker.result && (
+          <span className="block truncate text-xs font-normal text-muted-foreground">
+            {worker.result.replace(/\s+/g, " ")}
+          </span>
+        )}
+      </span>
       <WorkerStatus state={worker.state} />
       <WorkerElapsed worker={worker} />
     </Button>
+  )
+}
+
+export function WorkerRetryButton({
+  worker,
+  chatId,
+  subChatId,
+  onStarted,
+}: {
+  worker: Worker
+  chatId: string
+  subChatId: string
+  onStarted: (workerId: string) => void
+}) {
+  const utils = trpc.useUtils()
+  const retry = trpc.agentActivity.retryChildWorker.useMutation({
+    onSuccess: async ({ workerId }) => {
+      await utils.agentActivity.childWorkers.invalidate({ chatId, subChatId })
+      onStarted(workerId)
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const unavailable = !worker.assignment?.trim()
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={unavailable || retry.isPending}
+        onClick={() => retry.mutate({ chatId, subChatId, workerId: worker.id })}
+      >
+        {retry.isPending ? "Retrying…" : "Retry"}
+      </Button>
+      {unavailable && <span className="text-xs">Original task was not saved</span>}
+    </div>
   )
 }
 
@@ -132,7 +177,6 @@ export function ChatWorkerPanel({
   workers,
   selected,
   onSelect,
-  onRetry,
   onClose,
 }: {
   chatId: string
@@ -140,11 +184,9 @@ export function ChatWorkerPanel({
   workers: Workers
   selected: string
   onSelect: (workerId: string) => void
-  onRetry: (worker: Worker) => Promise<void>
   onClose: () => void
 }) {
   const [before, setBefore] = useState<number>()
-  const [retriedId, setRetriedId] = useState<string>()
   const titleId = useId()
   const back = useRef<HTMLButtonElement>(null)
   const openLocalChat = useSetAtom(selectedAgentChatIdAtom)
@@ -157,7 +199,7 @@ export function ChatWorkerPanel({
       enabled: Boolean(worker?.hasTranscript && !worker.localChatId),
       retry: false,
       refetchOnWindowFocus: false,
-      refetchInterval: running ? 6000 : false,
+      refetchInterval: running ? 3000 : false,
     },
   )
   const local = trpc.agentActivity.localChildTranscript.useQuery(
@@ -171,6 +213,10 @@ export function ChatWorkerPanel({
   const messages = visible.data?.messages ?? []
   const assignment =
     worker?.assignment?.trim() || messages.find(({ role }) => role.toLowerCase() === "user")?.text
+  const assignmentLabel = assignment
+    ?.replace(/^# Cross-provider delegated task\s+/, "")
+    .split("\n\n# Imported visible history context")[0]
+    ?.replace(/\s+/g, " ")
   const progress = transcript.data?.progress || (worker?.localChatId ? worker.message : null)
   const localChatId = worker?.localChatId
   return (
@@ -223,29 +269,12 @@ export function ChatWorkerPanel({
           <header className="flex min-w-0 items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{worker.label}</div>
-              {assignment && (
-                <p title={assignment} className="truncate text-xs text-muted-foreground">
-                  {assignment.replace(/\s+/g, " ")}
+              {assignmentLabel && (
+                <p title={assignmentLabel} className="truncate text-xs text-muted-foreground">
+                  {assignmentLabel}
                 </p>
               )}
             </div>
-            {interrupted && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={retriedId === worker.id}
-                onClick={() => {
-                  setRetriedId(worker.id)
-                  void onRetry(worker).catch(() => {
-                    setRetriedId(undefined)
-                    toast.error("Could not retry worker")
-                  })
-                }}
-              >
-                Retry
-              </Button>
-            )}
             {localChatId && !worker.archived && (
               <Button
                 type="button"
@@ -264,6 +293,21 @@ export function ChatWorkerPanel({
             )}
           </header>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+            {interrupted && (
+              <div className="space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-300">
+                <p className="text-sm">
+                  {worker.interruptedByRestart
+                    ? "Interrupted when the engine restarted"
+                    : "Interrupted before the worker finished"}
+                </p>
+                <WorkerRetryButton
+                  worker={worker}
+                  chatId={chatId}
+                  subChatId={subChatId}
+                  onStarted={onSelect}
+                />
+              </div>
+            )}
             {busy ? (
               progress && (
                 <p role="status" className="text-sm text-muted-foreground">
@@ -272,7 +316,7 @@ export function ChatWorkerPanel({
               )
             ) : (
               <>
-                {visible.error && (
+                {visible.error && !interrupted && (
                   <p role="alert" className="text-sm text-destructive">
                     {visible.error.message}
                   </p>

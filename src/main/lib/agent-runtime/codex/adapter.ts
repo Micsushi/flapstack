@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path"
 import { app } from "electron"
 import { CodexFileChangeApprovals } from "./file-change-approval"
 import { CodexReadinessConnection } from "./readiness"
+import { isChildThread, workerTurnItems, workerUserText } from "./worker-details"
 import { promisify } from "node:util"
 import type { AgentActivityAppend } from "../../../../shared/agent-activity"
 import {
@@ -35,7 +36,7 @@ import {
   type CodexProtocolNotification,
   type CodexProtocolServerRequest,
 } from "./protocol-client"
-import { sanitizeRuntimeText } from "../sanitizer"
+import { retryableWorkerAssignment, sanitizeRuntimeText } from "../sanitizer"
 import { AGENT_INPUT_TIMEOUT_MS } from "../../../../shared/agent-input"
 import type { CodexThreadVisibility } from "../../../../shared/codex-thread-visibility"
 
@@ -437,8 +438,12 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       throw new Error("[codex-runtime] Activity stream identity does not match the active turn.")
     }
     state.streaming = true
+    const storedWorkerAssignments = new Set<string>()
     try {
       for await (const notification of coalesceReasoningDeltas(notificationsForState(state))) {
+        const notificationThread =
+          string(notification.params.threadId) ?? string(record(notification.params.thread).id)
+        if (notificationThread && notificationThread !== state.threadId) continue
         state.fileChangeApprovals.observe(notification)
         const events = mapCodexNotification(notification).map((event): AgentActivityAppend => {
           if (event.kind !== "usage" || state.autoCompactThreshold === undefined) return event
@@ -448,6 +453,43 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         if (state.acceptedTurnSettings) {
           events.unshift(state.acceptedTurnSettings)
           delete state.acceptedTurnSettings
+        }
+        for (const event of events) {
+          if (event.kind !== "subagent" || !event.payload.agentId || !state.threadId) continue
+          const id = event.payload.agentId
+          if (id === state.threadId || event.payload.state === "interacted") continue
+          if (event.payload.assignment) storedWorkerAssignments.add(id)
+          const completed = event.payload.state === "completed"
+          if (!completed && (event.payload.assignment || storedWorkerAssignments.has(id))) continue
+          // Newer Codex engines omit the spawn prompt from the parent event.
+          try {
+            const thread = record(
+              record(
+                await state.client.request(
+                  "thread/read",
+                  { threadId: id, includeTurns: true },
+                  1_500,
+                ),
+              ).thread,
+            )
+            if (!isChildThread(thread, state.threadId, id)) continue
+            const items = workerTurnItems(thread)
+            const assignment = retryableWorkerAssignment(
+              items.map(workerUserText).find(Boolean) ?? null,
+            )
+            if (assignment) {
+              event.payload.assignment ??= assignment
+              storedWorkerAssignments.add(id)
+            }
+            if (completed) {
+              const reply = items.findLast((item) => item.type === "agentMessage")
+              event.payload.message =
+                string(reply?.text)?.trim().replace(/\s+/g, " ").slice(0, 180) ??
+                event.payload.message
+            }
+          } catch {
+            // A child can be unavailable until Codex has started its first turn.
+          }
         }
         await this.append(context, events)
         for (const event of events) yield event

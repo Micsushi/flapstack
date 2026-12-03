@@ -258,11 +258,11 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
   ].join("|")
 
   useLayoutEffect(() => {
-    const pinnedActions = headerTailRef.current?.querySelector(
-      "[data-progressive-overflow-pinned-end]",
-    )
+    const tail = headerTailRef.current
+    if (!tail) return
+    const pinnedActions = tail.querySelector("[data-progressive-overflow-pinned-end]")
     const updateTagLayout = () => {
-      const tailWidth = headerTailRef.current?.getBoundingClientRect().width ?? 0
+      const tailWidth = tail.getBoundingClientRect().width
       const pinnedWidth = pinnedActions?.getBoundingClientRect().width ?? 0
       const availableWidth = tailWidth - (pinnedWidth ? pinnedWidth + 8 : 0)
       const compactTagsMeasure = compactTagsMeasureRef.current
@@ -276,6 +276,12 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
         compactTagsMeasure
           .querySelector<HTMLElement>("[data-chat-header-project-tag]")
           ?.getBoundingClientRect().width ?? 0
+      const menuWidth = headerControlItems.length ? 28 : 0
+      const requiredWidths = [projectTagWidth, pinnedWidth, menuWidth].filter(Boolean)
+      const requiredWidth =
+        requiredWidths.reduce((width, item) => width + item, 0) +
+        Math.max(0, requiredWidths.length - 1) * 8
+      tail.style.setProperty("--chat-header-min-tail", `${Math.ceil(requiredWidth)}px`)
       if (
         compactTagWidths.length !== auxiliaryTagCount ||
         compactTagWidths.some((width) => width <= 0) ||
@@ -302,7 +308,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
     updateTagLayout()
     if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(updateTagLayout)
-    if (headerTailRef.current) observer.observe(headerTailRef.current)
+    observer.observe(tail)
     if (pinnedActions) observer.observe(pinnedActions)
     if (fullTagsMeasureRef.current) observer.observe(fullTagsMeasureRef.current)
     if (compactTagsMeasureRef.current) observer.observe(compactTagsMeasureRef.current)
@@ -376,7 +382,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
             title={projectLabel}
             className={cn(
               "inline-flex h-7 shrink-0 items-center justify-center rounded-md border text-[13px] font-medium leading-none",
-              mode === "compact" ? "w-7" : "gap-1.5 px-2.5",
+              "max-w-28 gap-1.5 px-2.5",
             )}
             data-chat-header-project-tag
             style={{
@@ -390,9 +396,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
             }}
           >
             <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className={mode === "compact" ? "sr-only" : "whitespace-nowrap"}>
-              {projectDisplayLabel}
-            </span>
+            <span className="min-w-0 truncate">{projectDisplayLabel}</span>
           </span>
         )}
         {auxiliaryTags.slice(0, visibleAuxiliaryTagCount)}
@@ -404,7 +408,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
     <div
       ref={containerRef}
       className={cn(
-        "flex items-center gap-2",
+        "@container/chat-title flex items-center gap-2",
         isMobile ? "max-w-2xl mx-auto px-4" : cn("w-full pr-3", isSidebarOpen ? "pl-5" : "pl-12"),
         heightClass,
       )}
@@ -420,7 +424,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
           placeholder={placeholder}
           className={cn(
             "min-w-0 h-full bg-transparent border-0 outline-none",
-            isMobile ? "flex-1" : "w-[40%] max-w-[40%] flex-none",
+            "flex-1",
             isMobile ? "text-base" : "text-lg",
             "font-medium leading-normal text-foreground",
           )}
@@ -431,7 +435,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
           onClick={handleClick}
           className={cn(
             "flex h-full min-w-0 items-center overflow-hidden text-left",
-            isMobile ? "flex-1" : "w-[40%] max-w-[40%] flex-none",
+            isMobile ? "flex-1" : "max-w-[40%] flex-initial",
             isMobile ? "text-base" : "text-lg",
             "font-medium leading-none",
             hasRealName ? "text-foreground cursor-pointer" : "cursor-default",
@@ -440,7 +444,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
         >
           <span
             className={cn(
-              "block truncate leading-normal",
+              "block min-w-0 truncate leading-normal",
               !hasRealName && hasMessages && "text-muted-foreground/50",
             )}
             title={name}
@@ -452,13 +456,13 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
       {!isMobile && !isEditing && (
         <div
           ref={headerTailRef}
-          className="relative ml-auto flex h-full min-w-0 flex-1 items-center justify-end gap-2 leading-none"
+          className="relative flex h-full min-w-[min(var(--chat-header-min-tail,0px),calc(100%-3rem))] flex-1 items-center gap-2 leading-none"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <ProgressiveOverflowRow
             usageRatio={1}
             menuLabel="More chat actions"
-            className="min-w-0 flex-1 justify-end leading-none"
+            className="min-w-0 flex-1 leading-none [&>button]:ml-auto"
             contentClassName="justify-end"
             gap={8}
             collapseOrder={headerCollapseOrder}

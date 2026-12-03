@@ -66,7 +66,9 @@ export const AgentToolCall = memo(
     ) : null
 
     return (
-      <div className={`flex items-start gap-1.5 py-0.5 ${isNested ? "px-2.5" : "rounded-md px-2"}`}>
+      <div
+        className={`flex min-w-0 items-start gap-1.5 py-0.5 ${isNested ? "px-2.5" : "rounded-md px-2"}`}
+      >
         {/* Icon container - commented out like canvas, uncomment to show icons */}
         {/* <div className="flex-shrink-0 flex text-muted-foreground items-start pt-[1px]">
           <_Icon className="w-3.5 h-3.5" />
@@ -75,12 +77,12 @@ export const AgentToolCall = memo(
         {/* Content container - matches canvas exactly */}
         <div className="flex-1 min-w-0 flex items-center gap-1.5">
           <div className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
-            <span className="font-medium whitespace-nowrap flex-shrink-0">
+            <span className="min-w-0 truncate font-medium" title={titleStr}>
               {isPending ? (
                 <TextShimmer
                   as="span"
                   duration={1.2}
-                  className="inline-flex items-center text-xs leading-none h-4 m-0"
+                  className="m-0 inline-block max-w-full truncate text-xs leading-none"
                 >
                   {titleStr}
                 </TextShimmer>

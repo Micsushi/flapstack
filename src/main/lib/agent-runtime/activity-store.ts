@@ -28,6 +28,7 @@ import {
 import { RESOLVED_AGENT_RUNTIMES, type ResolvedAgentRuntime } from "../../../shared/agent-runtime"
 import {
   isRuntimeSecretKey,
+  retryableWorkerAssignment,
   sanitizeRuntimeDedupKey,
   sanitizeRuntimeText,
   sanitizeRuntimeValue,
@@ -515,6 +516,9 @@ function sanitizeAppend(inputValue: AgentActivityAppend): AgentActivityAppend {
     maxString: MAX_AGENT_ACTIVITY_METADATA_STRING,
     mode: agentContentKind(input.kind) ? "agent-content" : "diagnostic",
   }) as AgentActivityAppend["payload"]
+  if (input.kind === "subagent" && input.payload.assignment !== undefined) {
+    Object.assign(payload, { assignment: retryableWorkerAssignment(input.payload.assignment) })
+  }
   // Answer text follows the payload contract, not the shorter metadata-string limit.
   if (
     agentContentKind(input.kind) &&

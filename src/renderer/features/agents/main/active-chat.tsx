@@ -1,4 +1,5 @@
-"use client"
+import { ChatTranscriptMessages } from "./chat-transcript-messages"
+;("use client")
 import { parseMessageReply } from "../../../../shared/message-replies"
 import {
   latestStoppedChatPromptId,
@@ -8,6 +9,7 @@ import { textContextMention } from "../lib/queue-utils"
 import {
   ChatFilesTrigger,
   ChatWorkersTrigger,
+  InterruptedWorkerNotice,
   SideQuestionTrigger,
   SideQuestionWorkspace,
 } from "./side-question-panel"
@@ -261,10 +263,7 @@ import { type AgentDiffViewRef, type DiffStats } from "../ui/agent-diff-view"
 import { resolveContextUsage } from "../ui/agent-context-usage"
 import { resolveChatTokenUsage, type AgentMessageMetadata } from "../ui/agent-message-usage"
 import { AgentQueueIndicator } from "../ui/agent-queue-indicator"
-import { AgentToolCall } from "../ui/agent-tool-call"
-import { AgentToolRegistry } from "../ui/agent-tool-registry"
 import { isPlanFile } from "../ui/agent-tool-utils"
-import { AgentUserMessageBubble } from "../ui/agent-user-message-bubble"
 import { AgentInputDialog, useAgentInputDisclosure } from "../ui/agent-input-dialog"
 import { useDictationSession } from "../voice/dictation-session"
 import { AgentsHeaderControls } from "../ui/agents-header-controls"
@@ -291,7 +290,7 @@ import {
   generateReviewMessage,
 } from "../utils/pr-message"
 import { ChatInputArea } from "./chat-input-area"
-import { IsolatedMessagesSection, type MessageVirtualizerHandle } from "./isolated-messages-section"
+import type { MessageVirtualizerHandle } from "./isolated-messages-section"
 import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
 import { ChatRuntimeActivity } from "../runtime-activity/chat-runtime-activity"
 import { RuntimeActivityFixtureControls } from "../runtime-activity/runtime-activity-fixture-controls"
@@ -760,61 +759,6 @@ const ScrollToBottomButton = memo(function ScrollToBottomButton({
     </AnimatePresence>
   )
 })
-
-// Message group wrapper - measures user message height for sticky todo positioning
-interface MessageGroupProps {
-  children: React.ReactNode
-  isLastGroup?: boolean
-}
-
-function MessageGroup({ children, isLastGroup }: MessageGroupProps) {
-  const groupRef = useRef<HTMLDivElement>(null)
-  const userMessageRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    const groupEl = groupRef.current
-    if (!groupEl) return
-
-    // Find the actual bubble element (not the wrapper which includes gradient)
-    const bubbleEl = groupEl.querySelector("[data-user-bubble]") as HTMLDivElement | null
-    if (!bubbleEl) return
-
-    userMessageRef.current = bubbleEl
-
-    const updateHeight = () => {
-      const height = bubbleEl.offsetHeight
-      // Set CSS variable directly on DOM - no React state, no re-renders
-      groupEl.style.setProperty("--user-message-height", `${height}px`)
-    }
-
-    updateHeight()
-
-    const observer = new ResizeObserver(updateHeight)
-    observer.observe(bubbleEl)
-
-    return () => observer.disconnect()
-  }, [])
-
-  return (
-    <div
-      ref={groupRef}
-      className="relative"
-      style={{
-        // content-visibility: auto - браузер пропускает layout/paint для элементов вне viewport
-        // Это ОГРОМНАЯ оптимизация для длинных чатов - рендерится только видимое
-        // НЕ применяем к последней группе: она всегда видна и активно стримится,
-        // content-visibility на ней мешает корректному scrollHeight во время стриминга
-        ...(!isLastGroup && {
-          contentVisibility: "auto",
-          containIntrinsicSize: "auto 200px",
-        }),
-      }}
-      data-last-group={isLastGroup || undefined}
-    >
-      {children}
-    </div>
-  )
-}
 
 // Collapsible steps component for intermediate content before final response
 interface CollapsibleStepsProps {
@@ -5403,18 +5347,6 @@ const ChatViewInner = memo(function ChatViewInner({
           messages={messages}
           workersEnabled={isActive}
           workersLive={isStreaming}
-          onRetryWorker={async (worker) => {
-            const text =
-              "Retry the interrupted worker " +
-              worker.label +
-              "." +
-              (worker.assignment ? "\n\n" + worker.assignment : "")
-            if (isStreamingRef.current) {
-              addToQueue(subChatId, createQueueItem(generateQueueId(), text))
-            } else {
-              await sendMessageRef.current({ role: "user", parts: [{ type: "text", text }] })
-            }
-          }}
         >
           <div className="flex flex-col flex-1 min-h-0 min-w-0 relative">
             {/* Text selection popover for adding text to context - only render for active tab to avoid keep-alive portal collision */}
@@ -5441,7 +5373,7 @@ const ChatViewInner = memo(function ChatViewInner({
             <ChatSearchBar messages={messages} topOffset={searchBarTopOffset} />
 
             {isMobile && (
-              <div className="flex shrink-0 justify-end gap-1 px-2">
+              <div className="flex shrink-0 flex-wrap justify-end gap-1 px-2">
                 <SideQuestionTrigger />
                 {isActive && <ChatWorkersTrigger />}
                 <ChatFilesTrigger />
@@ -5563,7 +5495,7 @@ const ChatViewInner = memo(function ChatViewInner({
                   chatContainerObserverRef.current = observer
                 }
               }}
-              className="min-h-0 flex-1 overflow-y-auto w-full relative allow-text-selection outline-none"
+              className="relative min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden allow-text-selection outline-none"
               tabIndex={-1}
               data-chat-container
               data-active-sub-chat-id={subChatId}
@@ -5582,7 +5514,7 @@ const ChatViewInner = memo(function ChatViewInner({
                       subChatId={subChatId}
                     />
                     <MessageReplyContext.Provider value={handleReplyToMessage}>
-                      <IsolatedMessagesSection
+                      <ChatTranscriptMessages
                         key={subChatId}
                         subChatId={subChatId}
                         chatId={parentChatId}
@@ -5591,10 +5523,6 @@ const ChatViewInner = memo(function ChatViewInner({
                         stickyTopClass={stickyTopClass}
                         sandboxSetupError={sandboxSetupError}
                         onRetrySetup={onRetrySetup}
-                        UserBubbleComponent={AgentUserMessageBubble}
-                        ToolCallComponent={AgentToolCall}
-                        MessageGroupWrapper={MessageGroup}
-                        toolRegistry={AgentToolRegistry}
                         scrollElementRef={chatContainerRef}
                         virtualizerRef={messageVirtualizerRef}
                         onRecoverRewind={handleRecoverRewind}
@@ -5604,44 +5532,46 @@ const ChatViewInner = memo(function ChatViewInner({
                       />
                     </MessageReplyContext.Provider>
                     {showStreamingCue && <StreamingCue compacting={isCompacting} />}
-                    {(status === "error" || persistedRunFailed) && (
-                      <div
-                        role="alert"
-                        className="mx-1 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300"
-                      >
-                        <div className="font-medium">{runErrorPresentation.title}</div>
-                        <div className="mt-0.5 text-xs opacity-90">
-                          {runErrorPresentation.message}
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="mt-2 h-7 border-red-500/35 bg-background/60 px-2.5 text-xs hover:bg-red-500/10"
-                          aria-label="Retry failed message"
-                          onClick={(event) => {
-                            if (persistedRunFailed && latestRun) {
-                              retryingPersistedRunId.current = latestRun.id
-                            }
-                            if (document.activeElement === event.currentTarget)
-                              editorRef.current?.focus()
-                            void regenerate().finally(() => void refetchLatestRun())
-                          }}
+                    {latestRun?.status === "interrupted" && <InterruptedWorkerNotice />}
+                    {latestRun?.status !== "interrupted" &&
+                      (status === "error" || persistedRunFailed) && (
+                        <div
+                          role="alert"
+                          className="mx-1 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300"
                         >
-                          Retry
-                        </Button>
-                        {runErrorPresentation.technicalDetail && (
-                          <details className="mt-1 text-xs opacity-80">
-                            <summary className="cursor-pointer select-none">
-                              Technical details
-                            </summary>
-                            <div className="mt-1 break-words font-mono">
-                              {runErrorPresentation.technicalDetail}
-                            </div>
-                          </details>
-                        )}
-                      </div>
-                    )}
+                          <div className="font-medium">{runErrorPresentation.title}</div>
+                          <div className="mt-0.5 text-xs opacity-90">
+                            {runErrorPresentation.message}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="mt-2 h-7 border-red-500/35 bg-background/60 px-2.5 text-xs hover:bg-red-500/10"
+                            aria-label="Retry failed message"
+                            onClick={(event) => {
+                              if (persistedRunFailed && latestRun) {
+                                retryingPersistedRunId.current = latestRun.id
+                              }
+                              if (document.activeElement === event.currentTarget)
+                                editorRef.current?.focus()
+                              void regenerate().finally(() => void refetchLatestRun())
+                            }}
+                          >
+                            Retry
+                          </Button>
+                          {runErrorPresentation.technicalDetail && (
+                            <details className="mt-1 text-xs opacity-80">
+                              <summary className="cursor-pointer select-none">
+                                Technical details
+                              </summary>
+                              <div className="mt-1 break-words font-mono">
+                                {runErrorPresentation.technicalDetail}
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      )}
                   </>
                 </div>
               </div>

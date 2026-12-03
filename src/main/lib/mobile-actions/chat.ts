@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto"
 import { queueChatRun } from "../run-launch-service"
 import { getPermissionPreferences } from "../permissions"
 import { nowEpochSeconds } from "../db/timestamps"
+import type { AgentHarness } from "../../../shared/harness-types"
+import type { ReasoningEffort } from "../../../shared/model-catalog"
 
 /** A project grant permits creation only inside that exact project. */
 export function createMobileChat(
@@ -13,7 +15,9 @@ export function createMobileChat(
     projectId: string
     commandId: string
     message: string
-    harness: "codex" | "claude-code"
+    harness: AgentHarness
+    model?: string
+    reasoningEffort?: ReasoningEffort
   },
 ): { chatId: string; runId: string } {
   return database
@@ -62,6 +66,8 @@ export function createMobileChat(
         chatId,
         subChatId,
         initialPrompt: input.message,
+        model: input.model,
+        reasoningEffort: input.reasoningEffort,
         idempotencyKey: `mobile-${input.commandId}`,
       })
       if (!queued.ok) throw new Error(queued.message)
@@ -78,6 +84,9 @@ export function sendMobileChat(
     commandId: string
     message: string
     reply?: MessageReply
+    harness?: AgentHarness
+    model?: string
+    reasoningEffort?: ReasoningEffort
   },
 ): string {
   if (input.reply) {
@@ -101,6 +110,9 @@ export function sendMobileChat(
   const queued = queueChatRun(database, {
     chatId: input.chatId,
     subChatId: input.subChatId,
+    harness: input.harness,
+    model: input.model,
+    reasoningEffort: input.reasoningEffort,
     initialPrompt: input.reply
       ? formatMessageReply(input.reply) + "\n\n" + input.message
       : input.message,

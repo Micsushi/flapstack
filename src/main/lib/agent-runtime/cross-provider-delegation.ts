@@ -857,11 +857,10 @@ export class CrossProviderDelegationService {
               persistInteractiveRuntimeAssistantFallback(db, runId, completedText)
             }
           }
-          db.prepare(`UPDATE sub_chats SET run_status = ?, updated_at = ? WHERE id = ?`).run(
-            status,
-            now,
-            current.child_sub_chat_id,
-          )
+          db.prepare(
+            `UPDATE sub_chats SET run_status = ?, updated_at = ?
+            WHERE id = ? AND run_status IS NOT 'interrupted'`,
+          ).run(status, now, current.child_sub_chat_id)
           return referenceFromRow(requireAttempt(db, attemptId), false)
         })
         .immediate()

@@ -82,6 +82,22 @@ describe("direct Codex Runtime adapter", () => {
       },
     })
     client.queue.emit({
+      method: "item/completed",
+      params: {
+        threadId: "worker-thread",
+        turnId: "worker-turn",
+        item: { type: "agentMessage", id: "worker-reply", text: "Worker result" },
+      },
+    })
+    client.queue.emit({
+      method: "item/completed",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        item: { type: "agentMessage", id: "parent-reply", text: "Parent result" },
+      },
+    })
+    client.queue.emit({
       method: "turn/completed",
       params: { threadId: "thread-1", turn: { id: "turn-1", status: "completed", error: null } },
     })
@@ -102,6 +118,10 @@ describe("direct Codex Runtime adapter", () => {
       { type: "image", url: "data:image/png;base64,REDACTED" },
     ])
     expect(streamed.some((event) => event.kind === "usage")).toBe(true)
+    expect(streamed.filter((event) => event.kind === "agent-text")).toEqual([
+      expect.objectContaining({ payload: expect.objectContaining({ text: "Parent result" }) }),
+    ])
+    expect(activity.flat().some((event) => event.providerThreadId === "worker-thread")).toBe(false)
     expect(usage).toHaveLength(1)
 
     const permission = await client.serverRequest({

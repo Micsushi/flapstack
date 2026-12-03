@@ -122,6 +122,11 @@ function calculateDiffStats(oldString: string, newString: string) {
 }
 
 export const AgentToolRegistry: Record<string, ToolMeta> = {
+  "tool-RemoteActivity": {
+    icon: Terminal,
+    title: (part) => part.input?.title ?? "Tool",
+    variant: "simple",
+  },
   "tool-Task": {
     icon: SparklesIcon,
     title: (part) => {

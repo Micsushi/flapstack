@@ -16,6 +16,7 @@ import {
   type MobileCommandEnvelope,
   type MobileSession,
   type MobileSnapshotEnvelope,
+  type RemoteComposerCatalog,
 } from "../../../shared/mobile-control"
 import type { ProductMcpRendererInvalidation } from "../../../shared/product-mcp-invalidation"
 import type { AgentInputStatusEvent } from "../../../shared/agent-input"
@@ -93,6 +94,7 @@ export class MobileEventService {
       eventBacklog?: number
       actions?: MobileActionService
       readConversation?: (chatId: string, subChatId?: string, before?: number) => unknown
+      readComposerCatalog?: () => Promise<RemoteComposerCatalog>
       listAgentInputs?: ConstructorParameters<typeof MobileSnapshotProjector>[2]
     },
   ) {
@@ -301,6 +303,17 @@ export class MobileEventService {
           if (initial.type === "snapshot") this.send(connection, initial.snapshot)
           else for (const envelope of initial.events) if (!this.send(connection, envelope)) break
           if (!connection.snapshotPending) this.pump(connection)
+          if (request.desktopComposer && this.options.readComposerCatalog) {
+            const client = connection
+            void this.options
+              .readComposerCatalog()
+              .then((providers) => {
+                if (client.closed) return
+                this.authorize(client.session, client.grantId)
+                client.transport.send(JSON.stringify({ kind: "composer.catalog", providers }))
+              })
+              .catch(() => {})
+          }
         } catch {
           transport.close(1008, "authentication-failed")
         }

@@ -11,6 +11,7 @@ import {
   type BoundedActivityMetadata,
 } from "../../../../shared/agent-activity"
 import type { CodexProtocolNotification } from "./protocol-client"
+import { retryableWorkerAssignment } from "../sanitizer"
 import {
   eventArray as array,
   eventFiniteNumber as finite,
@@ -561,7 +562,9 @@ function mapItem(
               string(agent.message) ?? string(item.prompt) ?? string(item.tool),
             ),
             label: boundedNullable(string(agent.agentNickname) ?? string(item.agentPath)),
-            assignment: boundedNullable(string(item.prompt)),
+            assignment: retryableWorkerAssignment(
+              item.tool === "spawnAgent" ? string(item.prompt) : null,
+            ),
           },
         }
       })

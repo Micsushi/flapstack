@@ -27,11 +27,7 @@ import {
 } from "../../../components/ui/dropdown-menu"
 import { AttachIcon, CheckIcon, IconSpinner, OriginalMCPIcon } from "../../../components/ui/icons"
 import { Kbd } from "../../../components/ui/kbd"
-import {
-  PromptInput,
-  PromptInputActions,
-  PromptInputContextItems,
-} from "../../../components/ui/prompt-input"
+import { PromptInputActions } from "../../../components/ui/prompt-input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover"
 import { Switch } from "../../../components/ui/switch"
@@ -81,6 +77,7 @@ import { useAgentSubChatStoreApi } from "../stores/sub-chat-store"
 import { agentChatStore } from "../stores/agent-chat-store"
 import { AgentsSlashCommand, type SlashCommandOption } from "../commands"
 import { AgentModelSelector, type AgentProviderId } from "../components/agent-model-selector"
+import { ChatComposer, ChatComposerEditor } from "./chat-composer"
 import { AgentQuotaPill } from "../components/agent-quota-pill"
 import { AgentSendButton, AgentVoiceButton } from "../components/agent-send-button"
 import { AgentModeSelector } from "../components/agent-mode-selector"
@@ -110,7 +107,6 @@ import {
 import type { DiffTextContext, SelectedTextContext } from "../lib/queue-utils"
 import {
   AgentsFileMention,
-  AgentsMentionsEditor,
   type AgentsMentionsEditorHandle,
   type FileMentionOption,
 } from "../mentions"
@@ -2238,15 +2234,13 @@ export const ChatInputArea = memo(function ChatInputArea({
               }
             }}
           >
-            <PromptInput
+            <ChatComposer
               className={cn(
-                "border bg-input-background relative z-10 p-2 rounded-xl transition-[border-color,box-shadow] duration-150",
                 isDragOver && "border-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.2)]",
                 isFocused &&
                   !isDragOver &&
                   "border-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.18)]",
               )}
-              maxHeight={200}
               onSubmit={handleEditorSubmit}
               contextItems={
                 images.length > 0 ||
@@ -2331,50 +2325,44 @@ export const ChatInputArea = memo(function ChatInputArea({
                 ) : null
               }
             >
-              <PromptInputContextItems />
-              <div className="relative">
-                <AgentsMentionsEditor
-                  ref={editorRef}
-                  onTrigger={({ searchText, rect }) => {
-                    // Desktop: use projectPath for local file search
-                    if (projectPath || repository) {
-                      setMentionSearchText(searchText)
-                      setMentionPosition({ top: rect.top, left: rect.left })
-                      setShowMentionDropdown(true)
-                    }
-                  }}
-                  onCloseTrigger={() => {
-                    setShowMentionDropdown(false)
-                    // Reset subpage state when closing
-                    setShowingFilesList(false)
-                    setShowingSkillsList(false)
-                    setShowingAgentsList(false)
-                    setShowingToolsList(false)
-                  }}
-                  onSlashTrigger={handleSlashTrigger}
-                  onCloseSlashTrigger={handleCloseSlashTrigger}
-                  onContentChange={handleContentChange}
-                  onSubmit={onSubmitWithQuestionAnswer || handleEditorSubmit}
-                  onQueueSubmit={isStreaming ? () => void handleEditorSubmit("queue") : undefined}
-                  onForceSubmit={isUploading ? undefined : onForceSend}
-                  onShiftTab={toggleMode}
-                  onHistoryNavigate={handleHistoryNavigate}
-                  placeholder={
-                    steerOnEnter
-                      ? "Steer this turn · Ctrl+Enter to queue"
-                      : isStreaming
-                        ? "Add to the queue"
-                        : "Plan, @ for context, / for commands"
+              <ChatComposerEditor
+                ref={editorRef}
+                onTrigger={({ searchText, rect }) => {
+                  // Desktop: use projectPath for local file search
+                  if (projectPath || repository) {
+                    setMentionSearchText(searchText)
+                    setMentionPosition({ top: rect.top, left: rect.left })
+                    setShowMentionDropdown(true)
                   }
-                  className={cn(
-                    "bg-transparent max-h-[200px] overflow-y-auto p-1",
-                    isMobile && "min-h-[56px]",
-                  )}
-                  onPaste={handlePaste}
-                  onFocus={() => setIsFocused(true)}
-                  onBlur={handleEditorBlur}
-                />
-              </div>
+                }}
+                onCloseTrigger={() => {
+                  setShowMentionDropdown(false)
+                  // Reset subpage state when closing
+                  setShowingFilesList(false)
+                  setShowingSkillsList(false)
+                  setShowingAgentsList(false)
+                  setShowingToolsList(false)
+                }}
+                onSlashTrigger={handleSlashTrigger}
+                onCloseSlashTrigger={handleCloseSlashTrigger}
+                onContentChange={handleContentChange}
+                onSubmit={onSubmitWithQuestionAnswer || handleEditorSubmit}
+                onQueueSubmit={isStreaming ? () => void handleEditorSubmit("queue") : undefined}
+                onForceSubmit={isUploading ? undefined : onForceSend}
+                onShiftTab={toggleMode}
+                onHistoryNavigate={handleHistoryNavigate}
+                placeholder={
+                  steerOnEnter
+                    ? "Steer this turn · Ctrl+Enter to queue"
+                    : isStreaming
+                      ? "Add to the queue"
+                      : "Plan, @ for context, / for commands"
+                }
+                className={isMobile ? "min-h-[56px]" : undefined}
+                onPaste={handlePaste}
+                onFocus={() => setIsFocused(true)}
+                onBlur={handleEditorBlur}
+              />
               <PromptInputActions className="w-full">
                 <div className="relative flex min-w-0 flex-[2_1_0%] items-center gap-0.5">
                   <div className="group/model-controls flex min-w-0 items-center gap-1.5">
@@ -3139,7 +3127,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                   />
                 )}
               </PromptInputActions>
-            </PromptInput>
+            </ChatComposer>
             {modelBlockedReason && (
               <p role="status" className="mt-2 px-2 text-xs text-muted-foreground">
                 {modelBlockedReason}{" "}

@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { AGENT_HARNESSES } from "./harness-types"
+import { REASONING_EFFORTS } from "./model-catalog"
 
 export const MOBILE_CONTROL_PROTOCOL_VERSION = 1 as const
 export const MOBILE_REDACTED = "[redacted]" as const
@@ -481,6 +483,7 @@ export const mobileSubscribeRequestSchema = z
     authorityGrantId: identifierSchema,
     resume: mobileEventCursorSchema.optional(),
     pageSize: z.number().int().min(1).max(mobileControlLimits.snapshotPageSize).optional(),
+    desktopComposer: z.literal(true).optional(),
   })
   .strict()
 
@@ -663,6 +666,28 @@ export const mobileSnapshotItemSchema = z.discriminatedUnion("kind", [
     .strict(),
 ])
 
+export const remoteComposerCatalogSchema = z
+  .array(
+    z
+      .object({
+        harness: z.enum(AGENT_HARNESSES),
+        models: z
+          .array(
+            z
+              .object({
+                id: z.string().min(1).max(200),
+                name: z.string().min(1).max(200),
+                efforts: z.array(z.enum(REASONING_EFFORTS)).max(REASONING_EFFORTS.length),
+              })
+              .strict(),
+          )
+          .max(100),
+      })
+      .strict(),
+  )
+  .max(AGENT_HARNESSES.length)
+export type RemoteComposerCatalog = z.infer<typeof remoteComposerCatalogSchema>
+
 export const mobileSnapshotEnvelopeSchema = z
   .object({
     protocolVersion: z.literal(MOBILE_CONTROL_PROTOCOL_VERSION),
@@ -742,7 +767,9 @@ export const remoteChatAction = z.discriminatedUnion("type", [
     .object({
       type: z.literal("chat.create"),
       message: boundedText(8_000),
-      harness: z.enum(["codex", "claude-code"]),
+      harness: z.enum(AGENT_HARNESSES),
+      model: boundedText(200).optional(),
+      reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
     })
     .strict(),
   z
@@ -758,6 +785,9 @@ export const remoteChatAction = z.discriminatedUnion("type", [
         .strict()
         .optional(),
       subChatId: identifierSchema,
+      harness: z.enum(AGENT_HARNESSES).optional(),
+      model: boundedText(200).optional(),
+      reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
     })
     .strict(),
 ])

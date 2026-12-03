@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react"
 import { Files, MessageCircleQuestion, UsersRound, X } from "lucide-react"
+import { atom, useAtom } from "jotai"
+import { atomFamily } from "jotai/utils"
 import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
 import { Button } from "../../../components/ui/button"
 import { Textarea } from "../../../components/ui/textarea"
@@ -20,6 +22,7 @@ import type { AskSideQuestion, SideQuestionMessage } from "../../../../shared/si
 import { ChatFilesPanel } from "../ui/chat-files-panel"
 import {
   ChatWorkerPanel,
+  WorkerRetryButton,
   WorkerRow,
   isWorkerRunning,
   useChatWorkers,
@@ -48,6 +51,7 @@ export function sideQuestionSnapshot(
 
 const SideQuestionControls = createContext<{
   subChatId: string
+  chatId: string
   open: boolean
   toggle: () => void
   openWithQuote: (quote: string, origin?: HTMLElement) => void
@@ -58,9 +62,11 @@ const SideQuestionControls = createContext<{
   workerCount: number
   runningWorkers: number
   workersByMessage: Map<string, Worker[]>
+  interruptedWorker: Worker | undefined
   openWorker: (id: string, button: HTMLButtonElement) => void
   toggleWorkers: (trigger: HTMLButtonElement) => void
 } | null>(null)
+const selectedWorkerByConversation = atomFamily((_subChatId: string) => atom(""))
 
 export function useSideQuestionControls() {
   return useContext(SideQuestionControls)
@@ -105,7 +111,7 @@ export function ChatFilesTrigger() {
       onClick={(event) => controls.toggleFiles(event.currentTarget)}
     >
       <Files className="size-4" aria-hidden="true" />
-      <span className="hidden sm:inline">Chat files</span>
+      <span className="hidden @[42rem]/chat-title:inline">Chat files</span>
     </Button>
   )
 }
@@ -115,14 +121,35 @@ export function InlineChatWorkers({ messageId }: { messageId: string }) {
   const workers = controls?.workersByMessage.get(messageId)
   if (!workers?.length) return null
   return (
-    <div className="mb-1 space-y-0.5" aria-label="Started workers">
+    <div className="mb-2 min-w-0 space-y-0.5" aria-label="Started workers">
       {workers.map((worker) => (
         <WorkerRow
           key={worker.id}
           worker={worker}
+          showResult
           onClick={(button) => controls?.openWorker(worker.id, button)}
         />
       ))}
+    </div>
+  )
+}
+
+export function InterruptedWorkerNotice() {
+  const controls = useSideQuestionControls()
+  const worker = controls?.interruptedWorker
+  if (!worker || !controls || controls.workersOpen) return null
+  return (
+    <div className="mx-1 space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+      <p>Interrupted when the engine restarted</p>
+      <WorkerRetryButton
+        worker={worker}
+        chatId={controls.chatId}
+        subChatId={controls.subChatId}
+        onStarted={(id) => {
+          const trigger = document.activeElement
+          if (trigger instanceof HTMLButtonElement) controls.openWorker(id, trigger)
+        }}
+      />
     </div>
   )
 }
@@ -154,7 +181,6 @@ export function SideQuestionWorkspace({
   worktreePath,
   workersEnabled,
   workersLive,
-  onRetryWorker,
   children,
 }: {
   subChatId: string
@@ -164,11 +190,10 @@ export function SideQuestionWorkspace({
   worktreePath?: string | null
   workersEnabled: boolean
   workersLive: boolean
-  onRetryWorker: (worker: Worker) => Promise<void>
   children: ReactNode
 }) {
   const [panel, setPanel] = useState<"files" | "question" | "workers" | null>(null)
-  const [selectedWorker, setSelectedWorker] = useState("")
+  const [selectedWorker, setSelectedWorker] = useAtom(selectedWorkerByConversation(subChatId))
   const [selection, setSelection] = useState<{ quote: string } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const filesTrigger = useRef<HTMLButtonElement>(null)
@@ -216,10 +241,13 @@ export function SideQuestionWorkspace({
       data-side-question-chat={subChatId}
       className="relative flex min-h-0 min-w-0 flex-1 @container/chatpanels"
     >
-      <div className={`${panel ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
+      <div
+        className={`${panel === "workers" ? "hidden @[48rem]/chatpanels:flex" : panel ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}
+      >
         <SideQuestionControls.Provider
           value={{
             subChatId,
+            chatId,
             open: panel === "question",
             toggle: () => setPanel((current) => (current === "question" ? null : "question")),
             openWithQuote: (quote, origin) => {
@@ -237,6 +265,7 @@ export function SideQuestionWorkspace({
             workerCount: workers.length,
             runningWorkers: workers.filter((worker) => isWorkerRunning(worker.state)).length,
             workersByMessage,
+            interruptedWorker: workers.find(({ interruptedByRestart }) => interruptedByRestart),
             openWorker: (id, button) => {
               workersTrigger.current = button
               setSelectedWorker(id)
@@ -270,7 +299,6 @@ export function SideQuestionWorkspace({
           workers={workers}
           selected={selectedWorker}
           onSelect={setSelectedWorker}
-          onRetry={onRetryWorker}
           onClose={() => {
             setPanel(null)
             requestAnimationFrame(() => {

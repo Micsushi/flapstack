@@ -2,6 +2,7 @@ export const chatStatusPriority = [
   "needs-input",
   "dependency-wait-failed",
   "failed",
+  "interrupted",
   "blocked",
   "running",
   "unread",
@@ -37,6 +38,7 @@ export function resolveChatStatus({
   if (blocked) return "blocked"
   if (running || runStatus === "running" || runStatus === "pending") return "running"
   if (runStatus === "failure" || runStatus === "failed" || runStatus === "error") return "failed"
+  if (runStatus === "interrupted") return "interrupted"
   if (runStatus === "blocked") return "blocked"
   return unread ? "unread" : null
 }

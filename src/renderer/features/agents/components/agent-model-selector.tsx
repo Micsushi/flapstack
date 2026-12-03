@@ -88,9 +88,10 @@ interface AgentModelSelectorProps {
   onOpenChange: (open: boolean) => void
   selectedAgentId: AgentProviderId
   onSelectedAgentIdChange: (provider: AgentProviderId) => void
+  visibleProviders?: readonly AgentProviderId[]
   selectedModelLabel: string
   reasoningEnabled: boolean
-  onReasoningEnabledChange: (enabled: boolean) => void
+  onReasoningEnabledChange?: (enabled: boolean) => void
   allowProviderSwitch?: boolean
   triggerClassName?: string
   contentClassName?: string
@@ -331,36 +332,41 @@ function ModelTuningPopover({
             ))}
           </div>
         ) : null}
-        <label className="flex min-h-8 items-center justify-between px-2 text-sm">
-          Show reasoning
-          <Switch
-            checked={reasoningEnabled}
-            onCheckedChange={onReasoningEnabledChange}
-            className="scale-75"
-          />
-        </label>
-        {selectedAgentId === "codex" && reasoningEnabled && selectedCodexModel && (
-          <label className="block px-2 py-1 text-sm">
-            Summary for this model and effort
-            <select
-              className="w-full rounded border bg-background px-1 py-1"
-              value={summaryPreferences[summaryKey] ?? ""}
-              onChange={(event) => {
-                const choice = event.target.value
-                setSummaryPreferences((previous) => {
-                  const next = { ...previous }
-                  if (choice === "concise" || choice === "detailed") next[summaryKey] = choice
-                  else delete next[summaryKey]
-                  return next
-                })
-              }}
-            >
-              <option value="">Provider default</option>
-              <option value="concise">Concise</option>
-              <option value="detailed">Detailed</option>
-            </select>
+        {onReasoningEnabledChange && (
+          <label className="flex min-h-8 items-center justify-between px-2 text-sm">
+            Show reasoning
+            <Switch
+              checked={reasoningEnabled}
+              onCheckedChange={onReasoningEnabledChange}
+              className="scale-75"
+            />
           </label>
         )}
+        {onReasoningEnabledChange &&
+          selectedAgentId === "codex" &&
+          reasoningEnabled &&
+          selectedCodexModel && (
+            <label className="block px-2 py-1 text-sm">
+              Summary for this model and effort
+              <select
+                className="w-full rounded border bg-background px-1 py-1"
+                value={summaryPreferences[summaryKey] ?? ""}
+                onChange={(event) => {
+                  const choice = event.target.value
+                  setSummaryPreferences((previous) => {
+                    const next = { ...previous }
+                    if (choice === "concise" || choice === "detailed") next[summaryKey] = choice
+                    else delete next[summaryKey]
+                    return next
+                  })
+                }}
+              >
+                <option value="">Provider default</option>
+                <option value="concise">Concise</option>
+                <option value="detailed">Detailed</option>
+              </select>
+            </label>
+          )}
         {fastModeAvailable && (
           <label className="flex min-h-8 items-center justify-between px-2 text-sm">
             Fast mode
@@ -480,6 +486,7 @@ export function AgentModelSelector({
   onOpenChange,
   selectedAgentId,
   onSelectedAgentIdChange,
+  visibleProviders,
   selectedModelLabel,
   reasoningEnabled,
   onReasoningEnabledChange,
@@ -519,7 +526,7 @@ export function AgentModelSelector({
     targetModelLabel: string
   } | null>(null)
   const [providerFilter, setProviderFilter] = useState<AgentProviderId | "all" | null>(null)
-  const { selectQuota, quotaMessage } = useRemainingQuota(open)
+  const { selectQuota, quotaMessage } = useRemainingQuota(open && !visibleProviders)
   const currentFilter = providerFilter ?? selectedAgentId
   const showTuning = selectedAgentId !== "local"
   if (tuningOpen && (open || !showTuning)) setTuningOpen(false)
@@ -592,7 +599,7 @@ export function AgentModelSelector({
         label: "Local",
         items: (local?.models ?? []).map((model) => ({ type: "local", model })),
       })
-    return groups
+    return visibleProviders ? groups.filter(({ id }) => visibleProviders.includes(id)) : groups
   }, [
     claude,
     codex,
@@ -602,6 +609,7 @@ export function AgentModelSelector({
     local,
     showLegacyModels,
     selectedAgentId,
+    visibleProviders,
   ])
 
   const filteredGroups = useMemo(() => {
@@ -886,12 +894,13 @@ export function AgentModelSelector({
   }
 
   const usesAccountQuota = (provider: AgentProviderId) =>
-    provider !== "claude-code" || (!claude.isOffline && !claude.hasCustomModelConfig)
+    !visibleProviders &&
+    (provider !== "claude-code" || (!claude.isOffline && !claude.hasCustomModelConfig))
   const sharedQuota = (provider: AgentProviderId) =>
     usesAccountQuota(provider) ? selectQuota(provider) : null
   const filterQuota = currentFilter === "all" ? null : sharedQuota(currentFilter)
   const filterQuotaNote =
-    currentFilter === "antigravity" ? (
+    currentFilter === "antigravity" && !visibleProviders ? (
       <AntigravityQuotaNote />
     ) : currentFilter !== "all" && usesAccountQuota(currentFilter) ? (
       quotaMessage(currentFilter)
@@ -960,7 +969,9 @@ export function AgentModelSelector({
                       const quota =
                         item.type === "ollama" || item.type === "custom"
                           ? null
-                          : selectQuota(group.id, getItemModelId(item))?.effective
+                          : visibleProviders
+                            ? undefined
+                            : selectQuota(group.id, getItemModelId(item))?.effective
                       const modelQuota = quota?.scope === "model-specific" ? quota : null
                       return (
                         <CommandItem
