@@ -131,19 +131,19 @@ export function WorkerRetryButton({
     },
     onError: (error) => toast.error(error.message),
   })
-  const unavailable = !worker.assignment?.trim()
+  const unavailable = worker.retryUnavailableReason
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       <Button
         type="button"
         variant="outline"
         size="sm"
-        disabled={unavailable || retry.isPending}
+        disabled={Boolean(unavailable) || retry.isPending}
         onClick={() => retry.mutate({ chatId, subChatId, workerId: worker.id })}
       >
         {retry.isPending ? "Retrying…" : "Retry"}
       </Button>
-      {unavailable && <span className="text-xs">Original task was not saved</span>}
+      {unavailable && <span className="text-xs">{unavailable}</span>}
     </div>
   )
 }
@@ -329,8 +329,8 @@ export function ChatWorkerPanel({
             )}
             {failed && (
               <div className="space-y-2 rounded-lg border border-destructive/35 bg-destructive/10 p-2 text-destructive">
-                <p className="truncate text-sm" title={worker.failure ?? undefined}>
-                  {worker.failure || "Worker stopped before finishing"}
+                <p className="break-words text-sm">
+                  {worker.failure || "The worker did not report a failure reason."}
                 </p>
                 <WorkerRetryButton
                   worker={worker}
@@ -339,6 +339,11 @@ export function ChatWorkerPanel({
                   onStarted={onSelect}
                 />
               </div>
+            )}
+            {!failed && worker.previousFailure && (
+              <p className="break-words text-xs text-muted-foreground">
+                Earlier attempt failed. {worker.previousFailure}
+              </p>
             )}
             {busy ? (
               progress && (

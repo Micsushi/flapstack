@@ -155,7 +155,9 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   const isStreaming = subChatStatus === "streaming" || subChatStatus === "submitted"
   const isRollingBack = useAtomValue(isRollingBackAtom)
   const [floatingUserMessages, setFloatingUserMessages] = useAtom(floatingUserMessagesAtom)
-  const hasWorkers = Boolean(useSideQuestionControls()?.workersByMessage.get(userMsgId)?.length)
+  const workersByMessage = useSideQuestionControls()?.workersByMessage
+  const hasWorkers =
+    workersByMessage?.has(userMsgId) || assistantIds.some((id) => workersByMessage?.has(id))
   const floatPrompt = floatingUserMessages && !isMobile && !hasWorkers
   const userMessageRef = useRef<HTMLDivElement>(null)
   const messageAnchorRef = useRef<HTMLDivElement>(null)

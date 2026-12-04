@@ -14,6 +14,9 @@ export function repairWorkerReplies(
       SELECT DISTINCT run_id, json_extract(payload_json, '$.agentId') AS thread_id
       FROM agent_activity_events
       WHERE sub_chat_id = ? AND kind = 'subagent' AND json_valid(payload_json)
+        AND redaction_state = 'none' AND privacy_class IN ('public', 'sensitive')
+        AND provider_thread_id <> json_extract(payload_json, '$.agentId')
+        AND json_extract(payload_json, '$.label') IS NOT '/root'
     )
     SELECT run_id AS runId, json_extract(payload_json, '$.text') AS text,
            EXISTS(SELECT 1 FROM workers w WHERE w.run_id = a.run_id

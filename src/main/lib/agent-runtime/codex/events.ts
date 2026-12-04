@@ -11,9 +11,7 @@ import {
   type BoundedActivityMetadata,
 } from "../../../../shared/agent-activity"
 import type { CodexProtocolNotification } from "./protocol-client"
-import { retryableWorkerAssignment } from "../sanitizer"
 import { commandStep } from "../../../../shared/command-step"
-import { WORKER_ASSIGNMENT_TOOL } from "./worker-details"
 import {
   eventArray as array,
   eventFiniteNumber as finite,
@@ -509,7 +507,6 @@ function mapItem(
     case "mcpToolCall":
     case "functionCallOutput":
     case "dynamicToolCall": {
-      if (item.tool === WORKER_ASSIGNMENT_TOOL || item.name === WORKER_ASSIGNMENT_TOOL) return []
       const toolInput = item.arguments ?? item.input
       const toolOutput = type === "functionCallOutput" ? item.output : (item.result ?? item.error)
       return [
@@ -566,13 +563,8 @@ function mapItem(
             state: boundedShort(
               string(agent.status) ?? string(item.kind) ?? string(item.status) ?? state,
             ),
-            message: boundedNullable(
-              string(agent.message) ?? string(item.prompt) ?? string(item.tool),
-            ),
+            message: boundedNullable(string(agent.message)),
             label: boundedNullable(string(agent.agentNickname) ?? string(item.agentPath)),
-            assignment: retryableWorkerAssignment(
-              item.tool === "spawnAgent" ? string(item.prompt) : null,
-            ),
           },
         }
       })

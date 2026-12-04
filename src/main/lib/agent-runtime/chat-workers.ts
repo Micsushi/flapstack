@@ -1,14 +1,10 @@
 import type Database from "better-sqlite3"
 import { createHash } from "node:crypto"
 import { createAgentActivityStore } from "./activity-store"
-import {
-  explicitWorkerAssignment,
-  workerLabel,
-  workerProgress,
-  workerTaskKey,
-  workerToolProgress,
-} from "./codex/worker-details"
-import { retryableWorkerAssignment } from "./sanitizer"
+import { workerLabel, workerProgress, workerToolProgress } from "./codex/worker-details"
+
+const nativeRetryUnavailable = "Codex didn't share this worker's task, so it can't be retried here."
+const failedStates = ["error", "errored", "failed", "failure", "notFound"]
 
 export function workerRetryKey(
   input: { chatId: string; subChatId: string },
@@ -34,8 +30,8 @@ export function listChildWorkers(
       label: string
       state: string
       message: string | null
+      failure: string | null
       progress: string | null
-      assignment: string | null
       hasTranscript: boolean
       startedAt: number
       updatedAt: number
@@ -80,9 +76,12 @@ export function listChildWorkers(
           event.privacyClass === "sensitive" &&
           Boolean(event.providerThreadId),
         label: event.payload.label || prior?.label || `Worker ${workers.size + 1}`,
-        assignment: prior?.assignment ?? event.payload.assignment ?? null,
         state: event.payload.state,
-        message: event.payload.message || prior?.message || null,
+        message:
+          event.payload.message ?? (prior?.state === event.payload.state ? prior.message : null),
+        failure: failedStates.includes(event.payload.state)
+          ? (event.payload.message ?? prior?.failure ?? null)
+          : null,
         progress: event.payload.progress || prior?.progress || null,
         startedAt: prior?.startedAt ?? event.receivedAt,
         updatedAt: event.receivedAt,
@@ -95,13 +94,7 @@ export function listChildWorkers(
     ...new Set([...workers.values()].flatMap(({ runId, anchorRunId }) => [runId, anchorRunId])),
   ]
   const parent = db.prepare(
-    `SELECT r.id, r.status, r.completed_at AS completedAt, r.prompt_message_id AS promptMessageId,
-      COALESCE(r.initial_prompt, (
-        SELECT group_concat(json_extract(p.value, '$.text'), char(10))
-        FROM sub_chats s, json_each(s.messages) m, json_each(m.value, '$.parts') p
-        WHERE s.id = r.sub_chat_id AND json_extract(m.value, '$.id') = r.prompt_message_id
-          AND json_extract(m.value, '$.role') = 'user' AND json_extract(p.value, '$.type') = 'text'
-      )) AS prompt
+    `SELECT r.id, r.status, r.completed_at AS completedAt, r.prompt_message_id AS promptMessageId
      FROM agent_runs r WHERE r.id = ?`,
   )
   const parents = new Map(
@@ -112,7 +105,6 @@ export function listChildWorkers(
             status: string
             completedAt: number | null
             promptMessageId: string | null
-            prompt: string | null
           }
         | undefined
       return row ? [[row.id, row] as const] : []
@@ -121,13 +113,6 @@ export function listChildWorkers(
   const native = [...workers.entries()].map(([id, worker]) => {
     const parent = parents.get(worker.runId)
     const source = parents.get(worker.anchorRunId)
-    const requested = worker.assignment ? null : explicitWorkerAssignment(source?.prompt ?? "")
-    const key = workerTaskKey(worker.label)
-    const matches =
-      requested?.key === key &&
-      [...workers.values()].filter(
-        (item) => item.anchorRunId === worker.anchorRunId && workerTaskKey(item.label) === key,
-      ).length === 1
     const interrupted =
       ["pending", "pendingInit", "running", "started", "inProgress", "spawnAgent"].includes(
         worker.state,
@@ -135,17 +120,15 @@ export function listChildWorkers(
     return {
       id,
       ...worker,
-      assignment:
-        worker.assignment ?? (matches ? retryableWorkerAssignment(requested?.task) : null),
+      assignment: null,
+      retryUnavailableReason: nativeRetryUnavailable,
+      previousFailure: null as string | null,
       label: workerLabel(worker.label, "Worker"),
       state: interrupted ? "interrupted" : worker.state,
       interruptedByRestart: interrupted && parent?.status === "interrupted",
       attemptId: worker.anchorRunId,
       attempt: 1,
       result: worker.state === "completed" ? worker.message : null,
-      failure: ["error", "errored", "failed", "failure", "notFound"].includes(worker.state)
-        ? worker.message
-        : null,
       updatedAt: interrupted
         ? parent?.completedAt
           ? parent.completedAt * 1000
@@ -161,10 +144,17 @@ export function listChildWorkers(
       `
     SELECT c.id, c.name, c.harness, c.parent_run_id AS parentRunId, c.archived_at AS archivedAt,
       worker.id AS workerRunId, worker.status AS state, worker.initial_prompt AS assignment,
+      delegation.attempt_id AS delegationId, delegation.prior_attempt_id AS priorAttemptId,
+      delegation.attempt_number AS delegationAttempt, worker.rowid AS runOrder,
+      original.initial_prompt AS originalAssignment, original.model AS originalModel,
+      original.worktree_path AS originalWorktree,
       COALESCE(worker.started_at, c.created_at) AS startedAt,
       worker.completed_at AS updatedAt, parent.prompt_message_id AS promptMessageId,
       (SELECT count(*) FROM agent_runs WHERE chat_id = c.id AND prompt_message_id LIKE 'mcp-worker-retry-%') AS retries,
-      (SELECT json_extract(payload_json, '$.detail') FROM agent_activity_events
+      (SELECT COALESCE(NULLIF(trim(json_extract(payload_json, '$.detail')), ''),
+          CASE json_extract(payload_json, '$.state')
+            WHEN 'uncertain' THEN 'The worker’s state was uncertain.'
+          END) FROM agent_activity_events
        WHERE run_id = worker.id AND kind = 'lifecycle' AND phase = 'failed'
          AND privacy_class IN ('public','sensitive') AND redaction_state = 'none'
        ORDER BY storage_id DESC LIMIT 1) AS failure
@@ -172,6 +162,8 @@ export function listChildWorkers(
     LEFT JOIN agent_runs worker ON worker.id=(
       SELECT id FROM agent_runs WHERE chat_id=c.id ORDER BY started_at DESC, rowid DESC LIMIT 1
     )
+    LEFT JOIN runtime_composition_attempts delegation ON delegation.child_chat_id=c.id
+    LEFT JOIN agent_runs original ON original.id=delegation.run_id
     WHERE c.parent_chat_id=? AND parent.chat_id=c.parent_chat_id AND parent.sub_chat_id=?
     ORDER BY c.created_at, c.id
   `,
@@ -181,6 +173,13 @@ export function listChildWorkers(
     name: string | null
     harness: string
     parentRunId: string
+    delegationId: string | null
+    priorAttemptId: string | null
+    delegationAttempt: number | null
+    runOrder: number | null
+    originalAssignment: string | null
+    originalModel: string | null
+    originalWorktree: string | null
     archivedAt: number | null
     state: string | null
     workerRunId: string | null
@@ -225,8 +224,10 @@ export function listChildWorkers(
       attemptId: child.workerRunId,
       attempt: child.retries + (child.id.startsWith("worker-") ? 0 : 1),
       result: child.state === "success" ? latestChildReply(db, child.id, child.workerRunId) : null,
-      failure: child.failure,
+      failure: child.state === "failure" ? child.failure : null,
+      previousFailure: null as string | null,
       assignment: child.assignment,
+      retryUnavailableReason: child.assignment?.trim() ? null : "Original task was not saved",
       progress:
         tool?.kind === "tool"
           ? workerToolProgress(tool.payload.name, tool.payload.input)
@@ -246,16 +247,64 @@ export function listChildWorkers(
     const retry = localById.get(childId)
     if (!retry) return worker
     localById.delete(childId)
-    return { ...retry, id: worker.id, itemId: worker.itemId, attempt: retry.attempt + 1 }
+    return {
+      ...retry,
+      id: worker.id,
+      assignment: null,
+      retryUnavailableReason: nativeRetryUnavailable,
+      itemId: worker.itemId,
+      attempt: retry.attempt + 1,
+    }
   })
-  const visible = [...combined, ...localById.values()]
-  const counts = new Map<string, number>()
-  return visible.map((worker) => {
-    const key = worker.label.toLocaleLowerCase()
-    const count = (counts.get(key) ?? 0) + 1
-    counts.set(key, count)
-    return count === 1 ? worker : { ...worker, label: `${worker.label} · ${count}` }
-  })
+  const delegations = new Map(
+    local.flatMap((child) => (child.delegationId ? [[child.delegationId, child] as const] : [])),
+  )
+  const grouped = new Map<string, (typeof localWorkers)[number]>()
+  const runOrder = new Map(local.map((child) => [child.id, child.runOrder ?? 0]))
+  for (const child of local) {
+    const worker = localById.get(child.id)
+    if (!worker) continue
+    let origin = child
+    while (origin.priorAttemptId) {
+      const prior = delegations.get(origin.priorAttemptId)
+      if (
+        !prior ||
+        prior.parentRunId !== child.parentRunId ||
+        (prior.delegationAttempt ?? 0) >= (origin.delegationAttempt ?? 0)
+      )
+        break
+      origin = prior
+    }
+    // Older repeated delegations have no prior attempt ID. Match their saved task and parent.
+    const key =
+      origin.delegationId && origin.originalAssignment
+        ? JSON.stringify([
+            origin.parentRunId,
+            origin.name,
+            origin.harness,
+            origin.originalModel,
+            origin.originalWorktree,
+            origin.originalAssignment,
+          ])
+        : origin.id
+    const group = grouped.get(key)
+    if (!group) {
+      grouped.set(key, worker)
+      continue
+    }
+    const isLatest =
+      worker.startedAt > group.startedAt ||
+      (worker.startedAt === group.startedAt &&
+        (runOrder.get(worker.localChatId) ?? 0) > (runOrder.get(group.localChatId) ?? 0))
+    const [latest, earlier] = isLatest ? [worker, group] : [group, worker]
+    grouped.set(key, {
+      ...latest,
+      id: group.id,
+      attempt: group.attempt + worker.attempt,
+      previousFailure: earlier.failure ?? earlier.previousFailure ?? latest.previousFailure,
+    })
+  }
+  return [...combined, ...grouped.values()]
 }
 
 function latestChildReply(db: Database.Database, chatId: string, runId: string | null) {

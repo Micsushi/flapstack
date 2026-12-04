@@ -987,8 +987,7 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
   const renderPart = useCallback(
     (part: any, idx: number, isFinal = false) => {
       if (part.type === "step-start") return null
-      if (part.type === "tool-TaskOutput" || part.type === "tool-record_worker_assignment")
-        return null
+      if (part.type === "tool-TaskOutput") return null
 
       if (part.toolCallId && orphanToolCallIds.has(part.toolCallId)) {
         if (!orphanFirstToolCallIds.has(part.toolCallId)) return null

@@ -3,45 +3,12 @@ import { commandStep } from "../../../../shared/command-step"
 import { eventArray, eventRecord, eventString } from "../event-values"
 import { sanitizeRuntimeText } from "../sanitizer"
 
-export const WORKER_ASSIGNMENT_TOOL = "record_worker_assignment"
-
 export function workerLabel(value: string | null | undefined, fallback: string) {
   const label = value?.trim()
   if (!label) return fallback
   if (!/[\\/]/.test(label)) return label
   const name = win32.basename(label).replace(/[_-]+/g, " ").trim()
   return name ? name[0]!.toUpperCase() + name.slice(1) : fallback
-}
-
-export function workerTaskKey(name: string) {
-  return win32
-    .basename(name.trim())
-    .toLowerCase()
-    .replace(/[\s_-]+/g, "_")
-}
-
-export function workerSpawnCall(item: Record<string, unknown>) {
-  if (item.type !== "function_call" || item.name !== "spawn_agent") return null
-  try {
-    const args = eventRecord(JSON.parse(eventString(item.arguments) ?? ""))
-    const name = eventString(args.task_name)
-    const id = eventString(item.call_id)
-    const message = eventString(args.message)
-    return id && name
-      ? { id, name, assignment: message?.startsWith("gAAAA") ? null : message }
-      : null
-  } catch {
-    return null
-  }
-}
-
-// Older sessions have no assignment tool. An explicitly named and quoted task is unambiguous.
-export function explicitWorkerAssignment(prompt: string) {
-  const match =
-    /\b(?:spawn_agent|worker)\b[^\r\n]{0,100}?\bnamed\s+([^.!?\r\n]+)[.!?]\s+(?:Give (?:it|the worker) (?:this|the) exact task|Exact task):\s*["“]([^"”]+)["”]/i.exec(
-      prompt,
-    )
-  return match && { key: workerTaskKey(match[1]!), task: match[2]! }
 }
 
 export function workerTurnItems(thread: Record<string, unknown>) {
