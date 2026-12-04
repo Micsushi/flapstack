@@ -8,6 +8,7 @@ import { cn } from "../../../lib/utils"
 import { getToolStatus } from "./agent-tool-registry"
 import { AgentToolInterrupted } from "./agent-tool-interrupted"
 import { areToolPropsEqual } from "./agent-tool-utils"
+import { commandStep, formatSavedCommandStep } from "../../../../shared/command-step"
 
 interface AgentBashToolProps {
   part: any
@@ -57,8 +58,16 @@ export const AgentBashTool = memo(
     const exitCode = part.output?.exitCode ?? part.output?.exit_code
     const failed = isError || (exitCode != null && exitCode !== 0)
     const Icon = skillName ? BookOpen : CustomTerminalIcon
-    let label = skillName ? "Read skill" : "Ran command"
-    if (isPending) label = skillName ? "Reading skill" : "Running command"
+    const step = part.input?.step
+    let label =
+      (typeof step === "string" && !/^(?:Ran|Running) a shell command$/.test(step)
+        ? formatSavedCommandStep(step, isPending)
+        : undefined) ||
+      (skillName
+        ? isPending
+          ? "Reading skill"
+          : "Read skill"
+        : commandStep(command, isPending, part.input?.commandActions))
     if (isInterrupted) label = skillName ? "Skill read interrupted" : "Command interrupted"
     if (failed) label = skillName ? "Skill read failed" : "Command failed"
 

@@ -57,6 +57,7 @@ export function shouldAutoGenerateInitialResponse({
 export function hydrateChatFromPersistedMessages(
   chat: HydratableChat,
   persistedMessages: readonly unknown[],
+  workerReplyRepairs: readonly string[] = [],
 ): boolean {
   if (
     persistedMessages.length === 0 ||
@@ -75,6 +76,15 @@ export function hydrateChatFromPersistedMessages(
         return message
       const current = message as { id?: unknown; role?: unknown; parts?: unknown }
       const saved = persisted as { id?: unknown; role?: unknown; parts?: unknown }
+      if (
+        current.role === "assistant" &&
+        current.id === saved.id &&
+        typeof saved.id === "string" &&
+        workerReplyRepairs.includes(saved.id)
+      ) {
+        recovered = true
+        return persisted
+      }
       // Recover only empty assistant placeholders with the same durable identity.
       // Without a revision, nonempty local output may be newer than persistence.
       if (

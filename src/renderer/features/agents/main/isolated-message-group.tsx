@@ -1,4 +1,4 @@
-import { InlineChatWorkers } from "./side-question-panel"
+import { InlineChatWorkers, useSideQuestionControls } from "./side-question-panel"
 ;("use client")
 import { MessageReplyContext } from "./message-reply-context"
 
@@ -155,6 +155,10 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   const isStreaming = subChatStatus === "streaming" || subChatStatus === "submitted"
   const isRollingBack = useAtomValue(isRollingBackAtom)
   const [floatingUserMessages, setFloatingUserMessages] = useAtom(floatingUserMessagesAtom)
+  const workersByMessage = useSideQuestionControls()?.workersByMessage
+  const hasWorkers =
+    workersByMessage?.has(userMsgId) || assistantIds.some((id) => workersByMessage?.has(id))
+  const floatPrompt = floatingUserMessages && !isMobile && !hasWorkers
   const userMessageRef = useRef<HTMLDivElement>(null)
   const messageAnchorRef = useRef<HTMLDivElement>(null)
   const [isPinned, setIsPinned] = useState(false)
@@ -166,7 +170,7 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   useEffect(() => {
     const anchor = messageAnchorRef.current
     const scrollContainer = anchor?.closest<HTMLElement>("[data-chat-container]")
-    if (!anchor || !scrollContainer || !floatingUserMessages) {
+    if (!anchor || !scrollContainer || !floatPrompt) {
       setIsPinned(false)
       return
     }
@@ -187,7 +191,7 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
     )
     observer.observe(anchor)
     return () => observer.disconnect()
-  }, [floatingUserMessages])
+  }, [floatPrompt])
 
   const jumpToMessage = useCallback(() => {
     const anchor = messageAnchorRef.current
@@ -364,20 +368,20 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
             data-user-message-id={userMsgId}
             className={cn(
               "group/user-message [&>div]:!mb-4 pointer-events-auto",
-              floatingUserMessages && "sticky z-10",
-              floatingUserMessages && stickyTopClass,
+              floatPrompt && "sticky z-10",
+              floatPrompt && stickyTopClass,
             )}
           >
             {/* Show "Using X" summary when no text but have attachments */}
             <div className="relative">
-              {isPinned && (
+              {floatPrompt && isPinned && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
                       data-floating-message-jump
                       onClick={jumpToMessage}
-                      className="absolute -right-11 top-1 z-20 inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors hover:bg-accent"
+                      className="absolute left-0 top-1 z-20 inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors hover:bg-accent"
                       aria-label="Jump to this prompt"
                     >
                       <ArrowUpToLine className="h-4.5 w-4.5" />
@@ -500,8 +504,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
               </div>
             </div>
 
-            <InlineChatWorkers messageId={userMsgId} />
-
             {/* Cloning indicator */}
             {shouldShowCloning && (
               <div className="mt-4">
@@ -541,6 +543,8 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+
+      <InlineChatWorkers messageId={userMsgId} />
 
       {/* Assistant messages - memoized, only re-renders when IDs change */}
       {userMsg.metadata?.responseStopped && assistantIds.length === 0 && (

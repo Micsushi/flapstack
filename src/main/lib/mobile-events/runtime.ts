@@ -18,6 +18,7 @@ import { MobileEventService } from "./service"
 import { MobileSnapshotProjector } from "./projector"
 import { openAppDatabase } from "../db/access"
 import { readMobileConversation } from "../mobile-actions/conversation"
+import { readRemoteComposerCatalog } from "../mobile-actions/composer-catalog"
 
 export class MobileControlRuntime {
   readonly connections = new MobileDeviceConnectionRegistry()
@@ -89,10 +90,16 @@ export class MobileControlRuntime {
       ...(this.actions ? { actions: this.actions } : {}),
       ...(options.databasePath
         ? {
-            readConversation: (chatId: string, subChatId?: string, before?: number) => {
+            readComposerCatalog: () => readRemoteComposerCatalog(options.databasePath!),
+            readConversation: (
+              chatId: string,
+              subChatId?: string,
+              before?: number,
+              desktop?: boolean,
+            ) => {
               const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
               try {
-                return readMobileConversation(sqlite, chatId, subChatId, before)
+                return readMobileConversation(sqlite, chatId, subChatId, before, undefined, desktop)
               } finally {
                 sqlite.close()
               }

@@ -70,6 +70,7 @@ import {
   type OllamaMetadataRequestTiming,
 } from "../../ollama/chat-metadata"
 import { applyAutomaticChatTitle } from "../../automatic-chat-title"
+import { repairWorkerReplies } from "../../agent-runtime/worker-replies"
 import { isStartupTraceEnabled } from "../../startup-trace"
 import { terminalManager } from "../../terminal/manager"
 import {
@@ -520,12 +521,12 @@ export const chatsRouter = router({
           chatId: subChats.chatId,
           created_at: subChats.createdAt,
           attentionRunId: sql<string | null>`CASE
-            WHEN ${subChats.runStatus} IN ('failure', 'failed', 'error', 'needs-input', 'waiting_for_input', 'blocked')
+            WHEN ${subChats.runStatus} IN ('failure', 'failed', 'error', 'interrupted', 'needs-input', 'waiting_for_input', 'blocked')
               OR (${subChats.harness} = 'local' AND ${subChats.runStatus} = 'running' AND ${subChats.streamId} IS NULL)
             THEN (
               SELECT r.id FROM agent_runs r
               WHERE r.chat_id = sub_chats.chat_id AND r.sub_chat_id = sub_chats.id
-                AND (r.status IN ('failure', 'failed', 'error')
+                AND (r.status IN ('failure', 'failed', 'error', 'interrupted')
                   OR sub_chats.run_status IN ('needs-input', 'waiting_for_input', 'blocked'))
               ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1
             )
@@ -651,7 +652,14 @@ export const chatsRouter = router({
       ? db.select().from(projects).where(eq(projects.id, chat.projectId)).get()
       : null
 
-    return { ...chat, subChats: chatSubChats, project }
+    return {
+      ...chat,
+      subChats: chatSubChats.map((subChat) => ({
+        ...subChat,
+        messages: repairWorkerReplies(getSqliteDatabase(), subChat.id, subChat.messages),
+      })),
+      project,
+    }
   }),
 
   getMetadata: publicProcedure.input(z.object({ id: z.string() })).query(async ({ input }) => {
@@ -730,7 +738,7 @@ export const chatsRouter = router({
   getTranscript: publicProcedure
     .input(z.object({ chatId: z.string(), subChatId: z.string() }))
     .query(({ input }) => {
-      const transcript = getDatabase()
+      const row = getDatabase()
         .select({
           id: subChats.id,
           chatId: subChats.chatId,
@@ -740,7 +748,18 @@ export const chatsRouter = router({
         .from(subChats)
         .where(and(eq(subChats.id, input.subChatId), eq(subChats.chatId, input.chatId)))
         .get()
-      if (!transcript?.messages) return transcript
+      if (!row?.messages) return row ? { ...row, workerReplyRepairs: [] as string[] } : row
+      const workerReplyRepairs: string[] = []
+      const transcript = {
+        ...row,
+        messages: repairWorkerReplies(
+          getSqliteDatabase(),
+          input.subChatId,
+          row.messages,
+          workerReplyRepairs,
+        ),
+        workerReplyRepairs,
+      }
       // Older clients could save only the user prompt after an early Stop.
       const stopped = getSqliteDatabase()
         .prepare(

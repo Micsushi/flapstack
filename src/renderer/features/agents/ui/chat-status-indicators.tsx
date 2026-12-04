@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from "r
 import { useAtomValue, useSetAtom } from "jotai"
 import {
   CircleHelp,
+  CirclePause,
   LoaderCircle,
   LockKeyhole,
   Mail,
@@ -41,6 +42,11 @@ const appearance = {
     Icon: TriangleAlert,
     color: "text-red-700 dark:text-red-400",
     label: "Run failed",
+  },
+  interrupted: {
+    Icon: CirclePause,
+    color: "text-amber-700 dark:text-amber-400",
+    label: "Interrupted",
   },
   blocked: {
     Icon: LockKeyhole,
@@ -167,6 +173,7 @@ export function ChatStatusProvider({ children }: { children: ReactNode }) {
               "dependency-wait-failed": waitKeys,
               blocked: blockKeys,
               failed: undefined,
+              interrupted: undefined,
             }[kind] ?? [runKey])
       statuses.set(chatId, {
         kind,

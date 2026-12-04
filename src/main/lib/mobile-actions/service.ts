@@ -1,4 +1,6 @@
 import type { MessageReply } from "../../../shared/message-replies"
+import type { AgentHarness } from "../../../shared/harness-types"
+import type { ReasoningEffort } from "../../../shared/model-catalog"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { count, eq } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
@@ -35,7 +37,9 @@ export type MobileActionDispatchers = {
     projectId: string,
     commandId: string,
     message: string,
-    harness: "codex" | "claude-code",
+    harness: AgentHarness,
+    model?: string,
+    reasoningEffort?: ReasoningEffort,
   ): boolean | Promise<boolean>
   sendChat?(
     chatId: string,
@@ -43,6 +47,9 @@ export type MobileActionDispatchers = {
     commandId: string,
     message: string,
     reply?: MessageReply,
+    harness?: AgentHarness,
+    model?: string,
+    reasoningEffort?: ReasoningEffort,
   ): boolean | Promise<boolean>
   answerClarification(
     requestId: string,
@@ -201,9 +208,17 @@ export class MobileActionService {
             command.commandId,
             command.action.message,
             command.action.harness,
+            ...(command.action.model !== undefined || command.action.reasoningEffort !== undefined
+              ? ([command.action.model, command.action.reasoningEffort] as const)
+              : []),
           )) ?? false
         )
-      case "chat.send":
+      case "chat.send": {
+        const { harness, model, reasoningEffort } = command.action
+        const controls: [AgentHarness?, string?, ReasoningEffort?] =
+          harness !== undefined || model !== undefined || reasoningEffort !== undefined
+            ? [harness, model, reasoningEffort]
+            : []
         return (
           (await this.options.dispatch.sendChat?.(
             command.target.id,
@@ -211,8 +226,10 @@ export class MobileActionService {
             command.commandId,
             command.action.message,
             command.action.reply,
+            ...controls,
           )) ?? false
         )
+      }
       case "clarification.answer":
         return this.options.dispatch.answerClarification(
           command.action.requestId,
@@ -293,7 +310,7 @@ export function createProductionMobileActionDispatchers(
 ): MobileActionDispatchers {
   const automation = new AutomationExecutionService(databasePath)
   return {
-    async createChat(projectId, commandId, message, harness) {
+    async createChat(projectId, commandId, message, harness, model, reasoningEffort) {
       const { createMobileChat } = await import("./chat")
       const { publishLocalProductInvalidation } = await import("../mcp-control/invalidation-bridge")
       const sqlite = openAppDatabase(databasePath)
@@ -303,6 +320,8 @@ export function createProductionMobileActionDispatchers(
           commandId,
           message,
           harness,
+          model,
+          reasoningEffort,
         })
         publishLocalProductInvalidation({
           version: 1,
@@ -316,12 +335,21 @@ export function createProductionMobileActionDispatchers(
         sqlite.close()
       }
     },
-    async sendChat(chatId, subChatId, commandId, message, reply) {
+    async sendChat(chatId, subChatId, commandId, message, reply, harness, model, reasoningEffort) {
       const { sendMobileChat } = await import("./chat")
       const { publishLocalProductInvalidation } = await import("../mcp-control/invalidation-bridge")
       const sqlite = openAppDatabase(databasePath)
       try {
-        const runId = sendMobileChat(sqlite, { chatId, subChatId, commandId, message, reply })
+        const runId = sendMobileChat(sqlite, {
+          chatId,
+          subChatId,
+          commandId,
+          message,
+          reply,
+          harness,
+          model,
+          reasoningEffort,
+        })
         publishLocalProductInvalidation({
           version: 1,
           source: "product-mcp",

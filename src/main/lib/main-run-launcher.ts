@@ -1380,6 +1380,7 @@ export class MainRuntimeLaunchService {
             (run.resolved_runtime !== "flapstack-native" || run.harness === "antigravity") &&
             (run.turn_overrides != null ||
               run.prompt_message_id?.startsWith("mcp-mobile-") ||
+              run.prompt_message_id?.startsWith("mcp-worker-retry-") ||
               (run.prompt_message_id?.startsWith("mcp-diff-feedback-") &&
                 db
                   .prepare("SELECT id FROM diff_feedback_batches WHERE id = ? AND run_id = ?")

@@ -2115,7 +2115,7 @@ const ChatListSection = React.memo(function ChatListSection({
       ? scopedTint.chat
       : null
   const sectionStyle: React.CSSProperties | undefined =
-    isTopLevelScopedSection || isTaskSection || isReferenceSection
+    isGlobalSection || isTaskSection || isReferenceSection
       ? {
           backgroundColor: rgbaFromHex(
             sectionTint,
@@ -2577,7 +2577,7 @@ const ChatListSection = React.memo(function ChatListSection({
                   isTaskSection
                     ? "h-7 mb-0.5 rounded-md pl-2 pr-1"
                     : isProjectSection
-                      ? "h-7 mt-0.5 mb-0 rounded-md pl-2 pr-1"
+                      ? "h-7 mt-0.5 mb-0 rounded-md pl-2 pr-1 hover:bg-foreground/5"
                       : isTopLevelScopedSection || isReferenceSection
                         ? "h-7 mt-1 mb-0.5 rounded-md pl-2 pr-1"
                         : "h-5 mb-0.5",
@@ -8240,28 +8240,46 @@ function AgentsSidebarInner({
                       title={project.name}
                       aria-current={active && !remoteTarget.chatId ? "page" : undefined}
                       onClick={() => open()}
-                      className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium hover:bg-foreground/5 aria-[current=page]:bg-accent"
+                      className="mt-0.5 flex h-7 w-full items-center gap-1.5 rounded-md pl-2 pr-1 text-left hover:bg-foreground/5 aria-[current=page]:bg-accent"
                     >
                       <FolderGit2
                         className="size-3.5 shrink-0 text-foreground/90"
                         aria-hidden="true"
                       />
-                      <span className="truncate">{project.name}</span>
+                      <span className="min-w-0 truncate text-[11px] font-semibold tracking-wide">
+                        {project.name}
+                      </span>
                     </button>
-                    {chats.map((chat) => (
-                      <button
-                        key={chat.id}
-                        type="button"
-                        title={chat.name}
-                        aria-current={
-                          active && remoteTarget.chatId === chat.id ? "page" : undefined
-                        }
-                        onClick={() => open(chat)}
-                        className="block min-h-7 w-full truncate rounded-md py-1 pl-7 pr-2 text-left text-sm hover:bg-foreground/5 aria-[current=page]:bg-accent"
-                      >
-                        {chat.name}
-                      </button>
-                    ))}
+                    {[...chats]
+                      .sort((left, right) => right.updatedAt - left.updatedAt)
+                      .map((chat) => (
+                        <button
+                          key={chat.id}
+                          type="button"
+                          title={chat.name}
+                          aria-current={
+                            active && remoteTarget.chatId === chat.id ? "page" : undefined
+                          }
+                          onClick={() => open(chat)}
+                          className="ml-6 flex w-[calc(100%-1.5rem)] min-w-0 flex-col gap-0.5 rounded-md px-2 py-1 text-left hover:bg-foreground/5 aria-[current=page]:bg-accent"
+                        >
+                          <span className="w-full truncate text-[13px]">{chat.name}</span>
+                          <span className="flex w-full min-w-0 items-center justify-between gap-2 text-[11px] text-muted-foreground/60">
+                            <SidebarChip
+                              className={cn(
+                                getModelChipMeta(undefined, chat.harness).className,
+                                "h-4 w-4 justify-center px-0 leading-none",
+                              )}
+                            >
+                              <ProviderChipIcon
+                                provider={chat.harness}
+                                className="h-2.5 w-2.5 shrink-0"
+                              />
+                            </SidebarChip>
+                            <span>{formatTime(new Date(chat.updatedAt).toISOString())}</span>
+                          </span>
+                        </button>
+                      ))}
                   </div>
                 )
               })}

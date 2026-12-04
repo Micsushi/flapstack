@@ -122,6 +122,7 @@ const payloadSchemas = {
   command: z
     .object({
       command: boundedText.nullable().optional(),
+      step: boundedText.nullable().optional(),
       state: shortText,
       exitCode: z.number().int().nullable().optional(),
       outputSummary: boundedText.nullable().optional(),
@@ -162,6 +163,7 @@ const payloadSchemas = {
       agentId: z.string().max(512).nullable().optional(),
       label: boundedText.nullable().optional(),
       assignment: boundedText.nullable().optional(),
+      progress: boundedText.nullable().optional(),
       state: shortText,
       message: boundedText.nullable().optional(),
     })

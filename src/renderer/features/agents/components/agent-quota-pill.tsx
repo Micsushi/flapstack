@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react"
 import { useState } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover"
 import { cn } from "../../../lib/utils"
+import { ChatComposerUsage } from "../main/chat-composer"
 import {
   supportsRemainingQuota,
   useRemainingQuota,
@@ -179,8 +180,7 @@ export function AgentQuotaPill({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <ChatComposerUsage
           aria-label={
             quotaLabel
               ? `Remaining quota, ${quotaLabel}${hasLowQuota ? ", low quota" : ""}${hasStaleQuota ? ", last known" : ""}`
@@ -188,7 +188,6 @@ export function AgentQuotaPill({
                 ? "Gemini quota in Antigravity CLI"
                 : "Usage limits"
           }
-          className="min-h-7 shrink-0 whitespace-nowrap rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-ring"
         >
           {displayedWindows.length ? (
             <span aria-hidden="true" className="grid gap-0.5 text-[11px] leading-3">
@@ -204,7 +203,7 @@ export function AgentQuotaPill({
           ) : (
             "Usage"
           )}
-        </button>
+        </ChatComposerUsage>
       </PopoverTrigger>
       <PopoverContent
         side="top"

@@ -301,7 +301,7 @@ describe("mobile-events", () => {
     events.handleWebSocket(socket)
     socket.receive(subscribeProof())
     socket.receive({ kind: "conversation.read", chatId: "chat-1" })
-    expect(readConversation).toHaveBeenCalledWith("chat-1", undefined, undefined)
+    expect(readConversation).toHaveBeenCalledWith("chat-1", undefined, undefined, false)
     socket.receive({ kind: "conversation.read", chatId: "chat-2" })
     expect(readConversation).toHaveBeenCalledTimes(1)
     expect(socket.closed?.code).toBe(1008)

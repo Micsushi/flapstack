@@ -11,6 +11,7 @@ import {
   type BoundedActivityMetadata,
 } from "../../../../shared/agent-activity"
 import type { CodexProtocolNotification } from "./protocol-client"
+import { commandStep } from "../../../../shared/command-step"
 import {
   eventArray as array,
   eventFiniteNumber as finite,
@@ -481,6 +482,11 @@ function mapItem(
           privacyClass: "sensitive",
           payload: {
             command: boundedNullable(string(item.command)),
+            step: commandStep(
+              string(item.command) ?? "",
+              phase !== "completed",
+              array(item.commandActions).map(record),
+            ),
             state: boundedShort(state),
             exitCode: integerOrNull(item.exitCode),
             outputSummary: boundedNullable(string(item.aggregatedOutput)),
@@ -557,11 +563,8 @@ function mapItem(
             state: boundedShort(
               string(agent.status) ?? string(item.kind) ?? string(item.status) ?? state,
             ),
-            message: boundedNullable(
-              string(agent.message) ?? string(item.prompt) ?? string(item.tool),
-            ),
+            message: boundedNullable(string(agent.message)),
             label: boundedNullable(string(agent.agentNickname) ?? string(item.agentPath)),
-            assignment: boundedNullable(string(item.prompt)),
           },
         }
       })

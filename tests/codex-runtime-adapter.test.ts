@@ -1,8 +1,11 @@
+import Database from "better-sqlite3"
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 import type { ChildProcessWithoutNullStreams } from "node:child_process"
 import { describe, expect, it, vi } from "vitest"
 import { createCodexRuntimeAdapterFactory } from "../src/main/lib/agent-runtime/codex"
+import { repairWorkerReplies } from "../src/main/lib/agent-runtime/worker-replies"
+import { RuntimeTextChatChunkMapper } from "../src/renderer/features/agents/lib/runtime-text-chat-chunks"
 import { mapCodexNotification } from "../src/main/lib/agent-runtime/codex/events"
 import { coalesceReasoningDeltas } from "../src/main/lib/agent-runtime/codex/reasoning-stream"
 import { spawnCodexProtocolClient } from "../src/main/lib/agent-runtime/codex/protocol-client"
@@ -82,6 +85,22 @@ describe("direct Codex Runtime adapter", () => {
       },
     })
     client.queue.emit({
+      method: "item/completed",
+      params: {
+        threadId: "worker-thread",
+        turnId: "worker-turn",
+        item: { type: "agentMessage", id: "worker-reply", text: "Worker result" },
+      },
+    })
+    client.queue.emit({
+      method: "item/completed",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        item: { type: "agentMessage", id: "parent-reply", text: "Parent result" },
+      },
+    })
+    client.queue.emit({
       method: "turn/completed",
       params: { threadId: "thread-1", turn: { id: "turn-1", status: "completed", error: null } },
     })
@@ -102,6 +121,10 @@ describe("direct Codex Runtime adapter", () => {
       { type: "image", url: "data:image/png;base64,REDACTED" },
     ])
     expect(streamed.some((event) => event.kind === "usage")).toBe(true)
+    expect(streamed.filter((event) => event.kind === "agent-text")).toEqual([
+      expect.objectContaining({ payload: expect.objectContaining({ text: "Parent result" }) }),
+    ])
+    expect(activity.flat().some((event) => event.providerThreadId === "worker-thread")).toBe(false)
     expect(usage).toHaveLength(1)
 
     const permission = await client.serverRequest({
@@ -111,6 +134,93 @@ describe("direct Codex Runtime adapter", () => {
     })
     expect(permission).toEqual({ decision: "accept" })
     expect(activity.flat().filter((event) => event.kind === "permission")).toHaveLength(2)
+  })
+
+  it("keeps a known native worker's streamed reply out of the parent transcript", async () => {
+    const client = new FakeCodexProtocolClient()
+    const activity = collectActivity()
+    const adapter = createCodexRuntimeAdapterFactory({
+      createClient: () => client,
+      resolveCommand: () => "/fake/codex",
+      getBinaryVersion: async () => "0.172.0",
+      resolveThreadParams: () => ({ cwd: "/fixture" }),
+      appendActivity: activity.append,
+    })()
+    const context = runtimeContext()
+    try {
+      const session = await adapter.startSession(context)
+      const turn = await adapter.startTurn(context, session, "Start a helper and then summarize.")
+      const emit = (method: string, params: Record<string, unknown>) =>
+        client.queue.emit({ method, params: { threadId: "thread-1", turnId: "turn-1", ...params } })
+      const worker = {
+        type: "subAgentActivity",
+        id: "spawn",
+        agentThreadId: "worker-thread",
+        agentPath: "/root/helper",
+      }
+      emit("item/started", { item: { ...worker, kind: "started" } })
+      emit("item/agentMessage/delta", { itemId: "parent", delta: "The parent " })
+      emit("item/agentMessage/delta", {
+        threadId: "worker-thread",
+        turnId: "worker-turn",
+        itemId: "child",
+        delta: "Worker reply",
+      })
+      emit("item/completed", {
+        threadId: "worker-thread",
+        turnId: "worker-turn",
+        item: { type: "agentMessage", id: "child", text: "Worker reply", phase: "final_answer" },
+      })
+      emit("item/completed", { item: { ...worker, id: "finished", kind: "completed" } })
+      emit("item/completed", {
+        item: { type: "agentMessage", id: "parent", text: "The parent reply in full." },
+      })
+      emit("turn/completed", { turn: { id: "turn-1", status: "completed" } })
+
+      const streamed = []
+      for await (const event of adapter.streamActivity(context, session, turn)) streamed.push(event)
+
+      expect(streamed.filter((event) => event.kind === "agent-text")).toMatchObject([
+        { providerThreadId: "thread-1", phase: "delta", payload: { text: "The parent " } },
+        {
+          providerThreadId: "thread-1",
+          phase: "completed",
+          payload: { text: "The parent reply in full." },
+        },
+      ])
+      expect(streamed).toContainEqual(
+        expect.objectContaining({
+          kind: "subagent",
+          payload: expect.objectContaining({ agentId: "worker-thread", message: "Worker reply" }),
+        }),
+      )
+      expect(activity.flat().filter((event) => event.kind === "agent-text")).toEqual(
+        streamed.filter((event) => event.kind === "agent-text"),
+      )
+      const mapper = new RuntimeTextChatChunkMapper(context.runId)
+      const chunks = streamed.flatMap((event) =>
+        event.kind === "agent-text" &&
+        (event.phase === "started" || event.phase === "delta" || event.phase === "completed")
+          ? mapper.map({
+              phase: event.phase,
+              text: event.payload.text,
+              providerItemId: event.providerItemId ?? null,
+              providerMessageId: event.providerMessageId ?? null,
+              contentIndex: event.contentIndex ?? null,
+              sectionBoundary: event.sectionBoundary ?? null,
+            })
+          : [],
+      )
+      expect(chunks.map(({ type }) => type)).toEqual([
+        "text-start",
+        "text-delta",
+        "text-delta",
+        "text-end",
+      ])
+      expect(chunks.map(({ delta }) => delta).join("")).toBe("The parent reply in full.")
+    } finally {
+      await adapter.cleanup(context)
+    }
   })
 
   it("enables concurrent summaries and preserves the native thread across an effort change", async () => {
@@ -192,7 +302,9 @@ describe("direct Codex Runtime adapter", () => {
       const resumed = client.requests.find(({ method }) => method === "thread/resume")?.params
       const started = client.requests.find(({ method }) => method === "thread/start")?.params
       expect(started?.config).toEqual(resumed?.config)
-      expect(started).not.toHaveProperty("developerInstructions")
+      expect(started?.developerInstructions).toBeUndefined()
+      expect(started?.dynamicTools).toBeUndefined()
+      expect(started?.experimentalRawEvents).toBeUndefined()
       expect(client.requests.find(({ method }) => method === "turn/start")?.params).toMatchObject({
         threadId: session.providerThreadId,
         input: [{ type: "text", text: "Earlier cancelled user request.\n\nContinue" }],
@@ -543,3 +655,45 @@ async function tick(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
   await new Promise((resolve) => setImmediate(resolve))
 }
+
+describe("repairWorkerReplies", () => {
+  it("removes the saved worker part and restores the complete parent reply", () => {
+    const db = new Database(":memory:")
+    try {
+      db.exec(`CREATE TABLE agent_activity_events (
+        sub_chat_id TEXT, run_id TEXT, provider_thread_id TEXT, kind TEXT,
+        phase TEXT, redaction_state TEXT, privacy_class TEXT, payload_json TEXT
+      )`)
+      const insert = db.prepare(`INSERT INTO agent_activity_events
+        VALUES ('chat', 'run', ?, ?, 'completed', 'none', 'public', ?)`)
+      const prefix = "The parent’s own answer starts with a summary."
+      const full = prefix + " It ends with the findings."
+      const child = "The helper’s separate reply."
+      insert.run("parent", "subagent", JSON.stringify({ agentId: "parent", label: "/root" }))
+      insert.run("parent", "subagent", JSON.stringify({ agentId: "worker" }))
+      insert.run("parent", "agent-text", JSON.stringify({ text: full }))
+      insert.run("worker", "agent-text", JSON.stringify({ text: child }))
+      const part = (text: string) => ({ type: "text", text })
+      const message = {
+        id: "assistant",
+        role: "assistant",
+        metadata: { transport: "codex-runtime", runId: "run" },
+        parts: [part(prefix), part(child)],
+      }
+      const other = { id: "other", role: "assistant", parts: [part(child)] }
+      const repairedIds: string[] = []
+
+      const repaired = repairWorkerReplies(
+        db,
+        "chat",
+        JSON.stringify([message, other]),
+        repairedIds,
+      )
+      expect(JSON.parse(repaired)).toEqual([{ ...message, parts: [part(full)] }, other])
+      expect(repairedIds).toEqual(["assistant"])
+      expect(repairWorkerReplies(db, "chat", repaired)).toBe(repaired)
+    } finally {
+      db.close()
+    }
+  })
+})

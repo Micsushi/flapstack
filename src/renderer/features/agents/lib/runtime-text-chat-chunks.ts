@@ -11,7 +11,7 @@ type RuntimeAssistantTextEvent = {
 
 export class RuntimeTextChatChunkMapper {
   private readonly started = new Set<string>()
-  private readonly hasDelta = new Set<string>()
+  private readonly received = new Map<string, string>()
   private readonly completed = new Set<string>()
   private activeId: string | null = null
 
@@ -40,21 +40,18 @@ export class RuntimeTextChatChunkMapper {
     }
 
     if (event.phase === "delta" && event.text) {
-      this.hasDelta.add(id)
+      this.received.set(id, (this.received.get(id) ?? "") + event.text)
       const delta = this.labelFilter.push(event.text)
       if (delta) chunks.push({ type: "text-delta", id, delta })
     } else if (event.phase === "completed") {
-      if (event.text && !this.hasDelta.has(id)) {
-        const delta = this.labelFilter.push(event.text)
+      const received = this.received.get(id) ?? ""
+      if (event.text.startsWith(received)) {
+        const delta = this.labelFilter.push(event.text.slice(received.length))
         if (delta) chunks.push({ type: "text-delta", id, delta })
       }
       chunks.push(...this.endActive(event.sectionBoundary))
     }
     return chunks
-  }
-
-  beforeActivity(): any[] {
-    return this.endActive()
   }
 
   finish(): any[] {
@@ -66,6 +63,7 @@ export class RuntimeTextChatChunkMapper {
     const id = this.activeId
     this.activeId = null
     this.completed.add(id)
+    this.received.delete(id)
     const trailing = this.labelFilter.endPart()
     return [
       ...(trailing ? [{ type: "text-delta", id, delta: trailing }] : []),

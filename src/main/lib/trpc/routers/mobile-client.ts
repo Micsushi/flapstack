@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { observable } from "@trpc/server/observable"
 import { publicProcedure, router } from "../index"
 import { mobilePairingOfferSchema, remoteChatAction } from "../../../../shared/mobile-control"
 import { RemoteComputerClient } from "../../mobile-client/service"
@@ -12,6 +13,9 @@ export const mobileClientRouter = router({
     .input(z.object({ fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/) }))
     .mutation(({ input }) => client().selectHost(input.fingerprint)),
   status: publicProcedure.query(() => client().status()),
+  statusChanges: publicProcedure.subscription(() =>
+    observable<null>((emit) => client().subscribe(() => emit.next(null))),
+  ),
   resumeSaved: publicProcedure.mutation(() => client().resumeSaved()),
   pair: publicProcedure
     .input(

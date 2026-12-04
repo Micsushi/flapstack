@@ -23,7 +23,14 @@ describe("direct runtime chat transport", () => {
         contentIndex: null,
         sectionBoundary: null,
       }),
-      ...mapper.beforeActivity(),
+      ...mapper.map({
+        phase: "completed",
+        text: "I'll check. The worker is ready.",
+        providerItemId: "progress",
+        providerMessageId: null,
+        contentIndex: null,
+        sectionBoundary: "commentary",
+      }),
       ...mapper.map({
         phase: "started",
         text: "",
@@ -53,6 +60,10 @@ describe("direct runtime chat transport", () => {
     expect(message.parts.map((part: any) => part.providerMetadata?.runtime?.phase)).toEqual([
       "commentary",
       "final_answer",
+    ])
+    expect(message.parts.map((part: any) => part.text)).toEqual([
+      "I'll check. The worker is ready.",
+      "Here is the answer.",
     ])
   })
 })

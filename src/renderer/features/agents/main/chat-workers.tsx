@@ -20,6 +20,10 @@ import { trpc } from "../../../lib/trpc"
 
 export type Workers = inferRouterOutputs<AppRouter>["agentActivity"]["childWorkers"]
 export type Worker = Workers[number]
+export type WorkerRowView = Pick<
+  Worker,
+  "label" | "state" | "progress" | "result" | "failure" | "startedAt" | "updatedAt" | "attempt"
+>
 
 export function isWorkerRunning(state: string) {
   return ["started", "inProgress", "running", "spawnAgent", "pendingInit"].includes(state)
@@ -36,7 +40,7 @@ export function WorkerStatus({ state }: { state: string }) {
       ? ([Check, "Done", "text-emerald-700 dark:text-emerald-400"] as const)
       : ["interrupted", "cancelled", "shutdown"].includes(state)
         ? ([CirclePause, "Interrupted", "text-amber-700 dark:text-amber-400"] as const)
-        : ["failure", "failed", "errored", "notFound"].includes(state)
+        : ["failure", "failed", "errored", "notFound", "error"].includes(state)
           ? ([CircleAlert, "Failed", "text-destructive"] as const)
           : ([Clock3, state === "pending" ? "Queued" : "Ready", "text-muted-foreground"] as const)
   return (
@@ -47,7 +51,7 @@ export function WorkerStatus({ state }: { state: string }) {
   )
 }
 
-function WorkerElapsed({ worker }: { worker: Worker }) {
+function WorkerElapsed({ worker }: { worker: WorkerRowView }) {
   const [now, setNow] = useState(Date.now)
   const running = isWorkerRunning(worker.state)
   useEffect(() => {
@@ -66,28 +70,104 @@ function WorkerElapsed({ worker }: { worker: Worker }) {
   )
 }
 
+export function workerPreview(detail: string): string {
+  const lines = detail
+    .replace(/(^|[ \t]+)(\|[^\r\n]+?\|)[ \t]+(?=\|[ \t]*:?-{2,})/, "\n$2\n")
+    .split(/\r?\n/)
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~|[|:\s-]+$)/.test(line)) continue
+    const preview = line
+      .replace(/^\s{0,3}#{1,6}\s+|\s+#+\s*$/g, "")
+      .replace(
+        /(`+)(.+?)\1|!?\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)|[*|]+|(?<!\w)(_{1,2})(\S.*?)\4(?!\w)/g,
+        (match, _ticks, code, link, _underscores, emphasis) => {
+          if (code !== undefined) return code
+          if (link !== undefined || emphasis !== undefined) return workerPreview(link ?? emphasis)
+          return match.includes("|") ? " " : ""
+        },
+      )
+      .replace(/\s+/g, " ")
+      .trim()
+    if (preview) return preview
+  }
+  return ""
+}
+
 export function WorkerRow({
   worker,
   selected,
+  showResult,
   onClick,
 }: {
-  worker: Worker
+  worker: WorkerRowView
   selected?: boolean
+  showResult?: boolean
   onClick: (button: HTMLButtonElement) => void
 }) {
+  const detail = isWorkerRunning(worker.state) ? worker.progress : (worker.result ?? worker.failure)
   return (
     <Button
       type="button"
       variant="ghost"
       aria-pressed={selected}
       title={worker.label}
-      className="h-8 w-full justify-start gap-2 px-2 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+      className="h-auto min-h-8 w-full min-w-0 justify-start gap-2 px-2 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
       onClick={(event) => onClick(event.currentTarget)}
     >
-      <span className="min-w-0 flex-1 truncate text-left">{worker.label}</span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{worker.label}</span>
+          {worker.attempt > 1 && (
+            <span className="shrink-0 text-xs font-normal text-muted-foreground">
+              Attempt {worker.attempt}
+            </span>
+          )}
+        </span>
+        {showResult && detail && (
+          <span className="block truncate text-xs font-normal text-muted-foreground">
+            {workerPreview(detail)}
+          </span>
+        )}
+      </span>
       <WorkerStatus state={worker.state} />
       <WorkerElapsed worker={worker} />
     </Button>
+  )
+}
+
+export function WorkerRetryButton({
+  worker,
+  chatId,
+  subChatId,
+  onStarted,
+}: {
+  worker: Worker
+  chatId: string
+  subChatId: string
+  onStarted: (workerId: string) => void
+}) {
+  const utils = trpc.useUtils()
+  const retry = trpc.agentActivity.retryChildWorker.useMutation({
+    onSuccess: async ({ workerId }) => {
+      await utils.agentActivity.childWorkers.invalidate({ chatId, subChatId })
+      onStarted(workerId)
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const unavailable = worker.retryUnavailableReason
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={Boolean(unavailable) || retry.isPending}
+        onClick={() => retry.mutate({ chatId, subChatId, workerId: worker.id })}
+      >
+        {retry.isPending ? "Retrying…" : "Retry"}
+      </Button>
+      {unavailable && <span className="text-xs">{unavailable}</span>}
+    </div>
   )
 }
 
@@ -132,32 +212,35 @@ export function ChatWorkerPanel({
   workers,
   selected,
   onSelect,
-  onRetry,
   onClose,
+  focusOnOpen = false,
 }: {
   chatId: string
   subChatId: string
   workers: Workers
   selected: string
   onSelect: (workerId: string) => void
-  onRetry: (worker: Worker) => Promise<void>
   onClose: () => void
+  focusOnOpen?: boolean
 }) {
   const [before, setBefore] = useState<number>()
-  const [retriedId, setRetriedId] = useState<string>()
   const titleId = useId()
   const back = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (focusOnOpen) back.current?.focus()
+  }, [focusOnOpen])
   const openLocalChat = useSetAtom(selectedAgentChatIdAtom)
   const worker = workers.find(({ id }) => id === selected) ?? workers[0]
   const running = Boolean(worker && isWorkerRunning(worker.state))
-  useEffect(() => back.current?.focus(), [])
   const transcript = trpc.agentActivity.childTranscript.useQuery(
     { runId: worker?.runId ?? "", storageId: worker?.storageId ?? 1, subChatId },
     {
-      enabled: Boolean(worker?.hasTranscript && !worker.localChatId),
+      enabled: Boolean(
+        worker?.hasTranscript && !worker.localChatId && (!running || !worker.progress),
+      ),
       retry: false,
       refetchOnWindowFocus: false,
-      refetchInterval: running ? 6000 : false,
+      refetchInterval: running ? 3000 : false,
     },
   )
   const local = trpc.agentActivity.localChildTranscript.useQuery(
@@ -168,10 +251,15 @@ export function ChatWorkerPanel({
   const state = worker?.state
   const busy = state && (isWorkerRunning(state) || state === "pending")
   const interrupted = state && ["interrupted", "cancelled", "shutdown"].includes(state)
+  const failed = state && ["failure", "failed", "errored", "notFound", "error"].includes(state)
   const messages = visible.data?.messages ?? []
   const assignment =
     worker?.assignment?.trim() || messages.find(({ role }) => role.toLowerCase() === "user")?.text
-  const progress = transcript.data?.progress || (worker?.localChatId ? worker.message : null)
+  const assignmentLabel = assignment
+    ?.replace(/^# Cross-provider delegated task\s+/, "")
+    .split("\n\n# Imported visible history context")[0]
+    ?.replace(/\s+/g, " ")
+  const progress = worker?.progress ?? transcript.data?.progress
   const localChatId = worker?.localChatId
   return (
     <aside
@@ -223,29 +311,12 @@ export function ChatWorkerPanel({
           <header className="flex min-w-0 items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{worker.label}</div>
-              {assignment && (
-                <p title={assignment} className="truncate text-xs text-muted-foreground">
-                  {assignment.replace(/\s+/g, " ")}
+              {assignmentLabel && (
+                <p title={assignmentLabel} className="truncate text-xs text-muted-foreground">
+                  {assignmentLabel}
                 </p>
               )}
             </div>
-            {interrupted && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={retriedId === worker.id}
-                onClick={() => {
-                  setRetriedId(worker.id)
-                  void onRetry(worker).catch(() => {
-                    setRetriedId(undefined)
-                    toast.error("Could not retry worker")
-                  })
-                }}
-              >
-                Retry
-              </Button>
-            )}
             {localChatId && !worker.archived && (
               <Button
                 type="button"
@@ -264,6 +335,39 @@ export function ChatWorkerPanel({
             )}
           </header>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+            {interrupted && (
+              <div className="space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-300">
+                <p className="text-sm">
+                  {worker.interruptedByRestart
+                    ? "Interrupted when the engine restarted"
+                    : "Interrupted before the worker finished"}
+                </p>
+                <WorkerRetryButton
+                  worker={worker}
+                  chatId={chatId}
+                  subChatId={subChatId}
+                  onStarted={onSelect}
+                />
+              </div>
+            )}
+            {failed && (
+              <div className="space-y-2 rounded-lg border border-destructive/35 bg-destructive/10 p-2 text-destructive">
+                <p className="break-words text-sm">
+                  {worker.failure || "The worker did not report a failure reason."}
+                </p>
+                <WorkerRetryButton
+                  worker={worker}
+                  chatId={chatId}
+                  subChatId={subChatId}
+                  onStarted={onSelect}
+                />
+              </div>
+            )}
+            {!failed && worker.previousFailure && (
+              <p className="break-words text-xs text-muted-foreground">
+                Earlier attempt failed. {worker.previousFailure}
+              </p>
+            )}
             {busy ? (
               progress && (
                 <p role="status" className="text-sm text-muted-foreground">
@@ -272,7 +376,7 @@ export function ChatWorkerPanel({
               )
             ) : (
               <>
-                {visible.error && (
+                {visible.error && !interrupted && !failed && (
                   <p role="alert" className="text-sm text-destructive">
                     {visible.error.message}
                   </p>

@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path"
 import { app } from "electron"
 import { CodexFileChangeApprovals } from "./file-change-approval"
 import { CodexReadinessConnection } from "./readiness"
+import { isChildThread, workerProgress, workerTurnItems } from "./worker-details"
 import { promisify } from "node:util"
 import type { AgentActivityAppend } from "../../../../shared/agent-activity"
 import {
@@ -437,8 +438,48 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       throw new Error("[codex-runtime] Activity stream identity does not match the active turn.")
     }
     state.streaming = true
+    const nativeWorkers = new Set<string>()
+    const childReplies = new Map<string, string>()
+    const childFailures = new Map<string, string>()
     try {
       for await (const notification of coalesceReasoningDeltas(notificationsForState(state))) {
+        const notificationThread =
+          string(notification.params.threadId) ?? string(record(notification.params.thread).id)
+        const item = record(notification.params.item)
+        if (notificationThread && notificationThread !== state.threadId) {
+          if (!nativeWorkers.has(notificationThread)) continue
+          if (notification.method === "item/completed" && item.type === "agentMessage") {
+            const text = string(item.text)
+            if (text && item.phase !== "commentary") childReplies.set(notificationThread, text)
+          }
+          const progress = notification.method === "item/started" ? workerProgress(item) : null
+          const childTurn = record(notification.params.turn)
+          if (notification.method === "turn/started") {
+            childFailures.delete(notificationThread)
+            childReplies.delete(notificationThread)
+          }
+          const failure =
+            notification.method === "turn/completed" && childTurn.status === "failed"
+              ? codexTurnFailureMessage(childTurn.error)
+              : null
+          if (failure) childFailures.set(notificationThread, failure)
+          if (progress || failure) {
+            await this.append(context, [
+              {
+                provider: "codex-app-server",
+                providerThreadId: state.threadId,
+                kind: "subagent",
+                phase: "updated",
+                displayClass: "status",
+                privacyClass: "sensitive",
+                payload: failure
+                  ? { agentId: notificationThread, state: "failed", message: failure }
+                  : { agentId: notificationThread, state: "inProgress", progress },
+              },
+            ])
+          }
+          continue
+        }
         state.fileChangeApprovals.observe(notification)
         const events = mapCodexNotification(notification).map((event): AgentActivityAppend => {
           if (event.kind !== "usage" || state.autoCompactThreshold === undefined) return event
@@ -448,6 +489,43 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         if (state.acceptedTurnSettings) {
           events.unshift(state.acceptedTurnSettings)
           delete state.acceptedTurnSettings
+        }
+        for (const event of events) {
+          if (event.kind !== "subagent" || !event.payload.agentId || !state.threadId) continue
+          const id = event.payload.agentId
+          if (id === state.threadId || event.payload.state === "interacted") continue
+          const spawning = item.tool === "spawnAgent" || item.kind === "started"
+          if (spawning) nativeWorkers.add(id)
+          const failure = childFailures.get(id)
+          if (failure) {
+            event.payload.state = "failed"
+            event.payload.message ??= failure
+          }
+          const completed = event.payload.state === "completed"
+          if (!completed) continue
+          const streamedReply = childReplies.get(id)
+          if (streamedReply) {
+            event.payload.message = streamedReply
+            continue
+          }
+          try {
+            const thread = record(
+              record(
+                await state.client.request(
+                  "thread/read",
+                  { threadId: id, includeTurns: true },
+                  1_500,
+                ),
+              ).thread,
+            )
+            if (!isChildThread(thread, state.threadId, id)) continue
+            const reply = workerTurnItems(thread).findLast(
+              (item) => item.type === "agentMessage" && item.phase !== "commentary",
+            )
+            event.payload.message = string(reply?.text) ?? event.payload.message
+          } catch {
+            // A child can be unavailable until Codex has started its first turn.
+          }
         }
         await this.append(context, events)
         for (const event of events) yield event
