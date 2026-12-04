@@ -26,7 +26,7 @@ import {
 } from "../../../components/ui/icons"
 import { getPlanningStatus } from "./planning-status"
 import { fileChangeOutcome } from "../utils/git-activity"
-import { commandStep } from "../../../../shared/command-step"
+import { commandStep, formatSavedCommandStep } from "../../../../shared/command-step"
 
 export type ToolVariant = "simple" | "collapsible"
 
@@ -334,7 +334,10 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       const isPending = part.state !== "output-available" && part.state !== "output-error"
       const isInputStreaming = part.state === "input-streaming"
       if (isInputStreaming) return "Generating command"
-      return part.input?.step || commandStep(String(part.input?.command ?? ""), isPending)
+      const step = part.input?.step
+      return typeof step === "string" && step
+        ? formatSavedCommandStep(step, isPending)
+        : commandStep(String(part.input?.command ?? ""), isPending)
     },
     variant: "simple",
   },

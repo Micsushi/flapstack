@@ -70,6 +70,29 @@ function WorkerElapsed({ worker }: { worker: WorkerRowView }) {
   )
 }
 
+export function workerPreview(detail: string): string {
+  const lines = detail
+    .replace(/(^|[ \t]+)(\|[^\r\n]+?\|)[ \t]+(?=\|[ \t]*:?-{2,})/, "\n$2\n")
+    .split(/\r?\n/)
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~|[|:\s-]+$)/.test(line)) continue
+    const preview = line
+      .replace(/^\s{0,3}#{1,6}\s+|\s+#+\s*$/g, "")
+      .replace(
+        /(`+)(.+?)\1|!?\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)|[*|]+|(?<!\w)(_{1,2})(\S.*?)\4(?!\w)/g,
+        (match, _ticks, code, link, _underscores, emphasis) => {
+          if (code !== undefined) return code
+          if (link !== undefined || emphasis !== undefined) return workerPreview(link ?? emphasis)
+          return match.includes("|") ? " " : ""
+        },
+      )
+      .replace(/\s+/g, " ")
+      .trim()
+    if (preview) return preview
+  }
+  return ""
+}
+
 export function WorkerRow({
   worker,
   selected,
@@ -102,7 +125,7 @@ export function WorkerRow({
         </span>
         {showResult && detail && (
           <span className="block truncate text-xs font-normal text-muted-foreground">
-            {detail.replace(/\s+/g, " ")}
+            {workerPreview(detail)}
           </span>
         )}
       </span>

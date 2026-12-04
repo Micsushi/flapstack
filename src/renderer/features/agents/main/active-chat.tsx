@@ -55,7 +55,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { flushSync } from "react-dom"
+import { createPortal, flushSync } from "react-dom"
 import { toast } from "sonner"
 import { useShallow } from "zustand/react/shallow"
 import type { FileStatus } from "../../../../shared/changes-types"
@@ -291,13 +291,7 @@ import {
 } from "../utils/pr-message"
 import { ChatInputArea } from "./chat-input-area"
 import type { MessageVirtualizerHandle } from "./isolated-messages-section"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../../components/ui/dropdown-menu"
-import { Ellipsis } from "lucide-react"
+import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
 import { ChatRuntimeActivity } from "../runtime-activity/chat-runtime-activity"
 import { RuntimeActivityFixtureControls } from "../runtime-activity/runtime-activity-fixture-controls"
 // import { selectedTeamIdAtom } from "@/lib/atoms/team"
@@ -1839,6 +1833,7 @@ const ChatViewInner = memo(function ChatViewInner({
   projectId,
   localFolderPath,
   headerActions,
+  mobileHeader,
 }: {
   chat: Chat<any>
   subChatId: string
@@ -1871,6 +1866,10 @@ const ChatViewInner = memo(function ChatViewInner({
   projectId?: string | null
   localFolderPath?: string
   headerActions?: React.ReactNode
+  mobileHeader?: {
+    target: HTMLDivElement
+    props: React.ComponentProps<typeof MobileChatHeader>
+  }
 }) {
   const subChatStore = useAgentSubChatStoreApi()
   const hasTriggeredRenameRef = useRef(false)
@@ -5378,32 +5377,28 @@ const ChatViewInner = memo(function ChatViewInner({
             {/* Chat search bar */}
             <ChatSearchBar messages={messages} topOffset={searchBarTopOffset} />
 
-            {isMobile && (
-              <div className="flex shrink-0 items-center justify-end gap-1 px-2">
-                {isActive && <ChatWorkersTrigger />}
-                <ChatFilesTrigger />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="More chat actions"
-                    >
-                      <Ellipsis className="size-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <SideQuestionTrigger inMenu />
-                    <DropdownMenuItem
-                      onSelect={() => requestAnimationFrame(() => setTranscriptOpen(true))}
-                    >
-                      Activity transcript
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            )}
+            {/* Keep the narrow header above the panels and inside their controls context. */}
+            {isMobile &&
+              isActive &&
+              mobileHeader &&
+              createPortal(
+                <MobileChatHeader
+                  {...mobileHeader.props}
+                  pinnedAction={<ChatWorkersTrigger />}
+                  menuActions={(trigger) => (
+                    <>
+                      <ChatFilesTrigger menuTrigger={trigger} />
+                      <SideQuestionTrigger inMenu menuTrigger={trigger} />
+                      <DropdownMenuItem
+                        onSelect={() => requestAnimationFrame(() => setTranscriptOpen(true))}
+                      >
+                        Activity transcript
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                />,
+                mobileHeader.target,
+              )}
 
             <ChatRuntimeActivity
               chatId={parentChatId}
@@ -5411,7 +5406,8 @@ const ChatViewInner = memo(function ChatViewInner({
               open={transcriptOpen}
               onOpenChange={setTranscriptOpen}
               returnFocus={() => {
-                chatContainerRef.current?.parentElement
+                const header = mobileHeader?.target ?? chatContainerRef.current?.parentElement
+                header
                   ?.querySelector<HTMLButtonElement>('button[aria-label="More chat actions"]')
                   ?.focus()
               }}
@@ -5810,6 +5806,7 @@ function ChatViewScoped({
   const subChatStore = useAgentSubChatStoreApi()
   const acceptsTopLevelShortcuts = workbenchActive ?? true
   const [selectedTeamId] = useAtom(selectedTeamIdAtom)
+  const [mobileHeaderTarget, setMobileHeaderTarget] = useState<HTMLDivElement | null>(null)
 
   // Get active sub-chat ID from store for mode tracking (reactive)
   const activeSubChatIdForMode = useAgentSubChatStore((state) => state.activeSubChatId)
@@ -8672,6 +8669,34 @@ Make sure to preserve all functionality from both branches when resolving confli
       isDiffSidebarOpen &&
       !isMobileFullscreen)
 
+  const mobileHeader =
+    isMobileFullscreen && mobileHeaderTarget
+      ? {
+          target: mobileHeaderTarget,
+          props: {
+            hideTitle: shouldHideChatHeader,
+            historyChatId: chatId,
+            projectId: agentChat?.projectId,
+            taskId: agentChat?.taskId,
+            onNavigate: setSelectedChatId,
+            onBackToChats,
+            onCopy: handleCopyFullChat,
+            onOpenPreview,
+            canOpenPreview,
+            onOpenDiff,
+            canOpenDiff: canShowDiffButton,
+            diffStats,
+            onOpenTerminal,
+            canOpenTerminal: Boolean(worktreePath),
+            isTerminalOpen: isLegacyTerminalOpen,
+            isArchived,
+            onRestore: handleRestoreWorkspace,
+            onOpenLocally: handleOpenLocally,
+            showOpenLocally,
+          },
+        }
+      : undefined
+
   const desktopHeaderActions = !shouldHideChatHeader && !isMobileFullscreen && (
     <>
       {agentChat?.parentChatId && (
@@ -8862,63 +8887,35 @@ Make sure to preserve all functionality from both branches when resolving confli
               style={{ minWidth: "350px" }}
             >
               {/* SubChatSelector header - absolute when sidebar open (desktop only), regular div otherwise */}
-              {!shouldHideChatHeader && (
+              {isMobileFullscreen ? (
                 <div
-                  className={cn(
-                    "relative z-20 pointer-events-none",
-                    // Desktop controls share the title bar instead of taking a second row.
-                    isMobileFullscreen
-                      ? `flex-shrink-0 ${CHAT_LAYOUT.headerPaddingSidebarClosed}`
-                      : `absolute top-0 left-0 right-0 ${CHAT_LAYOUT.headerPaddingSidebarOpen}`,
-                  )}
-                >
-                  {/* Mobile keeps the soft fade; desktop uses the solid title bar below. */}
-                  {isMobileFullscreen && (
-                    <div className="absolute inset-0 bg-gradient-to-b from-background via-background to-transparent" />
-                  )}
-                  <div className="pointer-events-none relative flex items-center justify-between [&_button]:pointer-events-auto">
-                    <div className="flex-1 min-w-0 flex items-center gap-1">
-                      {/* Mobile header - simplified with chat name as trigger */}
-                      {isMobileFullscreen ? (
-                        <MobileChatHeader
-                          historyChatId={chatId}
-                          projectId={agentChat?.projectId}
-                          taskId={agentChat?.taskId}
-                          onNavigate={setSelectedChatId}
-                          onBackToChats={onBackToChats}
-                          onOpenPreview={onOpenPreview}
-                          canOpenPreview={canOpenPreview}
-                          onOpenDiff={onOpenDiff}
-                          canOpenDiff={canShowDiffButton}
-                          diffStats={diffStats}
-                          onOpenTerminal={onOpenTerminal}
-                          canOpenTerminal={!!worktreePath}
-                          isTerminalOpen={isLegacyTerminalOpen}
-                          isArchived={isArchived}
-                          onRestore={handleRestoreWorkspace}
-                          onOpenLocally={handleOpenLocally}
-                          showOpenLocally={showOpenLocally}
+                  ref={setMobileHeaderTarget}
+                  data-chat-title
+                  className={`relative z-20 shrink-0 empty:hidden ${CHAT_LAYOUT.headerPaddingSidebarClosed}`}
+                />
+              ) : (
+                !shouldHideChatHeader && (
+                  <div
+                    className={`absolute top-0 left-0 right-0 z-20 pointer-events-none ${CHAT_LAYOUT.headerPaddingSidebarOpen}`}
+                  >
+                    <div className="pointer-events-none relative flex items-center justify-between [&_button]:pointer-events-auto">
+                      <div className="flex-1 min-w-0 flex items-center gap-1">
+                        <AgentsHeaderControls
+                          isSidebarOpen={isSidebarOpen}
+                          onToggleSidebar={onToggleSidebar}
+                          hasUnseenChanges={hasAnyUnseenChanges}
+                          isSubChatsSidebarOpen={subChatsSidebarMode === "sidebar"}
                         />
-                      ) : (
-                        <>
-                          {/* Header controls - desktop only */}
-                          <AgentsHeaderControls
-                            isSidebarOpen={isSidebarOpen}
-                            onToggleSidebar={onToggleSidebar}
-                            hasUnseenChanges={hasAnyUnseenChanges}
-                            isSubChatsSidebarOpen={subChatsSidebarMode === "sidebar"}
-                          />
-                          <SubChatSelector
-                            singleConversation
-                            isMobile={false}
-                            onBackToChats={onBackToChats}
-                            chatId={chatId}
-                          />
-                        </>
-                      )}
+                        <SubChatSelector
+                          singleConversation
+                          isMobile={false}
+                          onBackToChats={onBackToChats}
+                          chatId={chatId}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                )
               )}
 
               {/* Chat Content - Keep-alive: render all open tabs, hide inactive with CSS */}
@@ -8991,6 +8988,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                                   projectId={(agentChat as any)?.project?.id ?? null}
                                   localFolderPath={localFolderPath}
                                   headerActions={desktopHeaderActions}
+                                  mobileHeader={mobileHeader}
                                 />
                               </div>
                             ),
@@ -9051,6 +9049,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                                     projectId={(agentChat as any)?.project?.id ?? null}
                                     localFolderPath={localFolderPath}
                                     headerActions={desktopHeaderActions}
+                                    mobileHeader={mobileHeader}
                                   />
                                 </div>
                               )
@@ -9123,6 +9122,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                             projectId={(agentChat as any)?.project?.id ?? null}
                             localFolderPath={localFolderPath}
                             headerActions={desktopHeaderActions}
+                            mobileHeader={mobileHeader}
                           />
                         </div>
                       )

@@ -64,8 +64,8 @@ function remarkLocalFileChips() {
 const chatRemarkPlugins = [remarkGfm, remarkBreaks, remarkLocalFileLabels]
 const chipRemarkPlugins = [remarkGfm, remarkBreaks, remarkLocalFileChips]
 
-function looksLikeFilePath(code: string) {
-  const path = code.replace(/^(["'])(.*)\1$/, "$2")
+export function looksLikeFilePath(code: string) {
+  const path = code.replace(/^(["'])(.*)\1$/, "$2").replace(/:\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/, "")
   if (/\s--?\w|\.[\w]+\s+\S|\s[|<>]/.test(path)) return false
   if (/^(?:[a-z]:|[~.]*)[\\/]/i.test(path)) return !/\s/.test(path) || /\.\w+$/.test(path)
   return /^[\w.@+-]+(?:[\\/][\w.@+-]+)+[\\/]?$|^[\w.@+-]+\.\w+$/.test(path)
@@ -342,12 +342,10 @@ function createCodeComponent(
       )
     }
 
-    const codeWrap = looksLikeFilePath(codeContent)
-      ? "[overflow-wrap:anywhere]"
-      : "whitespace-nowrap"
+    const showsPath = looksLikeFilePath(codeContent)
+    const codeWrap = showsPath ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"
     if (!inlineChips) return <span className={cn(styles.inlineCode, codeWrap)}>{children}</span>
     const path = typeof props.title === "string" ? props.title : undefined
-    const showsPath = looksLikeFilePath(codeContent)
     return (
       <span
         className={cn(

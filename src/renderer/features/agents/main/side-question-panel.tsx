@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react"
 import { Files, MessageCircleQuestion, UsersRound, X } from "lucide-react"
 import { atom, useAtom } from "jotai"
@@ -72,12 +73,25 @@ export function useSideQuestionControls() {
   return useContext(SideQuestionControls)
 }
 
-export function SideQuestionTrigger({ inMenu = false }: { inMenu?: boolean }) {
+export function SideQuestionTrigger({
+  inMenu = false,
+  menuTrigger,
+}: {
+  inMenu?: boolean
+  menuTrigger?: RefObject<HTMLButtonElement | null>
+}) {
   const controls = useContext(SideQuestionControls)
   if (!controls) return null
   if (inMenu)
     return (
-      <DropdownMenuItem onSelect={() => requestAnimationFrame(controls.toggle)}>
+      <DropdownMenuItem
+        onSelect={() =>
+          requestAnimationFrame(() => {
+            if (menuTrigger?.current) controls.trigger.current = menuTrigger.current
+            controls.toggle()
+          })
+        }
+      >
         <MessageCircleQuestion className="size-4" /> Side question
       </DropdownMenuItem>
     )
@@ -97,9 +111,26 @@ export function SideQuestionTrigger({ inMenu = false }: { inMenu?: boolean }) {
   )
 }
 
-export function ChatFilesTrigger() {
+export function ChatFilesTrigger({
+  menuTrigger,
+}: {
+  menuTrigger?: RefObject<HTMLButtonElement | null>
+}) {
   const controls = useSideQuestionControls()
   if (!controls) return null
+  if (menuTrigger) {
+    return (
+      <DropdownMenuItem
+        onSelect={() =>
+          requestAnimationFrame(() => {
+            if (menuTrigger.current) controls.toggleFiles(menuTrigger.current)
+          })
+        }
+      >
+        <Files className="size-4" aria-hidden="true" /> Chat files
+      </DropdownMenuItem>
+    )
+  }
   return (
     <Button
       type="button"

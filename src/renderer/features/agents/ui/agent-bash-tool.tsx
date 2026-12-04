@@ -8,7 +8,7 @@ import { cn } from "../../../lib/utils"
 import { getToolStatus } from "./agent-tool-registry"
 import { AgentToolInterrupted } from "./agent-tool-interrupted"
 import { areToolPropsEqual } from "./agent-tool-utils"
-import { commandStep } from "../../../../shared/command-step"
+import { commandStep, formatSavedCommandStep } from "../../../../shared/command-step"
 
 interface AgentBashToolProps {
   part: any
@@ -60,7 +60,9 @@ export const AgentBashTool = memo(
     const Icon = skillName ? BookOpen : CustomTerminalIcon
     const step = part.input?.step
     let label =
-      (step && !/^(?:Ran|Running) a shell command$/.test(step) ? step : undefined) ||
+      (typeof step === "string" && !/^(?:Ran|Running) a shell command$/.test(step)
+        ? formatSavedCommandStep(step, isPending)
+        : undefined) ||
       (skillName
         ? isPending
           ? "Reading skill"

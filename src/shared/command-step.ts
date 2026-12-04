@@ -2,6 +2,27 @@ function fileName(path: string) {
   return path.split(/[\\/]/).at(-1)
 }
 
+function searchStep(searching: string, term: string | undefined, scope = " files") {
+  if (!term || term.length > 72 || /[\\.*+?()[\]{}^$]/.test(term)) return `${searching} files`
+  const alternatives = term.split("|").map((word) => word.trim())
+  if (alternatives.length > 3 || alternatives.some((word) => !word)) return `${searching} files`
+  const quoted = alternatives.map((word) => `‘${word}’`)
+  const words =
+    quoted.length === 3 ? `${quoted[0]}, ${quoted[1]}, or ${quoted[2]}` : quoted.join(" or ")
+  return `${searching}${quoted.length > 1 ? " files" : scope} for ${words}`
+}
+
+export function formatSavedCommandStep(step: string, running: boolean) {
+  const searching = running ? "Searching" : "Searched"
+  const search = /^(?:Searched|Searching)( files)?(?: for (.+))?$/.exec(step)
+  if (!search) return step
+  const label = search[2]
+  const term = /^‘(.+)’$/.exec(label ?? "")
+  if (term && (term[1].includes("|") || !/’(?:,| or) /.test(term[1])))
+    return searchStep(searching, term[1], search[1] ?? "")
+  return `${searching}${search[1] ?? ""}${search[2] ? ` for ${search[2]}` : ""}`
+}
+
 export function commandStep(
   command: string,
   running: boolean,
@@ -16,9 +37,7 @@ export function commandStep(
   if (action?.type === "read" && typeof action.path === "string")
     return `${reading} ${fileName(action.path)}`
   if (action?.type === "search")
-    return typeof action.query === "string" && action.query.length <= 72
-      ? `${searching} for ‘${action.query}’`
-      : `${searching} files`
+    return searchStep(searching, typeof action.query === "string" ? action.query : undefined, "")
   if (action?.type === "listFiles") return running ? "Listing files" : "Listed files"
 
   const shell = command
@@ -37,9 +56,7 @@ export function commandStep(
     const query =
       /(?:-Pattern\s+|(?:rg|grep)\s+)(?:-[\w-]+\s+)*(?:'([^'\r\n]+)'|"([^"\r\n]+)")/i.exec(shell)
     const term = query?.[1] ?? query?.[2]
-    return term && term.length <= 72 && !term.includes("[redacted")
-      ? `${searching} files for ‘${term}’`
-      : `${searching} files`
+    return searchStep(searching, term)
   }
   if (/^(?:ls|dir|Get-ChildItem|find\s|rg\s+--files)\b/i.test(shell))
     return running ? "Listing files" : "Listed files"
