@@ -248,7 +248,7 @@ const sizeStyles: Record<
     ol: "list-decimal list-inside text-sm text-foreground/80 mb-px marker:text-foreground/60",
     li: "text-sm text-foreground/80 py-[3px]",
     inlineCode:
-      "bg-foreground/[0.06] dark:bg-foreground/[0.1] font-mono text-[85%] rounded px-[0.4em] py-[0.2em] break-all",
+      "bg-foreground/[0.06] dark:bg-foreground/[0.1] font-mono text-[85%] rounded px-[0.4em] py-[0.2em] break-normal",
     blockquote: "border-l-2 border-foreground/20 pl-3 text-foreground/70 mb-px text-sm",
     hr: "mt-8 mb-4 border-t border-border",
     table: "w-full text-sm",
@@ -270,7 +270,7 @@ const sizeStyles: Record<
     ol: "list-decimal list-inside text-sm text-foreground/80 mb-px marker:text-foreground/60",
     li: "text-sm text-foreground/80 py-[3px]",
     inlineCode:
-      "bg-foreground/[0.06] dark:bg-foreground/[0.1] font-mono text-[85%] rounded px-[0.4em] py-[0.2em] break-all",
+      "bg-foreground/[0.06] dark:bg-foreground/[0.1] font-mono text-[85%] rounded px-[0.4em] py-[0.2em] break-normal",
     blockquote: "border-l-2 border-foreground/20 pl-4 text-foreground/70 mb-px",
     hr: "mt-8 mb-4 border-t border-border",
     table: "w-full text-sm",
@@ -292,7 +292,7 @@ const sizeStyles: Record<
     ol: "list-decimal list-inside text-sm text-foreground/80 mb-px marker:text-foreground/60",
     li: "text-sm text-foreground/80 py-[3px]",
     inlineCode:
-      "bg-foreground/[0.06] dark:bg-foreground/[0.1] font-mono text-[85%] rounded px-[0.4em] py-[0.2em] break-all",
+      "bg-foreground/[0.06] dark:bg-foreground/[0.1] font-mono text-[85%] rounded px-[0.4em] py-[0.2em] break-normal",
     blockquote: "border-l-2 border-foreground/20 pl-4 text-foreground/70 mb-px",
     hr: "mt-8 mb-4 border-t border-border",
     table: "w-full text-sm",
@@ -342,13 +342,17 @@ function createCodeComponent(
       )
     }
 
-    if (!inlineChips) return <span className={styles.inlineCode}>{children}</span>
+    const codeWrap = looksLikeFilePath(codeContent)
+      ? "[overflow-wrap:anywhere]"
+      : "whitespace-nowrap"
+    if (!inlineChips) return <span className={cn(styles.inlineCode, codeWrap)}>{children}</span>
     const path = typeof props.title === "string" ? props.title : undefined
     const showsPath = looksLikeFilePath(codeContent)
     return (
       <span
         className={cn(
           styles.inlineCode,
+          codeWrap,
           "cursor-pointer select-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
         )}
         title={path}

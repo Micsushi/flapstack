@@ -26,6 +26,7 @@ import {
 } from "../../../components/ui/icons"
 import { getPlanningStatus } from "./planning-status"
 import { fileChangeOutcome } from "../utils/git-activity"
+import { commandStep } from "../../../../shared/command-step"
 
 export type ToolVariant = "simple" | "collapsible"
 
@@ -333,20 +334,7 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       const isPending = part.state !== "output-available" && part.state !== "output-error"
       const isInputStreaming = part.state === "input-streaming"
       if (isInputStreaming) return "Generating command"
-      return isPending ? "Running command" : "Ran command"
-    },
-    subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
-      if (part.state === "input-streaming") return ""
-      const command = part.input?.command || ""
-      if (!command) return ""
-      // Normalize line continuations, shorten absolute paths, and truncate
-      let normalized = command.replace(/\\\s*\n\s*/g, " ").trim()
-      // Replace absolute paths that look like project paths with relative versions
-      normalized = normalized.replace(/\/(?:Users|home|root)\/[^\s"']+/g, (match: string) => {
-        return getDisplayPath(match)
-      })
-      return normalized.length > 50 ? normalized.slice(0, 47) + "..." : normalized
+      return part.input?.step || commandStep(String(part.input?.command ?? ""), isPending)
     },
     variant: "simple",
   },

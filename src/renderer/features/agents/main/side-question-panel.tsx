@@ -198,6 +198,7 @@ export function SideQuestionWorkspace({
   const trigger = useRef<HTMLButtonElement>(null)
   const filesTrigger = useRef<HTMLButtonElement>(null)
   const workersTrigger = useRef<HTMLButtonElement>(null)
+  const workerKeyboardFocus = useRef(false)
   const quoteOrigin = useRef<HTMLElement | undefined>(undefined)
   const workspace = useRef<HTMLDivElement>(null)
   const workers = useChatWorkers({
@@ -268,11 +269,13 @@ export function SideQuestionWorkspace({
             interruptedWorker: workers.find(({ interruptedByRestart }) => interruptedByRestart),
             openWorker: (id, button) => {
               workersTrigger.current = button
+              workerKeyboardFocus.current = button.matches(":focus-visible")
               setSelectedWorker(id)
               setPanel("workers")
             },
             toggleWorkers: (button) => {
               workersTrigger.current = button
+              workerKeyboardFocus.current = button.matches(":focus-visible")
               setPanel((current) => (current === "workers" ? null : "workers"))
             },
           }}
@@ -298,9 +301,11 @@ export function SideQuestionWorkspace({
           subChatId={subChatId}
           workers={workers}
           selected={selectedWorker}
+          focusOnOpen={workerKeyboardFocus.current}
           onSelect={setSelectedWorker}
           onClose={() => {
             setPanel(null)
+            if (!workerKeyboardFocus.current) return
             requestAnimationFrame(() => {
               const target = workersTrigger.current
               if (target?.isConnected && target.getClientRects().length) target.focus()

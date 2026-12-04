@@ -1306,6 +1306,7 @@ export function NewChatForm({
             chatId: data.id,
             messages: data.subChats[0].messages,
             updatedAt: data.subChats[0].updatedAt,
+            workerReplyRepairs: [],
           },
         )
       }

@@ -5,10 +5,10 @@ import {
   isChildThread,
   workerLabel,
   workerProgress,
-  workerToolProgress,
   workerUserText,
 } from "../../agent-runtime/codex/worker-details"
-import { createHash, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
+import { listChildWorkers, workerRetryKey } from "../../agent-runtime/chat-workers"
 import { queueChatRun } from "../../run-launch-service"
 import { nowEpochSeconds } from "../../db/timestamps"
 import { agentActivityQuerySchema } from "../../../../shared/agent-activity"
@@ -19,208 +19,10 @@ import { z } from "zod"
 import { getAgentActivityStore } from "../../agent-runtime/activity-service"
 import { publicProcedure, router } from "../index"
 
-function listChildWorkers(input: { chatId: string; subChatId: string }) {
-  const workers = new Map<
-    string,
-    {
-      runId: string
-      anchorRunId: string
-      storageId: number
-      label: string
-      state: string
-      message: string | null
-      assignment: string | null
-      hasTranscript: boolean
-      startedAt: number
-      updatedAt: number
-      itemId: string | null
-    }
-  >()
-  let cursor: number | undefined
-  do {
-    const page = getAgentActivityStore().query({
-      chatId: input.chatId,
-      subChatId: input.subChatId,
-      kinds: ["subagent"],
-      afterStorageId: cursor,
-      limit: 500,
-      direction: "forward",
-      corruptionMode: "redacted-placeholder",
-    })
-    for (const event of page.events) {
-      if (
-        event.subChatId !== input.subChatId ||
-        event.kind !== "subagent" ||
-        !event.payload.agentId ||
-        event.redactionState !== "none" ||
-        event.privacyClass === "private" ||
-        event.privacyClass === "encrypted"
-      )
-        continue
-      const id = event.payload.agentId
-      if (
-        id === event.providerThreadId ||
-        event.payload.label === "/root" ||
-        event.payload.state === "interacted"
-      )
-        continue
-      const prior = workers.get(id)
-      workers.set(id, {
-        runId: event.runId,
-        anchorRunId: prior?.anchorRunId ?? event.runId,
-        storageId: event.storageId,
-        hasTranscript:
-          event.provider === "codex-app-server" &&
-          event.privacyClass === "sensitive" &&
-          Boolean(event.providerThreadId),
-        label: event.payload.label || prior?.label || `Worker ${workers.size + 1}`,
-        assignment: prior?.assignment ?? event.payload.assignment ?? null,
-        state: event.payload.state,
-        message: event.payload.message || prior?.message || null,
-        startedAt: prior?.startedAt ?? event.receivedAt,
-        updatedAt: event.receivedAt,
-        itemId: prior?.itemId ?? event.providerItemId ?? null,
-      })
-    }
-    cursor = page.nextCursor ?? undefined
-  } while (cursor)
-  const parentIds = [
-    ...new Set([...workers.values()].flatMap(({ runId, anchorRunId }) => [runId, anchorRunId])),
-  ]
-  const parents = new Map(
-    parentIds.length
-      ? getDatabase()
-          .select({
-            id: agentRuns.id,
-            status: agentRuns.status,
-            completedAt: agentRuns.completedAt,
-            promptMessageId: agentRuns.promptMessageId,
-          })
-          .from(agentRuns)
-          .where(inArray(agentRuns.id, parentIds))
-          .all()
-          .map((run) => [run.id, run])
-      : [],
-  )
-  const native = [...workers.entries()].map(([id, worker]) => {
-    const parent = parents.get(worker.runId)
-    const interrupted =
-      ["pending", "pendingInit", "running", "started", "inProgress", "spawnAgent"].includes(
-        worker.state,
-      ) && ["failure", "cancelled", "interrupted"].includes(parent?.status ?? "")
-    return {
-      id,
-      ...worker,
-      label: workerLabel(worker.label, "Worker"),
-      state: interrupted ? "interrupted" : worker.state,
-      interruptedByRestart: interrupted && parent?.status === "interrupted",
-      attemptId: worker.runId,
-      result: worker.state === "completed" ? worker.message : null,
-      updatedAt: interrupted
-        ? (parent?.completedAt?.getTime() ?? worker.updatedAt)
-        : worker.updatedAt,
-      promptMessageId: parents.get(worker.anchorRunId)?.promptMessageId ?? null,
-      localChatId: null as string | null,
-      archived: false,
-    }
-  })
-  const local = getSqliteDatabase()
-    .prepare(
-      `
-    SELECT c.id, c.name, c.harness, c.parent_run_id AS parentRunId, c.archived_at AS archivedAt,
-      worker.id AS workerRunId, worker.status AS state, worker.initial_prompt AS assignment,
-      COALESCE(worker.started_at, c.created_at) AS startedAt,
-      worker.completed_at AS updatedAt, parent.prompt_message_id AS promptMessageId
-    FROM chats c JOIN agent_runs parent ON c.parent_run_id=parent.id
-    LEFT JOIN agent_runs worker ON worker.id=(
-      SELECT id FROM agent_runs WHERE chat_id=c.id ORDER BY started_at DESC, rowid DESC LIMIT 1
-    )
-    WHERE c.parent_chat_id=? AND parent.chat_id=c.parent_chat_id AND parent.sub_chat_id=?
-    ORDER BY c.created_at, c.id
-  `,
-    )
-    .all(input.chatId, input.subChatId) as {
-    id: string
-    name: string | null
-    harness: string
-    parentRunId: string
-    archivedAt: number | null
-    state: string | null
-    workerRunId: string | null
-    promptMessageId: string | null
-    assignment: string | null
-    startedAt: number
-    updatedAt: number | null
-  }[]
-  const latestTool = (runId: string | null) =>
-    runId
-      ? getAgentActivityStore()
-          .query({
-            runId,
-            kinds: ["tool", "command"],
-            limit: 12,
-            direction: "backward",
-          })
-          .events.find(
-            (event) =>
-              event.redactionState === "none" &&
-              !["private", "encrypted"].includes(event.privacyClass) &&
-              ((event.kind === "tool" && event.payload.input != null) ||
-                (event.kind === "command" && event.payload.command)),
-          )
-      : undefined
-  return [
-    ...native,
-    ...local.map((child) => {
-      const tool = ["running", "pending"].includes(child.state ?? "")
-        ? latestTool(child.workerRunId)
-        : undefined
-      return {
-        id: "local:" + child.id,
-        localChatId: child.id,
-        archived: child.archivedAt !== null,
-        runId: child.parentRunId,
-        anchorRunId: child.parentRunId,
-        storageId: null,
-        label: workerLabel(child.name, child.harness),
-        state: child.state ?? "idle",
-        interruptedByRestart: child.state === "interrupted",
-        attemptId: child.workerRunId,
-        result: child.state === "success" ? latestChildReply(child.id) : null,
-        assignment: child.assignment,
-        message:
-          tool?.kind === "tool"
-            ? workerToolProgress(tool.payload.name, tool.payload.input)
-            : tool?.kind === "command"
-              ? workerProgress({ type: "commandExecution", command: tool.payload.command })
-              : null,
-        startedAt: child.startedAt * 1000,
-        updatedAt: (child.updatedAt ?? child.startedAt) * 1000,
-        itemId: null,
-        promptMessageId: child.promptMessageId,
-        hasTranscript: true,
-      }
-    }),
-  ]
-}
-
-function latestChildReply(chatId: string) {
-  const row = getSqliteDatabase()
-    .prepare(
-      `SELECT json_extract(part.value, '$.text') AS text
-     FROM sub_chats s, json_each(s.messages) message, json_each(message.value, '$.parts') part
-     WHERE s.chat_id = ? AND json_extract(message.value, '$.role') = 'assistant'
-       AND json_extract(part.value, '$.type') = 'text'
-     ORDER BY s.updated_at DESC, message.key DESC, part.key DESC LIMIT 1`,
-    )
-    .get(chatId) as { text: string } | undefined
-  return row?.text.trim().slice(0, 500) ?? null
-}
-
 export const agentActivityRouter = router({
   childWorkers: publicProcedure
     .input(z.object({ chatId: z.string().min(1).max(512), subChatId: z.string().min(1).max(512) }))
-    .query(({ input }) => listChildWorkers(input)),
+    .query(({ input }) => listChildWorkers(getSqliteDatabase(), input)),
   retryChildWorker: publicProcedure
     .input(
       z.object({
@@ -233,14 +35,23 @@ export const agentActivityRouter = router({
       const db = getSqliteDatabase()
       return db
         .transaction(() => {
-          const worker = listChildWorkers(input).find(({ id }) => id === input.workerId)
-          if (!worker || !["interrupted", "cancelled", "shutdown"].includes(worker.state))
+          const worker = listChildWorkers(db, input).find(({ id }) => id === input.workerId)
+          if (
+            !worker ||
+            ![
+              "interrupted",
+              "cancelled",
+              "shutdown",
+              "failed",
+              "failure",
+              "errored",
+              "notFound",
+              "error",
+            ].includes(worker.state)
+          )
             throw new Error("This worker cannot be retried.")
           if (!worker.assignment?.trim()) throw new Error("Original task was not saved.")
-          const key = createHash("sha256")
-            .update(JSON.stringify([input.chatId, input.subChatId, worker.id, worker.attemptId]))
-            .digest("hex")
-            .slice(0, 32)
+          const key = workerRetryKey(input, worker)
           const chatId = worker.localChatId ?? `worker-${key}`
           if (!worker.localChatId && !db.prepare("SELECT 1 FROM chats WHERE id = ?").get(chatId)) {
             const now = nowEpochSeconds()
@@ -279,7 +90,7 @@ export const agentActivityRouter = router({
             idempotencyKey: `worker-retry-${key}`,
           })
           if (!result.ok) throw new Error(result.message)
-          return { workerId: `local:${chatId}` }
+          return { workerId: worker.id }
         })
         .immediate()
     }),

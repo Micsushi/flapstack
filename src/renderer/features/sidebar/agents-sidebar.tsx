@@ -8219,7 +8219,7 @@ function AgentsSidebarInner({
                         {project.name}
                       </span>
                     </button>
-                    {chats
+                    {[...chats]
                       .sort((left, right) => right.updatedAt - left.updatedAt)
                       .map((chat) => (
                         <button

@@ -60,6 +60,7 @@ type ActiveConnection = {
   sequence: number
   snapshotPending: boolean
   closed: boolean
+  desktop: boolean
   expiryTimer: ReturnType<typeof setTimeout> | null
   commandQueue: Promise<void>
   cleanup: () => void
@@ -93,7 +94,12 @@ export class MobileEventService {
       cursorKey?: Buffer
       eventBacklog?: number
       actions?: MobileActionService
-      readConversation?: (chatId: string, subChatId?: string, before?: number) => unknown
+      readConversation?: (
+        chatId: string,
+        subChatId?: string,
+        before?: number,
+        desktop?: boolean,
+      ) => unknown
       readComposerCatalog?: () => Promise<RemoteComposerCatalog>
       listAgentInputs?: ConstructorParameters<typeof MobileSnapshotProjector>[2]
     },
@@ -299,6 +305,7 @@ export class MobileEventService {
             snapshotId,
             sequence,
             snapshotPending: initial.type === "snapshot" && Boolean(initial.snapshot.nextCursor),
+            desktop: request.desktopComposer === true,
           })
           if (initial.type === "snapshot") this.send(connection, initial.snapshot)
           else for (const envelope of initial.events) if (!this.send(connection, envelope)) break
@@ -366,6 +373,7 @@ export class MobileEventService {
             request.chatId,
             request.subChatId,
             request.before,
+            connection.desktop,
           )
           connection.transport.send(JSON.stringify({ kind: "conversation", conversation }))
           return
@@ -688,6 +696,7 @@ export class MobileEventService {
     snapshotId: string
     sequence: number
     snapshotPending: boolean
+    desktop: boolean
   }): ActiveConnection {
     let unregister: () => void = () => undefined
     const connection: ActiveConnection = {
@@ -697,6 +706,7 @@ export class MobileEventService {
       snapshotId: input.snapshotId,
       sequence: input.sequence,
       snapshotPending: input.snapshotPending,
+      desktop: input.desktop,
       closed: false,
       expiryTimer: null,
       commandQueue: Promise.resolve(),

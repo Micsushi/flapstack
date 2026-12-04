@@ -4,7 +4,15 @@ import { isAbsolute } from "node:path"
 import { app } from "electron"
 import { CodexFileChangeApprovals } from "./file-change-approval"
 import { CodexReadinessConnection } from "./readiness"
-import { isChildThread, workerTurnItems, workerUserText } from "./worker-details"
+import {
+  explicitWorkerAssignment,
+  isChildThread,
+  workerProgress,
+  workerSpawnCall,
+  workerTaskKey,
+  workerTurnItems,
+  WORKER_ASSIGNMENT_TOOL,
+} from "./worker-details"
 import { promisify } from "node:util"
 import type { AgentActivityAppend } from "../../../../shared/agent-activity"
 import {
@@ -42,6 +50,16 @@ import type { CodexThreadVisibility } from "../../../../shared/codex-thread-visi
 
 const execFileAsync = promisify(execFile)
 const PERMISSION_TIMEOUT_MS = AGENT_INPUT_TIMEOUT_MS
+const assignmentTool = {
+  name: WORKER_ASSIGNMENT_TOOL,
+  description: "Save the exact assignment before calling the native spawn_agent tool.",
+  inputSchema: {
+    type: "object",
+    properties: { task_name: { type: "string" }, assignment: { type: "string" } },
+    required: ["task_name", "assignment"],
+    additionalProperties: false,
+  },
+}
 const MAX_MODEL_PAGES = 10
 
 type CodexReasoningSummary = "auto" | "concise" | "detailed" | "none"
@@ -76,6 +94,7 @@ type CodexRunState = {
   fileChangeApprovals: CodexFileChangeApprovals
   acceptedTurnSettings?: AgentActivityAppend
   pendingNotifications: CodexProtocolNotification[]
+  workerAssignments: Map<string, string>
 }
 
 type CodexRuntimeAdapterOptions = {
@@ -359,6 +378,9 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       )
     }
     const threadId = requiredThreadId(session, "start turn")
+    const requestedWorker = explicitWorkerAssignment(prompt)
+    const savedTask = retryableWorkerAssignment(requestedWorker?.task)
+    if (requestedWorker && savedTask) state.workerAssignments.set(requestedWorker.key, savedTask)
     const goalObjective = parseGoalObjective(prompt)
     let dispatched = false
     try {
@@ -438,12 +460,41 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       throw new Error("[codex-runtime] Activity stream identity does not match the active turn.")
     }
     state.streaming = true
-    const storedWorkerAssignments = new Set<string>()
+    const nativeWorkers = new Set<string>()
+    const spawnCalls = new Map<string, NonNullable<ReturnType<typeof workerSpawnCall>>>()
+    const childReplies = new Map<string, string>()
     try {
       for await (const notification of coalesceReasoningDeltas(notificationsForState(state))) {
         const notificationThread =
           string(notification.params.threadId) ?? string(record(notification.params.thread).id)
-        if (notificationThread && notificationThread !== state.threadId) continue
+        const item = record(notification.params.item)
+        if (notificationThread && notificationThread !== state.threadId) {
+          if (!nativeWorkers.has(notificationThread)) continue
+          if (notification.method === "item/completed" && item.type === "agentMessage") {
+            const text = string(item.text)
+            if (text && item.phase !== "commentary") childReplies.set(notificationThread, text)
+          }
+          const progress = notification.method === "item/started" ? workerProgress(item) : null
+          if (progress) {
+            await this.append(context, [
+              {
+                provider: "codex-app-server",
+                providerThreadId: state.threadId,
+                kind: "subagent",
+                phase: "updated",
+                displayClass: "status",
+                privacyClass: "sensitive",
+                payload: { agentId: notificationThread, state: "inProgress", progress },
+              },
+            ])
+          }
+          continue
+        }
+        if (notification.method === "rawResponseItem/completed") {
+          const call = workerSpawnCall(item)
+          if (call) spawnCalls.set(call.id, call)
+          continue
+        }
         state.fileChangeApprovals.observe(notification)
         const events = mapCodexNotification(notification).map((event): AgentActivityAppend => {
           if (event.kind !== "usage" || state.autoCompactThreshold === undefined) return event
@@ -458,10 +509,25 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
           if (event.kind !== "subagent" || !event.payload.agentId || !state.threadId) continue
           const id = event.payload.agentId
           if (id === state.threadId || event.payload.state === "interacted") continue
-          if (event.payload.assignment) storedWorkerAssignments.add(id)
+          const spawning = item.tool === "spawnAgent" || item.kind === "started"
+          if (spawning && !nativeWorkers.has(id)) {
+            nativeWorkers.add(id)
+            const call = spawnCalls.get(string(item.id) ?? "")
+            const key = workerTaskKey(
+              call?.name ?? string(item.agentPath) ?? event.payload.label ?? "",
+            )
+            event.payload.assignment ??= retryableWorkerAssignment(
+              call?.assignment ?? state.workerAssignments.get(key),
+            )
+            state.workerAssignments.delete(key)
+          }
           const completed = event.payload.state === "completed"
-          if (!completed && (event.payload.assignment || storedWorkerAssignments.has(id))) continue
-          // Newer Codex engines omit the spawn prompt from the parent event.
+          if (!completed) continue
+          const streamedReply = childReplies.get(id)
+          if (streamedReply) {
+            event.payload.message = streamedReply
+            continue
+          }
           try {
             const thread = record(
               record(
@@ -473,20 +539,8 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
               ).thread,
             )
             if (!isChildThread(thread, state.threadId, id)) continue
-            const items = workerTurnItems(thread)
-            const assignment = retryableWorkerAssignment(
-              items.map(workerUserText).find(Boolean) ?? null,
-            )
-            if (assignment) {
-              event.payload.assignment ??= assignment
-              storedWorkerAssignments.add(id)
-            }
-            if (completed) {
-              const reply = items.findLast((item) => item.type === "agentMessage")
-              event.payload.message =
-                string(reply?.text)?.trim().replace(/\s+/g, " ").slice(0, 180) ??
-                event.payload.message
-            }
+            const reply = workerTurnItems(thread).findLast((item) => item.type === "agentMessage")
+            event.payload.message = string(reply?.text) ?? event.payload.message
           } catch {
             // A child can be unavailable until Codex has started its first turn.
           }
@@ -701,6 +755,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       archived: false,
       fileChangeApprovals: new CodexFileChangeApprovals(),
       pendingNotifications: [],
+      workerAssignments: new Map(),
     }
     client.setRequestHandler((request) => this.handleServerRequest(context, request))
     this.states.set(context.runId, state)
@@ -794,7 +849,19 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       resolvedParams ?? (await this.options.resolveThreadParams(context, "start")),
       context.launch.controls.serviceTier,
     )
-    const response = record(await state.client.request("thread/start", params))
+    const response = record(
+      await state.client.request("thread/start", {
+        ...params,
+        experimentalRawEvents: true,
+        dynamicTools: [...array(params.dynamicTools), assignmentTool],
+        developerInstructions: [
+          string(params.developerInstructions),
+          "For native workers, call record_worker_assignment before spawn_agent with the exact plaintext assignment and a short task_name using lowercase letters, digits and underscores. Then use that same task_name and assignment in spawn_agent. Leave the worker’s reply in the Workers panel and give your own complete summary only when asked.",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      }),
+    )
     this.captureThread(state, response, "thread/start")
     await this.applyThreadName(context, state)
     return sessionFromState(state)
@@ -828,6 +895,33 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     context: RuntimeAdapterContext,
     request: CodexProtocolServerRequest,
   ): Promise<unknown> {
+    if (request.method === "item/tool/call" && request.params.tool === assignmentTool.name) {
+      const state = this.states.get(context.runId)
+      const args = record(request.params.arguments)
+      const name = string(args.task_name)
+      const assignment = retryableWorkerAssignment(string(args.assignment))
+      const valid = Boolean(
+        state &&
+        name &&
+        name.length <= 96 &&
+        assignment &&
+        state.threadId === request.params.threadId &&
+        (!state.turnId || state.turnId === request.params.turnId),
+      )
+      if (valid && state && name && assignment)
+        state.workerAssignments.set(workerTaskKey(name), assignment)
+      return {
+        success: valid,
+        contentItems: [
+          {
+            type: "inputText",
+            text: valid
+              ? "Assignment recorded."
+              : "Provide the worker name and complete assignment.",
+          },
+        ],
+      }
+    }
     if (
       request.method === "mcpServer/elicitation/request" ||
       request.method === "item/tool/requestUserInput"

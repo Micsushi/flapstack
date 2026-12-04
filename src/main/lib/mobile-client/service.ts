@@ -47,6 +47,7 @@ const conversationPage = z.object({
             z.object({
               title: z.string().max(200),
               state: z.enum(["running", "done", "failed"]),
+              command: z.string().max(2_000).optional(),
             }),
           )
           .max(20)
@@ -57,6 +58,23 @@ const conversationPage = z.object({
   status: z.string(),
   before: z.number().int().nonnegative().nullable(),
   pageBefore: z.number().nullable(),
+  workers: z
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        state: z.string(),
+        attempt: z.number(),
+        progress: z.string().nullable(),
+        failure: z.string().nullable(),
+        result: z.string().nullable(),
+        startedAt: z.number(),
+        updatedAt: z.number(),
+      }),
+    )
+    .max(50)
+    .optional(),
+  usage: z.object({ runs: z.number(), tokens: z.number().nullable() }).optional(),
   selection: z
     .object({
       harness: z.string().nullable(),

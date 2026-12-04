@@ -462,7 +462,11 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
           <ProgressiveOverflowRow
             usageRatio={1}
             menuLabel="More chat actions"
-            className="min-w-0 flex-1 leading-none [&>button]:ml-auto"
+            className={cn(
+              "min-w-0 flex-1 leading-none [&>button]:ml-auto",
+              headerControlItems.length === 0 &&
+                "[&>[data-progressive-overflow-pinned-end]]:ml-auto",
+            )}
             contentClassName="justify-end"
             gap={8}
             collapseOrder={headerCollapseOrder}

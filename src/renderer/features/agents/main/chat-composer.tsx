@@ -1,5 +1,11 @@
 import type { ComponentProps } from "react"
-import { PromptInput, PromptInputContextItems } from "../../../components/ui/prompt-input"
+import {
+  PromptInput,
+  PromptInputActions,
+  PromptInputContextItems,
+} from "../../../components/ui/prompt-input"
+import { Plus } from "lucide-react"
+import { Button } from "../../../components/ui/button"
 import { cn } from "../../../lib/utils"
 import { AgentsMentionsEditor } from "../mentions/agents-mentions-editor"
 
@@ -34,5 +40,40 @@ export function ChatComposerEditor({
         className={cn("max-h-[200px] overflow-y-auto bg-transparent p-1", className)}
       />
     </div>
+  )
+}
+
+export function ChatComposerActions({ children }: ComponentProps<typeof PromptInputActions>) {
+  return <PromptInputActions className="w-full min-w-0 gap-2">{children}</PromptInputActions>
+}
+
+export function ChatComposerTools({ children }: { children: React.ReactNode }) {
+  return <div className="ml-auto flex shrink-0 items-center gap-1">{children}</div>
+}
+
+export function ChatComposerAdd(props: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      {...props}
+      variant="ghost"
+      size="icon"
+      className="size-7 rounded-sm"
+      aria-label="Add to chat"
+    >
+      <Plus className="size-4" aria-hidden="true" />
+    </Button>
+  )
+}
+
+export function ChatComposerUsage({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        "min-h-7 shrink-0 whitespace-nowrap rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent focus-visible:outline focus-visible:outline-ring",
+        className,
+      )}
+    />
   )
 }

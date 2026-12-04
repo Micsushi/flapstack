@@ -3,9 +3,38 @@ import type Database from "better-sqlite3"
 import { redactMobileText } from "../../../shared/mobile-control"
 import { createAgentActivityStore } from "../agent-runtime/activity-store"
 import { eventRecord, eventString } from "../agent-runtime/event-values"
-import { workerProgress, workerToolProgress } from "../agent-runtime/codex/worker-details"
+import { workerToolProgress } from "../agent-runtime/codex/worker-details"
+import { commandStep } from "../../../shared/command-step"
+import { listChildWorkers } from "../agent-runtime/chat-workers"
+import { repairWorkerReplies } from "../agent-runtime/worker-replies"
 
-type RemoteTool = { title: string; state: "running" | "done" | "failed" }
+type RemoteTool = { title: string; state: "running" | "done" | "failed"; command?: string }
+
+function remoteCommand(
+  command: string,
+  state: RemoteTool["state"],
+  actions?: unknown[],
+): RemoteTool {
+  const title = redactMobileText(
+    commandStep(command, state === "running", actions?.map(eventRecord)),
+    200,
+  )
+  return {
+    title: /\[redacted/i.test(title)
+      ? state === "running"
+        ? "Running a shell command"
+        : "Ran a shell command"
+      : title,
+    state,
+    command: redactMobileText(
+      command.replace(
+        /(?:[a-z]:[\\/]+users[\\/]+|\/(?:Users|home)\/)[^\s"';&|]+/gi,
+        (path) => path.split(/[\\/]+/).at(-1) ?? "",
+      ),
+      2_000,
+    ),
+  }
+}
 
 function visibleTool(value: unknown): RemoteTool[] {
   const part = eventRecord(value)
@@ -15,15 +44,17 @@ function visibleTool(value: unknown): RemoteTool[] {
   const input = eventRecord(part.input)
   const name = type.slice(5)
   const title = eventString(input.toolName) ?? workerToolProgress(name, input) ?? name
+  const state =
+    part.state === "output-error" || part.isError
+      ? "failed"
+      : part.state === "input-available" || part.state === "input-streaming"
+        ? "running"
+        : "done"
+  if (typeof input.command === "string") return [remoteCommand(input.command, state)]
   return [
     {
       title: redactMobileText(title, 200),
-      state:
-        part.state === "output-error" || part.isError
-          ? "failed"
-          : part.state === "input-available" || part.state === "input-streaming"
-            ? "running"
-            : "done",
+      state,
     },
   ]
 }
@@ -34,6 +65,7 @@ export function readMobileConversation(
   subChatId?: string,
   before?: number,
   messageId?: string,
+  desktop = false,
 ) {
   const conversations = database
     .prepare("SELECT id, name FROM sub_chats WHERE chat_id = ? ORDER BY created_at, id")
@@ -101,7 +133,7 @@ export function readMobileConversation(
         ...(offset === 0 && runId ? { runId } : {}),
       })
   }
-  const parsed: unknown = JSON.parse(row.messages)
+  const parsed: unknown = JSON.parse(repairWorkerReplies(database, selected!, row.messages))
   if (Array.isArray(parsed))
     for (const message of parsed) {
       if (!message || (message.role !== "user" && message.role !== "assistant")) continue
@@ -112,7 +144,7 @@ export function readMobileConversation(
                 part?.type === "text" && typeof part.text === "string",
             )
             .map((part: { text: string }) => part.text)
-            .join("\n")
+            .join("\n\n")
         : typeof message.content === "string"
           ? message.content
           : ""
@@ -163,7 +195,32 @@ export function readMobileConversation(
   const ownedRun = database.prepare(
     "SELECT 1 FROM agent_runs WHERE id = ? AND chat_id = ? AND sub_chat_id = ?",
   )
+  const desktopInfo = desktop
+    ? {
+        workers: listChildWorkers(database, { chatId, subChatId: selected! })
+          .slice(-50)
+          .map((worker) => ({
+            id: worker.id,
+            label: redactMobileText(worker.label, 100),
+            state: worker.state,
+            attempt: worker.attempt,
+            progress: worker.progress ? redactMobileText(worker.progress, 200) : null,
+            failure: worker.failure ? redactMobileText(worker.failure, 200) : null,
+            result: worker.result ? redactMobileText(worker.result, 4_000) : null,
+            startedAt: worker.startedAt,
+            updatedAt: worker.updatedAt,
+          })),
+        usage: database
+          .prepare(
+            `SELECT count(*) AS runs,
+      sum((SELECT max(total_tokens) FROM usage_samples WHERE run_id = r.id)) AS tokens
+      FROM agent_runs r WHERE r.chat_id = ? AND r.sub_chat_id = ? AND r.status = 'success'`,
+          )
+          .get(chatId, selected) as { runs: number; tokens: number | null },
+      }
+    : {}
   return {
+    ...desktopInfo,
     chatId,
     subChatId: selected,
     conversations: conversations.map((item) => ({
@@ -218,23 +275,26 @@ function liveAssistant(database: Database.Database, runId: string, includeText =
         continue
       const key = `${event.providerMessageId ?? ""}:${event.providerItemId ?? ""}:${event.contentIndex ?? 0}`
       if (event.kind === "tool" || event.kind === "command") {
-        const title =
-          event.kind === "tool"
-            ? workerToolProgress(event.payload.name, event.payload.input)
-            : workerProgress({
-                type: "commandExecution",
-                command: event.payload.command,
-              })
-        if (title)
-          tools.set(event.providerItemId ?? event.providerToolId ?? key, {
-            title: redactMobileText(title, 200),
-            state:
-              event.phase === "failed"
-                ? "failed"
-                : event.phase === "completed"
-                  ? "done"
-                  : "running",
-          })
+        const toolKey = event.providerItemId ?? event.providerToolId ?? key
+        const state =
+          event.phase === "failed" ? "failed" : event.phase === "completed" ? "done" : "running"
+        const command =
+          event.kind === "command"
+            ? event.payload.command
+            : eventString(eventRecord(event.payload.input).command)
+        if (command) {
+          const item = remoteCommand(command, state)
+          const step = event.kind === "command" ? event.payload.step : null
+          if (step && !/\[redacted/i.test(step)) item.title = redactMobileText(step, 200)
+          tools.set(toolKey, item)
+        } else {
+          const previous = tools.get(toolKey)
+          if (previous) tools.set(toolKey, { ...previous, state })
+          else if (event.kind === "tool") {
+            const title = workerToolProgress(event.payload.name, event.payload.input)
+            if (title) tools.set(toolKey, { title: redactMobileText(title, 200), state })
+          }
+        }
         continue
       }
       if (event.kind !== "agent-text") continue

@@ -291,7 +291,13 @@ import {
 } from "../utils/pr-message"
 import { ChatInputArea } from "./chat-input-area"
 import type { MessageVirtualizerHandle } from "./isolated-messages-section"
-import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../../components/ui/dropdown-menu"
+import { Ellipsis } from "lucide-react"
 import { ChatRuntimeActivity } from "../runtime-activity/chat-runtime-activity"
 import { RuntimeActivityFixtureControls } from "../runtime-activity/runtime-activity-fixture-controls"
 // import { selectedTeamIdAtom } from "@/lib/atoms/team"
@@ -5373,27 +5379,43 @@ const ChatViewInner = memo(function ChatViewInner({
             <ChatSearchBar messages={messages} topOffset={searchBarTopOffset} />
 
             {isMobile && (
-              <div className="flex shrink-0 flex-wrap justify-end gap-1 px-2">
-                <SideQuestionTrigger />
+              <div className="flex shrink-0 items-center justify-end gap-1 px-2">
                 {isActive && <ChatWorkersTrigger />}
                 <ChatFilesTrigger />
-                <ChatRuntimeActivity chatId={parentChatId} live={isStreaming} />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="More chat actions"
+                    >
+                      <Ellipsis className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <SideQuestionTrigger inMenu />
+                    <DropdownMenuItem
+                      onSelect={() => requestAnimationFrame(() => setTranscriptOpen(true))}
+                    >
+                      Activity transcript
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             )}
 
-            {!isMobile && (
-              <ChatRuntimeActivity
-                chatId={parentChatId}
-                live={isStreaming}
-                open={transcriptOpen}
-                onOpenChange={setTranscriptOpen}
-                returnFocus={() => {
-                  chatContainerRef.current?.parentElement
-                    ?.querySelector<HTMLButtonElement>('button[aria-label="More chat actions"]')
-                    ?.focus()
-                }}
-              />
-            )}
+            <ChatRuntimeActivity
+              chatId={parentChatId}
+              live={isStreaming}
+              open={transcriptOpen}
+              onOpenChange={setTranscriptOpen}
+              returnFocus={() => {
+                chatContainerRef.current?.parentElement
+                  ?.querySelector<HTMLButtonElement>('button[aria-label="More chat actions"]')
+                  ?.focus()
+              }}
+            />
             {/* Chat title - flex above scroll area (desktop only) */}
             {!isMobile && (
               <div
@@ -6403,6 +6425,7 @@ function ChatViewScoped({
     created_at?: Date | string | null
     updated_at?: Date | string | null
     messages?: any
+    workerReplyRepairs?: string[]
     stream_id?: string | null
   }>
 
@@ -6419,6 +6442,20 @@ function ChatViewScoped({
         refetchOnMount: true,
       },
     )
+  useEffect(() => {
+    if (!visibleTranscript?.workerReplyRepairs?.length || !visibleTranscript.messages) return
+    const active = agentChatStore.get(visibleTranscript.id)
+    if (!active) return
+    const saved = persistedMessageCache.read(visibleTranscript.id, visibleTranscript.messages)
+    if (hydrateChatFromPersistedMessages(active, saved, visibleTranscript.workerReplyRepairs)) {
+      appStore.set(syncMessagesWithStatusAtom, {
+        subChatId: visibleTranscript.id,
+        messages: active.messages,
+        status: active.status,
+        updateGlobal: false,
+      })
+    }
+  }, [visibleTranscript])
   // Metadata and transcripts load separately. Do not create an empty runtime
   // Chat while the first transcript request is still pending.
   const isLocalChatLoading =
@@ -6432,7 +6469,11 @@ function ChatViewScoped({
     () =>
       agentSubChatMetadata.map((subChat) =>
         subChat.id === visibleTranscript?.id
-          ? { ...subChat, messages: visibleTranscript.messages }
+          ? {
+              ...subChat,
+              messages: visibleTranscript.messages,
+              workerReplyRepairs: visibleTranscript.workerReplyRepairs,
+            }
           : subChat,
       ),
     [agentSubChatMetadata, visibleTranscript],
@@ -7629,6 +7670,7 @@ Make sure to preserve all functionality from both branches when resolving confli
           chatId: current?.chatId ?? chatId,
           messages,
           updatedAt,
+          workerReplyRepairs: [],
         }))
       }
 
@@ -7725,7 +7767,11 @@ Make sure to preserve all functionality from both branches when resolving confli
           existing.status !== "submitted" &&
           persistedHydrationIdentities.get(subChatId) !== rawDesiredMessages
         ) {
-          hydrateChatFromPersistedMessages(existing, readDesiredMessages())
+          hydrateChatFromPersistedMessages(
+            existing,
+            readDesiredMessages(),
+            desiredSubChat?.workerReplyRepairs,
+          )
           persistedHydrationIdentities.set(subChatId, rawDesiredMessages)
         }
         if (isRemoteChat) return existing

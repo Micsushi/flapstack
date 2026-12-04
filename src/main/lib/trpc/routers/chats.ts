@@ -70,6 +70,7 @@ import {
   type OllamaMetadataRequestTiming,
 } from "../../ollama/chat-metadata"
 import { applyAutomaticChatTitle } from "../../automatic-chat-title"
+import { repairWorkerReplies } from "../../agent-runtime/worker-replies"
 import { isStartupTraceEnabled } from "../../startup-trace"
 import { terminalManager } from "../../terminal/manager"
 import {
@@ -651,7 +652,14 @@ export const chatsRouter = router({
       ? db.select().from(projects).where(eq(projects.id, chat.projectId)).get()
       : null
 
-    return { ...chat, subChats: chatSubChats, project }
+    return {
+      ...chat,
+      subChats: chatSubChats.map((subChat) => ({
+        ...subChat,
+        messages: repairWorkerReplies(getSqliteDatabase(), subChat.id, subChat.messages),
+      })),
+      project,
+    }
   }),
 
   getMetadata: publicProcedure.input(z.object({ id: z.string() })).query(async ({ input }) => {
@@ -730,7 +738,7 @@ export const chatsRouter = router({
   getTranscript: publicProcedure
     .input(z.object({ chatId: z.string(), subChatId: z.string() }))
     .query(({ input }) => {
-      const transcript = getDatabase()
+      const row = getDatabase()
         .select({
           id: subChats.id,
           chatId: subChats.chatId,
@@ -740,7 +748,18 @@ export const chatsRouter = router({
         .from(subChats)
         .where(and(eq(subChats.id, input.subChatId), eq(subChats.chatId, input.chatId)))
         .get()
-      if (!transcript?.messages) return transcript
+      if (!row?.messages) return row ? { ...row, workerReplyRepairs: [] as string[] } : row
+      const workerReplyRepairs: string[] = []
+      const transcript = {
+        ...row,
+        messages: repairWorkerReplies(
+          getSqliteDatabase(),
+          input.subChatId,
+          row.messages,
+          workerReplyRepairs,
+        ),
+        workerReplyRepairs,
+      }
       // Older clients could save only the user prompt after an early Stop.
       const stopped = getSqliteDatabase()
         .prepare(

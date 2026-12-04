@@ -212,7 +212,12 @@ describe("direct Codex Runtime adapter", () => {
       const resumed = client.requests.find(({ method }) => method === "thread/resume")?.params
       const started = client.requests.find(({ method }) => method === "thread/start")?.params
       expect(started?.config).toEqual(resumed?.config)
-      expect(started).not.toHaveProperty("developerInstructions")
+      expect(started?.developerInstructions).toContain(
+        "call record_worker_assignment before spawn_agent",
+      )
+      expect(started?.dynamicTools).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: "record_worker_assignment" })]),
+      )
       expect(client.requests.find(({ method }) => method === "turn/start")?.params).toMatchObject({
         threadId: session.providerThreadId,
         input: [{ type: "text", text: "Earlier cancelled user request.\n\nContinue" }],

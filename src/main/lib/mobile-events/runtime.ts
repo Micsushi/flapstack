@@ -91,10 +91,15 @@ export class MobileControlRuntime {
       ...(options.databasePath
         ? {
             readComposerCatalog: () => readRemoteComposerCatalog(options.databasePath!),
-            readConversation: (chatId: string, subChatId?: string, before?: number) => {
+            readConversation: (
+              chatId: string,
+              subChatId?: string,
+              before?: number,
+              desktop?: boolean,
+            ) => {
               const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
               try {
-                return readMobileConversation(sqlite, chatId, subChatId, before)
+                return readMobileConversation(sqlite, chatId, subChatId, before, undefined, desktop)
               } finally {
                 sqlite.close()
               }

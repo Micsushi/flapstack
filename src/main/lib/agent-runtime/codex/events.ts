@@ -12,6 +12,8 @@ import {
 } from "../../../../shared/agent-activity"
 import type { CodexProtocolNotification } from "./protocol-client"
 import { retryableWorkerAssignment } from "../sanitizer"
+import { commandStep } from "../../../../shared/command-step"
+import { WORKER_ASSIGNMENT_TOOL } from "./worker-details"
 import {
   eventArray as array,
   eventFiniteNumber as finite,
@@ -482,6 +484,11 @@ function mapItem(
           privacyClass: "sensitive",
           payload: {
             command: boundedNullable(string(item.command)),
+            step: commandStep(
+              string(item.command) ?? "",
+              phase !== "completed",
+              array(item.commandActions).map(record),
+            ),
             state: boundedShort(state),
             exitCode: integerOrNull(item.exitCode),
             outputSummary: boundedNullable(string(item.aggregatedOutput)),
@@ -502,6 +509,7 @@ function mapItem(
     case "mcpToolCall":
     case "functionCallOutput":
     case "dynamicToolCall": {
+      if (item.tool === WORKER_ASSIGNMENT_TOOL || item.name === WORKER_ASSIGNMENT_TOOL) return []
       const toolInput = item.arguments ?? item.input
       const toolOutput = type === "functionCallOutput" ? item.output : (item.result ?? item.error)
       return [

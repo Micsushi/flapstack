@@ -47,16 +47,7 @@ export function createMobileChat(
         .prepare(
           "INSERT INTO chats (id, name, scope, project_id, permission_mode, custom_permissions, harness, created_at, updated_at) VALUES (?, ?, 'project', ?, ?, ?, ?, ?, ?)",
         )
-        .run(
-          chatId,
-          input.message.slice(0, 80),
-          input.projectId,
-          permission,
-          custom,
-          input.harness,
-          now,
-          now,
-        )
+        .run(chatId, "New Chat", input.projectId, permission, custom, input.harness, now, now)
       database
         .prepare(
           "INSERT INTO sub_chats (id, chat_id, harness, permission_mode, messages, created_at, updated_at) VALUES (?, ?, ?, ?, '[]', ?, ?)",

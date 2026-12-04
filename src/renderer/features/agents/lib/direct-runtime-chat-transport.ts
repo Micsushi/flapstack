@@ -199,7 +199,6 @@ export async function createDirectRuntimeStream(input: {
               if (usage?.kind === "usage") latestUsage = usage.payload
               const activityChunks = activityMapper.map(event.events)
               if (activityChunks.length > 0) {
-                for (const chunk of textMapper.beforeActivity()) chunks.push(chunk)
                 for (const chunk of activityChunks) chunks.push(chunk)
               }
               if (usage?.kind === "usage") {

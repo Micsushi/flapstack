@@ -202,7 +202,7 @@ function toolDescriptor(
     const hasInput = event.payload.command != null && event.payload.command !== ""
     return {
       name: "Bash",
-      input: { command: event.payload.command ?? "" },
+      input: { command: event.payload.command ?? "", step: event.payload.step },
       state: event.payload.state,
       hasInput,
     }
