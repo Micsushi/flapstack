@@ -58,13 +58,12 @@ type ReviewScopeProps = {
   onNavigate?: (chatId: string) => void
 }
 
-interface MobileChatHeaderProps extends ReviewScopeProps {
+interface MobileChatHeaderActionsProps extends ReviewScopeProps {
   hideTitle?: boolean
   historyChatId?: string
   onCopy?: () => void
   pinnedAction?: ReactNode
   menuActions?: (trigger: RefObject<HTMLButtonElement | null>) => ReactNode
-  onBackToChats?: () => void
   onOpenPreview?: () => void
   canOpenPreview?: boolean
   onOpenDiff?: () => void
@@ -80,28 +79,14 @@ interface MobileChatHeaderProps extends ReviewScopeProps {
 }
 
 export function MobileChatHeader({
-  hideTitle,
-  historyChatId,
-  onCopy,
-  pinnedAction,
-  menuActions,
-  projectId,
-  taskId,
-  onNavigate,
   onBackToChats,
-  onOpenPreview,
-  canOpenPreview = false,
-  onOpenDiff,
-  canOpenDiff = false,
-  diffStats,
-  onOpenTerminal,
-  canOpenTerminal = false,
-  isTerminalOpen = false,
-  isArchived = false,
-  onRestore,
-  onOpenLocally,
-  showOpenLocally = false,
-}: MobileChatHeaderProps) {
+  fallbackName,
+  children,
+}: {
+  onBackToChats?: () => void
+  fallbackName?: string | null
+  children: ReactNode
+}) {
   const activeSubChatId = useAgentSubChatStore((state) => state.activeSubChatId)
   const allSubChats = useAgentSubChatStore((state) => state.allSubChats)
   const loadingSubChatsAtomValue = useAtomValue(loadingSubChatsAtom)
@@ -113,8 +98,7 @@ export function MobileChatHeader({
 
   const isLoading = activeSubChatId ? loadingSubChatsAtomValue.has(activeSubChatId) : false
   const mode = activeSubChat?.mode || "write"
-  const menuTrigger = useRef<HTMLButtonElement>(null)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const name = activeSubChat ? activeSubChat.name : fallbackName
 
   return (
     <div
@@ -125,7 +109,7 @@ export function MobileChatHeader({
       }}
     >
       {/* Burger button - opens all projects */}
-      {!hideTitle && onBackToChats && (
+      {onBackToChats && (
         <Button
           variant="ghost"
           size="icon"
@@ -142,95 +126,120 @@ export function MobileChatHeader({
       )}
 
       <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
-        {!hideTitle && (
-          <>
-            {isLoading ? (
-              <IconSpinner className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : mode === "plan" ? (
-              <PlanIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : (
-              <AgentIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            )}
-            <span className="truncate" title={activeSubChat?.name ?? undefined}>
-              {activeSubChat?.name || "New Chat"}
-            </span>
-          </>
+        {isLoading ? (
+          <IconSpinner className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : mode === "plan" ? (
+          <PlanIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : (
+          <AgentIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
+        <span className="truncate" title={name ?? undefined}>
+          {name || "New Chat"}
+        </span>
       </div>
+      {children}
+    </div>
+  )
+}
 
-      <div
-        className="flex shrink-0 items-center gap-1"
-        style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-      >
-        {pinnedAction}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={menuTrigger}
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label="More chat actions"
+export function MobileChatHeaderActions({
+  hideTitle,
+  historyChatId,
+  onCopy,
+  pinnedAction,
+  menuActions,
+  projectId,
+  taskId,
+  onNavigate,
+  onOpenPreview,
+  canOpenPreview = false,
+  onOpenDiff,
+  canOpenDiff = false,
+  diffStats,
+  onOpenTerminal,
+  canOpenTerminal = false,
+  isTerminalOpen = false,
+  isArchived = false,
+  onRestore,
+  onOpenLocally,
+  showOpenLocally = false,
+}: MobileChatHeaderActionsProps) {
+  const menuTrigger = useRef<HTMLButtonElement>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+
+  return (
+    <div
+      className="flex shrink-0 items-center gap-1"
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+    >
+      {pinnedAction}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={menuTrigger}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label="More chat actions"
+          >
+            <Ellipsis className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {onCopy && (
+            <DropdownMenuItem onSelect={onCopy}>
+              <Copy aria-hidden="true" /> Copy full chat
+            </DropdownMenuItem>
+          )}
+          {menuActions?.(menuTrigger)}
+          {!hideTitle && historyChatId && (
+            <DropdownMenuItem onSelect={() => requestAnimationFrame(() => setHistoryOpen(true))}>
+              <History aria-hidden="true" /> Run history
+            </DropdownMenuItem>
+          )}
+          {!hideTitle && showOpenLocally && onOpenLocally && (
+            <DropdownMenuItem onSelect={onOpenLocally}>
+              <FolderDown aria-hidden="true" /> Open locally
+            </DropdownMenuItem>
+          )}
+          {!hideTitle && onOpenTerminal && canOpenTerminal && !isTerminalOpen && (
+            <DropdownMenuItem onSelect={onOpenTerminal}>
+              <CustomTerminalIcon aria-hidden="true" /> Open terminal
+            </DropdownMenuItem>
+          )}
+          {!hideTitle && onOpenDiff && canOpenDiff && (
+            <DropdownMenuItem
+              onSelect={onOpenDiff}
+              disabled={!diffStats?.hasChanges || diffStats?.isLoading}
             >
-              <Ellipsis className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {onCopy && (
-              <DropdownMenuItem onSelect={onCopy}>
-                <Copy aria-hidden="true" /> Copy full chat
-              </DropdownMenuItem>
-            )}
-            {menuActions?.(menuTrigger)}
-            {!hideTitle && historyChatId && (
-              <DropdownMenuItem onSelect={() => requestAnimationFrame(() => setHistoryOpen(true))}>
-                <History aria-hidden="true" /> Run history
-              </DropdownMenuItem>
-            )}
-            {!hideTitle && showOpenLocally && onOpenLocally && (
-              <DropdownMenuItem onSelect={onOpenLocally}>
-                <FolderDown aria-hidden="true" /> Open locally
-              </DropdownMenuItem>
-            )}
-            {!hideTitle && onOpenTerminal && canOpenTerminal && !isTerminalOpen && (
-              <DropdownMenuItem onSelect={onOpenTerminal}>
-                <CustomTerminalIcon aria-hidden="true" /> Open terminal
-              </DropdownMenuItem>
-            )}
-            {!hideTitle && onOpenDiff && canOpenDiff && (
-              <DropdownMenuItem
-                onSelect={onOpenDiff}
-                disabled={!diffStats?.hasChanges || diffStats?.isLoading}
-              >
-                <DiffIcon aria-hidden="true" /> View changes
-              </DropdownMenuItem>
-            )}
-            {!hideTitle && onOpenPreview && canOpenPreview && (
-              <DropdownMenuItem onSelect={onOpenPreview}>
-                <Play aria-hidden="true" /> Open preview
-              </DropdownMenuItem>
-            )}
-            {!hideTitle && isArchived && onRestore && (
-              <DropdownMenuItem onSelect={onRestore}>
-                <IconTextUndo aria-hidden="true" /> Restore
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {!hideTitle && historyChatId && (
-          <MobileRunHistory
-            key={historyChatId}
-            chatId={historyChatId}
-            projectId={projectId}
-            taskId={taskId}
-            onNavigate={onNavigate}
-            open={historyOpen}
-            onOpenChange={setHistoryOpen}
-            trigger={menuTrigger}
-          />
-        )}
-      </div>
+              <DiffIcon aria-hidden="true" /> View changes
+            </DropdownMenuItem>
+          )}
+          {!hideTitle && onOpenPreview && canOpenPreview && (
+            <DropdownMenuItem onSelect={onOpenPreview}>
+              <Play aria-hidden="true" /> Open preview
+            </DropdownMenuItem>
+          )}
+          {!hideTitle && isArchived && onRestore && (
+            <DropdownMenuItem onSelect={onRestore}>
+              <IconTextUndo aria-hidden="true" /> Restore
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {!hideTitle && historyChatId && (
+        <MobileRunHistory
+          key={historyChatId}
+          chatId={historyChatId}
+          projectId={projectId}
+          taskId={taskId}
+          onNavigate={onNavigate}
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          trigger={menuTrigger}
+        />
+      )}
     </div>
   )
 }

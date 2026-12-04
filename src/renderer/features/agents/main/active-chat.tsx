@@ -269,7 +269,7 @@ import { useDictationSession } from "../voice/dictation-session"
 import { AgentsHeaderControls } from "../ui/agents-header-controls"
 import { ChatTitleEditor } from "../ui/chat-title-editor"
 import { getHarnessChipMeta } from "../constants"
-import { MobileChatHeader } from "../ui/mobile-chat-header"
+import { MobileChatHeader, MobileChatHeaderActions } from "../ui/mobile-chat-header"
 import { QuickCommentInput } from "../ui/quick-comment-input"
 import { SubChatSelector } from "../ui/sub-chat-selector"
 import { SubChatStatusCard } from "../ui/sub-chat-status-card"
@@ -1868,7 +1868,7 @@ const ChatViewInner = memo(function ChatViewInner({
   headerActions?: React.ReactNode
   mobileHeader?: {
     target: HTMLDivElement
-    props: React.ComponentProps<typeof MobileChatHeader>
+    props: React.ComponentProps<typeof MobileChatHeaderActions>
   }
 }) {
   const subChatStore = useAgentSubChatStoreApi()
@@ -5377,12 +5377,12 @@ const ChatViewInner = memo(function ChatViewInner({
             {/* Chat search bar */}
             <ChatSearchBar messages={messages} topOffset={searchBarTopOffset} />
 
-            {/* Keep the narrow header above the panels and inside their controls context. */}
+            {/* Keep the narrow actions in the panels' controls context. */}
             {isMobile &&
               isActive &&
               mobileHeader &&
               createPortal(
-                <MobileChatHeader
+                <MobileChatHeaderActions
                   {...mobileHeader.props}
                   pinnedAction={<ChatWorkersTrigger />}
                   menuActions={(trigger) => (
@@ -8679,7 +8679,6 @@ Make sure to preserve all functionality from both branches when resolving confli
             projectId: agentChat?.projectId,
             taskId: agentChat?.taskId,
             onNavigate: setSelectedChatId,
-            onBackToChats,
             onCopy: handleCopyFullChat,
             onOpenPreview,
             canOpenPreview,
@@ -8889,10 +8888,21 @@ Make sure to preserve all functionality from both branches when resolving confli
               {/* SubChatSelector header - absolute when sidebar open (desktop only), regular div otherwise */}
               {isMobileFullscreen ? (
                 <div
-                  ref={setMobileHeaderTarget}
                   data-chat-title
-                  className={`relative z-20 shrink-0 empty:hidden ${CHAT_LAYOUT.headerPaddingSidebarClosed}`}
-                />
+                  className={`relative z-20 shrink-0 ${CHAT_LAYOUT.headerPaddingSidebarClosed}`}
+                >
+                  <MobileChatHeader
+                    onBackToChats={onBackToChats}
+                    fallbackName={
+                      canonicalConversationId
+                        ? agentSubChatMetadata.find(({ id }) => id === canonicalConversationId)
+                            ?.name
+                        : agentChat?.name
+                    }
+                  >
+                    <div ref={setMobileHeaderTarget} className="contents" />
+                  </MobileChatHeader>
+                </div>
               ) : (
                 !shouldHideChatHeader && (
                   <div
