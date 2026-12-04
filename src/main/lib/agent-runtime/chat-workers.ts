@@ -259,6 +259,19 @@ export function listChildWorkers(
 }
 
 function latestChildReply(db: Database.Database, chatId: string, runId: string | null) {
+  if (runId) {
+    const reply = db
+      .prepare(
+        `SELECT json_extract(payload_json, '$.text') AS text FROM agent_activity_events
+         WHERE run_id = ? AND chat_id = ? AND kind = 'agent-text' AND phase = 'completed'
+           AND section_boundary IS NOT 'commentary' AND redaction_state = 'none'
+           AND privacy_class IN ('public', 'sensitive') AND json_valid(payload_json)
+           AND trim(json_extract(payload_json, '$.text')) != ''
+         ORDER BY storage_id DESC LIMIT 1`,
+      )
+      .get(runId, chatId) as { text: string } | undefined
+    if (reply) return reply.text.trim().slice(0, 500)
+  }
   const row = db
     .prepare(
       `SELECT json_extract(part.value, '$.text') AS text

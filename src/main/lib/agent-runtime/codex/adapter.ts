@@ -539,7 +539,9 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
               ).thread,
             )
             if (!isChildThread(thread, state.threadId, id)) continue
-            const reply = workerTurnItems(thread).findLast((item) => item.type === "agentMessage")
+            const reply = workerTurnItems(thread).findLast(
+              (item) => item.type === "agentMessage" && item.phase !== "commentary",
+            )
             event.payload.message = string(reply?.text) ?? event.payload.message
           } catch {
             // A child can be unavailable until Codex has started its first turn.
