@@ -714,7 +714,7 @@ function WhisperModelStatus({
         ? `Downloading ${modelLabel}… ${status.percent}%`
         : status?.status === "error"
           ? `Download failed: ${status.message}`
-          : `${modelLabel} not downloaded yet${modelSize ? ` (~${modelSize} MB)` : ""}.`
+          : `${modelLabel} not downloaded yet${modelSize ? ` (about ${modelSize} MB)` : ""}.`
 
   return (
     <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">

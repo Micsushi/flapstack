@@ -7343,6 +7343,37 @@ function AgentsSidebarInner({
     })
   }
 
+  const footerActions = (
+    <>
+      <Tooltip delayDuration={500}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            data-tour="settings"
+            aria-label="Settings"
+            onClick={() => {
+              setSettingsActiveTab("preferences")
+              setSettingsDialogOpen(true)
+            }}
+            className="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70"
+          >
+            <SettingsIcon className="h-4 w-4" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>
+          Settings
+          {settingsHotkey && (
+            <>
+              {" "}
+              <Kbd>{settingsHotkey}</Kbd>
+            </>
+          )}
+        </TooltipContent>
+      </Tooltip>
+      <HelpSection isMobile={isMobileFullscreen} />
+    </>
+  )
+
   // Mobile fullscreen mode - render without ResizableSidebar wrapper
   const sidebarContent = (
     <div
@@ -8437,7 +8468,6 @@ function AgentsSidebarInner({
       </div>
 
       {/* Footer - Multi-select toolbar or normal footer */}
-      <div aria-hidden="true" className="h-0.5 w-full flex-shrink-0 bg-border/70" />
       <AnimatePresence mode="wait">
         {isMultiSelectMode ? (
           <motion.div
@@ -8449,7 +8479,7 @@ function AgentsSidebarInner({
             onAnimationComplete={() => {
               hasFooterAnimated.current = true
             }}
-            className="p-2 flex flex-col gap-2"
+            className="flex shrink-0 flex-col gap-2 border-t-2 border-border/70 p-2"
           >
             {/* Selection info */}
             <div className="flex items-center justify-between px-1">
@@ -8486,47 +8516,15 @@ function AgentsSidebarInner({
             onAnimationComplete={() => {
               hasFooterAnimated.current = true
             }}
-            className="p-2 pt-2"
+            className="shrink-0"
           >
-            {featureVisibility.isVisible("usage") && (
-              <SidebarUsage
-                onOpenSettings={() => {
-                  setSettingsActiveTab("usage")
-                  setSettingsDialogOpen(true)
-                }}
-              />
+            {featureVisibility.isVisible("usage") ? (
+              <SidebarUsage>{footerActions}</SidebarUsage>
+            ) : (
+              <div className="flex items-center gap-1 border-t-2 border-border/70 p-2">
+                {footerActions}
+              </div>
             )}
-            <div className="flex items-center gap-1">
-              {/* Settings Button */}
-              <Tooltip delayDuration={500}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    data-tour="settings"
-                    aria-label="Settings"
-                    onClick={() => {
-                      setSettingsActiveTab("preferences")
-                      setSettingsDialogOpen(true)
-                    }}
-                    className="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70"
-                  >
-                    <SettingsIcon className="h-4 w-4" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  Settings
-                  {settingsHotkey && (
-                    <>
-                      {" "}
-                      <Kbd>{settingsHotkey}</Kbd>
-                    </>
-                  )}
-                </TooltipContent>
-              </Tooltip>
-
-              {/* Help Button - isolated component to prevent sidebar re-renders */}
-              <HelpSection isMobile={isMobileFullscreen} />
-            </div>
           </motion.div>
         )}
       </AnimatePresence>

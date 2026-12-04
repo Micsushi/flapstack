@@ -42,6 +42,17 @@ export type RemainingQuotaWindow = {
 
 export type RemainingQuota = { effective: RemainingQuotaWindow; windows: RemainingQuotaWindow[] }
 
+export function quotaSeverity(
+  percentLeft: number | null,
+  dollars?: number | null,
+): RemainingQuotaWindow["severity"] {
+  if (percentLeft != null) {
+    return percentLeft <= 20 ? "critical" : percentLeft <= 40 ? "warning" : "healthy"
+  }
+  if (dollars == null) return "neutral"
+  return dollars <= 1 ? "critical" : dollars <= 5 ? "warning" : "neutral"
+}
+
 export function useRemainingQuota(enabled: boolean) {
   const options = { enabled, staleTime: 30_000, refetchInterval: 60_000 }
   const samples = trpc.usage.listCurrentSamples.useQuery(
@@ -162,13 +173,6 @@ export function selectRemainingQuota(
           ? null
           : Math.max(0, Math.min(100, 100 - percentUsed))
     const roundedPercentLeft = percentLeft == null ? null : Math.round(percentLeft * 10) / 10
-    const severity = (roundedPercentLeft != null ? roundedPercentLeft <= 20 : dollars! <= 1)
-      ? "critical"
-      : (roundedPercentLeft != null ? roundedPercentLeft <= 40 : dollars! <= 5)
-        ? "warning"
-        : roundedPercentLeft != null
-          ? "healthy"
-          : "neutral"
     windows.set(key || "credits", {
       key: key || "credits",
       displayValue: dollars == null ? roundedPercentLeft + "%" : "$" + dollars.toFixed(2),
@@ -179,7 +183,7 @@ export function selectRemainingQuota(
       stale:
         now - +row.capturedAt >= Math.max(30_000, cadence * 2_000) ||
         Boolean(state?.lastErrorAt && +state.lastErrorAt > +row.capturedAt),
-      severity,
+      severity: quotaSeverity(roundedPercentLeft, dollars),
       percentLeft,
     })
   }

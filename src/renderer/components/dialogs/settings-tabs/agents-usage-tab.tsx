@@ -2031,7 +2031,7 @@ export function AgentsUsageTab() {
                           {s.costUsd != null
                             ? `$${s.costUsd.toFixed(4)}`
                             : s.costUsdEstimated != null
-                              ? `~$${s.costUsdEstimated.toFixed(4)}`
+                              ? `$${s.costUsdEstimated.toFixed(4)}`
                               : "-"}
                         </td>
                         <td className="p-2">{s.costQuality}</td>
@@ -2100,7 +2100,7 @@ export function AgentsUsageTab() {
                           {cycle.totalCostUsd != null
                             ? `$${cycle.totalCostUsd.toFixed(4)}`
                             : cycle.totalCostUsdEstimated != null
-                              ? `~$${cycle.totalCostUsdEstimated.toFixed(4)}`
+                              ? `$${cycle.totalCostUsdEstimated.toFixed(4)}`
                               : "-"}
                         </td>
                         <td className="p-2">{cycle.totalTokens?.toLocaleString() ?? "-"}</td>

@@ -11,6 +11,7 @@ import { and, count, gte, inArray, ne } from "drizzle-orm"
 import { publicProcedure, router } from "../index"
 import { agentRuns, getDatabase, getDatabasePath } from "../../db"
 import { AGENT_HARNESSES } from "../../../../shared/harness-types"
+import { antigravitySubscriptionQuota } from "../../agent-runtime/antigravity/quota"
 import { microsToUsd } from "../../usage/source-tags"
 import { UsageEngine } from "../../usage/engine"
 import { runManualRefresh } from "../../usage/catch-up"
@@ -390,6 +391,8 @@ export const usageRouter = router({
         totalCostUsdEstimated: microsToUsd(row.totalCostUsdEstimated),
       }))
     }),
+
+  antigravitySubscriptionQuota: publicProcedure.query(() => antigravitySubscriptionQuota()),
 
   // ---- Provider states + samples (DB-first reads) ----
   sidebarRunCounts: publicProcedure.query(() =>

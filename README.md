@@ -73,8 +73,9 @@ run. **Allow for this session** remembers the same configuration for this chat
 until Flapstack closes. Local commands and supported HTTP servers are available.
 Flapstack skips disabled servers and reports settings that ACP cannot preserve.
 
-Antigravity remaining quota is unavailable in Flapstack. Use the interactive
-`/usage` panel in Antigravity CLI to see its model-group limits.
+With an Antigravity CLI version that supports `agy usage`, Flapstack shows the
+Gemini subscription quota in the sidebar. Use the interactive `/usage` panel in
+Antigravity CLI to see all account model groups.
 
 ## Product Direction
 
@@ -161,9 +162,14 @@ Usage tracking (reuses onWatch):
 - Provider quota/spend polling for Anthropic, Codex, Cursor, OpenRouter, and
   NanoGPT.
 - Historical usage in SQLite with threshold alerts before throttling or budget.
-- Expand **Usage** above Settings in the sidebar for quota and reset times.
-  Choose which providers to show. When quota is unavailable, the sidebar
-  shows this device’s Flapstack runs over the last seven days.
+- Provider quota and reset details appear above the sidebar footer at startup.
+  Five-hour and weekly limits appear left to right when the provider supplies
+  both. Hover over or focus a provider row to see its limits and reset
+  countdowns together.
+  Click the **Usage** icon at the far right to hide or show the panel. Use the
+  **Customize usage providers** button beside it to choose which providers appear.
+  When quota is unavailable, the panel shows seven-day Flapstack run counts for
+  other providers and points to the CLI for Antigravity.
 - Exact usage/cost where providers return it; marked estimates from token counts
   and model pricing when exact billing data is absent.
 

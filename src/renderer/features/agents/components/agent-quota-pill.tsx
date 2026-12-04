@@ -57,18 +57,29 @@ export function QuotaWindowList({
             <QuotaValue window={window} showLeft />
           </div>
           {showBars && window.percentLeft != null && <QuotaBar window={window} className="h-1" />}
-          {window.resetAt && (
-            <time
-              dateTime={window.resetAt.toISOString()}
-              title={window.resetAt.toLocaleString(undefined, { timeZoneName: "short" })}
-              className="block text-[11px] text-muted-foreground"
-            >
-              Resets in {formatReset(+window.resetAt - Date.now())}
-            </time>
-          )}
+          {window.resetAt && <QuotaResetTime resetAt={window.resetAt} />}
         </li>
       ))}
     </ul>
+  )
+}
+
+export function QuotaResetTime({ resetAt, compact = false }: { resetAt: Date; compact?: boolean }) {
+  const countdown = formatReset(+resetAt - Date.now())
+  const label = "Resets in " + countdown
+  return (
+    <time
+      dateTime={resetAt.toISOString()}
+      title={compact ? undefined : resetAt.toLocaleString(undefined, { timeZoneName: "short" })}
+      aria-label={compact ? label : undefined}
+      className={cn(
+        compact
+          ? "whitespace-nowrap tabular-nums text-foreground/65"
+          : "block text-[11px] text-muted-foreground",
+      )}
+    >
+      {compact ? countdown : label}
+    </time>
   )
 }
 
@@ -89,12 +100,17 @@ function QuotaBar({ window, className }: { window: RemainingQuotaWindow; classNa
 export function QuotaValue({
   window,
   showLeft = false,
+  showPercentage = false,
+  showStaleTooltip = true,
 }: {
-  window: RemainingQuotaWindow
+  window: Pick<RemainingQuotaWindow, "displayValue" | "percentLeft" | "severity" | "stale">
   showLeft?: boolean
+  showPercentage?: boolean
+  showStaleTooltip?: boolean
 }) {
   return (
     <span
+      title={showStaleTooltip && window.stale ? "Last known quota" : undefined}
       className={cn(
         "inline-flex shrink-0 items-center justify-end gap-1 font-semibold tabular-nums",
         valueColor[window.severity],
@@ -107,8 +123,9 @@ export function QuotaValue({
         </>
       )}
       <span>
-        {window.stale && "~"}
-        {window.displayValue}
+        {showPercentage && window.percentLeft != null
+          ? window.percentLeft + "%"
+          : window.displayValue}
         {showLeft && " left"}
       </span>
     </span>
