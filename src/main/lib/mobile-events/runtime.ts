@@ -18,7 +18,10 @@ import { MobileEventService } from "./service"
 import { MobileSnapshotProjector } from "./projector"
 import { openAppDatabase } from "../db/access"
 import { readMobileConversation } from "../mobile-actions/conversation"
+import { readRemoteRunActivity } from "../mobile-actions/run-activity"
 import { readRemoteComposerCatalog } from "../mobile-actions/composer-catalog"
+import { mobileSteerTarget } from "../mobile-actions/service"
+import type { RuntimeCoordinatorRunState } from "../agent-runtime/launch-coordinator"
 
 export class MobileControlRuntime {
   readonly connections = new MobileDeviceConnectionRegistry()
@@ -36,6 +39,7 @@ export class MobileControlRuntime {
       now?: () => number
       databasePath?: string
       bridgeEnabled?: () => boolean
+      runState?: (runId: string) => RuntimeCoordinatorRunState | null
     } = {},
   ) {
     this.pairing = new MobilePairingService({
@@ -91,6 +95,14 @@ export class MobileControlRuntime {
       ...(options.databasePath
         ? {
             readComposerCatalog: () => readRemoteComposerCatalog(options.databasePath!),
+            readRunActivity: (input) => {
+              const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
+              try {
+                return sqlite.transaction(() => readRemoteRunActivity(sqlite, input))()
+              } finally {
+                sqlite.close()
+              }
+            },
             readConversation: (
               chatId: string,
               subChatId?: string,
@@ -99,7 +111,21 @@ export class MobileControlRuntime {
             ) => {
               const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
               try {
-                return readMobileConversation(sqlite, chatId, subChatId, before, undefined, desktop)
+                return readMobileConversation(
+                  sqlite,
+                  chatId,
+                  subChatId,
+                  before,
+                  undefined,
+                  desktop,
+                  (runId) => {
+                    const state = options.runState?.(runId)
+                    return {
+                      delivery: state === "running" || state === "paused" ? state : undefined,
+                      steer: Boolean(mobileSteerTarget(sqlite, runId)),
+                    }
+                  },
+                )
               } finally {
                 sqlite.close()
               }

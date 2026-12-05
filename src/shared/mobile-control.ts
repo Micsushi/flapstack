@@ -761,6 +761,12 @@ const targetOnlyAction = <T extends MobileActionId>(type: T) =>
 const steerRunActionSchema = z
   .object({ type: z.literal("run.steer"), message: boundedText(10_000) })
   .strict()
+export const remoteRunAction = z.discriminatedUnion("type", [
+  steerRunActionSchema,
+  targetOnlyAction("run.pause"),
+  targetOnlyAction("run.resume"),
+  targetOnlyAction("run.cancel"),
+])
 
 export const remoteChatAction = z.discriminatedUnion("type", [
   z
@@ -795,10 +801,7 @@ export const remoteChatAction = z.discriminatedUnion("type", [
 export const mobileCommandActionSchema = z.discriminatedUnion("type", [
   ...remoteChatAction.options,
   clarificationAnswerActionSchema,
-  steerRunActionSchema,
-  targetOnlyAction("run.pause"),
-  targetOnlyAction("run.resume"),
-  targetOnlyAction("run.cancel"),
+  ...remoteRunAction.options,
   targetOnlyAction("orchestration.pause"),
   targetOnlyAction("orchestration.resume"),
   targetOnlyAction("orchestration.cancel"),

@@ -1,10 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { keepPreviousData } from "@tanstack/react-query"
 import type { inferRouterOutputs } from "@trpc/server"
 import type { AppRouter } from "../../../../main/lib/trpc/routers"
 import { atom, useAtom, useSetAtom } from "jotai"
-import { ArrowLeft, Paperclip, UsersRound, X } from "lucide-react"
+import { ArrowLeft, MessageCircleQuestion, Paperclip, UsersRound, X } from "lucide-react"
+import type { z } from "zod"
 import { toast } from "sonner"
 import { Button } from "../../../components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "../../../components/ui/dialog"
+import { Input } from "../../../components/ui/input"
+import { Textarea } from "../../../components/ui/textarea"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,10 +43,17 @@ import { agentsSettingsDialogActiveTabAtom, agentsSettingsDialogOpenAtom } from 
 import { ChatTranscriptMessages } from "./chat-transcript-messages"
 import { RemoteModelControls, type RemoteModelChoice } from "./remote-model-controls"
 import { syncMessagesWithStatusAtom, type Message } from "../stores/message-store"
+import { useStreamingStatusStore } from "../stores/streaming-status-store"
 import type { AgentsMentionsEditorHandle } from "../mentions/agents-mentions-editor"
-import type { RemoteComposerCatalog } from "../../../../shared/mobile-control"
+import type { RemoteComposerCatalog, remoteRunAction } from "../../../../shared/mobile-control"
+import {
+  remoteRunActivityPageSize,
+  type RemoteRunActivityStep,
+} from "../../../../shared/remote-run-activity"
 import { REASONING_EFFORTS, type ReasoningEffort } from "../../../../shared/model-catalog"
 import { isAgentHarness } from "../../../../shared/harness-types"
+import { SideQuestionPanel } from "./side-question-panel"
+import { isUntitledChatName } from "../../../../shared/chat-title"
 
 export type RemoteTarget = {
   hostKey: string
@@ -59,6 +77,14 @@ const remoteSubmissionAtom = atom<{
 } | null>(null)
 
 type RemoteState = inferRouterOutputs<AppRouter>["mobileClient"]["status"]
+type RemotePage = inferRouterOutputs<AppRouter>["mobileClient"]["conversation"]
+type RunAction = z.infer<typeof remoteRunAction>
+const runActionLabel = {
+  "run.steer": "Steer",
+  "run.pause": "Pause delivery",
+  "run.resume": "Resume delivery",
+  "run.cancel": "Cancel run",
+} satisfies Record<RunAction["type"], string>
 
 export function useRemoteComputer(
   enabled = true,
@@ -102,6 +128,8 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
   const [before, setBefore] = useState<number>()
   const [choice, setChoice] = useState<RemoteModelChoice>()
   const [showWorkers, setShowWorkers] = useState(false)
+  const [showSideQuestion, setShowSideQuestion] = useState(false)
+  const sideTrigger = useRef<HTMLButtonElement>(null)
   const [selectedWorker, setSelectedWorker] = useState<string>()
   const editor = useRef<AgentsMentionsEditorHandle>(null)
   const syncMessages = useSetAtom(syncMessagesWithStatusAtom)
@@ -166,11 +194,23 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
           : defaultModel?.efforts[0],
   }
   const transcriptId = "remote-" + encodeURIComponent(key)
+  const streaming = before == null && selected?.status === "running"
+  const activeRunId = selected?.activeRun?.id
+  const projectedRun = snapshot?.items.find(
+    (item) => item.kind === "run" && item.id === activeRunId,
+  )
+  const startedAt = projectedRun?.kind === "run" ? projectedRun.startedAt : undefined
   const transcript = useMemo<Message[]>(
     () =>
       (selected?.messages ?? []).map((item) => ({
         id: item.id,
         role: item.role,
+        metadata:
+          item.durationMs !== undefined
+            ? { durationMs: item.durationMs, remoteDuration: true }
+            : activeRunId && item.runId === activeRunId && startedAt !== undefined
+              ? { startedAt }
+              : undefined,
         parts: [
           ...(item.tools ?? []).map((tool, index) => ({
             type: tool.command ? "tool-Bash" : "tool-RemoteActivity",
@@ -188,16 +228,21 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
           ...(item.text ? [{ type: "text", text: item.text }] : []),
         ],
       })),
-    [selected],
+    [activeRunId, selected, startedAt],
   )
   useLayoutEffect(() => {
     syncMessages({
       subChatId: transcriptId,
-      status: selected?.status === "running" ? "streaming" : "ready",
+      status: streaming ? "streaming" : "ready",
       messages: transcript,
       updateGlobal: false,
     })
-  }, [selected?.status, syncMessages, transcript, transcriptId])
+  }, [streaming, syncMessages, transcript, transcriptId])
+  useLayoutEffect(() => {
+    const status = useStreamingStatusStore.getState()
+    if (streaming) status.setStatus(transcriptId, "streaming")
+    return () => status.clearStatus(transcriptId)
+  }, [streaming, transcriptId])
   useEffect(() => {
     setMonitoring(
       Boolean(submission || selected?.status === "running" || selected?.status === "pending"),
@@ -216,8 +261,12 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
     setSettingsTab("voice")
     setSettingsOpen(true)
   })
+  const conversationName = selected?.conversations.find(
+    (item) => item.id === selected.subChatId,
+  )?.name
   const title =
-    selected?.conversations.find((item) => item.id === selected.subChatId)?.name ??
+    (isUntitledChatName(conversationName) ? undefined : conversationName) ??
+    selected?.name ??
     (resource && "name" in resource ? resource.name : target.chat) ??
     target.project
   const provider = getHarnessChipMeta(selection.harness)
@@ -275,6 +324,7 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
     Boolean(host && state?.pending) ||
     send.isPending ||
     (submission?.hostKey === target.hostKey && !isOwnReceipt)
+  const sideOpen = showSideQuestion && Boolean(selected)
   const deliveryError =
     isOwnReceipt &&
     receipt?.status !== "completed" &&
@@ -333,11 +383,11 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
   const runningWorkers = workers.filter(({ state }) => isWorkerRunning(state)).length
   return (
     <section
-      className="flex h-full min-h-0 min-w-0 flex-1 bg-background @container/chatpanels"
+      className="relative flex h-full min-h-0 min-w-0 flex-1 bg-background @container/chatpanels"
       aria-label="Remote chat"
     >
       <div
-        className={`${showWorkers ? "hidden @[48rem]/chatpanels:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}
+        className={`${showWorkers || sideOpen ? "hidden @[48rem]/chatpanels:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}
       >
         <header className="shrink-0 border-b-2 border-border bg-background/95 py-1.5">
           <div className="flex min-w-0 items-center">
@@ -371,7 +421,10 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
                       type="button"
                       className="gap-1.5"
                       aria-expanded={showWorkers}
-                      onClick={() => setShowWorkers((open) => !open)}
+                      onClick={() => {
+                        setShowSideQuestion(false)
+                        setShowWorkers((open) => !open)
+                      }}
                     >
                       <UsersRound className="size-4" aria-hidden="true" />
                       Workers{runningWorkers > 0 && ` · ${runningWorkers} running`}
@@ -382,9 +435,26 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
             </div>
           </div>
           <div className="flex min-w-0 items-center gap-2 px-5">
-            <span role="status" className="truncate text-xs text-muted-foreground">
+            <span role="status" className="mr-auto truncate text-xs text-muted-foreground">
               {target.host} · {connection}
             </span>
+            {selected && (
+              <Button
+                ref={sideTrigger}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="shrink-0 gap-1.5"
+                aria-expanded={sideOpen}
+                onClick={() => {
+                  setShowWorkers(false)
+                  setShowSideQuestion((open) => !open)
+                }}
+              >
+                <MessageCircleQuestion className="size-4" aria-hidden="true" />
+                Side question
+              </Button>
+            )}
             {connection === "Offline" && host?.lastGrantId && (
               <Button
                 type="button"
@@ -489,6 +559,18 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
           </div>
         </div>
         <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pb-3">
+          <RemoteRunControls
+            page={selected}
+            snapshot={snapshot}
+            connectionId={connectionId}
+            conversationKey={key}
+            host={target.host}
+            title={title}
+            waiting={waiting}
+            pendingCommand={host ? state?.pending : undefined}
+            receipt={receipt}
+            focusComposer={() => editor.current?.focus()}
+          />
           {(send.error || deliveryError || retry.error) && (
             <p role="alert" className="px-1 pb-2 text-sm text-destructive">
               {send.error?.message ?? deliveryError ?? retry.error?.message}
@@ -508,7 +590,11 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
                   key={key}
                   ref={editor}
                   initialValue={message}
-                  placeholder="Message…"
+                  placeholder={
+                    selected?.status === "running" || selected?.status === "pending"
+                      ? "Add to the queue"
+                      : "Plan or ask a question"
+                  }
                   onTrigger={() => {}}
                   onCloseTrigger={() => {}}
                   onSubmit={() => void submit()}
@@ -597,6 +683,28 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
           )}
         </div>
       </div>
+      {sideOpen && selected && (
+        <SideQuestionPanel
+          key={JSON.stringify([connectionId, selected.subChatId])}
+          subChatId={selected.subChatId}
+          messages={[]}
+          onClose={() => {
+            setShowSideQuestion(false)
+            requestAnimationFrame(() => sideTrigger.current?.focus())
+          }}
+          remote={{
+            draftKey: JSON.stringify([target.hostKey, selected.chatId, selected.subChatId]),
+            connectionId,
+            chatId: selected.chatId,
+            canWrite: snapshot?.capabilities?.includes("chat.send") ?? false,
+            onPromote:
+              snapshot?.capabilities?.includes("chat.create") &&
+              snapshot.items.some((item) => item.kind === "project" && item.id === target.projectId)
+                ? (chatId) => setTarget({ ...target, chatId, chat: undefined })
+                : undefined,
+          }}
+        />
+      )}
       {showWorkers && (
         <aside
           aria-label="Workers"
@@ -632,7 +740,7 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
             {worker ? (
               <>
                 <p className="truncate text-sm font-medium">{worker.label}</p>
-                {worker.result && <ChatMarkdownRenderer content={worker.result} />}
+                {worker.result && <ChatMarkdownRenderer content={worker.result} wrapInlineCode />}
                 {worker.progress && isWorkerRunning(worker.state) && (
                   <p role="status" className="text-sm text-muted-foreground">
                     {worker.progress}
@@ -647,5 +755,431 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
         </aside>
       )}
     </section>
+  )
+}
+
+function RemoteRunControls({
+  page,
+  snapshot,
+  connectionId,
+  conversationKey,
+  host,
+  title,
+  waiting,
+  pendingCommand,
+  receipt,
+  focusComposer,
+}: {
+  page?: RemotePage
+  snapshot?: RemoteState["snapshot"]
+  connectionId: string
+  conversationKey: string
+  host: string
+  title: string
+  waiting: boolean
+  pendingCommand?: RemoteState["pending"]
+  receipt?: RemoteState["receipt"]
+  focusComposer: () => void
+}) {
+  const utils = trpc.useUtils()
+  const update = trpc.mobileClient.run.useMutation()
+  const controls = useRef<HTMLButtonElement>(null)
+  const activityHeading = useRef<HTMLHeadingElement>(null)
+  const [confirm, setConfirm] = useState<{
+    action: RunAction["type"]
+    runId: string
+    version: number
+    connectionId: string
+  }>()
+  const [input, setInput] = useState("")
+  const [submission, setSubmission] = useState<{
+    id: string
+    key: string
+    action: RunAction["type"]
+    status?: NonNullable<RemoteState["receipt"]>["status"]
+  }>()
+  const [openActivity, setOpenActivity] = useState<{ runId: string; key: string }>()
+  const active = page?.activeRun
+  const run = snapshot?.items.find(
+    (item) =>
+      item.kind === "run" &&
+      item.status === "running" &&
+      item.id === active?.id &&
+      item.chatId === page?.chatId,
+  )
+  const available = (Object.keys(runActionLabel) as RunAction["type"][]).filter(
+    (action) =>
+      run &&
+      snapshot?.capabilities?.includes(action) &&
+      (action === "run.cancel" ||
+        (action === "run.steer" && active?.steer) ||
+        (action === "run.pause" && active?.delivery === "running") ||
+        (action === "run.resume" && active?.delivery === "paused")),
+  )
+  const ownSubmission = submission?.key === conversationKey ? submission : undefined
+  const receiptStatus =
+    ownSubmission && receipt?.commandId === ownSubmission.id ? receipt.status : undefined
+  const pending = Boolean(ownSubmission && pendingCommand?.commandId === ownSubmission.id)
+  const result =
+    receiptStatus ?? ownSubmission?.status ?? (ownSubmission && !pending ? "unknown" : undefined)
+  const activityKey = JSON.stringify([connectionId, page?.chatId, page?.subChatId])
+  const activityOpen = Boolean(page && openActivity?.key === activityKey)
+  const activityRunId = activityOpen
+    ? openActivity?.runId
+    : (active?.id ??
+      (page?.pageBefore == null ? page?.latestRunId : undefined) ??
+      page?.messages.findLast((message) => message.runId)?.runId)
+  const action = confirm?.action
+  const value = input.trim()
+  const canConfirm = Boolean(
+    confirm &&
+    action &&
+    confirm.connectionId === connectionId &&
+    confirm.runId === run?.id &&
+    confirm.version === run?.version &&
+    available.includes(action) &&
+    !waiting &&
+    !update.isPending &&
+    !pending &&
+    (action !== "run.steer" || value) &&
+    (action !== "run.cancel" || value.length >= 8),
+  )
+  useEffect(() => {
+    if (!receiptStatus) return
+    setSubmission((entry) =>
+      entry && entry.id === receipt?.commandId && entry.status !== receiptStatus
+        ? { ...entry, status: receiptStatus }
+        : entry,
+    )
+    void utils.mobileClient.conversation.invalidate()
+  }, [receipt?.commandId, receiptStatus, utils])
+  useEffect(() => {
+    if (result !== "completed" || !ownSubmission) return
+    const timeout = window.setTimeout(() => {
+      setSubmission((entry) => (entry?.id === ownSubmission.id ? undefined : entry))
+    }, 5_000)
+    return () => window.clearTimeout(timeout)
+  }, [ownSubmission, result])
+  const submit = async () => {
+    if (!canConfirm || !run || !snapshot || !page || !action) return
+    try {
+      const state = await update.mutateAsync({
+        connectionId,
+        scopeVersion: snapshot.scopeVersion,
+        chatId: page.chatId,
+        targetId: run.id,
+        targetVersion: run.version,
+        confirmed: true,
+        action: action === "run.steer" ? { type: action, message: value } : { type: action },
+        stepUpToken: action === "run.cancel" ? value : undefined,
+      })
+      if (state.pending) {
+        utils.mobileClient.status.setData(undefined, state)
+        setSubmission({ id: state.pending.commandId, key: conversationKey, action })
+        setConfirm(undefined)
+        setInput("")
+      }
+      void utils.mobileClient.status.invalidate()
+    } catch {
+      // Keep the form available for an error reported before submission.
+    }
+  }
+  const status = pending
+    ? "Waiting for the host…"
+    : result === "completed"
+      ? ownSubmission?.action === "run.cancel"
+        ? "Run cancelled"
+        : ownSubmission?.action === "run.pause"
+          ? "Delivery paused"
+          : ownSubmission?.action === "run.resume"
+            ? "Delivery resumed"
+            : "Steer sent"
+      : result === "unknown"
+        ? "Delivery unknown. Check the host before trying again."
+        : result === "denied"
+          ? "The host denied this run action."
+          : result === "stale"
+            ? "The run changed. Review its current state."
+            : result
+              ? "The host could not complete the run action."
+              : null
+  return (
+    <>
+      {(page?.status === "running" ||
+        page?.status === "pending" ||
+        activityRunId ||
+        available.length > 0 ||
+        status) && (
+        <div className="flex flex-wrap items-center justify-end gap-x-2 px-1 pb-2 text-xs text-muted-foreground">
+          <span role="status" className="mr-auto empty:hidden">
+            {status ??
+              (active?.delivery === "paused"
+                ? "Delivery paused"
+                : page?.status === "running"
+                  ? "Working…"
+                  : page?.status === "pending"
+                    ? "Queued on host"
+                    : null)}
+          </span>
+          {page && activityRunId && (
+            <Dialog
+              open={activityOpen}
+              onOpenChange={(open) =>
+                setOpenActivity(open ? { runId: activityRunId, key: activityKey } : undefined)
+              }
+            >
+              <DialogTrigger asChild>
+                <Button type="button" variant="ghost" size="sm">
+                  Run activity
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="flex flex-col">
+                <DialogTitle ref={activityHeading} tabIndex={-1} className="pr-5">
+                  Run activity
+                </DialogTitle>
+                <DialogDescription className="[overflow-wrap:anywhere]">
+                  {host} · {title}
+                </DialogDescription>
+                {activityOpen &&
+                  (page.latestRunId === undefined ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      Update Flapstack on the host to load run activity.
+                    </p>
+                  ) : (
+                    <RemoteRunActivity
+                      key={JSON.stringify([activityKey, activityRunId])}
+                      connectionId={connectionId}
+                      chatId={page.chatId}
+                      subChatId={page.subChatId}
+                      runId={activityRunId}
+                      focusHeading={() => activityHeading.current?.focus()}
+                    />
+                  ))}
+              </DialogContent>
+            </Dialog>
+          )}
+          {run && available.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  ref={controls}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={waiting || pending}
+                >
+                  Run controls
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top">
+                {available.map((action) => (
+                  <DropdownMenuItem
+                    key={action}
+                    onSelect={() => {
+                      setInput("")
+                      setSubmission(undefined)
+                      update.reset()
+                      setConfirm({ action, runId: run.id, version: run.version, connectionId })
+                    }}
+                  >
+                    {runActionLabel[action]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
+      <Dialog
+        open={Boolean(action)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirm(undefined)
+            setInput("")
+          }
+        }}
+      >
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (controls.current && !controls.current.disabled) controls.current.focus()
+            else focusComposer()
+          }}
+        >
+          {action && (
+            <>
+              <DialogTitle>{runActionLabel[action]}</DialogTitle>
+              <DialogDescription>
+                {host} · {title}
+                {action === "run.pause" &&
+                  " · The agent may keep working while delivery is paused."}
+              </DialogDescription>
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void submit()
+                }}
+              >
+                {action === "run.steer" && (
+                  <Textarea
+                    aria-label="Steering message"
+                    placeholder="Message for this run"
+                    maxLength={10_000}
+                    value={input}
+                    onChange={(event) => setInput(event.target.value)}
+                  />
+                )}
+                {action === "run.cancel" && (
+                  <label className="block space-y-1 text-sm">
+                    <span>One-time token from the host</span>
+                    <span className="block text-xs text-muted-foreground">
+                      On the host, open this chat and choose More chat actions → Approve remote
+                      cancel.
+                    </span>
+                    <Input
+                      type="password"
+                      autoComplete="off"
+                      maxLength={512}
+                      value={input}
+                      onChange={(event) => setInput(event.target.value)}
+                    />
+                  </label>
+                )}
+                {(update.error ||
+                  !run ||
+                  confirm?.runId !== run.id ||
+                  confirm.version !== run.version) && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {update.error?.message ?? "This run changed. Close and review the current run."}
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant={action === "run.cancel" ? "destructive" : "default"}
+                    disabled={!canConfirm}
+                  >
+                    {runActionLabel[action]}
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+const activityStateLabel = {
+  queued: "Queued",
+  running: "Running",
+  done: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  unknown: "Outcome unknown",
+} satisfies Record<RemoteRunActivityStep["state"], string>
+
+function RemoteRunActivity({
+  focusHeading,
+  ...target
+}: {
+  connectionId: string
+  chatId: string
+  subChatId: string
+  runId: string
+  focusHeading: () => void
+}) {
+  const [offset, setOffset] = useState(0)
+  const query = trpc.mobileClient.runActivity.useQuery(
+    { ...target, offset },
+    {
+      gcTime: 0,
+      placeholderData: keepPreviousData,
+      retry: false,
+      refetchInterval: (query) => (query.state.data?.live ? 2_500 : 15_000),
+    },
+  )
+  const page = query.isPlaceholderData || query.isError ? undefined : query.data
+  const hasMore = Boolean(page?.hasMore)
+  return (
+    <>
+      {query.isError ? (
+        <div className="flex items-center justify-between gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            Couldn’t load run activity.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-disabled={query.isFetching}
+            onClick={(event) => {
+              if (query.isFetching) return
+              const button = event.currentTarget
+              void query.refetch().then((result) => {
+                if (result.isSuccess && document.activeElement === button) focusHeading()
+              })
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : !page || !page.steps.length ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {!page
+            ? "Loading run activity…"
+            : offset
+              ? "No steps on this page."
+              : page.live
+                ? "No tool activity yet."
+                : "No tool activity shared for this run."}
+        </p>
+      ) : (
+        <ul
+          key={offset}
+          aria-label="Tool steps"
+          className="min-h-0 divide-y overflow-y-auto text-sm"
+        >
+          {page.steps.map((step, index) => (
+            <li key={offset + index} className="flex items-baseline justify-between gap-3 py-2">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{step.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {activityStateLabel[step.state]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(offset > 0 || query.data?.hasMore) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-disabled={!offset}
+            className="aria-disabled:opacity-50"
+            onClick={() => offset > 0 && setOffset(offset - remoteRunActivityPageSize)}
+          >
+            Earlier steps
+          </Button>
+          <span role="status" className="text-xs text-muted-foreground">
+            Page {offset / remoteRunActivityPageSize + 1}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-disabled={!hasMore}
+            className="aria-disabled:opacity-50"
+            onClick={() => hasMore && setOffset(offset + remoteRunActivityPageSize)}
+          >
+            Later steps
+          </Button>
+        </div>
+      )}
+    </>
   )
 }

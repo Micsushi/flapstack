@@ -82,7 +82,11 @@ export class RemoteTransport {
     this.agent = pinnedAgent(endpoint, fingerprint)
   }
   post(
-    path: "/mobile/v1/pair" | "/mobile/v1/challenge" | "/mobile/v1/authenticate",
+    path:
+      | "/mobile/v1/pair"
+      | "/mobile/v1/challenge"
+      | "/mobile/v1/authenticate"
+      | "/mobile/v1/side-questions",
     body: unknown,
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
@@ -99,14 +103,21 @@ export class RemoteTransport {
           let size = 0
           res.on("data", (chunk: Buffer) => {
             size += chunk.length
-            if (size > mobileControlLimits.snapshotBytes)
+            if (
+              size >
+              (path === "/mobile/v1/side-questions"
+                ? 1024 * 1024
+                : mobileControlLimits.snapshotBytes)
+            )
               res.destroy(new Error("Remote response exceeds limit."))
             else chunks.push(chunk)
           })
           res.on("error", reject)
           res.on("end", () => {
             try {
-              if (res.statusCode !== (path === "/mobile/v1/challenge" ? 200 : 201)) {
+              const expected =
+                path === "/mobile/v1/pair" || path === "/mobile/v1/authenticate" ? 201 : 200
+              if (res.statusCode !== expected) {
                 if (res.statusCode === 429 || (res.statusCode ?? 0) >= 500)
                   throw new Error(
                     "The remote host refused the request. Try again when it is available.",

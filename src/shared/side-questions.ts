@@ -33,18 +33,19 @@ export const askSideQuestionSchema = z
   )
 export type AskSideQuestion = z.infer<typeof askSideQuestionSchema>
 export type SideQuestionMessage = z.infer<typeof sideQuestionMessageSchema>
-export type SideQuestion = {
-  id: string
-  subChatId: string
-  threadId: string
-  question: string
-  quote?: string
-  answer: string
-  status: "running" | "completed" | "failed" | "cancelled"
-  error: string | null
-  provider: "codex" | "claude" | "ollama"
-  model: string | null
-  createdAt: number
-  updatedAt: number
-  promotedChatId: string | null
-}
+export const sideQuestionSchema = z.object({
+  id: z.string().uuid(),
+  subChatId: z.string(),
+  threadId: z.string().uuid(),
+  question: z.string(),
+  quote: z.string().optional(),
+  answer: z.string(),
+  status: z.enum(["running", "completed", "failed", "cancelled"]),
+  error: z.string().nullable(),
+  provider: z.enum(["codex", "claude", "ollama"]),
+  model: z.string().nullable(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  promotedChatId: z.string().nullable(),
+})
+export type SideQuestion = z.infer<typeof sideQuestionSchema>

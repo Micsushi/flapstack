@@ -40,6 +40,24 @@ connection state. Use **Retry** if the computer is offline. View-only grants
 permit reading. Manage pairing and workspace access under **Settings →
 Mobile companion**.
 
+Open **Side question** to ask about the selected
+conversation on the host. The answer stays in the side conversation.
+Workspace chat access is required to ask, stop, or retry a question.
+
+**Run activity** shows the selected run’s public tool steps in order. Use
+**Earlier steps** and **Later steps** to browse a longer run. Each step shows
+its tool label and outcome. Workspace chat access is enough to view activity.
+**Run controls** shows the actions available for the current run and grant.
+Pause and Resume control Flapstack's delivery of activity while the provider
+may continue working.
+
+On the host, open the running chat and choose **More chat actions → Approve
+remote cancel**. Select the paired device and choose **Create one-time token**.
+Enter the token in **Run controls → Cancel run** for the same chat on that
+device. The code authorizes one attempt for that device and run version within
+two minutes. Wait for the host receipt to confirm cancellation. If confirmation
+is missing, the outcome remains unknown until you check the host.
+
 Pairing fields remain fixed while the request is pending. A rejected request
 keeps the link and label so you can correct them; successful pairing clears the
 old host's grant field. Expired links require a fresh offer from the host.

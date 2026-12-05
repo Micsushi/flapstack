@@ -66,9 +66,10 @@ export function readMobileConversation(
   before?: number,
   messageId?: string,
   desktop = false,
+  runControls?: (runId: string) => { delivery?: "running" | "paused"; steer: boolean },
 ) {
   const conversations = database
-    .prepare("SELECT id, name FROM sub_chats WHERE chat_id = ? ORDER BY created_at, id")
+    .prepare("SELECT id, name FROM sub_chats WHERE chat_id = ? ORDER BY created_at, rowid")
     .all(chatId) as Array<{ id: string; name: string | null }>
   const selected = subChatId ?? conversations[0]?.id
   const row = database
@@ -91,6 +92,7 @@ export function readMobileConversation(
     reply?: MessageReply
     tools?: RemoteTool[]
     runId?: string
+    durationMs?: number
   }> = []
   const append = (
     id: string,
@@ -98,6 +100,7 @@ export function readMobileConversation(
     text: string,
     tools: RemoteTool[] = [],
     runId?: string,
+    durationMs?: number,
   ) => {
     const separator = text.indexOf("\n\n")
     let reference = separator >= 0 ? parseMessageReply(text.slice(0, separator)) : null
@@ -131,6 +134,7 @@ export function readMobileConversation(
         ...(offset === 0 && reply ? { reply } : {}),
         ...(offset === 0 && tools.length ? { tools: tools.slice(-20) } : {}),
         ...(offset === 0 && runId ? { runId } : {}),
+        ...(offset === 0 && durationMs !== undefined ? { durationMs } : {}),
       })
   }
   const parsed: unknown = JSON.parse(repairWorkerReplies(database, selected!, row.messages))
@@ -156,13 +160,29 @@ export function readMobileConversation(
         message.role === "assistant" && typeof message.metadata?.runId === "string"
           ? message.metadata.runId
           : undefined
-      append(String(message.id ?? messages.length), message.role, text, tools, runId)
+      const durationMs = message.metadata?.durationMs
+      append(
+        String(message.id ?? messages.length),
+        message.role,
+        text,
+        tools,
+        runId,
+        desktop &&
+          message.role === "assistant" &&
+          typeof durationMs === "number" &&
+          Number.isFinite(durationMs) &&
+          durationMs >= 0 &&
+          !message.metadata?.stoppedByUser &&
+          !["failure", "cancelled"].includes(message.metadata?.streamState)
+          ? durationMs
+          : undefined,
+      )
     }
   const runs = database
     .prepare(
-      "SELECT id, initial_prompt, prompt_message_id, status FROM agent_runs WHERE sub_chat_id = ? AND (status IN ('pending', 'running') OR prompt_message_id LIKE 'mcp-mobile-%') ORDER BY started_at, rowid",
+      "SELECT id, initial_prompt, prompt_message_id, status FROM agent_runs WHERE chat_id = ? AND sub_chat_id = ? AND (status IN ('pending', 'running') OR prompt_message_id LIKE 'mcp-mobile-%') ORDER BY started_at, rowid",
     )
-    .all(selected) as Array<{
+    .all(chatId, selected) as Array<{
     id: string
     initial_prompt: string
     prompt_message_id: string
@@ -171,9 +191,12 @@ export function readMobileConversation(
   for (const run of runs) {
     if (!Array.isArray(parsed) || !parsed.some((message) => message?.id === run.prompt_message_id))
       append(run.prompt_message_id, "user", run.initial_prompt)
-    if (run.status === "running") {
+    if (
+      run.status === "running" &&
+      (!desktop || !messages.some((message) => message.runId === run.id))
+    ) {
       const live = liveAssistant(database, run.id)
-      append(`live-${run.id}`, "assistant", live.text, live.tools)
+      append(`live-${run.id}`, "assistant", live.text, live.tools, desktop ? run.id : undefined)
     }
   }
   const end = Math.min(before ?? messages.length, messages.length)
@@ -185,18 +208,31 @@ export function readMobileConversation(
     .all(selected) as Array<{ prompt_message_id: string }>
   const lastSelection = database
     .prepare(
-      "SELECT harness, model, reasoning_effort AS reasoningEffort FROM agent_runs WHERE sub_chat_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+      `SELECT id, harness, model, reasoning_effort AS reasoningEffort FROM agent_runs
+       WHERE chat_id = ? AND sub_chat_id = ?
+       ORDER BY CASE WHEN started_at < 1000000000000 THEN started_at * 1000 ELSE started_at END DESC, rowid DESC LIMIT 1`,
     )
-    .get(selected) as
-    { harness: string; model: string | null; reasoningEffort: string | null } | undefined
+    .get(chatId, selected) as
+    | { id: string; harness: string; model: string | null; reasoningEffort: string | null }
+    | undefined
+  const selection = lastSelection ?? row
   const visible = messageId
     ? messages.filter((message) => message.id === messageId)
     : messages.slice(start, end)
   const ownedRun = database.prepare(
-    "SELECT 1 FROM agent_runs WHERE id = ? AND chat_id = ? AND sub_chat_id = ?",
+    "SELECT status, started_at, completed_at FROM agent_runs WHERE id = ? AND chat_id = ? AND sub_chat_id = ?",
   )
+  const running = runs.filter((run) => run.status === "running")
+  const activeId = running.length === 1 ? running[0].id : undefined
   const desktopInfo = desktop
     ? {
+        name: (() => {
+          const chat = database.prepare("SELECT name FROM chats WHERE id = ?").get(chatId) as
+            { name: string | null } | undefined
+          return chat?.name ? redactMobileText(chat.name, 240) : null
+        })(),
+        activeRun: activeId && runControls ? { id: activeId, ...runControls(activeId) } : undefined,
+        latestRunId: lastSelection?.id ?? null,
         workers: listChildWorkers(database, { chatId, subChatId: selected! })
           .slice(-50)
           .map((worker) => ({
@@ -228,19 +264,45 @@ export function readMobileConversation(
       name: item.name ? redactMobileText(item.name) : null,
     })),
     messages: visible.map(({ runId, ...message }) => {
-      if (!runId || message.tools || !ownedRun.get(runId, chatId, selected)) return message
-      const tools = liveAssistant(database, runId, false).tools
-      return tools.length ? { ...message, tools } : message
+      const run = runId
+        ? (ownedRun.get(runId, chatId, selected) as
+            { status: string; started_at: number; completed_at: number | null } | undefined)
+        : undefined
+      if (!run || !runId) return message
+      const tools = message.tools ?? liveAssistant(database, runId, false).tools
+      // Raw launcher and automation rows store epoch seconds and milliseconds, respectively.
+      const startedMs = run.started_at < 1e12 ? run.started_at * 1_000 : run.started_at
+      const completedMs =
+        run.completed_at == null
+          ? undefined
+          : run.completed_at < 1e12
+            ? run.completed_at * 1_000
+            : run.completed_at
+      const durationMs =
+        message.durationMs ??
+        (completedMs !== undefined && startedMs > 0 && completedMs >= startedMs
+          ? completedMs - startedMs
+          : undefined)
+      return {
+        ...message,
+        ...(tools.length ? { tools } : {}),
+        ...(desktop
+          ? {
+              runId,
+              durationMs: run.status === "success" ? durationMs : undefined,
+            }
+          : {}),
+      }
     }),
     acceptedCommands: acceptedCommands.map((row) =>
       row.prompt_message_id.slice("mcp-mobile-".length),
     ),
     pageBefore: before ?? null,
     before: start || null,
-    selection: lastSelection ?? {
-      harness: row.harness,
-      model: row.model,
-      reasoningEffort: row.reasoningEffort,
+    selection: {
+      harness: selection.harness,
+      model: selection.model,
+      reasoningEffort: selection.reasoningEffort,
     },
     status: runs.some((run) => run.status === "running")
       ? "running"

@@ -392,14 +392,22 @@ export function SideQuestionPanel({
   onClose,
   selection,
   onSelectionApplied,
+  remote,
 }: {
   subChatId: string
   messages: Parameters<typeof sideQuestionSnapshot>[0]
   onClose: () => void
   selection?: { quote: string } | null
   onSelectionApplied?: (selection: { quote: string }) => void
+  remote?: {
+    draftKey: string
+    connectionId: string
+    chatId: string
+    canWrite: boolean
+    onPromote?: (chatId: string) => void
+  }
 }) {
-  const key = `flapstack:side-question:${subChatId}`
+  const key = `flapstack:side-question:${remote?.draftKey ?? subChatId}`
   const [draft, setDraft] = useState(() => readDraft(key))
   const draftRef = useRef(draft)
   const [error, setError] = useState<string | null>(null)
@@ -409,8 +417,50 @@ export function SideQuestionPanel({
   const conversation = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const utils = trpc.useUtils()
-  const list = trpc.sideQuestions.list.useQuery({ subChatId }, { refetchInterval: 1_000 })
-  const entries = list.data ?? []
+  const localList = trpc.sideQuestions.list.useQuery(
+    { subChatId },
+    { enabled: !remote, refetchInterval: 1_000 },
+  )
+  const remoteInput = {
+    connectionId: remote?.connectionId ?? "",
+    chatId: remote?.chatId ?? "",
+    subChatId,
+  }
+  const remoteList = trpc.mobileClient.sideQuestionList.useQuery(remoteInput, {
+    enabled: Boolean(remote),
+    refetchInterval: (query) =>
+      query.state.data?.entries.some((entry) => entry.status === "running") ? 2_500 : 15_000,
+    retry: false,
+  })
+  const [history, setHistory] = useState<{
+    entries: NonNullable<typeof remoteList.data>["entries"]
+    before: number | null
+  }>()
+  const list = remote ? remoteList : localList
+  const currentEntries = remote ? remoteList.data?.entries : localList.data
+  const entries = [
+    ...(history?.entries.filter((item) => !currentEntries?.some((entry) => entry.id === item.id)) ??
+      []),
+    ...(currentEntries ?? []),
+  ]
+  const before = history ? history.before : remoteList.data?.before
+  useEffect(() => {
+    if (!remoteList.data) return
+    const { entries: latestEntries } = remoteList.data
+    setHistory((loaded) =>
+      loaded
+        ? {
+            ...loaded,
+            entries: [
+              ...new Map(
+                [...loaded.entries, ...latestEntries].map((entry) => [entry.id, entry]),
+              ).values(),
+            ],
+          }
+        : loaded,
+    )
+  }, [remoteList.data])
+  const canWrite = remote?.canWrite ?? true
   const running = entries.find((entry) => entry.status === "running")
   const latest = entries.at(-1)
   useEffect(() => {
@@ -439,7 +489,8 @@ export function SideQuestionPanel({
     onSelectionApplied?.(selection)
     input.current?.focus()
   }, [onSelectionApplied, saveDraft, selection])
-  const refresh = () => utils.sideQuestions.list.invalidate({ subChatId })
+  const refresh = () =>
+    remote ? remoteList.refetch() : utils.sideQuestions.list.invalidate({ subChatId })
   const action = async (operation: () => Promise<unknown>) => {
     if (busyRef.current) return
     busyRef.current = true
@@ -460,10 +511,18 @@ export function SideQuestionPanel({
   const send = () =>
     action(async () => {
       const current = draftRef.current
-      if (!current.text.trim() || running) return
-      const refreshed = await trpcClient.sideQuestions.list.query({ subChatId })
+      if (!canWrite || !current.text.trim() || running) return
+      const remotePage = remote
+        ? await trpcClient.mobileClient.sideQuestionList.query({
+            ...remoteInput,
+            requestId: current.request?.requestId,
+          })
+        : undefined
+      const refreshed =
+        remotePage?.entries ?? (await trpcClient.sideQuestions.list.query({ subChatId }))
       const accepted =
-        current.request && refreshed.some((entry) => entry.id === current.request!.requestId)
+        remotePage?.accepted ??
+        (current.request && refreshed.some((entry) => entry.id === current.request!.requestId))
       const currentThread = refreshed.at(-1)
       const request: AskSideQuestion = accepted
         ? current.request!
@@ -475,27 +534,41 @@ export function SideQuestionPanel({
             ...(currentThread && !currentThread.promotedChatId
               ? { threadId: currentThread.threadId }
               : {}),
-            visibleMessages: sideQuestionSnapshot(messages),
-            visibleContextTruncated:
-              messages.length > 100 ||
-              messages.some(
-                (message) =>
-                  (message.parts ?? [])
-                    .filter((part) => part.type === "text")
-                    .reduce((total, part) => total + (part.text?.length ?? 0), 0) > 24_000,
-              ) ||
-              messages.reduce(
-                (total, message) =>
-                  total +
-                  (message.parts ?? [])
-                    .filter((part) => part.type === "text")
-                    .reduce((n, part) => n + (part.text?.length ?? 0), 0),
-                0,
-              ) > 120_000,
+            ...(!remote
+              ? {
+                  visibleMessages: sideQuestionSnapshot(messages),
+                  visibleContextTruncated:
+                    messages.length > 100 ||
+                    messages.some(
+                      (message) =>
+                        (message.parts ?? [])
+                          .filter((part) => part.type === "text")
+                          .reduce((total, part) => total + (part.text?.length ?? 0), 0) > 24_000,
+                    ) ||
+                    messages.reduce(
+                      (total, message) =>
+                        total +
+                        (message.parts ?? [])
+                          .filter((part) => part.type === "text")
+                          .reduce((n, part) => n + (part.text?.length ?? 0), 0),
+                      0,
+                    ) > 120_000,
+                }
+              : {}),
           }
-      localStorage.setItem(key, JSON.stringify({ ...current, request }))
-      draftRef.current = { ...current, request }
-      await trpcClient.sideQuestions.ask.mutate(request)
+      if (draftRef.current === current) {
+        localStorage.setItem(key, JSON.stringify({ ...current, request }))
+        draftRef.current = { ...current, request }
+      }
+      if (remote) {
+        await trpcClient.mobileClient.sideQuestion.mutate({
+          ...remoteInput,
+          operation: "ask",
+          requestId: request.requestId,
+          threadId: request.threadId,
+          question: request.question,
+        })
+      } else await trpcClient.sideQuestions.ask.mutate(request)
       // A delayed acknowledgement must not erase newer typing or a reopened panel's draft.
       const stored = readDraft(key)
       if (stored.text === current.text && stored.request?.requestId === request.requestId) {
@@ -507,6 +580,15 @@ export function SideQuestionPanel({
       }
     })
   const openChat = async (id: string) => {
+    if (remote) {
+      const result = await trpcClient.mobileClient.sideQuestion.mutate({
+        ...remoteInput,
+        operation: "promote",
+        id,
+      })
+      if ("chatId" in result) remote.onPromote?.(result.chatId)
+      return
+    }
     const result = await trpcClient.sideQuestions.promote.mutate({ subChatId, id })
     await utils.chats.list.invalidate()
     appStore.set(openAgentChatIdsAtom, (current) =>
@@ -514,10 +596,14 @@ export function SideQuestionPanel({
     )
     appStore.set(selectedAgentChatIdAtom, result.chatId)
   }
+  const changeQuestion = (operation: "cancel" | "retry", id: string) =>
+    remote
+      ? trpcClient.mobileClient.sideQuestion.mutate({ ...remoteInput, operation, id })
+      : trpcClient.sideQuestions[operation].mutate({ subChatId, id })
   return (
     <aside
       aria-label="Side question"
-      className="absolute inset-0 z-20 flex min-h-0 flex-col border-l border-border bg-background md:static md:w-[360px] md:max-w-[45%] md:shrink-0"
+      className={`absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col border-l border-border bg-background ${remote ? "@[48rem]/chatpanels:static @[48rem]/chatpanels:w-[360px] @[48rem]/chatpanels:max-w-[45%] @[48rem]/chatpanels:shrink-0" : "md:static md:w-[360px] md:max-w-[45%] md:shrink-0"}`}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation()
@@ -531,7 +617,15 @@ export function SideQuestionPanel({
           <X className="size-4" />
         </Button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-label="Side conversation">
+      <div
+        ref={conversation}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        aria-label="Side conversation"
+        onScroll={(event) => {
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+          followLatest.current = scrollHeight - scrollTop - clientHeight < 60
+        }}
+      >
         {list.isLoading && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading…
@@ -544,6 +638,34 @@ export function SideQuestionPanel({
               Retry
             </Button>
           </div>
+        )}
+        {before != null && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              followLatest.current = false
+              void action(async () => {
+                const page = await trpcClient.mobileClient.sideQuestionList.query({
+                  ...remoteInput,
+                  before,
+                })
+                setHistory((older) => ({
+                  entries: [
+                    ...new Map(
+                      [...page.entries, ...(older?.entries ?? []), ...(currentEntries ?? [])].map(
+                        (entry) => [entry.id, entry],
+                      ),
+                    ).values(),
+                  ],
+                  before: page.before,
+                }))
+              })
+            }}
+          >
+            Earlier questions
+          </Button>
         )}
         {entries.map((entry) => (
           <article key={entry.id} className="mb-6 space-y-3">
@@ -561,18 +683,16 @@ export function SideQuestionPanel({
                 <span role="status" className="text-sm text-muted-foreground">
                   Answering…
                 </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    void action(() =>
-                      trpcClient.sideQuestions.cancel.mutate({ subChatId, id: entry.id }),
-                    )
-                  }
-                >
-                  Stop
-                </Button>
+                {canWrite && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void action(() => changeQuestion("cancel", entry.id))}
+                  >
+                    Stop
+                  </Button>
+                )}
               </div>
             )}
             {(entry.status === "failed" || entry.status === "cancelled") && (
@@ -580,95 +700,98 @@ export function SideQuestionPanel({
                 <p role="status" className="text-sm text-muted-foreground">
                   {entry.error || "Stopped"}
                 </p>
+                {canWrite && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy || !!running}
+                    onClick={() => void action(() => changeQuestion("retry", entry.id))}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </div>
+            )}
+            {canWrite &&
+              (!remote || remote.onPromote) &&
+              entry.status === "completed" &&
+              entry.id === latest?.id && (
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={busy || !!running}
-                  onClick={() =>
-                    void action(() =>
-                      trpcClient.sideQuestions.retry.mutate({ subChatId, id: entry.id }),
-                    )
-                  }
+                  disabled={busy}
+                  onClick={() => void action(() => openChat(entry.id))}
                 >
-                  Retry
+                  {entry.promotedChatId ? "Open chat" : "Continue in new chat"}
                 </Button>
-              </div>
-            )}
-            {entry.status === "completed" && entry.id === latest?.id && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void action(() => openChat(entry.id))}
-              >
-                {entry.promotedChatId ? "Open chat" : "Continue in new chat"}
-              </Button>
-            )}
+              )}
           </article>
         ))}
       </div>
-      <form
-        className="shrink-0 space-y-2 border-t border-border p-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void send()
-        }}
-      >
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {draft.quote && (
-          <div className="flex items-start gap-2 rounded-md border p-2">
-            <blockquote
-              aria-label="Selected quote"
-              className="max-h-24 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground"
-            >
-              {draft.quote}
-            </blockquote>
+      {(canWrite || error) && (
+        <form
+          className="shrink-0 space-y-2 border-t border-border p-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void send()
+          }}
+        >
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {draft.quote && (
+            <div className="flex items-start gap-2 rounded-md border p-2">
+              <blockquote
+                aria-label="Selected quote"
+                className="max-h-24 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground"
+              >
+                {draft.quote}
+              </blockquote>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Remove selected quote"
+                className="size-7 shrink-0"
+                onClick={() => {
+                  saveDraft({ text: draftRef.current.text })
+                  input.current?.focus()
+                }}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          )}
+          <Textarea
+            ref={input}
+            aria-label="Ask a side question"
+            placeholder="Ask a question…"
+            maxLength={remote ? 8_000 : 12_000}
+            value={draft.text}
+            onChange={(event) =>
+              saveDraft({ text: event.target.value, quote: draftRef.current.quote })
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault()
+                void send()
+              }
+            }}
+            className="max-h-40 resize-y"
+          />
+          <div className="flex justify-end">
             <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Remove selected quote"
-              className="size-7 shrink-0"
-              onClick={() => {
-                saveDraft({ text: draftRef.current.text })
-                input.current?.focus()
-              }}
+              size="sm"
+              type="submit"
+              disabled={busy || !!running || !draft.text.trim() || list.isLoading || !!list.error}
             >
-              <X className="size-3.5" />
+              {busy ? "Sending…" : "Send"}
             </Button>
           </div>
-        )}
-        <Textarea
-          ref={input}
-          aria-label="Ask a side question"
-          placeholder="Ask a question…"
-          maxLength={12_000}
-          value={draft.text}
-          onChange={(event) =>
-            saveDraft({ text: event.target.value, quote: draftRef.current.quote })
-          }
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              void send()
-            }
-          }}
-          className="max-h-40 resize-y"
-        />
-        <div className="flex justify-end">
-          <Button
-            size="sm"
-            type="submit"
-            disabled={busy || !!running || !draft.text.trim() || list.isLoading || !!list.error}
-          >
-            {busy ? "Sending…" : "Send"}
-          </Button>
-        </div>
-      </form>
+        </form>
+      )}
     </aside>
   )
 }

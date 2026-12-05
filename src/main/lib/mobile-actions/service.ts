@@ -29,6 +29,8 @@ import {
 
 class DesktopApprovalRequiredError extends Error {}
 import type { MobilePairingService } from "../mobile-pairing"
+import type Sqlite from "better-sqlite3"
+import { interpretCoordinationEngineSnapshot } from "../agent-orchestration/coordination-engine"
 
 type Database = BetterSQLite3Database<typeof schema>
 
@@ -304,6 +306,32 @@ export class MobileActionService {
   }
 }
 
+export function mobileSteerTarget(database: Sqlite.Database, runId: string) {
+  const row = database
+    .prepare(
+      `SELECT o.*, a.id AS target_agent_id
+     FROM orchestration_agents a
+     JOIN task_orchestrations o ON o.task_id = a.task_id
+     WHERE a.run_id = ? LIMIT 1`,
+    )
+    .get(runId) as Record<string, unknown> | undefined
+  if (!row) return null
+  const snapshot = interpretCoordinationEngineSnapshot(row)
+  if (
+    snapshot.engine === "workflow" ||
+    !snapshot.providerIdentity ||
+    snapshot.capabilities.status !== "available"
+  )
+    return null
+  return {
+    snapshot,
+    engine: snapshot.engine,
+    providerIdentity: snapshot.providerIdentity,
+    taskId: String(row.task_id),
+    agentId: String(row.target_agent_id),
+  }
+}
+
 export function createProductionMobileActionDispatchers(
   database: Database,
   databasePath: string,
@@ -372,42 +400,27 @@ export function createProductionMobileActionDispatchers(
     },
     async steerRun(runId, message) {
       const sqlite = openAppDatabase(databasePath, { readonly: true })
-      let row: Record<string, unknown> | undefined
+      let target: ReturnType<typeof mobileSteerTarget>
       try {
-        row = sqlite
-          .prepare(
-            `SELECT o.*, a.id AS target_agent_id
-             FROM orchestration_agents a
-             JOIN task_orchestrations o ON o.task_id = a.task_id
-             WHERE a.run_id = ? LIMIT 1`,
-          )
-          .get(runId) as Record<string, unknown> | undefined
+        target = mobileSteerTarget(sqlite, runId)
       } finally {
         sqlite.close()
       }
-      if (!row) return false
-      const { interpretCoordinationEngineSnapshot } =
-        await import("../agent-orchestration/coordination-engine")
-      const snapshot = interpretCoordinationEngineSnapshot(row)
-      if (
-        snapshot.engine === "workflow" ||
-        !snapshot.providerIdentity ||
-        snapshot.capabilities.status !== "available"
-      )
-        return false
+      if (!target) return false
+      const { snapshot, engine, providerIdentity, taskId, agentId } = target
       const { getCodexCoordination } = await import("../agent-orchestration/operations-runtime")
-      const result = await getCodexCoordination(snapshot.engine).execute(
+      const result = await getCodexCoordination(engine).execute(
         {
-          orchestrationId: String(row.task_id),
+          orchestrationId: taskId,
           snapshot,
           signal: new AbortController().signal,
         },
         {
           schemaVersion: 1,
           kind: "send",
-          orchestrationId: String(row.task_id),
-          providerIdentity: snapshot.providerIdentity,
-          targetAgentId: String(row.target_agent_id),
+          orchestrationId: taskId,
+          providerIdentity,
+          targetAgentId: agentId,
           message,
         },
       )

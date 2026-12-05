@@ -209,6 +209,8 @@ interface ChatMarkdownRendererProps {
   syntaxHighlight?: boolean
   /** Whether content is being streamed */
   isStreaming?: boolean
+  /** Allow long non-path inline code to wrap in a constrained panel. */
+  wrapInlineCode?: boolean
 }
 
 // Size-based styles inspired by Notion's spacing
@@ -311,6 +313,7 @@ function createCodeComponent(
   styles: typeof sizeStyles.md,
   isStreaming: boolean = false,
   inlineChips = false,
+  wrapInlineCode = false,
 ) {
   return function CodeComponent({ className, children, node, ...props }: any) {
     const match = /language-(\w+)/.exec(className || "")
@@ -343,7 +346,7 @@ function createCodeComponent(
     }
 
     const showsPath = looksLikeFilePath(codeContent)
-    const codeWrap = showsPath ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"
+    const codeWrap = showsPath || wrapInlineCode ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"
     if (!inlineChips) return <span className={cn(styles.inlineCode, codeWrap)}>{children}</span>
     const path = typeof props.title === "string" ? props.title : undefined
     return (
@@ -370,6 +373,7 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
   size = "md",
   className,
   isStreaming = false,
+  wrapInlineCode = false,
 }: ChatMarkdownRendererProps) {
   const codeTheme = useCodeTheme()
   const styles = sizeStyles[size]
@@ -495,9 +499,9 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
         </td>
       ),
       pre: ({ children }: any) => <>{children}</>,
-      code: createCodeComponent(codeTheme, size, styles, isStreaming),
+      code: createCodeComponent(codeTheme, size, styles, isStreaming, false, wrapInlineCode),
     }),
-    [styles, codeTheme, size, isStreaming],
+    [styles, codeTheme, size, isStreaming, wrapInlineCode],
   )
 
   return (

@@ -17,9 +17,17 @@ import {
   remoteComposerCatalogSchema,
   type RemoteComposerCatalog,
   type remoteChatAction,
+  type remoteRunAction,
   type MobileSessionCredential,
   type MobileSnapshotEnvelope,
 } from "../../../shared/mobile-control"
+import { sideQuestionSchema } from "../../../shared/side-questions"
+import {
+  remoteRunActivityResponse,
+  type RemoteRunActivityInput,
+  type RemoteRunActivityPage,
+} from "../../../shared/remote-run-activity"
+import type { MobileSideQuestionRequest } from "../mobile-bridge/side-questions"
 import type { RemoteIdentity } from "./identity"
 import { RemoteConnectionRejected, RemoteTransport, remoteEndpoint } from "./transport"
 
@@ -36,12 +44,23 @@ const conversationPage = z.object({
   chatId: z.string(),
   subChatId: z.string(),
   conversations: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+  name: z.string().nullable().optional(),
+  latestRunId: z.string().nullable().optional(),
+  activeRun: z
+    .object({
+      id: z.string(),
+      delivery: z.enum(["running", "paused"]).optional(),
+      steer: z.boolean(),
+    })
+    .optional(),
   messages: z
     .array(
       z.object({
         id: z.string(),
         role: z.enum(["user", "assistant"]),
         text: z.string().max(8000),
+        runId: z.string().optional(),
+        durationMs: z.number().nonnegative().optional(),
         tools: z
           .array(
             z.object({
@@ -83,6 +102,15 @@ const conversationPage = z.object({
     })
     .optional(),
 })
+const sideQuestionList = z.object({
+  entries: z.array(sideQuestionSchema).max(5),
+  before: z.number().int().positive().nullable(),
+  accepted: z.boolean().optional(),
+})
+const sideQuestionResult = z.union([
+  z.object({ entry: sideQuestionSchema }),
+  z.object({ chatId: z.string().min(1).max(200) }),
+])
 type ConversationPage = z.infer<typeof conversationPage>
 type Target = {
   connectionId: string
@@ -127,6 +155,7 @@ export class RemoteComputerClient {
   private pendingExpiresAt = 0
   private receipt: Receipt | null = null
   private readers = new Set<(page: ConversationPage | null) => void>()
+  private activityReaders = new Map<string, (page: RemoteRunActivityPage | null) => void>()
   private sentTargets = new Set<string>()
   private error: string | null = null
   private busy = false
@@ -253,6 +282,7 @@ export class RemoteComputerClient {
     this.snapshot = null
     this.composer = null
     for (const reader of this.readers) reader(null)
+    for (const reader of this.activityReaders.values()) reader(null)
     this.busy = false
     this.ready = false
     this.clock = null
@@ -395,26 +425,7 @@ export class RemoteComputerClient {
         )
       this.session = credential
       this.clock = { server: credential.session.issuedAt, monotonic: this.monotonic() }
-      const unsigned = {
-        sessionId: credential.session.sessionId,
-        deviceId: identity.deviceId,
-        sessionToken: credential.sessionToken,
-        nonce: nonce(),
-        issuedAt: this.now()!,
-        rotation: credential.session.rotation,
-      }
-      const sessionSignature = this.sign(
-        [
-          "flapstack-mobile-session-v1",
-          unsigned.sessionId,
-          unsigned.deviceId,
-          digest(unsigned.sessionToken),
-          digest(unsigned.nonce),
-          String(unsigned.issuedAt),
-          String(unsigned.rotation),
-        ].join("\n"),
-        identity,
-      )
+      const sessionProof = this.sessionProof()
       const socket = (this.socket = transport.socket())
       this.refreshTimer = setInterval(() => {
         this.status()
@@ -442,7 +453,7 @@ export class RemoteComputerClient {
             JSON.stringify({
               protocolVersion: 1,
               kind: "subscribe",
-              proof: { ...unsigned, signature: sessionSignature },
+              proof: sessionProof,
               authorityGrantId: grantId,
               ...(this.requestComposer ? { desktopComposer: true } : {}),
             }),
@@ -516,6 +527,11 @@ export class RemoteComputerClient {
       ) {
         for (const reader of this.readers) reader(page)
       }
+      return
+    }
+    if (value && typeof value === "object" && "kind" in value && value.kind === "run.activity") {
+      const { requestId, page } = remoteRunActivityResponse.parse(value)
+      this.activityReaders.get(requestId)?.(page)
       return
     }
     const snapshot = parseMobileSnapshotEnvelope(value)
@@ -693,6 +709,40 @@ export class RemoteComputerClient {
     })
   }
 
+  async runActivity({ connectionId, ...input }: RemoteRunActivityInput & { connectionId: string }) {
+    const canRead = () =>
+      connectionId === this.connectionId &&
+      this.status().current &&
+      this.snapshot?.items.some((item) => item.kind === "chat" && item.id === input.chatId)
+    if (!canRead()) throw new Error("This remote chat is no longer available.")
+
+    return new Promise<RemoteRunActivityPage>((resolve, reject) => {
+      const requestId = randomUUID()
+      const finish = (page: RemoteRunActivityPage | null) => {
+        clearTimeout(timer)
+        this.activityReaders.delete(requestId)
+        if (
+          page &&
+          canRead() &&
+          page.chatId === input.chatId &&
+          page.subChatId === input.subChatId &&
+          page.runId === input.runId &&
+          page.offset === input.offset
+        )
+          resolve(page)
+        else reject(new Error("The host could not share activity for this run."))
+      }
+      const timer = setTimeout(() => finish(null), 8000)
+      this.activityReaders.set(requestId, finish)
+      this.socket!.send(
+        JSON.stringify({ kind: "run.activity.read", requestId, ...input }),
+        (error) => {
+          if (error) finish(null)
+        },
+      )
+    })
+  }
+
   chat(input: Target & { action: z.infer<typeof remoteChatAction> }) {
     this.checkTarget(input)
     const kind = input.action.type === "chat.create" ? "project" : "chat"
@@ -705,6 +755,105 @@ export class RemoteComputerClient {
     )
       throw new Error("The host does not grant this chat action on the selected target.")
     return this.send(input, kind, input.action)
+  }
+
+  run(
+    input: Target & {
+      chatId: string
+      action: z.infer<typeof remoteRunAction>
+      stepUpToken?: string
+    },
+  ) {
+    this.checkTarget(input)
+    if (
+      !this.snapshot!.items.some(
+        (item) =>
+          item.kind === "run" &&
+          item.id === input.targetId &&
+          item.chatId === input.chatId &&
+          item.version === input.targetVersion &&
+          item.status === "running",
+      ) ||
+      !this.snapshot!.capabilities?.includes(input.action.type)
+    )
+      throw new Error("The host does not grant this action on the selected run.")
+    return this.send(input, "run", input.action, input.stepUpToken)
+  }
+
+  async listSideQuestions(
+    input: Omit<MobileSideQuestionRequest, "grantId" | "operation"> & {
+      connectionId: string
+    },
+  ) {
+    const { connectionId, ...request } = input
+    const result = sideQuestionList.parse(
+      await this.requestSideQuestion(connectionId, { ...request, operation: "list" }),
+    )
+    if (result.entries.some((entry) => entry.subChatId !== request.subChatId))
+      throw new Error("The host returned a different side conversation.")
+    return result
+  }
+
+  async changeSideQuestion(
+    input: Omit<MobileSideQuestionRequest, "grantId"> & {
+      connectionId: string
+    },
+  ) {
+    const { connectionId, ...request } = input
+    if (!this.snapshot?.capabilities?.includes("chat.send"))
+      throw new Error("The host does not grant write access to this side conversation.")
+    const result = sideQuestionResult.parse(await this.requestSideQuestion(connectionId, request))
+    if ("entry" in result && result.entry.subChatId !== request.subChatId)
+      throw new Error("The host returned a different side conversation.")
+    if (request.operation === "promote") this.refreshSnapshot()
+    return result
+  }
+
+  private async requestSideQuestion(
+    connectionId: string,
+    request: Omit<MobileSideQuestionRequest, "grantId">,
+  ) {
+    const checkChat = () => {
+      if (
+        connectionId !== this.connectionId ||
+        !this.status().current ||
+        !this.snapshot?.items.some((item) => item.kind === "chat" && item.id === request.chatId)
+      )
+        throw new Error("This remote chat is no longer available.")
+    }
+    checkChat()
+    const result = await this.transport!.post("/mobile/v1/side-questions", {
+      proof: this.sessionProof(),
+      request: { ...request, grantId: this.grant },
+    })
+    checkChat()
+    return result
+  }
+
+  private sessionProof() {
+    const credential = this.session!
+    const identity = this.identity!
+    const unsigned = {
+      sessionId: credential.session.sessionId,
+      deviceId: identity.deviceId,
+      sessionToken: credential.sessionToken,
+      nonce: nonce(),
+      issuedAt: this.now()!,
+      rotation: credential.session.rotation,
+    }
+    const signature = this.sign(
+      [
+        "flapstack-mobile-session-v1",
+        unsigned.sessionId,
+        unsigned.deviceId,
+        digest(unsigned.sessionToken),
+        digest(unsigned.nonce),
+        String(unsigned.issuedAt),
+        String(unsigned.rotation),
+      ].join("\n"),
+      identity,
+    )
+    return { ...unsigned, signature }
   }
 
   private refreshSnapshot() {
@@ -734,8 +883,9 @@ export class RemoteComputerClient {
 
   private send(
     input: Target,
-    kind: "agent-input" | "chat" | "project",
+    kind: "agent-input" | "chat" | "project" | "run",
     action: z.infer<typeof mobileCommandActionSchema>,
+    stepUpToken?: string,
   ) {
     const now = this.now()!
     const command = mobileCommandEnvelopeSchema.parse({
@@ -750,6 +900,7 @@ export class RemoteComputerClient {
       expiresAt: now + 30_000,
       scopeVersion: this.snapshot!.scopeVersion,
       deviceConfirmedAt: now,
+      ...(stepUpToken ? { stepUpToken } : {}),
       target: { kind, id: input.targetId, version: input.targetVersion },
       action,
     })

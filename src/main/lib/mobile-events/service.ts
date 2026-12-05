@@ -19,6 +19,11 @@ import {
   type RemoteComposerCatalog,
 } from "../../../shared/mobile-control"
 import type { ProductMcpRendererInvalidation } from "../../../shared/product-mcp-invalidation"
+import {
+  remoteRunActivityRequest,
+  type RemoteRunActivityInput,
+  type RemoteRunActivityPage,
+} from "../../../shared/remote-run-activity"
 import type { AgentInputStatusEvent } from "../../../shared/agent-input"
 import * as schema from "../db/schema"
 import {
@@ -100,6 +105,7 @@ export class MobileEventService {
         before?: number,
         desktop?: boolean,
       ) => unknown
+      readRunActivity?: (input: RemoteRunActivityInput) => RemoteRunActivityPage | null
       readComposerCatalog?: () => Promise<RemoteComposerCatalog>
       listAgentInputs?: ConstructorParameters<typeof MobileSnapshotProjector>[2]
     },
@@ -376,6 +382,32 @@ export class MobileEventService {
             connection.desktop,
           )
           connection.transport.send(JSON.stringify({ kind: "conversation", conversation }))
+          return
+        }
+        if (
+          value &&
+          typeof value === "object" &&
+          "kind" in value &&
+          value.kind === "run.activity.read"
+        ) {
+          const { kind: _kind, requestId, ...input } = remoteRunActivityRequest.parse(value)
+          const { grant } = this.authorize(connection.session, connection.grantId)
+          let page: RemoteRunActivityPage | null = null
+          if (
+            connection.desktop &&
+            !connection.snapshotPending &&
+            this.projector.readResource(grant, "chat", input.chatId)
+          ) {
+            const run = this.projector.readResource(grant, "run", input.runId)
+            if (run?.kind === "run" && run.chatId === input.chatId) {
+              try {
+                page = this.options.readRunActivity?.(input) ?? null
+              } catch {
+                // Return the same unavailable response without storage or provider details.
+              }
+            }
+          }
+          connection.transport.send(JSON.stringify({ kind: "run.activity", requestId, page }))
           return
         }
         const command = mobileCommandEnvelopeSchema.safeParse(value)

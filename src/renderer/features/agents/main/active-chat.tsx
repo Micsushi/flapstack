@@ -293,6 +293,7 @@ import { ChatInputArea } from "./chat-input-area"
 import type { MessageVirtualizerHandle } from "./isolated-messages-section"
 import { DropdownMenuItem } from "../../../components/ui/dropdown-menu"
 import { ChatRuntimeActivity } from "../runtime-activity/chat-runtime-activity"
+import { RemoteCancelApprovalDialog } from "../ui/remote-cancel-approval-dialog"
 import { RuntimeActivityFixtureControls } from "../runtime-activity/runtime-activity-fixture-controls"
 // import { selectedTeamIdAtom } from "@/lib/atoms/team"
 const selectedTeamIdAtom = atom<string | null>(null)
@@ -1896,6 +1897,10 @@ const ChatViewInner = memo(function ChatViewInner({
   const hasUnapprovedPlanRef = useRef(false) // Track unapproved plan state for scroll initialization
   const chatContainerRef = useRef<HTMLElement | null>(null)
   const [transcriptOpen, setTranscriptOpen] = useState(false)
+  const [remoteCancelOpen, setRemoteCancelOpen] = useState(false)
+  useEffect(() => {
+    if (!isActive) setRemoteCancelOpen(false)
+  }, [isActive])
   const messageVirtualizerRef = useRef<MessageVirtualizerHandle>(null)
   const [hasUnreadBottomUpdate, setHasUnreadBottomUpdate] = useState(false)
   // Cleanup isAutoScrollingRef on unmount to prevent stuck state
@@ -5340,6 +5345,12 @@ const ChatViewInner = memo(function ChatViewInner({
     [isStreaming, localUtils.chats.list, messages, parentChatId],
   )
 
+  const remoteCancelAction = isActive && !isArchived && (
+    <DropdownMenuItem onSelect={() => requestAnimationFrame(() => setRemoteCancelOpen(true))}>
+      Approve remote cancel…
+    </DropdownMenuItem>
+  )
+
   return (
     <ChatDiscussionSurface projectId={projectId} chatId={parentChatId} subChatId={subChatId}>
       <SearchHighlightProvider>
@@ -5394,6 +5405,7 @@ const ChatViewInner = memo(function ChatViewInner({
                       >
                         Activity transcript
                       </DropdownMenuItem>
+                      {remoteCancelAction}
                     </>
                   )}
                 />,
@@ -5412,6 +5424,19 @@ const ChatViewInner = memo(function ChatViewInner({
                   ?.focus()
               }}
             />
+            {isActive && !isArchived && remoteCancelOpen && (
+              <RemoteCancelApprovalDialog
+                chat={{ chatId: parentChatId, subChatId }}
+                title={subChatName || "New Chat"}
+                onClose={() => setRemoteCancelOpen(false)}
+                returnFocus={() => {
+                  const header = mobileHeader?.target ?? chatContainerRef.current?.parentElement
+                  header
+                    ?.querySelector<HTMLButtonElement>('button[aria-label="More chat actions"]')
+                    ?.focus()
+                }}
+              />
+            )}
             {/* Chat title - flex above scroll area (desktop only) */}
             {!isMobile && (
               <div
@@ -5455,6 +5480,7 @@ const ChatViewInner = memo(function ChatViewInner({
                       >
                         Activity transcript
                       </DropdownMenuItem>
+                      {remoteCancelAction}
                     </>
                   }
                 />

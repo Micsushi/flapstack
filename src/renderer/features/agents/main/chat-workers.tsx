@@ -386,7 +386,7 @@ export function ChatWorkerPanel({
                   messages
                     .filter(({ role }) => role.toLowerCase() === "assistant")
                     .map((message, index) => (
-                      <ChatMarkdownRenderer key={index} content={message.text} />
+                      <ChatMarkdownRenderer key={index} content={message.text} wrapInlineCode />
                     ))}
                 {local.data?.before != null && (
                   <Button

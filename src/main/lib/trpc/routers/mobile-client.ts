@@ -1,12 +1,21 @@
 import { z } from "zod"
 import { observable } from "@trpc/server/observable"
 import { publicProcedure, router } from "../index"
-import { mobilePairingOfferSchema, remoteChatAction } from "../../../../shared/mobile-control"
+import {
+  mobilePairingOfferSchema,
+  remoteChatAction,
+  remoteRunAction,
+} from "../../../../shared/mobile-control"
+import { mobileSideQuestionSchema } from "../../mobile-bridge/side-questions"
+import { remoteRunActivityInput } from "../../../../shared/remote-run-activity"
 import { RemoteComputerClient } from "../../mobile-client/service"
 import { RemoteIdentityStore } from "../../mobile-client/identity"
 
 let instance: RemoteComputerClient | undefined
 const client = () => (instance ??= new RemoteComputerClient(new RemoteIdentityStore()))
+const sideQuestion = mobileSideQuestionSchema.omit({ grantId: true }).extend({
+  connectionId: z.string().uuid(),
+})
 export const mobileClientRouter = router({
   hosts: publicProcedure.query(() => client().hosts()),
   selectHost: publicProcedure
@@ -45,6 +54,9 @@ export const mobileClientRouter = router({
         .strict(),
     )
     .query(({ input }) => client().conversation(input)),
+  runActivity: publicProcedure
+    .input(remoteRunActivityInput.extend({ connectionId: z.string().uuid() }))
+    .query(({ input }) => client().runActivity(input)),
   chat: publicProcedure
     .input(
       z
@@ -59,6 +71,36 @@ export const mobileClientRouter = router({
         .strict(),
     )
     .mutation(({ input }) => client().chat(input)),
+  run: publicProcedure
+    .input(
+      z
+        .object({
+          connectionId: z.string().uuid(),
+          scopeVersion: z.number().int().positive(),
+          chatId: z.string().min(1).max(200),
+          targetId: z.string().min(1).max(200),
+          targetVersion: z.number().int().positive(),
+          confirmed: z.literal(true),
+          action: remoteRunAction,
+          stepUpToken: z.string().trim().min(8).max(512).optional(),
+        })
+        .strict(),
+    )
+    .mutation(({ input }) => client().run(input)),
+  sideQuestionList: publicProcedure
+    .input(
+      sideQuestion.pick({
+        connectionId: true,
+        chatId: true,
+        subChatId: true,
+        before: true,
+        requestId: true,
+      }),
+    )
+    .query(({ input }) => client().listSideQuestions(input)),
+  sideQuestion: publicProcedure
+    .input(sideQuestion.extend({ operation: z.enum(["ask", "retry", "cancel", "promote"]) }))
+    .mutation(({ input }) => client().changeSideQuestion(input)),
   answer: publicProcedure
     .input(
       z

@@ -156,9 +156,11 @@ let mobileBridgeService: MobileBridgeService | null = null
 let mobileControlRuntime: MobileControlRuntime | null = null
 
 function createAppMobileControlRuntime(): MobileControlRuntime {
+  const databasePath = getDatabasePath()
   return new MobileControlRuntime(initDatabase(), {
-    databasePath: getDatabasePath(),
+    databasePath,
     bridgeEnabled: () => mobileBridgeService?.getStatus().state === "running",
+    runState: (runId) => getMainRuntimeLaunchService(databasePath).coordinator.runState(runId),
   })
 }
 let automationScheduler: AutomationScheduler | null = null

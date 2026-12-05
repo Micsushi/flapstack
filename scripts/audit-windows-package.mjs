@@ -119,8 +119,9 @@ const ALLOWED_NATIVE_PATHS = [
   /^resources\/app\.asar\.unpacked\/node_modules\/node-pty\/bin\/win32-x64-\d+\/node-pty\.node$/,
   /^resources\/app\.asar\.unpacked\/node_modules\/node-pty\/build\/Release\/(?:conpty|conpty_console_list|pty)\.node$/,
   /^resources\/app\.asar\.unpacked\/node_modules\/node-pty\/build\/Release\/(?:winpty\.dll|winpty-agent\.exe)$/,
-  /^resources\/app\.asar\.unpacked\/node_modules\/onnxruntime-node\/bin\/napi-v3\/win32\/x64\/(?:DirectML|onnxruntime)\.dll$/,
-  /^resources\/app\.asar\.unpacked\/node_modules\/onnxruntime-node\/bin\/napi-v3\/win32\/x64\/onnxruntime_binding\.node$/,
+  /^resources\/app\.asar\.unpacked\/node_modules\/onnxruntime-node\/bin\/napi-v6\/win32\/x64\/(?:DirectML|onnxruntime)\.dll$/,
+  /^resources\/app\.asar\.unpacked\/node_modules\/onnxruntime-node\/bin\/napi-v6\/win32\/x64\/onnxruntime_binding\.node$/,
+  /^resources\/app\.asar\.unpacked\/node_modules\/onnxruntime-node\/bin\/napi-v6\/win32\/x64\/(?:dxcompiler|dxil)\.dll$/,
 ]
 
 function relativePath(base, file) {

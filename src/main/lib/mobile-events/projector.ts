@@ -307,12 +307,12 @@ export class MobileSnapshotProjector {
           kind: "run",
           id: run.id,
           version: version(run.completedAt ?? run.startedAt),
-          updatedAt: timestamp(run.completedAt ?? run.startedAt),
+          updatedAt: runTimestamp(run.completedAt ?? run.startedAt),
           chatId: run.chatId,
           harness: safeText(run.harness, 80, "unknown"),
           status: safeText(run.status, 80, "unknown"),
-          startedAt: timestamp(run.startedAt),
-          ...(run.completedAt ? { completedAt: run.completedAt.getTime() } : {}),
+          startedAt: runTimestamp(run.startedAt),
+          ...(run.completedAt ? { completedAt: runTimestamp(run.completedAt) } : {}),
         }),
       )
   }
@@ -706,6 +706,12 @@ function safeText(value: string | null | undefined, max: number, fallback: strin
 
 function timestamp(value: Date | null | undefined): number {
   return value?.getTime() ?? 0
+}
+
+function runTimestamp(value: Date | null | undefined): number {
+  const time = timestamp(value)
+  // Raw automation rows store milliseconds, which Drizzle reads as seconds.
+  return value && value.getUTCFullYear() > 9999 ? time / 1_000 : time
 }
 
 function version(value: Date | null | undefined): number {

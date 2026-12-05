@@ -188,7 +188,7 @@
     "tailwindcss-animate": "^1.0.7",
     "trpc-electron": "^0.1.2",
     "unique-names-generator": "^4.7.1",
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "xterm": "^5.3.0",
     "zod": "4.6.7",
     "zustand": "^5.0.3"
@@ -327,9 +327,9 @@
         "!node_modules/@img/sharp-libvips-darwin-!(${arch})/**/*",
         "!node_modules/@openai/codex-darwin-!(${arch})/**/*",
         "!node_modules/node-pty/bin/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/linux/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/win32/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/darwin/!(${arch})/**/*"
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/**/*",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/**/*",
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/!(${arch})/**/*"
       ],
       "target": [
         {
@@ -387,9 +387,9 @@
         "!node_modules/**/{test,tests,__tests__}/**/*",
         "!node_modules/**/*.test.{js,cjs,mjs,ts,tsx}",
         "!**/*.{obj,pdb,lib,exp,iobj,ipdb,ilk}",
-        "!node_modules/onnxruntime-node/bin/napi-v3/darwin/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/linux/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/win32/!(${arch})/**/*"
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*",
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/**/*",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/!(${arch})/**/*"
       ],
       "target": [
         {
@@ -418,9 +418,9 @@
         "!node_modules/**/{test,tests,__tests__}/**/*",
         "!node_modules/**/*.test.{js,cjs,mjs,ts,tsx}",
         "!**/*.{obj,pdb,lib,exp,iobj,ipdb,ilk}",
-        "!node_modules/onnxruntime-node/bin/napi-v3/darwin/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/win32/**/*",
-        "!node_modules/onnxruntime-node/bin/napi-v3/linux/!(${arch})/**/*"
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/**/*",
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/!(${arch})/**/*"
       ],
       "target": [
         "AppImage",
@@ -456,16 +456,23 @@
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
     },
-    "dompurify": "3.4.17",
+    "@huggingface/transformers": {
+      "onnxruntime-node": "1.22.0"
+    },
+    "adm-zip": "0.6.1",
+    "dompurify": "3.5.0",
     "fast-uri": "3.1.9",
     "ip-address": "10.7.5",
     "js-yaml": "5.4.1",
+    "mermaid": {
+      "katex": "0.18.2"
+    },
     "monaco-editor": {
-      "dompurify": "3.4.17"
+      "dompurify": "3.5.0"
     },
     "nanoid": "3.3.18",
     "sharp": "0.35.5",
-    "tar": "7.5.22",
+    "tar": "7.5.24",
     "postcss-selector-parser@<7": "6.1.5",
     "@mcpc-tech/acp-ai-provider": {
       "zod": "$zod"

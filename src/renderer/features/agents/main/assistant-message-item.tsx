@@ -1302,7 +1302,10 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
       <ProducerChips metadata={msgMetadata} />
       <InlineChatWorkers messageId={message.id} />
       <div className="flex flex-col gap-1.5">
-        {((hasActivity && visibleStepsCount > 0) || wasStopped || wasInterrupted) && (
+        {((hasActivity && visibleStepsCount > 0) ||
+          wasStopped ||
+          wasInterrupted ||
+          (msgMetadata as AgentMessageMetadata & { remoteDuration?: boolean })?.remoteDuration) && (
           <ReasoningTimeline
             isStreaming={isStreaming && isLastMessage}
             wasStopped={wasStopped}

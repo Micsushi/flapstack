@@ -1,7 +1,11 @@
 import { z } from "zod"
+import { and, eq, isNull } from "drizzle-orm"
 import { publicProcedure, router } from "../index"
+import { getDatabase } from "../../db"
+import { agentRuns, chats, subChats } from "../../db/schema"
 import { getAppMobileBridgeService } from "../../mobile-bridge"
 import { getAppMobileControlRuntime } from "../../mobile-events"
+import { MobileSnapshotProjector } from "../../mobile-events/projector"
 import {
   mobileActionIdSchema,
   mobileActionCatalog,
@@ -11,6 +15,12 @@ import {
 
 const deviceId = z.string().trim().min(1).max(200)
 const grantId = z.string().trim().min(1).max(200)
+const runCancelChat = z
+  .object({
+    chatId: z.string().trim().min(1).max(200),
+    subChatId: z.string().trim().min(1).max(200),
+  })
+  .strict()
 const grantInput = z
   .object({
     authority: z.array(mobileAuthorityClassSchema).min(1).max(4),
@@ -19,6 +29,59 @@ const grantInput = z
     expiresAt: z.number().int().nonnegative().optional(),
   })
   .strict()
+
+function readRunCancelOptions({ chatId, subChatId }: z.infer<typeof runCancelChat>) {
+  const runtime = getAppMobileControlRuntime()
+  if (!runtime.actions || getAppMobileBridgeService().getStatus().state !== "running")
+    return { state: "bridge-off" as const }
+
+  const db = getDatabase()
+  const running = db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .innerJoin(subChats, and(eq(subChats.id, agentRuns.subChatId), eq(subChats.chatId, chatId)))
+    .innerJoin(chats, eq(chats.id, agentRuns.chatId))
+    .where(
+      and(
+        eq(agentRuns.chatId, chatId),
+        eq(agentRuns.subChatId, subChatId),
+        eq(agentRuns.status, "running"),
+        isNull(chats.archivedAt),
+      ),
+    )
+    .limit(2)
+    .all()
+  // The paired desktop exposes controls only when the conversation has one running run.
+  if (running.length !== 1) return { state: "no-run" as const }
+
+  const projector = new MobileSnapshotProjector(db)
+  const devicesById = new Map(
+    runtime.pairing.listDevices().map((device) => [device.deviceId, device]),
+  )
+  const devices = new Map<string, { deviceId: string; name: string; scopeVersion: number }>()
+  let target: { id: string; version: number; startedAt: number } | undefined
+  for (const grant of runtime.grants.listActiveGrants()) {
+    const device = devicesById.get(grant.deviceId)
+    if (
+      !device ||
+      device.revokedAt !== undefined ||
+      grant.scopeVersion !== device.scopeVersion ||
+      devices.has(device.deviceId) ||
+      !grant.authority.includes(mobileActionCatalog["run.cancel"].authority) ||
+      !grant.capabilities.includes("run.cancel") ||
+      !projector.readResource(grant, "chat", chatId)
+    )
+      continue
+    const run = projector.readResource(grant, "run", running[0].id)
+    if (run?.kind !== "run" || run.status !== "running" || run.chatId !== chatId) continue
+    target = { id: run.id, version: run.version, startedAt: run.startedAt }
+    const { deviceId, name, scopeVersion } = device
+    devices.set(deviceId, { deviceId, name, scopeVersion })
+  }
+  return target
+    ? { state: "ready" as const, target, devices: [...devices.values()] }
+    : { state: "no-device" as const }
+}
 
 export const mobileBridgeRouter = router({
   getStatus: publicProcedure.query(() => getAppMobileBridgeService().getStatus()),
@@ -97,6 +160,9 @@ export const mobileBridgeRouter = router({
     getAppMobileControlRuntime().pairing.listAuditRecords(),
   ),
 
+  runCancelOptions: publicProcedure
+    .input(runCancelChat)
+    .query(({ input }) => readRunCancelOptions(input)),
   createStepUpToken: publicProcedure
     .input(
       z
@@ -104,17 +170,42 @@ export const mobileBridgeRouter = router({
           deviceId,
           action: mobileActionIdSchema,
           target: mobileResourceRefSchema.extend({ version: z.number().int().positive() }),
+          runCancelScope: runCancelChat
+            .extend({ scopeVersion: z.number().int().positive() })
+            .optional(),
         })
         .strict(),
     )
     .mutation(({ input }) => {
       if (mobileActionCatalog[input.action].approval !== "step-up-or-desktop")
         throw new Error("This mobile action does not use desktop step-up.")
-      const device = getAppMobileControlRuntime()
-        .pairing.listDevices()
-        .find((candidate) => candidate.deviceId === input.deviceId && !candidate.revokedAt)
+      const runtime = getAppMobileControlRuntime()
+      const device = runtime.pairing
+        .listDevices()
+        .find(
+          (candidate) => candidate.deviceId === input.deviceId && candidate.revokedAt === undefined,
+        )
       if (!device) throw new Error("Mobile device is unavailable or revoked.")
-      return getAppMobileControlRuntime().stepUp.issue({
+      if (input.action === "run.cancel") {
+        const scope = input.runCancelScope
+        const options = scope && readRunCancelOptions(scope)
+        if (
+          !scope ||
+          options?.state !== "ready" ||
+          input.target.kind !== "run" ||
+          input.target.id !== options.target.id ||
+          input.target.version !== options.target.version ||
+          !options.devices.some(
+            (candidate) =>
+              candidate.deviceId === input.deviceId &&
+              candidate.scopeVersion === scope.scopeVersion,
+          )
+        )
+          throw new Error(
+            "This run or the paired device's access changed. Review the current run and device.",
+          )
+      }
+      return runtime.stepUp.issue({
         deviceId: input.deviceId,
         action: input.action,
         targetKind: input.target.kind,
