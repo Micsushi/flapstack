@@ -198,7 +198,9 @@ async function main() {
   }
   const ensureElectronAbi = args.includes("--ensure-native-abi")
   const build = parseBuild(args.filter((argument) => argument !== "--ensure-native-abi"))
-  if (ensureElectronAbi) ensureNativeAbi("electron")
+  if (ensureElectronAbi) {
+    ensureNativeAbi("electron", { windowsPackage: build.platform === "win32" })
+  }
   console.log(`Packaging exact targets: ${build.targets.join(", ")}`)
   await executePackageBuild(build)
 }

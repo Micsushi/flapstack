@@ -12,6 +12,13 @@ import { nativeAbiMarker } from "./native-abi-key.mjs"
 import { packageBinStep, runCommandSequence } from "./lib/project-command.mjs"
 
 const NATIVE_MODULES = ["better-sqlite3", "node-pty"]
+const WINDOWS_PACKAGE_PTY_FILES = [
+  "pty.node",
+  "conpty.node",
+  "conpty_console_list.node",
+  "winpty.dll",
+  "winpty-agent.exe",
+]
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 export const nativeAbiMarkerPath = join(root, "node_modules", ".native-abi")
 const require = createRequire(import.meta.url)
@@ -182,7 +189,12 @@ export function nativeRebuildSteps(target, options = {}) {
         "rebuild Electron native modules",
         "@electron/rebuild",
         "electron-rebuild",
-        ["-f", "-w", NATIVE_MODULES.join(",")],
+        [
+          "-f",
+          "-w",
+          NATIVE_MODULES.join(","),
+          ...(options.windowsPackage ? ["--build-from-source"] : []),
+        ],
         { root: projectRoot },
       ),
     ]
@@ -247,13 +259,13 @@ export function windowsPython311Environment(options = {}) {
   }
 }
 
-function rebuildNativeModules(target, toolEnv) {
+function rebuildNativeModules(target, toolEnv, options) {
   const env = {
     ...toolEnv,
     ...(target === "node" && process.platform !== "win32" ? { CXXFLAGS: "-std=c++20" } : {}),
   }
   try {
-    runCommandSequence(nativeRebuildSteps(target), { cwd: root, env })
+    runCommandSequence(nativeRebuildSteps(target, options), { cwd: root, env })
   } catch (error) {
     if (target !== "electron" || process.platform !== "win32") throw error
     console.warn(
@@ -263,7 +275,12 @@ function rebuildNativeModules(target, toolEnv) {
   }
 }
 
-export function ensureNativeAbi(target) {
+function windowsPackagePtyReady() {
+  const release = join(root, "node_modules", "node-pty", "build", "Release")
+  return WINDOWS_PACKAGE_PTY_FILES.every((file) => existsSync(join(release, file)))
+}
+
+export function ensureNativeAbi(target, options = {}) {
   if (target !== "node" && target !== "electron") {
     throw new Error("[native-abi] usage: ensure-native-abi.mjs <node|electron>")
   }
@@ -286,7 +303,13 @@ export function ensureNativeAbi(target) {
       "[native-abi] better-sqlite3 imports node::RemoveEnvironmentCleanupHook and would abort at teardown; rebuilding against pinned headers",
     )
   }
-  const action = nativeAbiAction({ current, desired, probeOk: initialProbe.ok, teardownSafe })
+  const packageReady = !options.windowsPackage || windowsPackagePtyReady()
+  const action = nativeAbiAction({
+    current,
+    desired,
+    probeOk: initialProbe.ok && packageReady,
+    teardownSafe,
+  })
   if (action === "verified") {
     console.log(
       `[native-abi] verified actual ${target} load ABI ${initialProbe.abi} (${desired}) - skipping rebuild`,
@@ -301,21 +324,25 @@ export function ensureNativeAbi(target) {
     return { action, marker: desired, probe: initialProbe }
   }
 
+  const toolPath = [dirname(process.execPath)]
+  if (options.windowsPackage) {
+    // winpty's build invokes GetCommitHash.bat without an absolute path.
+    toolPath.push(join(root, "node_modules", "node-pty", "deps", "winpty", "src", "shared"))
+  }
   const toolEnv = {
     ...process.env,
     ...windowsPython311Environment(),
-    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
+    PATH: [...toolPath, process.env.PATH ?? ""].join(delimiter),
   }
   rmSync(nativeAbiMarkerPath, { force: true })
-  console.log(
-    `[native-abi] rebuilding ${NATIVE_MODULES.join(", ")} for ${target}; ${
-      teardownSafe
-        ? `actual load failed (${probeErrorSummary(initialProbe)})`
-        : "binary is teardown-unsafe"
-    }`,
-  )
+  const reason = !teardownSafe
+    ? "binary is teardown-unsafe"
+    : !packageReady
+      ? "Windows package requires the complete node-pty Release build"
+      : `actual load failed (${probeErrorSummary(initialProbe)})`
+  console.log(`[native-abi] rebuilding ${NATIVE_MODULES.join(", ")} for ${target}; ${reason}`)
   try {
-    rebuildNativeModules(target, toolEnv)
+    rebuildNativeModules(target, toolEnv, options)
   } catch (error) {
     rmSync(nativeAbiMarkerPath, { force: true })
     console.error(`[native-abi] rebuild for ${target} failed; marker remains invalidated.`)
@@ -327,6 +354,9 @@ export function ensureNativeAbi(target) {
     throw new Error(
       `[native-abi] rebuilt ${target} modules still fail their real load probe: ${probeErrorSummary(finalProbe)}`,
     )
+  }
+  if (options.windowsPackage && !windowsPackagePtyReady()) {
+    throw new Error("[native-abi] Rebuilt node-pty is missing Windows package binaries")
   }
   if (target === "node" && !nativeTeardownSafe()) {
     rmSync(nativeAbiMarkerPath, { force: true })
