@@ -1,10 +1,3 @@
-// Stage 2 Track B - U3/U4: daemon-side connection to the shared usage DB.
-//
-// The daemon runs outside Electron, so it cannot call app.getPath(). It resolves
-// the same SQLite file the app uses via FLAPSTACK_DB_PATH (set in the LaunchAgent
-// env). Pragmas match store.applyUsageStorePragmas so app reads + daemon writes
-// coexist safely.
-
 import { openAppDatabase } from "../db/access"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { existsSync } from "node:fs"

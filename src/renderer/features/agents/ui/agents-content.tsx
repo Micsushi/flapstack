@@ -4,16 +4,17 @@ import { RemoteChat, remoteTargetAtom } from "../main/remote-chat"
 import { ChatStatusIndicator, ChatStatusProvider } from "./chat-status-indicators"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
-// import { useSearchParams, useRouter } from "next/navigation" // Desktop doesn't use next/navigation
-// Desktop: mock Next.js navigation hooks
+import { toast } from "sonner"
+import type {
+  ChatTransferOffer,
+  ChatTransferRemoveSource,
+} from "../../../../shared/chat-window-transfer"
 const useSearchParams = () => ({ get: (_key: string) => null })
 const useRouter = () => ({
   push: (_url: string, _options?: unknown) => {},
   replace: (_url: string, _options?: unknown) => {},
 })
-// Desktop: mock Clerk hooks
 const useUser = () => ({ user: null })
-const useClerk = () => ({ signOut: (_options?: unknown) => {} })
 import {
   openAgentChatIdsAtom,
   selectedAgentChatIdAtom,
@@ -33,14 +34,9 @@ import {
   lastMessagedProjectIdAtom,
   selectedProjectAtom,
   SUBCHATS_SIDEBAR_PANEL_ENABLED,
-  pendingUserQuestionsAtom,
 } from "../atoms"
 import {
   selectedTeamIdAtom,
-  billingMethodAtom,
-  anthropicOnboardingCompletedAtom,
-  apiKeyOnboardingCompletedAtom,
-  codexOnboardingCompletedAtom,
   agentsQuickSwitchOpenAtom,
   agentsQuickSwitchSelectedIndexAtom,
   subChatsQuickSwitchOpenAtom,
@@ -66,11 +62,8 @@ import { getTerminalScopeKey } from "../../terminal/utils"
 import { useAgentSubChatStore, type SubChatMeta } from "../stores/sub-chat-store"
 import { useShallow } from "zustand/react/shallow"
 import { motion, AnimatePresence } from "motion/react"
-// import { ResizableSidebar } from "@/app/(alpha)/canvas/[id]/{components}/resizable-sidebar"
 import { ResizableSidebar } from "../../../components/ui/resizable-sidebar"
-// import { useClerk, useUser } from "@clerk/nextjs"
-// import { useCombinedAuth } from "@/lib/hooks/use-combined-auth"
-const useCombinedAuth = () => ({ userId: null }) // Desktop mock
+const useCombinedAuth = () => ({ userId: null })
 import { Button } from "../../../components/ui/button"
 import { Checkbox } from "../../../components/ui/checkbox"
 import { RenameDialog } from "../../../components/rename-dialog"
@@ -108,7 +101,7 @@ import {
 } from "../lib/top-navigation-drag"
 import { DictationSessionProvider } from "../voice/dictation-session"
 import { SharedRecordsBoard } from "../../project-records/shared-records-board"
-import { reconcileLiveAgentInputs } from "../lib/agent-input-transport"
+import { applyAgentInputSnapshot } from "../lib/agent-input-transport"
 import { appStore } from "../../../lib/jotai-store"
 import { useDesktopNotifications } from "../hooks/use-desktop-notifications"
 import { getInitialWindowParams, getWindowId } from "../../../contexts/WindowContext"
@@ -191,6 +184,12 @@ type ChatWorkbenchSnapshot = {
   openChatIds: string[]
 }
 
+function releaseWorkbenchChat(chatId: string, desktop = window.desktopApi) {
+  desktop?.releaseChat?.(chatId).catch(() => {
+    toast.warning("Could not release the chat from this window.")
+  })
+}
+
 const SettingsContent = lazy(() =>
   import("../../settings/settings-content").then((module) => ({ default: module.SettingsContent })),
 )
@@ -260,7 +259,6 @@ const WorkbenchTerminalPane = lazy(() =>
   })),
 )
 
-// Desktop mock
 const useIsAdmin = () => false
 const TOP_NAVIGATION_ENTER_DELAY_MS = 180
 const PROJECT_COLORS_STORAGE_KEY = "flapstack-sidebar-project-colors"
@@ -303,25 +301,26 @@ function AgentInputPoller() {
   const selectedChatId = useAtomValue(selectedAgentChatIdAtom)
   const { notifyAgentNeedsInput } = useDesktopNotifications()
   const notifiedBackgroundRequestIdsRef = useRef(new Set<string>())
-  // Mounted for the window's lifetime, so suspend the poll while hidden and
-  // catch up on the transition back to visible.
   const isVisible = useDocumentVisible()
-  const { data: liveAgentInputs = [], refetch: refetchAgentInputs } =
+  const { data: liveAgentInputs, refetch: refetchAgentInputs } =
     trpc.agentInput.listWithContext.useQuery(undefined, {
       refetchInterval: isVisible ? 1_000 : false,
     })
 
   useEffect(() => {
-    if (isVisible) void refetchAgentInputs()
+    if (isVisible)
+      refetchAgentInputs().catch((error) =>
+        console.error("Could not refresh agent questions", error),
+      )
   }, [isVisible, refetchAgentInputs])
 
   useEffect(() => {
-    const current = appStore.get(pendingUserQuestionsAtom)
-    const reconciled = reconcileLiveAgentInputs(current, liveAgentInputs)
+    if (!liveAgentInputs) return
+    const pending = applyAgentInputSnapshot(liveAgentInputs)
 
-    for (const { request, parentChatId } of liveAgentInputs) {
+    for (const { request, parentChatId } of pending.values()) {
       if (
-        parentChatId &&
+        request &&
         parentChatId !== selectedChatId &&
         !notifiedBackgroundRequestIdsRef.current.has(request.requestId)
       ) {
@@ -329,14 +328,11 @@ function AgentInputPoller() {
         notifyAgentNeedsInput("", { chatId: parentChatId, subChatId: request.chatId })
       }
     }
-
-    if (reconciled.changed) appStore.set(pendingUserQuestionsAtom, reconciled.pending)
   }, [liveAgentInputs, notifyAgentNeedsInput, selectedChatId])
 
   return null
 }
 
-// Main Component
 function AgentsContentInner() {
   const workspaceWindowParams = useMemo(() => getInitialWindowParams(), [])
   const openChatTabsRef = useRef<HTMLDivElement>(null)
@@ -436,7 +432,6 @@ function AgentsContentInner() {
     if (effectiveDesktopView !== null || !settingsKeyboardReturnRef.current) return
     settingsKeyboardReturnRef.current = false
     const frame = requestAnimationFrame(() => {
-      // Mobile chat inputs intentionally avoid autofocus and the software keyboard.
       if (!document.activeElement || document.activeElement === document.body) {
         chatReturnRegionRef.current?.focus({ preventScroll: true })
       }
@@ -477,23 +472,16 @@ function AgentsContentInner() {
     setActiveNewChatDraftId(null)
   }, [selectedChatId, setSelectedDraftId, setShowNewChatForm])
   const [selectedTeamId] = useAtom(selectedTeamIdAtom)
-  const setBillingMethod = useSetAtom(billingMethodAtom)
-  const setAnthropicOnboardingCompleted = useSetAtom(anthropicOnboardingCompletedAtom)
-  const setApiKeyOnboardingCompleted = useSetAtom(apiKeyOnboardingCompletedAtom)
-  const setCodexOnboardingCompleted = useSetAtom(codexOnboardingCompletedAtom)
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
   const [previewSidebarOpen, setPreviewSidebarOpen] = useAtom(agentsPreviewSidebarOpenAtom)
   const [mobileViewMode, setMobileViewMode] = useAtom(agentsMobileViewModeAtom)
   const [subChatsSidebarMode, setSubChatsSidebarMode] = useAtom(agentsSubChatsSidebarModeAtom)
   const effectiveSubChatsSidebarMode = SUBCHATS_SIDEBAR_PANEL_ENABLED ? subChatsSidebarMode : "tabs"
-  // Chats pane is hidden for now: coerce any persisted "sidebar" preference back
-  // to tabs so sub-chat switching keeps working via the top tabs.
   useEffect(() => {
     if (!SUBCHATS_SIDEBAR_PANEL_ENABLED && subChatsSidebarMode === "sidebar") {
       setSubChatsSidebarMode("tabs")
     }
   }, [subChatsSidebarMode, setSubChatsSidebarMode])
-  // Per-chat terminal sidebar state
   const terminalSidebarAtom = useMemo(
     () => terminalSidebarOpenAtomFamily(selectedChatId || ""),
     [selectedChatId],
@@ -508,14 +496,13 @@ function AgentsContentInner() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const isInitialized = useRef(false)
-  const isFirstRenderRef = useRef(true) // Skip URL sync on first render to avoid race condition
+  const isFirstRenderRef = useRef(true)
   const isNavigatingRef = useRef(false)
   const newChatFormKeyRef = useRef(0)
   const isMobile = useIsMobile()
   const [isHydrated, setIsHydrated] = useState(false)
   const { userId } = useCombinedAuth()
   const { user } = useUser()
-  const { signOut } = useClerk()
   const isAdmin = useIsAdmin()
   useAutomationInboxNotifications(betaFeatures.automations)
 
@@ -527,9 +514,6 @@ function AgentsContentInner() {
     if (desktopView !== "records-yap") setYapReview(null)
   }, [desktopView])
 
-  // All proposal entry points hand off to the shared Yap review boundary.
-  // The target is kept in renderer state until the shared controller has
-  // loaded it, so opening review from a tray does not lose its identity.
   useEffect(() => {
     const handleYapReview = (event: Event) => {
       const detail = (event as CustomEvent<YapReviewRequest>).detail
@@ -547,7 +531,6 @@ function AgentsContentInner() {
     return () => window.removeEventListener(YAP_REVIEW_REQUEST_EVENT, handleYapReview)
   }, [setDesktopView])
 
-  // Quick-switch dialog state - Agents (Opt+Ctrl+Tab)
   const [quickSwitchOpen, setQuickSwitchOpen] = useAtom(agentsQuickSwitchOpenAtom)
   const [quickSwitchSelectedIndex, setQuickSwitchSelectedIndex] = useAtom(
     agentsQuickSwitchSelectedIndexAtom,
@@ -556,12 +539,10 @@ function AgentsContentInner() {
   const modifierKeysHeldRef = useRef(false)
   const wasShiftPressedRef = useRef(false)
   const isQuickSwitchingRef = useRef(false)
-  const frozenRecentChatsRef = useRef<typeof agentChats>([]) // Frozen snapshot for dialog
+  const frozenRecentChatsRef = useRef<typeof agentChats>([])
 
-  // Keep the retired persisted preference inert until the quick-switch system is rebuilt.
   const ctrlTabTarget = getReleasedCtrlTabTarget()
 
-  // Quick-switch dialog state - Sub-chats (Ctrl+Tab)
   const [subChatQuickSwitchOpen, setSubChatQuickSwitchOpen] = useAtom(subChatsQuickSwitchOpenAtom)
   const [subChatQuickSwitchSelectedIndex, setSubChatQuickSwitchSelectedIndex] = useAtom(
     subChatsQuickSwitchSelectedIndexAtom,
@@ -570,13 +551,11 @@ function AgentsContentInner() {
   const subChatModifierKeysHeldRef = useRef(false)
   const subChatWasShiftPressedRef = useRef(false)
   const frozenSubChatsRef = useRef<SubChatMeta[]>([])
-  // Refs to avoid effect re-running when dialog state changes (prevents keyup event loss)
   const subChatQuickSwitchOpenRef = useRef(subChatQuickSwitchOpen)
   const subChatQuickSwitchSelectedIndexRef = useRef(subChatQuickSwitchSelectedIndex)
   subChatQuickSwitchOpenRef.current = subChatQuickSwitchOpen
   subChatQuickSwitchSelectedIndexRef.current = subChatQuickSwitchSelectedIndex
 
-  // Get sub-chats from store with shallow comparison
   const { allSubChats, openSubChatIds, activeSubChatId, setActiveSubChat } = useAgentSubChatStore(
     useShallow((state) => ({
       allSubChats: state.allSubChats,
@@ -586,7 +565,6 @@ function AgentsContentInner() {
     })),
   )
 
-  // Update window title when active sub-chat changes
   const activeSubChatName = useMemo(() => {
     if (!activeSubChatId) return null
     const subChat = allSubChats.find((sc) => sc.id === activeSubChatId)
@@ -595,25 +573,23 @@ function AgentsContentInner() {
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.desktopApi?.setWindowTitle) {
-      window.desktopApi.setWindowTitle(activeSubChatName || "")
+      window.desktopApi.setWindowTitle(activeSubChatName || "").catch(() => {
+        console.warn("Could not update the window title.")
+      })
     }
   }, [activeSubChatName])
 
-  // Fetch teams for header
   const { data: teams } = api.teams.getUserTeams.useQuery()
   const selectedTeam = teams?.find((t: any) => t.id === selectedTeamId) as any
 
-  // Fetch agent chats for keyboard navigation and mobile view
   const { data: agentChats } = api.agents.getAgentChats.useQuery(
     { teamId: selectedTeamId! },
     { enabled: !!selectedTeamId },
   )
   const { data: archivedChats } = trpc.chats.listArchived.useQuery({})
   const { data: scopeTasks = [] } = trpc.tasks.list.useQuery({ includeArchived: true })
-  // Fetch all projects for git info (like sidebar does)
   const { data: projects } = trpc.projects.list.useQuery()
 
-  // Create map for quick project lookup by id
   const projectsMap = useMemo(() => {
     if (!projects) return new Map()
     return new Map(projects.map((p) => [p.id, p]))
@@ -662,7 +638,6 @@ function AgentsContentInner() {
     setShowNewChatForm,
   ])
 
-  // Fetch current chat data for preview info
   const { data: chatData } = api.agents.getAgentChat.useQuery(
     { chatId: selectedChatId! },
     { enabled: !!selectedChatId },
@@ -689,16 +664,22 @@ function AgentsContentInner() {
                 ),
             ),
           ]
-      void window.desktopApi?.updateWorkbenchSessionPresentation?.({
-        layout,
-        compact: chatWorkbenchCompactRef.current,
-        draftRefs: Object.fromEntries(
-          chatIds.map((chatId) => [chatId, createWorkbenchDraftReference(chatId)]),
-        ),
-        scrollAnchorRefs: Object.fromEntries(
-          chatIds.map((chatId) => [chatId, createWorkbenchScrollAnchorReference(chatId)]),
-        ),
-      })
+      const warnSaveFailed = () => toast.warning("Could not save this window layout.")
+      window.desktopApi
+        ?.updateWorkbenchSessionPresentation?.({
+          layout,
+          compact: chatWorkbenchCompactRef.current,
+          draftRefs: Object.fromEntries(
+            chatIds.map((chatId) => [chatId, createWorkbenchDraftReference(chatId)]),
+          ),
+          scrollAnchorRefs: Object.fromEntries(
+            chatIds.map((chatId) => [chatId, createWorkbenchScrollAnchorReference(chatId)]),
+          ),
+        })
+        .then((saved) => {
+          if (saved === false) warnSaveFailed()
+        })
+        .catch(warnSaveFailed)
     },
     [stableWindowId],
   )
@@ -841,40 +822,53 @@ function AgentsContentInner() {
 
   useEffect(() => {
     const revision = chatWorkbenchRevisionRef.current
-    void window.desktopApi?.getWorkbenchSession?.().then((session) => {
-      if (!session || chatWorkbenchRevisionRef.current !== revision) return
-      const restoredPresentation = restoreWorkbenchPresentationReferences(localStorage, session)
-      if (Object.keys(restoredPresentation.draftsByChat).length > 0) emitDraftsChanged()
-      chatWorkbenchCompactRef.current = session.compact
-      chatWorkbenchLayoutRef.current = session.layout
-      setChatWorkbenchLayout(session.layout)
-      persistChatWorkbenchLayout(localStorage, stableWindowId, session.layout)
-      const restoredGroups = collectChatGroups(session.layout.root)
-      const restoredEmpty = isEmptyChatWorkbenchLayout(session.layout)
-      setOpenChatIds(
-        restoredEmpty
-          ? []
-          : restoredGroups
-              .flatMap((group) => group.chatIds)
-              .map(
-                (presentationId) => getTerminalPresentationChatId(presentationId) ?? presentationId,
-              ),
-      )
-      const restoredActive =
-        restoredGroups.find((group) => group.id === session.layout.activeGroupId) ??
-        restoredGroups[0]
-      if (restoredActive && !restoredEmpty) {
-        setSelectedChatId(
-          getTerminalPresentationChatId(restoredActive.activeChatId) ?? restoredActive.activeChatId,
+    let cancelled = false
+    window.desktopApi
+      ?.getWorkbenchSession?.()
+      .then((session) => {
+        if (cancelled || !session || chatWorkbenchRevisionRef.current !== revision) return
+        const restoredPresentation = restoreWorkbenchPresentationReferences(localStorage, session)
+        if (Object.keys(restoredPresentation.draftsByChat).length > 0) emitDraftsChanged()
+        chatWorkbenchCompactRef.current = session.compact
+        chatWorkbenchLayoutRef.current = session.layout
+        setChatWorkbenchLayout(session.layout)
+        persistChatWorkbenchLayout(localStorage, stableWindowId, session.layout)
+        const restoredGroups = collectChatGroups(session.layout.root)
+        const restoredEmpty = isEmptyChatWorkbenchLayout(session.layout)
+        setOpenChatIds(
+          restoredEmpty
+            ? []
+            : restoredGroups
+                .flatMap((group) => group.chatIds)
+                .map(
+                  (presentationId) =>
+                    getTerminalPresentationChatId(presentationId) ?? presentationId,
+                ),
         )
-        setSelectedChatIsRemote(false)
-        setChatSourceMode("local")
-      } else if (restoredEmpty) {
-        setSelectedChatId(null)
-        setSelectedChatIsRemote(false)
-        setChatSourceMode("local")
-      }
-    })
+        const restoredActive =
+          restoredGroups.find((group) => group.id === session.layout.activeGroupId) ??
+          restoredGroups[0]
+        if (restoredActive && !restoredEmpty) {
+          setSelectedChatId(
+            getTerminalPresentationChatId(restoredActive.activeChatId) ??
+              restoredActive.activeChatId,
+          )
+          setSelectedChatIsRemote(false)
+          setChatSourceMode("local")
+        } else if (restoredEmpty) {
+          setSelectedChatId(null)
+          setSelectedChatIsRemote(false)
+          setChatSourceMode("local")
+        }
+      })
+      .catch(() => {
+        if (!cancelled && chatWorkbenchRevisionRef.current === revision) {
+          toast.warning("Could not restore this window layout.")
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   }, [
     setChatSourceMode,
     setOpenChatIds,
@@ -891,7 +885,7 @@ function AgentsContentInner() {
     const previouslyPresentedChatIds = presentedWorkbenchChatIdsRef.current
     presentedWorkbenchChatIdsRef.current = liveChatIds
     for (const chatId of previouslyPresentedChatIds) {
-      if (!liveChatIds.has(chatId)) void desktop.releaseChat(chatId)
+      if (!liveChatIds.has(chatId)) releaseWorkbenchChat(chatId, desktop)
     }
     setEditableWorkbenchChatIds((current) => {
       const next = new Set([...current].filter((chatId) => liveChatIds.has(chatId)))
@@ -899,14 +893,20 @@ function AgentsContentInner() {
     })
     for (const chatId of workbenchChatIds) {
       if (editableWorkbenchChatIds.has(chatId)) continue
-      void desktop.claimChat(chatId).then((result) => {
-        if (cancelled && result.ok) {
-          if (!presentedWorkbenchChatIdsRef.current.has(chatId)) void desktop.releaseChat(chatId)
-          return
-        }
-        if (cancelled || !result.ok) return
-        setEditableWorkbenchChatIds((current) => new Set([...current, chatId]))
-      })
+      desktop
+        .claimChat(chatId)
+        .then((result) => {
+          if (cancelled && result.ok) {
+            if (!presentedWorkbenchChatIdsRef.current.has(chatId))
+              releaseWorkbenchChat(chatId, desktop)
+            return
+          }
+          if (cancelled || !result.ok) return
+          setEditableWorkbenchChatIds((current) => new Set([...current, chatId]))
+        })
+        .catch(() => {
+          if (!cancelled) toast.warning("Could not confirm which window owns this chat.")
+        })
     }
     return () => {
       cancelled = true
@@ -1009,7 +1009,7 @@ function AgentsContentInner() {
         setChatSourceMode("local")
       }
       if (action.type === "close-tab" && !getTerminalPresentationChatId(action.chatId)) {
-        window.desktopApi?.releaseChat?.(action.chatId)
+        releaseWorkbenchChat(action.chatId)
       }
     },
     [
@@ -1066,7 +1066,7 @@ function AgentsContentInner() {
   useEffect(() => {
     const desktop = window.desktopApi
     if (!desktop?.onChatTransferOffer || !desktop.onChatTransferRemoveSource) return
-    const removeOffer = desktop.onChatTransferOffer(async ({ transfer, destination }) => {
+    const acceptOffer = async ({ transfer, destination }: ChatTransferOffer) => {
       if (destination.windowId !== stableWindowId) return
       const layoutBeforeTransfer = chatWorkbenchLayoutRef.current
       const destinationWasEmpty = isEmptyChatWorkbenchLayout(layoutBeforeTransfer)
@@ -1151,8 +1151,8 @@ function AgentsContentInner() {
       if (transfer.operation === "move") {
         setEditableWorkbenchChatIds((current) => new Set([...current, transfer.chatId]))
       }
-    })
-    const removeSource = desktop.onChatTransferRemoveSource(async (input) => {
+    }
+    const removeTransferredChat = async (input: ChatTransferRemoveSource) => {
       if (input.sourceWindowId !== stableWindowId) return
       const layoutBeforeRemoval = chatWorkbenchLayoutRef.current
       const result = reduceChatWorkbench(layoutBeforeRemoval, {
@@ -1190,6 +1190,15 @@ function AgentsContentInner() {
           return nextEditable
         })
       }
+    }
+    const reportUnconfirmedTransfer = () => {
+      toast.warning("Could not confirm the chat transfer. Check both windows.")
+    }
+    const removeOffer = desktop.onChatTransferOffer((offer) => {
+      acceptOffer(offer).catch(reportUnconfirmedTransfer)
+    })
+    const removeSource = desktop.onChatTransferRemoveSource((input) => {
+      removeTransferredChat(input).catch(reportUnconfirmedTransfer)
     })
     return () => {
       removeOffer()
@@ -1526,7 +1535,7 @@ function AgentsContentInner() {
     }
   }, [agentChats, archivedChats, openChatIds, setOpenChatIds])
 
-  const handleSelectOpenChatTab = useCallback(
+  const selectOpenChatTab = useCallback(
     async (chatId: string) => {
       if (window.desktopApi?.claimChat) {
         const result = await window.desktopApi.claimChat(chatId)
@@ -1554,6 +1563,13 @@ function AgentsContentInner() {
       setShowNewChatForm,
       setUnseenChatIds,
     ],
+  )
+
+  const handleSelectOpenChatTab = useCallback(
+    (chatId: string) => {
+      selectOpenChatTab(chatId).catch(() => toast.error("Could not open this chat tab. Try again."))
+    },
+    [selectOpenChatTab],
   )
 
   const handleSelectOpenDraftTab = useCallback(
@@ -1586,7 +1602,7 @@ function AgentsContentInner() {
         setChatSourceMode("local")
         return
       }
-      void handleSelectOpenChatTab(chatId)
+      handleSelectOpenChatTab(chatId)
     },
     [
       handleSelectOpenChatTab,
@@ -1672,7 +1688,7 @@ function AgentsContentInner() {
   const handleSelectMainChatTab = useCallback(
     (chatId: string) => {
       showSingleChatLayout(chatId)
-      void handleSelectOpenChatTab(chatId)
+      handleSelectOpenChatTab(chatId)
     },
     [handleSelectOpenChatTab, showSingleChatLayout],
   )
@@ -1682,7 +1698,7 @@ function AgentsContentInner() {
       const ownerChatId = getTerminalPresentationChatId(presentationId)
       if (!ownerChatId) return
       showSingleChatLayout(presentationId)
-      void handleSelectOpenChatTab(ownerChatId)
+      handleSelectOpenChatTab(ownerChatId)
     },
     [handleSelectOpenChatTab, showSingleChatLayout],
   )
@@ -1698,7 +1714,7 @@ function AgentsContentInner() {
         ),
       })
       showSingleChatLayout(ownerChatId)
-      void handleSelectOpenChatTab(ownerChatId)
+      handleSelectOpenChatTab(ownerChatId)
     },
     [handleSelectOpenChatTab, persistWorkbenchNavigation, showSingleChatLayout],
   )
@@ -1715,7 +1731,7 @@ function AgentsContentInner() {
       const panes = collectChatGroups(activated.layout.root)
       const active = panes.find((pane) => pane.id === activated.layout.activeGroupId) ?? panes[0]
       if (active) {
-        void handleSelectOpenChatTab(
+        handleSelectOpenChatTab(
           getTerminalPresentationChatId(active.activeChatId) ?? active.activeChatId,
         )
       }
@@ -1766,7 +1782,7 @@ function AgentsContentInner() {
       persistChatWorkbenchLayout(localStorage, stableWindowId, group.layout)
       persistWorkbenchPresentation(group.layout)
       setOpenChatIds((current) => (current.includes(chatId) ? current : [...current, chatId]))
-      void handleSelectOpenChatTab(chatId)
+      handleSelectOpenChatTab(chatId)
     },
     [
       handleSelectOpenChatTab,
@@ -1847,7 +1863,7 @@ function AgentsContentInner() {
 
   const handleCloseOpenChatTab = useCallback(
     (chatId: string) => {
-      window.desktopApi?.releaseChat?.(chatId)
+      releaseWorkbenchChat(chatId)
       closeWorkbenchChats([chatId])
       const isClosingSelected = selectedChatId === chatId
       const closedIndex = openChatIds.indexOf(chatId)
@@ -1858,8 +1874,7 @@ function AgentsContentInner() {
 
       const nextSelectedId = next[Math.max(0, closedIndex - 1)] ?? next[0] ?? null
       if (nextSelectedId) {
-        // Route through the claim path, not a bare setSelectedChatId.
-        void handleSelectOpenChatTab(nextSelectedId)
+        handleSelectOpenChatTab(nextSelectedId)
       } else {
         setSelectedChatId(null)
         setSelectedChatIsRemote(false)
@@ -1881,7 +1896,7 @@ function AgentsContentInner() {
   const handleCloseOpenChatTabs = useCallback(
     (chatIds: string[], fallbackChatId?: string) => {
       const closingIds = new Set(chatIds)
-      chatIds.forEach((chatId) => window.desktopApi?.releaseChat?.(chatId))
+      chatIds.forEach((chatId) => releaseWorkbenchChat(chatId))
       closeWorkbenchChats(chatIds)
       const next = openChatIds.filter((chatId) => !closingIds.has(chatId))
       setOpenChatIds(next)
@@ -1893,7 +1908,7 @@ function AgentsContentInner() {
         next[0] ??
         null
       if (nextSelectedId) {
-        void handleSelectOpenChatTab(nextSelectedId)
+        handleSelectOpenChatTab(nextSelectedId)
       } else {
         setSelectedChatId(null)
         setSelectedChatIsRemote(false)
@@ -1948,7 +1963,7 @@ function AgentsContentInner() {
       }
 
       const closingIds = new Set(chatIds)
-      chatIds.forEach((chatId) => window.desktopApi?.releaseChat?.(chatId))
+      chatIds.forEach((chatId) => releaseWorkbenchChat(chatId))
       closeWorkbenchChats(chatIds)
       const remainingChatIds = openChatIds.filter((chatId) => !closingIds.has(chatId))
       setOpenChatIds(remainingChatIds)
@@ -1959,7 +1974,7 @@ function AgentsContentInner() {
           handleSelectWorkbenchGroup(nextItem.id)
         } else if (nextItem?.kind === "chat") {
           showSingleChatLayout(nextItem.id)
-          void handleSelectOpenChatTab(nextItem.id)
+          handleSelectOpenChatTab(nextItem.id)
         } else {
           setSelectedChatId(null)
           setSelectedChatIsRemote(false)
@@ -2166,7 +2181,7 @@ function AgentsContentInner() {
         setOpenChatIds((currentIds) =>
           currentIds.includes(chatId) ? currentIds : [...currentIds, chatId],
         )
-        void handleSelectOpenChatTab(chatId)
+        handleSelectOpenChatTab(chatId)
       }
     },
     [
@@ -2367,27 +2382,20 @@ function AgentsContentInner() {
     ],
   )
 
-  // Track previous chat ID for navigation after archive
   const [previousChatId, setPreviousChatId] = useAtom(previousAgentChatIdAtom)
   const prevSelectedChatIdRef = useRef<string | null>(null)
 
-  // Update previousChatId when selectedChatId changes
   useEffect(() => {
-    // Only update if we're switching from one chat to another
     if (prevSelectedChatIdRef.current && prevSelectedChatIdRef.current !== selectedChatId) {
       setPreviousChatId(prevSelectedChatIdRef.current)
     }
     prevSelectedChatIdRef.current = selectedChatId
   }, [selectedChatId, setPreviousChatId])
 
-  // Note: Archive mutations moved to AgentsSidebar to share undo stack with Cmd+Z
-
-  // Track hydration
   useEffect(() => {
     setIsHydrated(true)
   }, [])
 
-  // On mount: read URL → set atom
   useEffect(() => {
     if (isInitialized.current) return
     isInitialized.current = true
@@ -2398,11 +2406,7 @@ function AgentsContentInner() {
     }
   }, [searchParams, setSelectedChatId])
 
-  // When atom changes: update URL and increment NewChatForm key when returning to new chat view
   useEffect(() => {
-    // Skip the first render - let the URL read effect set the initial value first
-    // This prevents a race condition where this effect would clear the chat param
-    // before the atom has been updated from the URL
     if (isFirstRenderRef.current) {
       isFirstRenderRef.current = false
       return
@@ -2415,14 +2419,12 @@ function AgentsContentInner() {
         url.searchParams.set("chat", selectedChatId)
       } else {
         url.searchParams.delete("chat")
-        // Increment key to force NewChatForm remount and trigger focus
         newChatFormKeyRef.current += 1
       }
       router.replace(url.pathname + url.search, { scroll: false })
     }
   }, [selectedChatId, searchParams, router, quickSwitchOpen])
 
-  // Auto-close sidebars on mobile devices
   useEffect(() => {
     if (isMobile && isHydrated) {
       setSidebarOpen(false)
@@ -2430,33 +2432,28 @@ function AgentsContentInner() {
     }
   }, [isMobile, isHydrated, setSidebarOpen, setPreviewSidebarOpen])
 
-  // On mobile: when chat is selected, switch to chat mode
   useEffect(() => {
     if (isMobile && selectedChatId && mobileViewMode === "chats") {
       setMobileViewMode("chat")
     }
   }, [isMobile, selectedChatId, mobileViewMode, setMobileViewMode])
 
-  // On mobile: when in terminal mode, sync with terminal sidebar close
   const terminalSidebarOpen = useAtomValue(terminalSidebarAtom)
   useEffect(() => {
-    // If terminal sidebar closed while in terminal mode, go back to chat
     if (isMobile && mobileViewMode === "terminal" && !terminalSidebarOpen) {
       setMobileViewMode("chat")
     }
   }, [isMobile, mobileViewMode, terminalSidebarOpen, setMobileViewMode])
 
-  // On mobile: show/hide native traffic lights based on view mode
   useEffect(() => {
     if (!isMobile) return
     if (typeof window === "undefined" || !window.desktopApi?.setTrafficLightVisibility) return
 
-    window.desktopApi.setTrafficLightVisibility(mobileViewMode === "chats")
+    window.desktopApi.setTrafficLightVisibility(mobileViewMode === "chats").catch(() => {
+      console.warn("Could not update the window controls.")
+    })
   }, [isMobile, mobileViewMode])
 
-  // Get recent chats for quick-switch dialog
-  // Order: current chat first (left), then previous chats by last updated
-  // IMPORTANT: Only recalculate when dialog is closed to prevent flickering
   const sortedChats = agentChats
     ? [...agentChats].sort(
         (a, b) => new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
@@ -2464,11 +2461,9 @@ function AgentsContentInner() {
     : []
 
   let recentChats: typeof sortedChats = []
-  // Use frozen chats when dialog is open to prevent recalculation
   if (quickSwitchOpen && frozenRecentChatsRef.current && frozenRecentChatsRef.current.length > 0) {
     recentChats = frozenRecentChatsRef.current ?? []
   } else if (selectedChatId) {
-    // Put current chat first, then take next 4
     const currentChat = sortedChats.find((c) => c.id === selectedChatId)
     const otherChats = sortedChats.filter((c) => c.id !== selectedChatId).slice(0, 4)
     recentChats = currentChat ? [currentChat, ...otherChats] : otherChats
@@ -2476,17 +2471,11 @@ function AgentsContentInner() {
     recentChats = sortedChats.slice(0, 5)
   }
 
-  // Keyboard navigation: Quick switch between workspaces
-  // Shortcut depends on ctrlTabTarget preference:
-  // - "workspaces" (default): Ctrl+Tab switches workspaces
-  // - "agents": Opt+Ctrl+Tab switches workspaces
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Determine shortcut based on preference
       const isCtrlTabOnly = e.ctrlKey && e.key === "Tab" && !e.altKey && !e.metaKey
       const isOptCtrlTab = e.altKey && e.ctrlKey && e.key === "Tab" && !e.metaKey
 
-      // Workspace switch: Ctrl+Tab by default, or Opt+Ctrl+Tab when ctrlTabTarget is "agents"
       const isWorkspaceSwitchShortcut =
         ctrlTabTarget === "workspaces" ? isCtrlTabOnly : isOptCtrlTab
 
@@ -2496,45 +2485,33 @@ function AgentsContentInner() {
 
         if (recentChats.length === 0) return
 
-        // If dialog is open, navigate through chats
         if (quickSwitchOpen) {
           let nextIndex: number
           if (e.shiftKey) {
-            // Shift + Tab = Previous
             nextIndex = quickSwitchSelectedIndex - 1
             if (nextIndex < 0) {
               nextIndex = (frozenRecentChatsRef.current?.length ?? 1) - 1
             }
           } else {
-            // Tab = Next
             nextIndex = (quickSwitchSelectedIndex + 1) % (frozenRecentChatsRef.current?.length ?? 1)
           }
           setQuickSwitchSelectedIndex(nextIndex)
           return
         }
 
-        // If dialog is not open yet, start hold timer
         if (!quickSwitchOpen && !holdTimerRef.current) {
           modifierKeysHeldRef.current = true
 
-          // Freeze current recentChats snapshot for this dialog session
           frozenRecentChatsRef.current = [...recentChats]
 
-          // Start timer to show dialog after 30ms (almost instant)
           holdTimerRef.current = setTimeout(() => {
-            // Clear timer ref AFTER it fires - this is critical for close detection
             holdTimerRef.current = null
             if (modifierKeysHeldRef.current) {
-              // Show dialog
               setQuickSwitchOpen(true)
 
-              // Current chat is always at index 0 (left), select next chat (index 1)
-              // For Shift+Tab, select last chat
               if (wasShiftPressedRef.current) {
-                // Shift: go to last chat
                 setQuickSwitchSelectedIndex((frozenRecentChatsRef.current?.length ?? 1) - 1)
               } else {
-                // Tab: go to next chat (index 1), or wrap to 0 if only one chat
                 setQuickSwitchSelectedIndex((frozenRecentChatsRef.current?.length ?? 1) > 1 ? 1 : 0)
               }
             }
@@ -2546,11 +2523,10 @@ function AgentsContentInner() {
     }
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      // ESC to close dialog without navigating
       if (e.key === "Escape" && quickSwitchOpen) {
         e.preventDefault()
         modifierKeysHeldRef.current = false
-        isQuickSwitchingRef.current = false // Unblock selectedChatId changes
+        isQuickSwitchingRef.current = false
 
         if (holdTimerRef.current) {
           clearTimeout(holdTimerRef.current)
@@ -2562,9 +2538,6 @@ function AgentsContentInner() {
         return
       }
 
-      // When modifier key is released
-      // For workspaces mode (Ctrl+Tab only): react to Control release
-      // For agents mode (Opt+Ctrl+Tab): react to Alt or Control release
       const isRelevantKeyRelease =
         ctrlTabTarget === "workspaces"
           ? e.key === "Control"
@@ -2573,15 +2546,12 @@ function AgentsContentInner() {
       if (isRelevantKeyRelease) {
         modifierKeysHeldRef.current = false
 
-        // If timer is still running (quick press - dialog not shown yet)
         if (holdTimerRef.current) {
           clearTimeout(holdTimerRef.current)
           holdTimerRef.current = null
-          isQuickSwitchingRef.current = false // Unblock
+          isQuickSwitchingRef.current = false
 
-          // Do quick switch without showing dialog
           if (!isNavigatingRef.current && agentChats && agentChats.length > 0) {
-            // Get sorted chat list
             const sortedChats = [...agentChats].sort(
               (a, b) => new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime(),
             )
@@ -2590,16 +2560,13 @@ function AgentsContentInner() {
               isNavigatingRef.current = false
             }, 300)
 
-            // If no chat selected, select first one
             if (!selectedChatId) {
               setSelectedChatId(sortedChats[0].id)
-              // agentChats are local chats only, so always set isRemote to false
               setSelectedChatIsRemote(false)
               setChatSourceMode("local")
               return
             }
 
-            // Find current index
             const currentIndex = sortedChats.findIndex((chat) => chat.id === selectedChatId)
 
             if (currentIndex === -1) {
@@ -2609,7 +2576,6 @@ function AgentsContentInner() {
               return
             }
 
-            // Navigate forward or backward
             let nextIndex: number
             if (wasShiftPressedRef.current) {
               nextIndex = currentIndex - 1
@@ -2630,13 +2596,11 @@ function AgentsContentInner() {
           return
         }
 
-        // If dialog is open, navigate to selected chat and close
         if (quickSwitchOpen) {
           const selectedChat = frozenRecentChatsRef.current?.[quickSwitchSelectedIndex]
 
           if (selectedChat) {
             setSelectedChatId(selectedChat.id)
-            // agentChats are local chats only
             setSelectedChatIsRemote(false)
             setChatSourceMode("local")
           }
@@ -2666,23 +2630,17 @@ function AgentsContentInner() {
     quickSwitchSelectedIndex,
     setQuickSwitchSelectedIndex,
     ctrlTabTarget,
-    // Note: recentChats removed - we use frozenRecentChatsRef instead
   ])
 
-  // Get open sub-chats for quick-switch (only tabs that are open in the selector)
-  // Sorted by position in openSubChatIds, with active first
-  // Limited to 5 items for quick-switch dialog
   const recentSubChats = useMemo(() => {
     if (!openSubChatIds || openSubChatIds.length === 0) return []
 
-    // Get sub-chat metadata for open tabs
     const openSubChats = openSubChatIds
       .map((id) => allSubChats.find((c) => c.id === id))
       .filter((c): c is SubChatMeta => c !== undefined)
 
     if (openSubChats.length === 0) return []
 
-    // Put active sub-chat first, keep rest in tab order, limit to 5
     if (activeSubChatId) {
       const activeChat = openSubChats.find((c) => c.id === activeSubChatId)
       const otherChats = openSubChats.filter((c) => c.id !== activeSubChatId).slice(0, 4)
@@ -2691,25 +2649,17 @@ function AgentsContentInner() {
     return openSubChats.slice(0, 5)
   }, [openSubChatIds, allSubChats, activeSubChatId])
 
-  // Keyboard navigation: Quick switch between agents (sub-chats within workspace)
-  // Shortcut depends on ctrlTabTarget preference:
-  // - "workspaces" (default): Opt+Ctrl+Tab switches agents
-  // - "agents": Ctrl+Tab switches agents
-  // Uses refs for dialog state to avoid effect re-running and losing keyup events
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Determine shortcut based on preference
       const isCtrlTabOnly = e.ctrlKey && e.key === "Tab" && !e.altKey && !e.metaKey
       const isOptCtrlTab = e.altKey && e.ctrlKey && e.key === "Tab" && !e.metaKey
 
-      // Agent switch: Opt+Ctrl+Tab by default, or Ctrl+Tab when ctrlTabTarget is "agents"
       const isAgentSwitchShortcut = ctrlTabTarget === "agents" ? isCtrlTabOnly : isOptCtrlTab
 
       if (isAgentSwitchShortcut) {
         e.preventDefault()
         subChatWasShiftPressedRef.current = e.shiftKey
 
-        // If dialog is open, navigate through sub-chats
         if (subChatQuickSwitchOpenRef.current) {
           let nextIndex: number
           if (e.shiftKey) {
@@ -2726,9 +2676,7 @@ function AgentsContentInner() {
           return
         }
 
-        // If dialog is not open yet, start hold timer
         if (!subChatQuickSwitchOpenRef.current && !subChatHoldTimerRef.current) {
-          // Get fresh data from store for snapshot
           const store = useAgentSubChatStore.getState()
           const currentOpenIds = store.openSubChatIds
           const currentAllSubChats = store.allSubChats
@@ -2738,14 +2686,12 @@ function AgentsContentInner() {
 
           subChatModifierKeysHeldRef.current = true
 
-          // Build frozen snapshot from current store state
           const openSubChats = currentOpenIds
             .map((id) => currentAllSubChats.find((c) => c.id === id))
             .filter((c): c is SubChatMeta => c !== undefined)
 
           if (openSubChats.length === 0) return
 
-          // Put active sub-chat first, limit to 5
           if (currentActiveId) {
             const activeChat = openSubChats.find((c) => c.id === currentActiveId)
             const otherChats = openSubChats.filter((c) => c.id !== currentActiveId).slice(0, 4)
@@ -2757,11 +2703,8 @@ function AgentsContentInner() {
           }
 
           subChatHoldTimerRef.current = setTimeout(() => {
-            // Clear timer ref AFTER it fires - this is critical for close detection
             subChatHoldTimerRef.current = null
             if (subChatModifierKeysHeldRef.current) {
-              // Update ref immediately so keyUp can detect dialog is open
-              // (before React re-renders and updates the ref from state)
               subChatQuickSwitchOpenRef.current = true
               setSubChatQuickSwitchOpen(true)
               if (subChatWasShiftPressedRef.current) {
@@ -2780,7 +2723,6 @@ function AgentsContentInner() {
     }
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      // ESC to close dialog without navigating
       if (e.key === "Escape" && subChatQuickSwitchOpenRef.current) {
         e.preventDefault()
         subChatModifierKeysHeldRef.current = false
@@ -2795,21 +2737,16 @@ function AgentsContentInner() {
         return
       }
 
-      // When modifier key is released
-      // For agents mode (Ctrl+Tab): react to Control release
-      // For workspaces mode (Opt+Ctrl+Tab): react to Alt or Control release
       const isRelevantKeyRelease =
         ctrlTabTarget === "agents" ? e.key === "Control" : e.key === "Alt" || e.key === "Control"
 
       if (isRelevantKeyRelease) {
         subChatModifierKeysHeldRef.current = false
 
-        // If timer is still running (quick press - dialog not shown yet)
         if (subChatHoldTimerRef.current) {
           clearTimeout(subChatHoldTimerRef.current)
           subChatHoldTimerRef.current = null
 
-          // Do quick switch without showing dialog (only between open tabs)
           const store = useAgentSubChatStore.getState()
           const currentOpenIds = store.openSubChatIds
           const currentActiveId = store.activeSubChatId
@@ -2840,7 +2777,6 @@ function AgentsContentInner() {
           return
         }
 
-        // If dialog is open, navigate to selected sub-chat and close
         if (subChatQuickSwitchOpenRef.current) {
           const selectedSubChat =
             frozenSubChatsRef.current?.[subChatQuickSwitchSelectedIndexRef.current]
@@ -2867,34 +2803,12 @@ function AgentsContentInner() {
     }
   }, [setSubChatQuickSwitchOpen, setSubChatQuickSwitchSelectedIndex, ctrlTabTarget])
 
-  // Note: Cmd+E archive hotkey is handled in AgentsSidebar to share undo stack
-
-  const handleSignOut = async () => {
-    setBillingMethod(null)
-    setAnthropicOnboardingCompleted(false)
-    setApiKeyOnboardingCompleted(false)
-    setCodexOnboardingCompleted(false)
-
-    // Check if running in Electron desktop app
-    if (typeof window !== "undefined" && window.desktopApi) {
-      // Use desktop logout which clears the token and shows login page
-      await window.desktopApi.logout()
-    } else {
-      // Web: use Clerk sign out
-      await signOut({ redirectUrl: window.location.pathname })
-    }
-  }
-
-  // Check if sub-chats data is loaded (use separate selectors to avoid object creation)
   const subChatsStoreChatId = useAgentSubChatStore((state) => state.chatId)
   const subChatsCount = useAgentSubChatStore((state) => state.allSubChats.length)
 
-  // Check if sub-chats are still loading (store not yet initialized for this chat)
   const isLoadingSubChats =
     selectedChatId !== null && (subChatsStoreChatId !== selectedChatId || subChatsCount === 0)
 
-  // Track sub-chats sidebar open state for animation control
-  // Now renders even while loading to show spinner (mobile always uses tabs)
   const isSubChatsSidebarOpen =
     selectedChatId &&
     effectiveSubChatsSidebarMode === "sidebar" &&
@@ -2902,26 +2816,23 @@ function AgentsContentInner() {
     !effectiveDesktopView
 
   useEffect(() => {
-    // When sidebar closes, reset for animation on next open
     if (!isSubChatsSidebarOpen && wasSubChatsSidebarOpen.current) {
       hasOpenedSubChatsSidebar.current = false
       setShouldAnimateSubChatsSidebar(true)
     }
     wasSubChatsSidebarOpen.current = !!isSubChatsSidebarOpen
 
-    // Mark as opened after animation completes
     if (isSubChatsSidebarOpen && !hasOpenedSubChatsSidebar.current) {
       const timer = setTimeout(() => {
         hasOpenedSubChatsSidebar.current = true
         setShouldAnimateSubChatsSidebar(false)
-      }, 150 + 50) // 150ms duration + 50ms buffer
+      }, 150 + 50)
       return () => clearTimeout(timer)
     } else if (isSubChatsSidebarOpen && hasOpenedSubChatsSidebar.current) {
       setShouldAnimateSubChatsSidebar(false)
     }
   }, [isSubChatsSidebarOpen])
 
-  // Check if chat has sandbox with port for preview
   const chatMeta = chatData?.meta as
     | {
         sandboxConfig?: { port?: number }
@@ -2931,14 +2842,11 @@ function AgentsContentInner() {
     | undefined
   const isQuickSetup = chatMeta?.isQuickSetup === true
   const canShowPreview = !!(chatData?.sandbox_id && !isQuickSetup && chatMeta?.sandboxConfig?.port)
-  // Check if diff can be shown (sandbox exists)
   const canShowDiff = !!chatData?.sandbox_id
 
-  // Check if terminal can be shown (worktree exists - desktop only)
   const worktreePath = (chatData as any)?.worktreePath as string | undefined
   const canShowTerminal = !!worktreePath
 
-  // Terminal scope key for shared terminals
   const terminalScopeKey = useMemo(() => {
     if (!selectedChatId || !worktreePath) return `ws:${selectedChatId || "none"}`
     return getTerminalScopeKey({
@@ -2948,11 +2856,9 @@ function AgentsContentInner() {
     })
   }, [(chatData as any)?.branch, worktreePath, selectedChatId])
 
-  // Mobile layout - completely different structure
   if (isMobile) {
     return (
       <div className="flex h-full bg-background" data-agents-page data-mobile-view>
-        {/* Mobile: Settings fullscreen view */}
         {effectiveDesktopView === "orchestration-fleet" ? (
           <OrchestrationFleetView />
         ) : effectiveDesktopView === "automations" ? (
@@ -2991,17 +2897,14 @@ function AgentsContentInner() {
             initialSkipPaneId={workspaceWindowParams.skipPaneId}
           />
         ) : mobileViewMode === "chats" ? (
-          // Chats List Mode (default) - uses AgentsSidebar in fullscreen
           <AgentsSidebar
             userId={userId}
             clerkUser={user}
-            onSignOut={handleSignOut}
             onToggleSidebar={() => {}}
             isMobileFullscreen={true}
             onChatSelect={() => setMobileViewMode("chat")}
           />
         ) : mobileViewMode === "preview" && selectedChatId && canShowPreview ? (
-          // Preview Mode
           <AgentPreview
             chatId={selectedChatId}
             sandboxId={chatData!.sandbox_id!}
@@ -3010,7 +2913,6 @@ function AgentsContentInner() {
             onClose={() => setMobileViewMode("chat")}
           />
         ) : mobileViewMode === "diff" && selectedChatId && canShowDiff ? (
-          // Diff Mode - fullscreen diff view
           <AgentDiffView
             chatId={selectedChatId}
             sandboxId={chatData!.sandbox_id!}
@@ -3021,7 +2923,6 @@ function AgentsContentInner() {
             onClose={() => setMobileViewMode("chat")}
           />
         ) : mobileViewMode === "terminal" && selectedChatId && canShowTerminal ? (
-          // Terminal Mode - fullscreen terminal
           <TerminalSidebar
             chatId={selectedChatId}
             scopeKey={terminalScopeKey}
@@ -3031,7 +2932,6 @@ function AgentsContentInner() {
             onClose={() => setMobileViewMode("chat")}
           />
         ) : (
-          // Chat Mode - shows either ChatView or NewChatForm
           <div
             className="h-full w-full flex flex-col overflow-hidden select-text"
             data-mobile-chat-mode
@@ -3074,7 +2974,6 @@ function AgentsContentInner() {
                 }
               />
             ) : (
-              // NewChatForm for creating new agent
               <div className="h-full flex flex-col relative overflow-hidden">
                 <NewChatForm
                   isMobileFullscreen={true}
@@ -3088,11 +2987,9 @@ function AgentsContentInner() {
     )
   }
 
-  // Desktop layout
   return (
     <>
       <div className="flex h-full">
-        {/* Sub-chats sidebar - only show in sidebar mode when viewing a chat */}
         {SUBCHATS_SIDEBAR_PANEL_ENABLED && (
           <ResizableSidebar
             isOpen={!!isSubChatsSidebarOpen}
@@ -3123,7 +3020,6 @@ function AgentsContentInner() {
           </ResizableSidebar>
         )}
 
-        {/* Main content */}
         <div
           className="flex-1 min-w-0 overflow-hidden"
           style={{ minWidth: "350px" }}
@@ -3181,7 +3077,7 @@ function AgentsContentInner() {
                 standaloneTerminalIds.length > 0) && (
                 <div
                   className="relative h-[43px] shrink-0 border-b-2 border-border bg-muted/30"
-                  style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+                  style={{ WebkitAppRegion: "drag" }}
                   onMouseEnter={() => {
                     setOpenChatTabsHovered(true)
                     updateOpenChatScrollbar()
@@ -3247,13 +3143,11 @@ function AgentsContentInner() {
                                     ? "ring-1 ring-inset ring-primary/80"
                                     : "",
                                 ].join(" ")}
-                                style={
-                                  {
-                                    WebkitAppRegion: "no-drag",
-                                    order: topNavigationOrder.get(`group:${group.id}`),
-                                    borderColor: resolveGroupTabBorder(group.color, isActive),
-                                  } as React.CSSProperties
-                                }
+                                style={{
+                                  WebkitAppRegion: "no-drag",
+                                  order: topNavigationOrder.get(`group:${group.id}`),
+                                  borderColor: resolveGroupTabBorder(group.color, isActive),
+                                }}
                               >
                                 {topNavigationDropTarget?.item.kind === "group" &&
                                   topNavigationDropTarget.item.id === group.id &&
@@ -3386,12 +3280,10 @@ function AgentsContentInner() {
                                   ? "border-foreground/20 bg-muted font-medium text-foreground shadow-sm"
                                   : "border-border/40 bg-muted/25 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                               ].join(" ")}
-                              style={
-                                {
-                                  WebkitAppRegion: "no-drag",
-                                  order: topNavigationOrder.get(`chat:${presentationId}`),
-                                } as React.CSSProperties
-                              }
+                              style={{
+                                WebkitAppRegion: "no-drag",
+                                order: topNavigationOrder.get(`chat:${presentationId}`),
+                              }}
                             >
                               <SquareTerminal className="h-3.5 w-3.5 shrink-0" />
                               <button
@@ -3629,12 +3521,10 @@ function AgentsContentInner() {
                               ? "bg-muted font-medium text-foreground shadow-sm"
                               : "border-b-0 border-border/40 bg-muted/25 text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                           ].join(" ")}
-                          style={
-                            {
-                              WebkitAppRegion: "no-drag",
-                              ...(isActive ? { borderColor } : {}),
-                            } as React.CSSProperties
-                          }
+                          style={{
+                            WebkitAppRegion: "no-drag",
+                            ...(isActive ? { borderColor } : {}),
+                          }}
                         >
                           <button
                             type="button"
@@ -3665,15 +3555,13 @@ function AgentsContentInner() {
                         <div
                           data-new-chat-tab="true"
                           className="group relative flex h-[34px] w-40 shrink-0 items-center gap-1.5 border bg-muted pl-3 pr-1 text-left text-xs font-medium text-foreground shadow-sm"
-                          style={
-                            {
-                              WebkitAppRegion: "no-drag",
-                              borderColor: resolveNewChatTabBorderColor(
-                                selectedProject?.id,
-                                openChatProjectColors,
-                              ),
-                            } as React.CSSProperties
-                          }
+                          style={{
+                            WebkitAppRegion: "no-drag",
+                            borderColor: resolveNewChatTabBorderColor(
+                              selectedProject?.id,
+                              openChatProjectColors,
+                            ),
+                          }}
                         >
                           <span className="min-w-0 flex-1 truncate text-left">New Chat</span>
                           <button
@@ -3696,9 +3584,7 @@ function AgentsContentInner() {
                           : "New Global Chat"
                       }
                       className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent bg-transparent text-muted-foreground/70 transition-colors hover:border-border/60 hover:bg-accent hover:text-foreground focus-visible:border-border/60 focus-visible:bg-accent focus-visible:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/70"
-                      style={
-                        { WebkitAppRegion: "no-drag", order: 2_147_483_647 } as React.CSSProperties
-                      }
+                      style={{ WebkitAppRegion: "no-drag", order: 2_147_483_647 }}
                       onClick={handleOpenNewChatFromMainBar}
                     >
                       <Plus className="h-4 w-4" aria-hidden />
@@ -3945,7 +3831,6 @@ function AgentsContentInner() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Quick-switch dialog - Agents (Opt+Ctrl+Tab) */}
       <AgentsQuickSwitchDialog
         isOpen={quickSwitchOpen}
         chats={(quickSwitchOpen ? (frozenRecentChatsRef.current ?? []) : recentChats).map(
@@ -3963,7 +3848,6 @@ function AgentsContentInner() {
         onHover={setQuickSwitchSelectedIndex}
       />
 
-      {/* Quick-switch dialog - Sub-chats (Ctrl+Tab) */}
       <SubChatsQuickSwitchDialog
         isOpen={subChatQuickSwitchOpen}
         subChats={subChatQuickSwitchOpen ? (frozenSubChatsRef.current ?? []) : recentSubChats}
@@ -3971,7 +3855,6 @@ function AgentsContentInner() {
         onHover={setSubChatQuickSwitchSelectedIndex}
       />
 
-      {/* Dev mode / Admin sandbox debugger */}
       {(process.env.NODE_ENV === "development" || isAdmin) && chatData?.sandbox_id && (
         <a
           href={`https://codesandbox.io/p/devbox/${chatData.sandbox_id}`}

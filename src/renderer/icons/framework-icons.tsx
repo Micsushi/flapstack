@@ -3,14 +3,10 @@
 import { useId } from "react"
 import { cn } from "../lib/utils"
 
-// Framework icon components with brand colors
-// Based on language from GitHub API + common framework detection
-
 interface FrameworkIconProps {
   className?: string
 }
 
-// Next.js - Black circle with N arrow
 export function NextjsIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 180 180" className={cn("w-4 h-4", className)}>
@@ -61,7 +57,6 @@ export function NextjsIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Vite - Cyan to purple gradient with yellow lightning
 export function ViteIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 257" className={cn("w-4 h-4", className)} preserveAspectRatio="xMidYMid">
@@ -88,7 +83,6 @@ export function ViteIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// React - Blue #087EA4
 export function ReactIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 569 512" className={cn("w-4 h-4", className)} fill="none" fillRule="evenodd">
@@ -106,7 +100,6 @@ export function ReactIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Vue - Green with dark inner
 export function VueIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 221" className={cn("w-4 h-4", className)} preserveAspectRatio="xMidYMid">
@@ -117,7 +110,6 @@ export function VueIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Angular - Red/Purple gradient
 export function AngularIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 242 256" className={cn("w-4 h-4", className)} fill="none">
@@ -161,7 +153,6 @@ export function AngularIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Svelte - Orange with white inner
 export function SvelteIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 308" className={cn("w-4 h-4", className)} preserveAspectRatio="xMidYMid">
@@ -177,7 +168,6 @@ export function SvelteIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Astro - Dark rocket shape
 export function AstroIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 85 107" className={cn("w-4 h-4", className)} fill="none">
@@ -189,7 +179,6 @@ export function AstroIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Remix - Dark R shape
 export function RemixIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 297" className={cn("w-4 h-4", className)}>
@@ -201,7 +190,6 @@ export function RemixIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Gatsby - Purple #64328B
 export function GatsbyIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 128 128" className={cn("w-4 h-4", className)}>
@@ -213,7 +201,6 @@ export function GatsbyIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Nuxt - Green #00DC82
 export function NuxtIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 168" className={cn("w-4 h-4", className)} preserveAspectRatio="xMidYMid">
@@ -225,7 +212,6 @@ export function NuxtIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Turbo/Turborepo - Black with gradient
 export function TurboIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 100 100" className={cn("w-4 h-4", className)} fill="none">
@@ -256,7 +242,6 @@ export function TurboIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// TypeScript - Blue #007acc
 export function TypeScriptIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -272,9 +257,7 @@ export function TypeScriptIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// JavaScript - Yellow JS logo #f6de19 (updated)
 export function JavaScriptIcon({ className }: FrameworkIconProps) {
-  // Generate unique ID for clipPath to avoid conflicts when multiple icons are rendered
   const clipId = useId()
 
   return (
@@ -299,7 +282,6 @@ export function JavaScriptIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Python - Blue/Yellow gradients
 export function PythonIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="16 16 32 32" className={cn("w-4 h-4", className)} fill="none">
@@ -339,7 +321,6 @@ export function PythonIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Go - Black
 export function GoIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 207 78" className={cn("w-4 h-4", className)}>
@@ -359,7 +340,6 @@ export function GoIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Markdown - Blue info circle icon (for README files)
 export function MarkdownInfoIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={cn("w-4 h-4", className)}>
@@ -382,7 +362,6 @@ export function MarkdownInfoIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Markdown - Standard markdown icon (for regular .md/.mdx files)
 export function MarkdownIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -401,7 +380,6 @@ export function MarkdownIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Rust - Black gear shape
 export function RustIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 224 224" className={cn("w-4 h-4", className)} fill="none">
@@ -413,7 +391,6 @@ export function RustIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// CSS - Blue hashtag symbol #519ABA
 export function CSSIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -429,7 +406,6 @@ export function CSSIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// HTML - Orange angle brackets
 export function HTMLIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -450,7 +426,6 @@ export function HTMLIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// SCSS/Sass - Pink #cd6799
 export function SCSSIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -466,7 +441,6 @@ export function SCSSIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// JSON - Yellow brackets #fbc02d
 export function JSONIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -486,7 +460,6 @@ export function JSONIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// YAML - Purple #A074C4
 export function YAMLIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -503,7 +476,6 @@ export function YAMLIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Shell/Bash - Green dollar symbol #8DC149
 export function ShellIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -521,7 +493,6 @@ export function ShellIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// SQL - Pink database symbol #F55385
 export function SQLIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -538,7 +509,6 @@ export function SQLIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// GraphQL - Pink logo #E535AB
 export function GraphQLIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -558,7 +528,6 @@ export function GraphQLIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Prisma - Blue logo #519ABA
 export function PrismaIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -575,7 +544,6 @@ export function PrismaIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Docker - Cyan logo #0DB7ED
 export function DockerIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -592,7 +560,6 @@ export function DockerIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// TOML - Gray settings gear #5C5F62
 export function TOMLIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -608,7 +575,6 @@ export function TOMLIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Java - Blue/orange logo
 export function JavaIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 346" className={cn("w-4 h-4", className)} preserveAspectRatio="xMidYMid">
@@ -636,7 +602,6 @@ export function JavaIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// C - Cyan letter C #40C0E7
 export function CIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -653,7 +618,6 @@ export function CIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// C++ - Blue logo with plus signs
 export function CppIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 256 288" className={cn("w-4 h-4", className)} preserveAspectRatio="xMidYMid">
@@ -681,7 +645,6 @@ export function CppIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// C# - Purple logo with hash symbol
 export function CSharpIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -709,7 +672,6 @@ export function CSharpIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// PHP - Purple elephant logo #A074C4
 export function PHPIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -725,7 +687,6 @@ export function PHPIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Kotlin - Orange logo #E37834
 export function KotlinIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -740,7 +701,6 @@ export function KotlinIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Swift - Orange bird logo #D15F3E
 export function SwiftIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -757,7 +717,6 @@ export function SwiftIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Ruby - Red gem logo
 export function RubyIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1088,7 +1047,6 @@ export function RubyIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Mintlify - Documentation platform
 export function MintlifyIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 19 19" className={cn("w-4 h-4", className)} fill="none">
@@ -1108,7 +1066,6 @@ export function MintlifyIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// GitHub icon
 export function GitHubIcon({ className }: FrameworkIconProps) {
   return (
     <svg viewBox="0 0 24 24" className={cn("w-4 h-4", className)} fill="currentColor">
@@ -1117,7 +1074,6 @@ export function GitHubIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// SVG icon - purple geometric shape
 export function SVGIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1135,7 +1091,6 @@ export function SVGIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// NPM icon - npm logo
 export function NpmIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1149,7 +1104,6 @@ export function NpmIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Git icon - Git logo
 export function GitIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1166,7 +1120,6 @@ export function GitIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// TXT icon - text lines
 export function TxtIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1188,7 +1141,6 @@ export function TxtIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// PDF icon - red document with PDF text
 export function PDFIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1205,7 +1157,6 @@ export function PDFIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Default/Unknown - flapstack.dev logo (same as canvas sidebar placeholder)
 export function CodeIcon({ className }: FrameworkIconProps) {
   return (
     <svg
@@ -1224,7 +1175,6 @@ export function CodeIcon({ className }: FrameworkIconProps) {
   )
 }
 
-// Unknown file icon - used as fallback for unrecognized file extensions
 export function UnknownFileIcon({ className }: FrameworkIconProps) {
   return (
     <svg

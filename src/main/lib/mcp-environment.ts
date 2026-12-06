@@ -13,7 +13,6 @@ const MCP_AMBIENT_SECRET_NAMES = new Set([
 ])
 const FLAPSTACK_CONTROL_ENV = /^FLAPSTACK_/i
 
-/** Keep unrelated app, cloud, provider, and agent credentials out of third-party MCP children. */
 export function sanitizeMcpAmbientEnvironment(
   environment: Record<string, string>,
 ): Record<string, string> {

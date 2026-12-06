@@ -2,7 +2,6 @@ import { REQUIRED_PERFORMANCE_METRICS, type PerformanceBudget } from "./budgets"
 
 type Metric = PerformanceBudget["metric"]
 
-/** Native host behavior that a headless development process cannot certify. */
 export const STAGE6_ELECTRON_CONTROL_PERFORMANCE_METRICS = [
   "shell-ready",
   "first-use-ready",
@@ -15,7 +14,6 @@ export const STAGE6_ELECTRON_CONTROL_PERFORMANCE_METRICS = [
   "grid-input-response",
 ] as const satisfies readonly Metric[]
 
-/** Optional native-host evidence. These rows never block the bounded core run. */
 export const STAGE6_CAPABILITY_PERFORMANCE_METRICS = [
   "trace-capture",
   "heap-snapshot",
@@ -30,10 +28,6 @@ export const STAGE6_HEADLESS_CORE_PERFORMANCE_METRICS = STAGE6_CORE_DEV_PERFORMA
   (metric) => !STAGE6_ELECTRON_CONTROL_PERFORMANCE_METRICS.includes(metric as never),
 )
 
-/**
- * Fixed production-seam authority. Callers cannot replace these labels or mint
- * built-in provenance from their own sample values.
- */
 export const STAGE6_REQUIRED_PRODUCT_SEAMS = {
   "shell-ready": "electron-test-control:navigation-readiness",
   "first-use-ready": "electron-test-control:first-use-paint",

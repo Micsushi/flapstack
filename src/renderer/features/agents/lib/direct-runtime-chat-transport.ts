@@ -101,9 +101,7 @@ export async function createDirectRuntimeStream(input: {
         chunks.flush()
         try {
           controller.close()
-        } catch {
-          // Stream already closed.
-        }
+        } catch {}
       }
       const failClaudeAuthentication = async () => {
         clearSteering()
@@ -115,6 +113,12 @@ export async function createDirectRuntimeStream(input: {
         subscription?.unsubscribe()
         showClaudeRuntimeAuthenticationRequired(input)
         controller.error(new Error("Claude Code authentication required"))
+      }
+      const handleClaudeAuthenticationFailure = () => {
+        failClaudeAuthentication().catch(() => {
+          console.warn("[direct-runtime-chat] Could not finish authentication failure cleanup.")
+          controller.error(new Error("Claude Code authentication required"))
+        })
       }
       function abort() {
         if (closed) return
@@ -187,7 +191,7 @@ export async function createDirectRuntimeStream(input: {
                 input.harness === "claude-code" &&
                 hasClaudeRuntimeAuthenticationFailure(event.events)
               ) {
-                void failClaudeAuthentication()
+                handleClaudeAuthenticationFailure()
                 return
               }
               const usage = event.events.findLast(
@@ -234,7 +238,7 @@ export async function createDirectRuntimeStream(input: {
             clearSteering()
             if (closed) return
             if (input.harness === "claude-code" && isClaudeRuntimeAuthenticationError(error)) {
-              void failClaudeAuthentication()
+              handleClaudeAuthenticationFailure()
               return
             }
             closed = true
@@ -318,10 +322,14 @@ function openClaudeLoginModal(): void {
 function refreshPinnedRuntimeSelection(chatId: string): void {
   const queryClient = getQueryClient()
   if (!queryClient) return
-  void queryClient.invalidateQueries({
-    queryKey: getQueryKey(trpc.chats.get, { id: chatId }, "query"),
-    exact: true,
-  })
+  queryClient
+    .invalidateQueries({
+      queryKey: getQueryKey(trpc.chats.get, { id: chatId }, "query"),
+      exact: true,
+    })
+    .catch(() => {
+      console.warn("[direct-runtime-chat] Could not refresh the pinned runtime selection.")
+    })
 }
 
 export function splitCodexRuntimeModel(selection: string): {

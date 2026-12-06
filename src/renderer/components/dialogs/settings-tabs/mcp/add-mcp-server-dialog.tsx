@@ -52,7 +52,11 @@ export function AddMcpServerDialog({ open, onOpenChange, onServerAdded }: AddMcp
           <DialogDescription>Configure a new MCP server connection.</DialogDescription>
         </DialogHeader>
         <McpServerForm
-          onSubmit={handleSubmit}
+          onSubmit={(data) => {
+            void handleSubmit(data).catch(() => {
+              toast.error("Could not finish adding the server")
+            })
+          }}
           onCancel={() => onOpenChange(false)}
           isSubmitting={isSubmitting}
           submitLabel="Add Server"

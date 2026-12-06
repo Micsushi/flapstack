@@ -21,7 +21,6 @@ export function ChatTranscriptMessages(props: TranscriptProps) {
   )
 }
 
-// Message group wrapper - measures user message height for sticky todo positioning
 interface MessageGroupProps {
   children: React.ReactNode
   isLastGroup?: boolean
@@ -35,7 +34,6 @@ function MessageGroup({ children, isLastGroup }: MessageGroupProps) {
     const groupEl = groupRef.current
     if (!groupEl) return
 
-    // Find the actual bubble element (not the wrapper which includes gradient)
     const bubbleEl = groupEl.querySelector("[data-user-bubble]") as HTMLDivElement | null
     if (!bubbleEl) return
 
@@ -43,7 +41,6 @@ function MessageGroup({ children, isLastGroup }: MessageGroupProps) {
 
     const updateHeight = () => {
       const height = bubbleEl.offsetHeight
-      // Set CSS variable directly on DOM - no React state, no re-renders
       groupEl.style.setProperty("--user-message-height", `${height}px`)
     }
 
@@ -60,10 +57,6 @@ function MessageGroup({ children, isLastGroup }: MessageGroupProps) {
       ref={groupRef}
       className="relative"
       style={{
-        // content-visibility: auto - браузер пропускает layout/paint для элементов вне viewport
-        // Это ОГРОМНАЯ оптимизация для длинных чатов - рендерится только видимое
-        // НЕ применяем к последней группе: она всегда видна и активно стримится,
-        // content-visibility на ней мешает корректному scrollHeight во время стриминга
         ...(!isLastGroup && {
           contentVisibility: "auto",
           containIntrinsicSize: "auto 200px",

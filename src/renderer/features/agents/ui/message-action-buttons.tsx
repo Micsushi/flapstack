@@ -29,10 +29,6 @@ import { useHaptic } from "../hooks/use-haptic"
 const MIN_PLAYBACK_SPEED = 0.5
 const MAX_PLAYBACK_SPEED = 2
 
-// ============================================================================
-// COPY BUTTON - Memoized component for copying text
-// ============================================================================
-
 interface CopyButtonProps {
   text: string
   isMobile?: boolean
@@ -79,10 +75,6 @@ export const CopyButton = memo(function CopyButton({ text, isMobile = false }: C
     </button>
   )
 })
-
-// ============================================================================
-// PLAY BUTTON - TTS with streaming support, uses Jotai for playback rate
-// ============================================================================
 
 type PlayButtonState = "idle" | "loading" | "playing"
 
@@ -167,7 +159,6 @@ export const PlayButton = memo(function PlayButton({
     }
   }, [messageId, spokenText, readingCursor.count, readingCursor.wordProgress, highlightColor])
 
-  // Update playback rate when it changes
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.playbackRate = playbackRate
@@ -425,10 +416,6 @@ function formatSpeechTime(seconds: number) {
   const safeSeconds = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
   return `${Math.floor(safeSeconds / 60)}:${String(safeSeconds % 60).padStart(2, "0")}`
 }
-
-// ============================================================================
-// HELPER - Get text content from message
-// ============================================================================
 
 export function getMessageTextContent(msg: any): string {
   if (!msg?.parts) return ""

@@ -36,8 +36,6 @@ export type PersistedOpencodeRunAudit = {
   approvalActivity: PersistedOpencodeApprovalActivity[]
 }
 
-/** Merge snapshots without erasing messages or metadata written while a run
- * was active. Incoming ids replace matching rows; new ids append in order. */
 export function mergeMessagesById(current: any[], incoming: any[]): any[] {
   const merged = [...current]
   const indexes = new Map<string, number>()
@@ -84,7 +82,6 @@ function isSensitiveKey(key: string): boolean {
   ].some((suffix) => normalized === suffix || normalized.endsWith(suffix))
 }
 
-/** Redact common inline credential forms before a command enters durable history. */
 export function sanitizeOpencodeCommand(command: string, secrets: readonly string[] = []): string {
   return truncate(
     redactKnownSecrets(command, secrets)
@@ -100,10 +97,6 @@ export function sanitizeOpencodeCommand(command: string, secrets: readonly strin
   )
 }
 
-/**
- * Bound and redact provider/tool payloads before writing them into message metadata.
- * Cycles, deep objects, huge arrays, and secret-shaped keys cannot escape this seam.
- */
 export function sanitizeOpencodeAuditValue(
   value: unknown,
   secrets: readonly string[] = [],
@@ -281,10 +274,6 @@ export class OpencodeRunAuditAccumulator {
 
 type FinalizationStage = "after-checkpoint" | "run-status" | "subchat-status" | "manifest" | "usage"
 
-/**
- * Keep required status writes independent from optional checkpoint, manifest,
- * and usage enrichment. One failing stage never skips the remaining stages.
- */
 export async function finalizeOpencodeRunPersistence(input: {
   captureAfter: () => Promise<string | undefined>
   updateRunStatus: (afterCheckpointId?: string) => void | Promise<void>

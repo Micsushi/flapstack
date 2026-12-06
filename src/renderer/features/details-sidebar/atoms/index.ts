@@ -5,10 +5,6 @@ import type { LucideIcon } from "lucide-react"
 import { Box, FileText, Terminal, FileDiff, ListTodo, History, GitFork } from "lucide-react"
 import { OriginalMCPIcon } from "../../../components/ui/icons"
 
-// ============================================================================
-// Widget System Types & Registry
-// ============================================================================
-
 export type WidgetId =
   "info" | "orchestration" | "todo" | "runs" | "plan" | "terminal" | "diff" | "mcp"
 
@@ -16,7 +12,7 @@ export interface WidgetConfig {
   id: WidgetId
   label: string
   icon: LucideIcon
-  canExpand: boolean // true = can open as separate sidebar
+  canExpand: boolean
   defaultVisible: boolean
 }
 
@@ -43,12 +39,10 @@ export const WIDGET_REGISTRY: WidgetConfig[] = [
   },
 ]
 
-// Helper to get default visible widgets
 const DEFAULT_VISIBLE_WIDGETS: WidgetId[] = WIDGET_REGISTRY.filter((w) => w.defaultVisible).map(
   (w) => w.id,
 )
 
-// Default widget order (all widgets)
 const DEFAULT_WIDGET_ORDER: WidgetId[] = WIDGET_REGISTRY.map((w) => w.id)
 
 function normalizeVisibleWidgets(widgets: WidgetId[] | undefined): WidgetId[] {
@@ -66,10 +60,6 @@ function normalizeWidgetOrder(widgets: WidgetId[] | undefined): WidgetId[] {
   const missing = DEFAULT_WIDGET_ORDER.filter((widget) => !known.includes(widget))
   return [...known, ...missing]
 }
-
-// ============================================================================
-// Widget Visibility (per workspace)
-// ============================================================================
 
 const widgetVisibilityStorageAtom = atomWithStorage<Record<string, WidgetId[]>>(
   "overview:widgetVisibility",
@@ -91,10 +81,6 @@ export const widgetVisibilityAtomFamily = atomFamily((workspaceId: string) =>
   ),
 )
 
-// ============================================================================
-// Widget Order (per workspace) - controls display order of all widgets
-// ============================================================================
-
 const widgetOrderStorageAtom = atomWithStorage<Record<string, WidgetId[]>>(
   "overview:widgetOrder",
   {},
@@ -115,12 +101,6 @@ export const widgetOrderAtomFamily = atomFamily((workspaceId: string) =>
   ),
 )
 
-// ============================================================================
-// Expanded Widget State (per workspace, runtime only - not persisted)
-// ============================================================================
-
-// Which widget is currently expanded as a separate sidebar
-// null = no widget expanded
 const expandedWidgetStorageAtom = atom<Record<string, WidgetId | null>>({})
 
 export const expandedWidgetAtomFamily = atomFamily((workspaceId: string) =>
@@ -136,7 +116,6 @@ export const expandedWidgetAtomFamily = atomFamily((workspaceId: string) =>
   ),
 )
 
-// Expanded widget sidebar width
 export const expandedWidgetSidebarWidthAtom = atomWithStorage<number>(
   "overview:expandedWidgetWidth",
   500,
@@ -144,19 +123,13 @@ export const expandedWidgetSidebarWidthAtom = atomWithStorage<number>(
   { getOnInit: true },
 )
 
-// ============================================================================
-// Feature Flag & Sidebar State
-// ============================================================================
-
-// Feature flag for unified vs separate sidebars (for future toggle)
 export const unifiedSidebarEnabledAtom = atomWithStorage<boolean>(
   "overview:unifiedEnabled",
-  true, // Enable by default
+  true,
   undefined,
   { getOnInit: true },
 )
 
-// Details sidebar open state (per-window, persisted)
 export const detailsSidebarOpenAtom = atomWithWindowStorage<boolean>(
   "overview:sidebarOpen",
   false,
@@ -179,7 +152,6 @@ export const detailsSidebarOpenAtomFamily = atomFamily((chatId: string) =>
   ),
 )
 
-// Details sidebar active tab (per-window, persisted)
 export type DetailsSidebarTab = "details" | "files"
 
 export const detailsSidebarTabAtom = atomWithWindowStorage<DetailsSidebarTab>(
@@ -188,16 +160,12 @@ export const detailsSidebarTabAtom = atomWithWindowStorage<DetailsSidebarTab>(
   { getOnInit: true },
 )
 
-// Runtime-only state used by the authenticated dev bridge and the normal widget toggle.
 export const productMcpAuditOpenChatIdsAtom = atom<Set<string>>(new Set<string>())
 
-// Section types for the overview sidebar
 export type OverviewSection = "info" | "plan" | "terminal" | "diff"
 
-// Default expanded sections
 const DEFAULT_EXPANDED_SECTIONS: OverviewSection[] = ["info", "plan", "terminal"]
 
-// Section expand states (per workspace) - stores array of expanded section IDs
 const sectionExpandStorageAtom = atomWithStorage<Record<string, OverviewSection[]>>(
   "overview:expandedSections",
   {},
@@ -218,7 +186,6 @@ export const expandedSectionsAtomFamily = atomFamily((workspaceId: string) =>
   ),
 )
 
-// Unified sidebar width (persisted)
 export const detailsSidebarWidthAtom = atomWithStorage<number>(
   "overview:sidebarWidth",
   500,
@@ -226,22 +193,14 @@ export const detailsSidebarWidthAtom = atomWithStorage<number>(
   { getOnInit: true },
 )
 
-// Focused section for "focus mode" (when a section needs more space like Diff)
-// null = normal mode, section name = focused mode
 export const focusedSectionAtom = atom<OverviewSection | null>(null)
-
-// ============================================================================
-// Plan Content Cache (per workspace) - prevents flashing loading states
-// ============================================================================
 
 export interface PlanContentCache {
   content: string
   planPath: string
-  // Track if content is ready (file loaded successfully)
   isReady: boolean
 }
 
-// Runtime cache for plan content per workspace (not persisted)
 const planContentCacheStorageAtom = atom<Record<string, PlanContentCache | null>>({})
 
 export const planContentCacheAtomFamily = atomFamily((chatId: string) =>
@@ -257,10 +216,6 @@ export const planContentCacheAtomFamily = atomFamily((chatId: string) =>
   ),
 )
 
-// ============================================================================
-// File Tree Expanded Paths (per worktree, persisted across reloads)
-// ============================================================================
-
 const fileTreeExpandedStorageAtom = atomWithStorage<Record<string, string[]>>(
   "overview:fileTreeExpanded",
   {},
@@ -268,12 +223,11 @@ const fileTreeExpandedStorageAtom = atomWithStorage<Record<string, string[]>>(
   { getOnInit: true },
 )
 
-/** null sentinel: first mount for this worktree (no user action yet → auto-expand roots) */
 export const fileTreeExpandedAtomFamily = atomFamily((worktreePath: string) =>
   atom(
     (get): string[] | null => {
       const stored = get(fileTreeExpandedStorageAtom)[worktreePath]
-      return stored ?? null // null = never initialised
+      return stored ?? null
     },
     (get, set, paths: string[]) => {
       const current = get(fileTreeExpandedStorageAtom)

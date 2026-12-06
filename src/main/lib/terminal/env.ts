@@ -9,52 +9,38 @@ import {
 export const FALLBACK_SHELL = platform.platform === "win32" ? "cmd.exe" : "/bin/sh"
 export const SHELL_CRASH_THRESHOLD_MS = 1000
 
-// Global cache for shell detection (computed once per process lifetime)
-let cachedDefaultShell: string | null = null
-let shellDetectionPromise: Promise<string> | null = null
+function cacheEnvDetection(detect: () => Promise<string>, setting: "shell" | "locale") {
+  let detecting = false
+  let cached: string | undefined
+  return () => {
+    if (!detecting && cached === undefined) {
+      detecting = true
+      void detect().then(
+        (value) => {
+          cached = value
+          detecting = false
+        },
+        () => {
+          detecting = false
+          console.warn(`[Terminal] Could not detect ${setting}`)
+        },
+      )
+    }
+    return cached
+  }
+}
 
-// Global cache for locale detection
-let cachedLocale: string | null = null
-let localeDetectionPromise: Promise<string> | null = null
+const readDetectedShell = cacheEnvDetection(platformDetectShell, "shell")
+const readDetectedLocale = cacheEnvDetection(platformDetectLocale, "locale")
 
-/**
- * Get default shell (sync, uses cached value if available)
- * For hot paths - returns cached value or fast fallback
- */
 export function getDefaultShell(): string {
-  // Use SHELL env var (most reliable on Unix)
   if (platform.platform !== "win32" && process.env.SHELL) {
     return process.env.SHELL
   }
 
-  // Return cached value if available
-  if (cachedDefaultShell) {
-    return cachedDefaultShell
-  }
-
-  // Start async detection in background (don't block)
-  if (!shellDetectionPromise) {
-    shellDetectionPromise = detectShellAsync()
-    shellDetectionPromise.then((shell) => {
-      cachedDefaultShell = shell
-    })
-  }
-
-  // Return platform default as fast fallback
-  return platformGetDefaultShell()
+  return readDetectedShell() || platformGetDefaultShell()
 }
 
-/**
- * Async shell detection (used to populate cache)
- */
-async function detectShellAsync(): Promise<string> {
-  return platformDetectShell()
-}
-
-/**
- * Get locale (sync, uses cached value if available)
- * For hot paths - returns cached value or fast fallback
- */
 export function getLocale(baseEnv: Record<string, string>): string {
   if (baseEnv.LANG?.includes("UTF-8")) {
     return baseEnv.LANG
@@ -64,48 +50,12 @@ export function getLocale(baseEnv: Record<string, string>): string {
     return baseEnv.LC_ALL
   }
 
-  // Return cached value if available
-  if (cachedLocale) {
-    return cachedLocale
-  }
-
-  // Start async detection in background (don't block)
-  if (!localeDetectionPromise) {
-    localeDetectionPromise = detectLocaleAsync()
-    localeDetectionPromise.then((locale) => {
-      cachedLocale = locale
-    })
-  }
-
-  // Return fast fallback - detection will update cache for next call
-  return "en_US.UTF-8"
+  return readDetectedLocale() || "en_US.UTF-8"
 }
 
-/**
- * Async locale detection (used to populate cache)
- */
-async function detectLocaleAsync(): Promise<string> {
-  return platformDetectLocale()
-}
-
-/**
- * Pre-warm the shell and locale caches (call at startup)
- * Non-blocking - populates caches for later use
- */
 export function prewarmEnvCaches(): void {
-  // Trigger async detection if not already started
-  if (!shellDetectionPromise && !cachedDefaultShell) {
-    shellDetectionPromise = detectShellAsync()
-    shellDetectionPromise.then((shell) => {
-      cachedDefaultShell = shell
-    })
-  }
-  if (!localeDetectionPromise && !cachedLocale) {
-    localeDetectionPromise = detectLocaleAsync()
-    localeDetectionPromise.then((locale) => {
-      cachedLocale = locale
-    })
-  }
+  readDetectedShell()
+  readDetectedLocale()
 }
 
 export function sanitizeEnv(env: NodeJS.ProcessEnv): Record<string, string> | undefined {
@@ -120,12 +70,7 @@ export function sanitizeEnv(env: NodeJS.ProcessEnv): Record<string, string> | un
   return Object.keys(sanitized).length > 0 ? sanitized : undefined
 }
 
-/**
- * Allowlist of environment variable names safe to pass to terminals.
- * Using an allowlist (vs denylist) ensures unknown vars (including secrets) are excluded by default.
- */
 const ALLOWED_ENV_VARS = new Set([
-  // Core shell environment
   "PATH",
   "HOME",
   "USER",
@@ -143,7 +88,6 @@ const ALLOWED_ENV_VARS = new Set([
   "LC_TIME",
   "TZ",
 
-  // Terminal/display
   "DISPLAY",
   "WAYLAND_DISPLAY",
   "XAUTHORITY",
@@ -156,11 +100,9 @@ const ALLOWED_ENV_VARS = new Set([
   "COLUMNS",
   "LINES",
 
-  // SSH (critical for git operations)
   "SSH_AUTH_SOCK",
   "SSH_AGENT_PID",
 
-  // Proxy configuration
   "HTTP_PROXY",
   "HTTPS_PROXY",
   "http_proxy",
@@ -172,7 +114,6 @@ const ALLOWED_ENV_VARS = new Set([
   "FTP_PROXY",
   "ftp_proxy",
 
-  // Language version managers
   "NVM_DIR",
   "NVM_BIN",
   "NVM_INC",
@@ -201,28 +142,23 @@ const ALLOWED_ENV_VARS = new Set([
   "FNM_NODE_DIST_MIRROR",
   "SDKMAN_DIR",
 
-  // Homebrew
   "HOMEBREW_PREFIX",
   "HOMEBREW_CELLAR",
   "HOMEBREW_REPOSITORY",
 
-  // XDG directories
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
   "XDG_CACHE_HOME",
   "XDG_STATE_HOME",
   "XDG_RUNTIME_DIR",
 
-  // Editor
   "EDITOR",
   "VISUAL",
   "PAGER",
 
-  // macOS specific
   "__CF_USER_TEXT_ENCODING",
   "Apple_PubSub_Socket_Render",
 
-  // Windows specific
   "COMSPEC",
   "USERPROFILE",
   "APPDATA",
@@ -235,13 +171,11 @@ const ALLOWED_ENV_VARS = new Set([
   "TMP",
   "PATHEXT",
 
-  // SSL/TLS configuration
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
   "REQUESTS_CA_BUNDLE",
 
-  // Git configuration (not credentials)
   "GIT_SSH_COMMAND",
   "GIT_AUTHOR_NAME",
   "GIT_AUTHOR_EMAIL",
@@ -250,29 +184,24 @@ const ALLOWED_ENV_VARS = new Set([
   "GIT_EDITOR",
   "GIT_PAGER",
 
-  // AWS configuration (profile selection, not credentials)
   "AWS_PROFILE",
   "AWS_DEFAULT_REGION",
   "AWS_REGION",
   "AWS_CONFIG_FILE",
   "AWS_SHARED_CREDENTIALS_FILE",
 
-  // Docker configuration
   "DOCKER_HOST",
   "DOCKER_CONFIG",
   "DOCKER_CERT_PATH",
   "DOCKER_TLS_VERIFY",
   "COMPOSE_PROJECT_NAME",
 
-  // Kubernetes configuration
   "KUBECONFIG",
   "KUBE_CONFIG_PATH",
 
-  // Cloud CLI tools
   "CLOUDSDK_CONFIG",
   "AZURE_CONFIG_DIR",
 
-  // SDK paths
   "JAVA_HOME",
   "ANDROID_HOME",
   "ANDROID_SDK_ROOT",
@@ -280,17 +209,8 @@ const ALLOWED_ENV_VARS = new Set([
   "DOTNET_ROOT",
 ])
 
-/**
- * Prefixes for environment variables that are safe to pass through.
- */
-const ALLOWED_PREFIXES = [
-  "AGENTS_", // Our own metadata vars
-  "LC_", // Locale settings
-]
+const ALLOWED_PREFIXES = ["AGENTS_", "LC_"]
 
-/**
- * Check if a key is in the allowlist, handling Windows case-insensitivity.
- */
 function isAllowedVar(key: string, isWindows: boolean): boolean {
   if (isWindows) {
     return ALLOWED_ENV_VARS.has(key.toUpperCase())
@@ -298,18 +218,11 @@ function isAllowedVar(key: string, isWindows: boolean): boolean {
   return ALLOWED_ENV_VARS.has(key)
 }
 
-/**
- * Check if a key matches an allowed prefix.
- */
 function hasAllowedPrefix(key: string, isWindows: boolean): boolean {
   const keyToCheck = isWindows ? key.toUpperCase() : key
   return ALLOWED_PREFIXES.some((prefix) => keyToCheck.startsWith(prefix))
 }
 
-/**
- * Build a safe environment by only including allowlisted variables.
- * This prevents app secrets and build-time config from leaking to terminals.
- */
 export function buildSafeEnv(
   env: Record<string, string>,
   options?: { platform?: NodeJS.Platform },
@@ -343,7 +256,6 @@ export function buildTerminalEnv(params: {
 }): Record<string, string> {
   const { shell, paneId, tabId, workspaceId, workspaceName, workspacePath, rootPath } = params
 
-  // Get Electron's process.env and filter to only allowlisted safe vars
   const rawBaseEnv = sanitizeEnv(process.env) || {}
   const baseEnv = buildSafeEnv(rawBaseEnv)
   const locale = getLocale(rawBaseEnv)

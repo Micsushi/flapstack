@@ -3,10 +3,8 @@ import type { DetectedPort } from "./types"
 import { getListeningPortsForPids, getProcessTrees } from "./port-scanner"
 import type { TerminalSession } from "./types"
 
-// How often to poll for port changes (in ms)
 const SCAN_INTERVAL_MS = 2500
 
-// Ports to ignore (common system ports that are usually not dev servers)
 const IGNORED_PORTS = new Set([22, 80, 443, 5432, 3306, 6379, 27017])
 
 interface RegisteredSession {
@@ -21,24 +19,15 @@ class PortManager extends EventEmitter {
   private pendingHintScans = new Map<string, ReturnType<typeof setTimeout>>()
   private isScanning = false
 
-  /**
-   * Register a terminal session for port scanning
-   */
   registerSession(session: TerminalSession, workspaceId: string): void {
     this.sessions.set(session.paneId, { session, workspaceId })
-    // The scan loop spawns OS processes, so it only runs while a pane is live
-    // instead of from module import for the lifetime of the app.
     this.startPeriodicScan()
   }
 
-  /**
-   * Unregister a terminal session and remove its ports
-   */
   unregisterSession(paneId: string): void {
     this.sessions.delete(paneId)
     this.removePortsForPane(paneId)
 
-    // Cancel any pending hint scan for this pane
     const pendingTimeout = this.pendingHintScans.get(paneId)
     if (pendingTimeout) {
       clearTimeout(pendingTimeout)
@@ -50,9 +39,6 @@ class PortManager extends EventEmitter {
     }
   }
 
-  /**
-   * Start periodic scanning of all registered sessions
-   */
   private startPeriodicScan(): void {
     if (this.scanInterval) return
 
@@ -62,13 +48,9 @@ class PortManager extends EventEmitter {
       })
     }, SCAN_INTERVAL_MS)
 
-    // Don't prevent Node from exiting
     this.scanInterval.unref()
   }
 
-  /**
-   * Stop periodic scanning
-   */
   stopPeriodicScan(): void {
     if (this.scanInterval) {
       clearInterval(this.scanInterval)
@@ -81,9 +63,6 @@ class PortManager extends EventEmitter {
     this.pendingHintScans.clear()
   }
 
-  /**
-   * Scan all registered sessions for ports
-   */
   private async scanAllSessions(): Promise<void> {
     if (this.isScanning) return
     this.isScanning = true
@@ -91,8 +70,6 @@ class PortManager extends EventEmitter {
     try {
       const panePortMap = new Map<string, { workspaceId: string; pids: number[] }>()
 
-      // One process-table enumeration per pass, not one per pane. Each pane's
-      // root pid is resolved to its descendants from that single snapshot.
       const paneRoots: Array<{ paneId: string; workspaceId: string; rootPid: number }> = []
       for (const [paneId, { session, workspaceId }] of this.sessions) {
         if (!session.isAlive) continue
@@ -111,10 +88,6 @@ class PortManager extends EventEmitter {
         }
       }
 
-      // One system-wide port lookup per pass, not one per pane. On Windows each
-      // call spawns `netstat -ano` and parses the whole TCP table, so N panes
-      // used to mean N full scans every 2.5s. Attribution stays correct because
-      // the scanner already validates output PIDs against the requested set.
       if (panePortMap.size > 0) {
         const allPids = new Set<number>()
         for (const { pids } of panePortMap.values()) {
@@ -144,9 +117,6 @@ class PortManager extends EventEmitter {
     }
   }
 
-  /**
-   * Update ports for a specific pane, emitting add/remove events as needed
-   */
   private updatePortsForPane(
     paneId: string,
     workspaceId: string,
@@ -205,9 +175,6 @@ class PortManager extends EventEmitter {
     return `${paneId}:${port}`
   }
 
-  /**
-   * Remove all ports for a specific pane
-   */
   removePortsForPane(paneId: string): void {
     const portsToRemove: DetectedPort[] = []
 
@@ -223,24 +190,14 @@ class PortManager extends EventEmitter {
     }
   }
 
-  /**
-   * Get all detected ports
-   */
   getAllPorts(): DetectedPort[] {
     return Array.from(this.ports.values()).sort((a, b) => b.detectedAt - a.detectedAt)
   }
 
-  /**
-   * Get ports for a specific workspace
-   */
   getPortsByWorkspace(workspaceId: string): DetectedPort[] {
     return this.getAllPorts().filter((p) => p.workspaceId === workspaceId)
   }
 
-  /**
-   * Force an immediate scan of all sessions
-   * Useful for testing or when you know ports have changed
-   */
   async forceScan(): Promise<void> {
     await this.scanAllSessions()
   }

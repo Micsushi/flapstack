@@ -14,10 +14,6 @@ export type WorkflowAgentMaterializationResult = {
   bindingVersion?: number
 }
 
-/**
- * Provider-neutral pre-durable-worker binding seam. Implementations must be
- * idempotent for one workflowRunId/stepId/attemptCount tuple.
- */
 export interface WorkflowAgentMaterializerPort {
   materialize(
     request: WorkflowAgentMaterializationRequest,

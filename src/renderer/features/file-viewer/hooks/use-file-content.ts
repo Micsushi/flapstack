@@ -3,26 +3,16 @@ import { trpc } from "../../../lib/trpc"
 import { toRootedFileTarget } from "../../../lib/file-target"
 import { useFileChangeRefresh } from "./use-file-change-refresh"
 
-/**
- * Error reasons for file loading failures
- */
 export type FileLoadError =
   "not-found" | "too-large" | "binary" | "unsupported-encoding" | "unknown"
 
-/**
- * Result of file content loading
- */
 export interface FileContentResult {
   content: string | null
   isLoading: boolean
   error: FileLoadError | null
   byteLength: number | null
-  refetch: () => void
 }
 
-/**
- * Get user-friendly error message for file load errors
- */
 export function getErrorMessage(error: FileLoadError): string {
   switch (error) {
     case "not-found":
@@ -39,11 +29,6 @@ export function getErrorMessage(error: FileLoadError): string {
   }
 }
 
-/**
- * Hook to fetch file content from the backend
- * Uses an explicit registered-root plus relative-path contract.
- * Auto-refetches when the file changes on disk
- */
 export function useFileContent(
   projectPath: string | null,
   filePath: string | null,
@@ -67,11 +52,11 @@ export function useFileContent(
 
   return useMemo((): FileContentResult => {
     if (!enabled) {
-      return { content: null, isLoading: false, error: null, byteLength: null, refetch: () => {} }
+      return { content: null, isLoading: false, error: null, byteLength: null }
     }
 
     if (isLoading) {
-      return { content: null, isLoading: true, error: null, byteLength: null, refetch }
+      return { content: null, isLoading: true, error: null, byteLength: null }
     }
 
     if (error) {
@@ -85,12 +70,11 @@ export function useFileContent(
         isLoading: false,
         error: isNotFound ? "not-found" : "unknown",
         byteLength: null,
-        refetch,
       }
     }
 
     if (!data) {
-      return { content: null, isLoading: false, error: "unknown", byteLength: null, refetch }
+      return { content: null, isLoading: false, error: "unknown", byteLength: null }
     }
 
     if (data.ok) {
@@ -99,7 +83,6 @@ export function useFileContent(
         isLoading: false,
         error: null,
         byteLength: data.byteLength,
-        refetch,
       }
     }
 
@@ -108,7 +91,6 @@ export function useFileContent(
       isLoading: false,
       error: data.reason,
       byteLength: null,
-      refetch,
     }
-  }, [enabled, isLoading, error, data, refetch])
+  }, [enabled, isLoading, error, data])
 }

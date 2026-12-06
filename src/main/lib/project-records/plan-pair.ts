@@ -58,8 +58,6 @@ type Row = {
   prepared_chat: string
   error: string | null
 }
-// One queue protects local preparation. SQLite identity and the canonical receipt
-// also make independent processes/restarts converge on the same reserved IDs.
 let queue = Promise.resolve()
 
 export class RecordsPlanPairService {
@@ -156,7 +154,6 @@ export class RecordsPlanPairService {
 
   confirmProposal(input: z.infer<typeof confirmYapPairSchema>) {
     const result = queue.then(async () => {
-      // Proposal identity remains stable across owner approval/version changes.
       const store = await this.client.storeIdentity()
       const parts = ["yap-proposal", input.proposalId, input.localProjectId]
       const id = digest([store, ...parts])
@@ -259,8 +256,6 @@ export class RecordsPlanPairService {
     const id = digest([store, ...parts])
     const current = this.row(id)
     if (current && current.status !== "aborted") return current
-    // Old rows used the service URL. Adopt only a matching canonical receipt,
-    // never merely a reused port or an unverified local association.
     const legacy = this.sqlite
       .prepare(
         "SELECT * FROM records_plan_pairs WHERE endpoint LIKE 'http:%' AND status != 'aborted'",
@@ -424,7 +419,6 @@ export class RecordsPlanPairService {
     if (row.status === "committed") return this.finalized(prepared)
     let receipt: z.infer<typeof receiptSchema>
     try {
-      // A durable local intent is safe to resume: prepare is inert and idempotent.
       receipt = await this.request("read", prepared)
       if (receipt.status === "absent") receipt = await this.request("prepare", prepared)
       if (receipt.status === "prepared") {
@@ -432,7 +426,6 @@ export class RecordsPlanPairService {
         receipt = await this.request("commit", prepared)
       }
     } catch (error) {
-      // Never infer rollback from a lost HTTP response after the commit decision.
       try {
         receipt = await this.request("read", prepared)
         if (receipt.status === "prepared") receipt = await this.request("abort", prepared)

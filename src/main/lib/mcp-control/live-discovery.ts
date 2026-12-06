@@ -48,7 +48,6 @@ export function readProductMcpRuntimePointer(
       value.version !== 1 ||
       value.databasePath !== realpathSync.native(databasePath) ||
       pid === null ||
-      // Older builds advertised a named pipe or Unix socket for control.
       (!validProductMcpHttpEndpoint(value.controlEndpoint) &&
         productMcpLocalEndpointPid(value.controlEndpoint) !== pid)
     )

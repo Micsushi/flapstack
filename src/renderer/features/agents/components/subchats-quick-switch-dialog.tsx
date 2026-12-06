@@ -22,7 +22,6 @@ interface SubChatsQuickSwitchDialogProps {
   onHover?: (index: number) => void
 }
 
-// Sub-chat card for quick switch
 function SubChatCard({
   subChat,
   isSelected,
@@ -41,7 +40,6 @@ function SubChatCard({
   const mode = subChat.mode || "write"
   const timeAgo = formatTimeAgo(subChat.updated_at || subChat.created_at)
 
-  // Calculate totals from file changes
   const stats = useMemo(() => {
     if (!fileChanges || fileChanges.length === 0) return null
     let additions = 0
@@ -62,7 +60,6 @@ function SubChatCard({
       )}
     >
       <div className="flex items-start gap-2.5">
-        {/* Mode icon with badge */}
         <div className="pt-0.5 relative flex-shrink-0 h-4 w-4">
           {mode === "plan" ? (
             <PlanIcon
@@ -79,7 +76,6 @@ function SubChatCard({
               )}
             />
           )}
-          {/* Badge in bottom-right corner */}
           {(isLoading || hasUnseenChanges) && (
             <div
               className={cn(
@@ -101,7 +97,6 @@ function SubChatCard({
           )}
         </div>
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          {/* Sub-chat name */}
           <span
             className={cn(
               "truncate block text-sm leading-tight",
@@ -110,7 +105,6 @@ function SubChatCard({
           >
             {subChat.name || "New Chat"}
           </span>
-          {/* Time and stats */}
           <div className="flex items-center gap-1.5 text-[11px]">
             <span
               className={cn(isSelected ? "text-primary-foreground/60" : "text-muted-foreground/60")}
@@ -170,30 +164,24 @@ export function SubChatsQuickSwitchDialog({
   selectedIndex,
   onHover,
 }: SubChatsQuickSwitchDialogProps) {
-  if (typeof window === "undefined") return null
-
-  // Derive loading sub-chat IDs
   const loadingSubChats = useAtomValue(loadingSubChatsAtom)
   const loadingSubChatIds = useMemo(() => new Set([...loadingSubChats.keys()]), [loadingSubChats])
 
-  // Unseen changes
   const unseenChanges = useAtomValue(agentsSubChatUnseenChangesAtom)
 
-  // File changes per sub-chat
   const subChatFiles = useAtomValue(subChatFilesAtom)
+
+  if (typeof window === "undefined") return null
 
   return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <div className="fixed inset-0 z-[10000]" />
 
-          {/* Dialog */}
           <div className="fixed inset-0 flex items-center justify-center z-[10001] p-4 pointer-events-none">
             <div className="pointer-events-auto">
               <div className="max-w-5xl mx-auto">
-                {/* Sub-chat List or Empty State */}
                 {subChats.length === 0 ? (
                   <div className="px-4 py-12 text-center bg-background rounded-xl border-[0.5px]">
                     <p className="text-sm text-muted-foreground">No chats in this agent</p>

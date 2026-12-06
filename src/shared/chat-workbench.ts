@@ -186,8 +186,6 @@ const chatWorkbenchWindowSessionInputSchema = z
     lastFocusedAt: z.number().finite(),
     draftRefs: z.record(idSchema, idSchema).default({}),
     transcriptAnchorRefs: z.record(idSchema, idSchema).default({}),
-    // Empty v1 fields are accepted for migration only. Draft/message content is
-    // intentionally rejected from the durable window-session envelope.
     drafts: z.record(idSchema, z.never()).optional(),
     transcriptAnchors: z.record(idSchema, z.never()).optional(),
   })

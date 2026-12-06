@@ -9,7 +9,7 @@ import {
 } from "../../../shared/remote-run-activity"
 import { createAgentActivityStore } from "../agent-runtime/activity-store"
 import { eventRecord } from "../agent-runtime/event-values"
-import { projectLegacyActivity } from "../agent-runtime/legacy-activity-projection"
+import { projectLegacyActivity } from "../../../shared/legacy-activity-projection"
 import { sanitizeRuntimeText } from "../agent-runtime/sanitizer"
 
 function stepState(phase: AgentActivityPhase, state: string): RemoteRunActivityStep["state"] {
@@ -84,7 +84,6 @@ export function readRemoteRunActivity(
       if (event.kind !== "tool" && event.kind !== "command" && event.kind !== "patch") continue
       if (event.kind === "patch" && event.payload.state === "turn-diff-snapshot") continue
       const name = event.kind === "tool" ? event.payload.name : ""
-      // Providers can use the enclosing message as item ID and the call as tool ID.
       const itemId = event.providerToolId ?? event.providerItemId ?? event.providerMessageId
       const index = event.contentIndex ?? event.partIndex
       const key = itemId

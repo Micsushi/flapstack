@@ -12,7 +12,6 @@ const samePath = (left: string, right: string) =>
     ? resolve(left).toLowerCase() === resolve(right).toLowerCase()
     : resolve(left) === resolve(right)
 
-/** Read-only task context. Desktop authentication never enters the provider prompt. */
 export async function buildRecordTaskRunContext(
   database: Database,
   input: { chatId: string; cwd: string },

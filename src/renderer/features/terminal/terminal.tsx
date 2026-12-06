@@ -62,22 +62,17 @@ export function Terminal({
   const [terminalCwd, setTerminalCwd] = useState<string | null>(initialCwd || cwd)
   const setGlobalCwds = useSetAtom(terminalCwdAtom)
 
-  // Theme detection
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
 
-  // VS Code theme data (if a full theme is selected)
   const fullThemeData = useAtomValue(fullThemeDataAtom)
 
-  // Ref for terminalCwd to avoid effect re-runs when cwd changes
   const terminalCwdRef = useRef(terminalCwd)
   terminalCwdRef.current = terminalCwd
 
-  // Ref for paneId to use in callbacks
   const paneIdRef = useRef(paneId)
   paneIdRef.current = paneId
 
-  // Mutations
   const createOrAttachMutation = trpc.terminal.createOrAttach.useMutation()
   const writeMutation = trpc.terminal.write.useMutation()
   const resizeMutation = trpc.terminal.resize.useMutation()
@@ -87,7 +82,6 @@ export function Terminal({
   const acknowledgeReplayRef = useRef(acknowledgeReplayMutation.mutate)
   acknowledgeReplayRef.current = acknowledgeReplayMutation.mutate
 
-  // Refs for mutations to avoid effect re-runs
   const createOrAttachRef = useRef(createOrAttachMutation.mutate)
   const writeRef = useRef(writeMutation.mutate)
   const resizeRef = useRef(resizeMutation.mutate)
@@ -99,19 +93,14 @@ export function Terminal({
   detachRef.current = detachMutation.mutate
   clearScrollbackRef.current = clearScrollbackMutation.mutate
 
-  // Open clicked terminal file links in the configured editor.
   const openFileInEditorMutation = trpc.external.openFileInEditor.useMutation()
   const openFileRef = useRef(openFileInEditorMutation.mutate)
   openFileRef.current = openFileInEditorMutation.mutate
 
-  // Shared terminal tab state (keyed by scopeKey), used to update this pane's
-  // tab title from the entered command and to mark it the focused pane. Done
-  // centrally here so every surface (sidebar/bottom/details) stays consistent.
   const setAllTerminals = useSetAtom(terminalsAtom)
   const setAllActiveIds = useSetAtom(activeTerminalIdAtom)
   const scopeKeyRef = useRef(scopeKey)
   scopeKeyRef.current = scopeKey
-  // paneId is `${chatId}:term:${instanceId}`; the atoms key instances by id.
   const instanceId = useMemo(() => paneId.split(":term:").pop() ?? paneId, [paneId])
   const instanceIdRef = useRef(instanceId)
   instanceIdRef.current = instanceId
@@ -139,14 +128,12 @@ export function Terminal({
     )
   }
 
-  // Parse terminal data for cwd (OSC 7 sequences)
   const updateCwdFromData = useCallback(
     (data: string) => {
       const parsedCwd = parseCwd(data)
       if (parsedCwd !== null) {
         console.log("[Terminal] Parsed cwd from OSC-7:", parsedCwd)
         setTerminalCwd(parsedCwd)
-        // Also update global atom for the tabs to show
         setGlobalCwds((prev) => ({
           ...prev,
           [paneIdRef.current]: parsedCwd,
@@ -159,12 +146,10 @@ export function Terminal({
   const updateCwdRef = useRef(updateCwdFromData)
   updateCwdRef.current = updateCwdFromData
 
-  // Handle stream data
   const handleStreamData = useCallback((event: TerminalReplayEvent) => {
     replayConsumerRef.current?.accept(event)
   }, [])
 
-  // Subscribe to terminal output
   trpc.terminal.stream.useSubscription(paneId, {
     onData: (event: TerminalStreamEvent) => {
       const terminal = xtermRef.current
@@ -202,7 +187,6 @@ export function Terminal({
     },
   )
 
-  // Initialize terminal
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -216,7 +200,6 @@ export function Terminal({
     let isUnmounted = false
     setNeedsReconnect(false)
 
-    // Create xterm instance
     console.log("[Terminal:useEffect] Creating terminal instance...", {
       isDark,
     })
@@ -234,7 +217,9 @@ export function Terminal({
       },
       onUrlClick: (url) => {
         console.log("[Terminal] URL clicked:", url)
-        window.desktopApi.openExternal(url)
+        void window.desktopApi.openExternal(url).catch((error: unknown) => {
+          console.warn("[Terminal] Failed to open link:", error)
+        })
       },
     })
 
@@ -257,15 +242,17 @@ export function Terminal({
     replayConsumerRef.current = replayConsumer
     isExitedRef.current = false
 
-    // Lazy load search addon
-    import("@xterm/addon-search").then(({ SearchAddon }) => {
-      if (isUnmounted || !xtermRef.current) return
-      const searchAddon = new SearchAddon()
-      xtermRef.current.loadAddon(searchAddon)
-      searchAddonRef.current = searchAddon
-    })
+    void import("@xterm/addon-search")
+      .then(({ SearchAddon }) => {
+        if (isUnmounted || !xtermRef.current) return
+        const searchAddon = new SearchAddon()
+        xtermRef.current.loadAddon(searchAddon)
+        searchAddonRef.current = searchAddon
+      })
+      .catch((error: unknown) => {
+        if (!isUnmounted) console.warn("[Terminal] Failed to load search:", error)
+      })
 
-    // Subscribe after PTY creation; the main-owned snapshot includes detached output.
     let usesReplay = false
     const attachReplay = (result: {
       replayEnabled?: boolean
@@ -287,7 +274,6 @@ export function Terminal({
       }
     }
 
-    // Restart terminal after exit
     const restartTerminal = () => {
       const dimensions = recoveredOutputRef.current ? fitAddon.proposeDimensions() : undefined
       isExitedRef.current = true
@@ -317,7 +303,6 @@ export function Terminal({
 
     reconnectRef.current = restartTerminal
 
-    // Input handler
     const handleTerminalInput = (data: string) => {
       if (recoveredOutputRef.current) return
       if (isExitedRef.current) {
@@ -327,7 +312,6 @@ export function Terminal({
       writeRef.current({ paneId, data })
     }
 
-    // Key handler for command buffer (tab title)
     const handleKeyPress = (event: { key: string; domEvent: KeyboardEvent }) => {
       const { domEvent } = event
       if (domEvent.key === "Enter") {
@@ -345,7 +329,6 @@ export function Terminal({
       }
     }
 
-    // Create or attach to session
     createOrAttachRef.current(
       {
         paneId,
@@ -372,7 +355,6 @@ export function Terminal({
       },
     )
 
-    // Set up handlers
     const inputDisposable = xterm.onData(handleTerminalInput)
     const keyDisposable = xterm.onKey(handleKeyPress)
 
@@ -388,7 +370,7 @@ export function Terminal({
     }
 
     const cleanupKeyboard = setupKeyboardHandler(xterm, {
-      onShiftEnter: () => handleWrite("\x1b\r"), // ESC + CR for line continuation
+      onShiftEnter: () => handleWrite("\x1b\r"),
       onClear: handleClear,
     })
 
@@ -431,7 +413,6 @@ export function Terminal({
       },
     })
 
-    // Cleanup on unmount
     return () => {
       console.log("[Terminal:useEffect] UNMOUNT - paneId:", paneId)
       isUnmounted = true
@@ -449,7 +430,6 @@ export function Terminal({
       replayConsumer.dispose()
       if (replayConsumerRef.current === replayConsumer) replayConsumerRef.current = null
 
-      // Detach instead of kill - keeps session alive for reattach
       detachRef.current({
         paneId,
         serializedState: usesReplay ? undefined : serializeAddon.serialize(),
@@ -462,11 +442,8 @@ export function Terminal({
       searchAddonRef.current = null
       console.log("[Terminal:useEffect] UNMOUNT complete")
     }
-    // Note: terminalCwd is accessed via ref to avoid remounting on cwd changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paneId, cwd, workspaceId, tabId, initialCwd, initialCommands, isDark])
 
-  // Update theme when isDark changes or VS Code theme changes (without recreating terminal)
   useEffect(() => {
     if (xtermRef.current) {
       const newTheme = getTerminalThemeFromVSCode(fullThemeData?.colors, isDark)
@@ -474,7 +451,6 @@ export function Terminal({
     }
   }, [isDark, fullThemeData])
 
-  // Keyboard shortcut for search
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "f" && e.metaKey && !e.shiftKey) {
@@ -487,7 +463,6 @@ export function Terminal({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [])
 
-  // Drag and drop files
   const handleDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault()
     event.dataTransfer.dropEffect = "copy"
@@ -500,7 +475,6 @@ export function Terminal({
       const files = Array.from(event.dataTransfer.files)
       if (files.length === 0) return
 
-      // Get file paths (Electron exposes webUtils)
       const paths = files.map((file) => {
         return window.webUtils?.getPathForFile?.(file) || file.name
       })
@@ -514,7 +488,6 @@ export function Terminal({
   )
 
   const terminalBg = useMemo(() => {
-    // Use VS Code theme terminal background if available
     if (fullThemeData?.colors?.["terminal.background"]) {
       return fullThemeData.colors["terminal.background"]
     }

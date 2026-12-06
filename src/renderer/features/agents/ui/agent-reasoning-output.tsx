@@ -65,12 +65,10 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
   const isStreaming = isPending && isActivelyStreaming
   const isInterrupted = isPending && !isActivelyStreaming && chatStatus !== undefined
 
-  // Default: expanded while streaming, collapsed when done
   const [isExpanded, setIsExpanded] = useState(isStreaming)
   const scrollRef = useRef<HTMLDivElement>(null)
   const wasStreamingRef = useRef(isStreaming)
 
-  // Auto-collapse when streaming ends (transition from true -> false)
   useEffect(() => {
     if (wasStreamingRef.current && !isStreaming) {
       setIsExpanded(false)
@@ -78,7 +76,6 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
     wasStreamingRef.current = isStreaming
   }, [isStreaming])
 
-  // Prefer adapter timestamps, then fall back to when this visible reasoning row mounted.
   const startedAtRef = useRef(
     startedAt ||
       part.startedAt ||
@@ -104,17 +101,14 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
     return () => clearInterval(interval)
   }, [isStreaming])
 
-  // Persisted whole-run duration is more accurate and survives history reloads.
   useEffect(() => {
     if (!isStreaming && durationMs !== undefined && durationMs >= 0) {
       setElapsedMs(durationMs)
     }
   }, [durationMs, isStreaming])
 
-  // Track whether content overflows the scroll container
   const [isOverflowing, setIsOverflowing] = useState(false)
 
-  // Auto-scroll when expanded during streaming + check overflow
   useEffect(() => {
     if (isStreaming && isExpanded && scrollRef.current) {
       const el = scrollRef.current
@@ -167,7 +161,6 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
       data-label={reasoningOutputLabel}
       data-status={statusLabel}
     >
-      {/* Header - always visible, clickable to toggle */}
       <button
         type="button"
         data-dev-carryover-action="toggle"
@@ -201,10 +194,8 @@ export const AgentReasoningOutput = memo(function AgentReasoningOutput({
         />
       </button>
 
-      {/* Content - expanded while streaming, collapsible after */}
       {isExpanded && reasoningOutputText && (
         <div className="relative pt-3">
-          {/* Top gradient fade when streaming */}
           <div
             className={cn(
               "absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none transition-opacity duration-200",

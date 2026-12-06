@@ -42,9 +42,16 @@ export function AgentsProfileTab() {
     }
   }, [])
 
-  useEffect(() => {
-    void fetchUser()
+  const requestProfile = useCallback(() => {
+    void fetchUser().catch(() => {
+      setLoadError("Failed to load account profile")
+      setIsLoading(false)
+    })
   }, [fetchUser])
+
+  useEffect(() => {
+    requestProfile()
+  }, [requestProfile])
 
   const handleBlurSave = useCallback(async () => {
     const trimmed = fullName.trim()
@@ -79,7 +86,7 @@ export function AgentsProfileTab() {
           <p role="alert" className="text-sm text-destructive">
             Account profile unavailable: {loadError}
           </p>
-          <Button variant="outline" onClick={() => void fetchUser()}>
+          <Button variant="outline" onClick={requestProfile}>
             <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
             Retry profile
           </Button>
@@ -90,16 +97,13 @@ export function AgentsProfileTab() {
 
   return (
     <div className="p-6 space-y-6">
-      {/* Profile Settings Card */}
       <div className="space-y-2">
-        {/* Header - hidden on narrow screens since it's in the navigation bar */}
         {!isNarrowScreen && (
           <div className="flex items-center justify-between pb-3 mb-4">
             <h3 className="text-sm font-medium text-foreground">Account</h3>
           </div>
         )}
         <div className="bg-background rounded-lg border border-border overflow-hidden">
-          {/* Full Name Field */}
           <div className="flex items-center justify-between p-4">
             <div className="flex-1">
               <Label className="text-sm font-medium">Full Name</Label>
@@ -109,14 +113,15 @@ export function AgentsProfileTab() {
               <Input
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                onBlur={handleBlurSave}
+                onBlur={() => {
+                  void handleBlurSave().catch(() => toast.error("Failed to update profile"))
+                }}
                 className="w-full"
                 placeholder="Enter your name"
               />
             </div>
           </div>
 
-          {/* Email Field (read-only) */}
           <div className="flex items-center justify-between p-4 border-t border-border">
             <div className="flex-1">
               <Label className="text-sm font-medium">Email</Label>

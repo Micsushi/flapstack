@@ -2,7 +2,6 @@ import type Database from "better-sqlite3"
 import { nowEpochSeconds } from "./db/timestamps"
 import { isUntitledChatName } from "../../shared/chat-title"
 
-/** Apply late metadata only to untitled rows, with parent/child changes atomic. */
 export function applyAutomaticChatTitle(
   database: Database.Database,
   input: { subChatId: string; parentChatId: string; name: string },

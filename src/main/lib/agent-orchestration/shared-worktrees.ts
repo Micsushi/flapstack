@@ -3,8 +3,6 @@ import { posix, win32 } from "node:path"
 import { parseStoredCustomPermissionCapabilities } from "../../../shared/permission-capabilities"
 import type { OrchestrationSharedWorktrees } from "../../../shared/agent-orchestration"
 
-// Launch resolves registered worktrees to canonical paths. This read-only projection
-// compares those saved identities without filesystem or Git calls on overview polls.
 export function sharedWorktreeKey(path: string | null, platform = process.platform): string | null {
   if (!path) return null
   const paths = platform === "win32" ? win32 : posix

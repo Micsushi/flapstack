@@ -1,16 +1,18 @@
 import {
   agentInputRequestSchema,
   agentInputResponseSchema,
+  type AgentInputChunk,
   type AgentInputRequest,
   type AgentInputResolution,
   type AgentInputResponse,
   type AgentInputStatus,
   type AgentInputStatusEvent,
+  type RegisteredAgentInput,
 } from "../../../shared/agent-input"
 
-type PendingRequest = {
-  request: AgentInputRequest
+type PendingRequest = RegisteredAgentInput & {
   resolve: (resolution: AgentInputResolution) => void
+  onChunk?: (chunk: AgentInputChunk) => void
   timeout?: ReturnType<typeof setTimeout>
   abortSignal?: AbortSignal
   abortListener?: () => void
@@ -18,13 +20,30 @@ type PendingRequest = {
 
 type StatusListener = (event: AgentInputStatusEvent) => void
 
+function notify(deliver: () => void, onFailure: (error: unknown) => void): void {
+  try {
+    void Promise.resolve(deliver()).catch(onFailure)
+  } catch (error) {
+    onFailure(error)
+  }
+}
+
 export class AgentInputLifecycleService {
+  private revision = 0
   private readonly pending = new Map<string, PendingRequest>()
   private readonly listeners = new Set<StatusListener>()
 
+  get currentRevision(): number {
+    return this.revision
+  }
+
   create(
     rawRequest: AgentInputRequest,
-    options: { timeoutMs?: number; signal?: AbortSignal } = {},
+    options: {
+      timeoutMs?: number
+      signal?: AbortSignal
+      onChunk?: (chunk: AgentInputChunk) => void
+    } = {},
   ): Promise<AgentInputResolution> {
     const request = agentInputRequestSchema.parse(rawRequest) as AgentInputRequest
     if (this.pending.has(request.requestId)) {
@@ -35,9 +54,15 @@ export class AgentInputLifecycleService {
     }
 
     return new Promise<AgentInputResolution>((resolve) => {
-      const entry: PendingRequest = { request, resolve, abortSignal: options.signal }
+      const requestRevision = ++this.revision
+      const entry: PendingRequest = {
+        request,
+        requestRevision,
+        resolve,
+        abortSignal: options.signal,
+        onChunk: options.onChunk,
+      }
       this.pending.set(request.requestId, entry)
-      this.emit(request, "pending")
 
       const timeoutMs =
         options.timeoutMs ??
@@ -59,9 +84,23 @@ export class AgentInputLifecycleService {
             message: "Agent run cancelled while waiting for input.",
           })
         }
-        if (options.signal.aborted) entry.abortListener()
-        else options.signal.addEventListener("abort", entry.abortListener, { once: true })
+        options.signal.addEventListener("abort", entry.abortListener, { once: true })
       }
+
+      this.emit(request, "pending")
+      if (options.signal?.aborted && this.pending.get(request.requestId) === entry) {
+        entry.abortListener?.()
+      }
+      if (this.pending.get(request.requestId) !== entry) return
+      notify(
+        () => entry.onChunk?.({ type: "agent-input-request", request, requestRevision }),
+        (error) => {
+          console.error("[agent-input] Failed to deliver a request.", error)
+          if (this.pending.get(request.requestId) === entry) {
+            this.interrupt(request.requestId, "Structured input request could not be delivered.")
+          }
+        },
+      )
     })
   }
 
@@ -132,6 +171,16 @@ export class AgentInputLifecycleService {
       .filter((request) => !chatId || request.chatId === chatId)
   }
 
+  snapshot(): { revision: number; requests: RegisteredAgentInput[] } {
+    return {
+      revision: this.revision,
+      requests: [...this.pending.values()].map(({ request, requestRevision }) => ({
+        request,
+        requestRevision,
+      })),
+    }
+  }
+
   subscribe(listener: StatusListener): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -145,13 +194,25 @@ export class AgentInputLifecycleService {
     if (entry.abortSignal && entry.abortListener) {
       entry.abortSignal.removeEventListener("abort", entry.abortListener)
     }
-    this.emit(
+    const revision = ++this.revision
+    entry.resolve(resolution)
+    const event = this.emit(
       entry.request,
       resolution.status,
       resolution.status === "answered" ? resolution.response : undefined,
       resolution.status === "answered" ? undefined : resolution.message,
     )
-    entry.resolve(resolution)
+    notify(
+      () =>
+        entry.onChunk?.({
+          type: "agent-input-status",
+          request: entry.request,
+          requestRevision: entry.requestRevision,
+          revision,
+          event,
+        }),
+      (error) => console.error("[agent-input] Failed to deliver request settlement.", error),
+    )
     return true
   }
 
@@ -172,7 +233,7 @@ export class AgentInputLifecycleService {
     status: AgentInputStatus,
     response?: AgentInputResponse,
     message?: string,
-  ): void {
+  ): AgentInputStatusEvent {
     const event: AgentInputStatusEvent = {
       requestId: request.requestId,
       chatId: request.chatId,
@@ -182,7 +243,13 @@ export class AgentInputLifecycleService {
       ...(response ? { response } : {}),
       ...(message ? { message } : {}),
     }
-    for (const listener of this.listeners) listener(event)
+    for (const listener of this.listeners) {
+      notify(
+        () => listener(event),
+        (error) => console.error("[agent-input] Failed to notify a status listener.", error),
+      )
+    }
+    return event
   }
 }
 

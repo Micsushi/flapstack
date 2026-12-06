@@ -26,7 +26,6 @@ export const AgentWebFetchTool = memo(function AgentWebFetchTool({
   const statusCode = part.output?.code
   const isSuccess = statusCode === 200
 
-  // Extract hostname for display
   let hostname = ""
   try {
     hostname = new URL(url).hostname.replace("www.", "")
@@ -34,7 +33,6 @@ export const AgentWebFetchTool = memo(function AgentWebFetchTool({
     hostname = url.slice(0, 30)
   }
 
-  // Format bytes
   const formatBytes = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -43,14 +41,12 @@ export const AgentWebFetchTool = memo(function AgentWebFetchTool({
 
   const hasContent = result.length > 0
 
-  // Show interrupted state if fetch was interrupted without completing
   if (isInterrupted && !result) {
     return <AgentToolInterrupted toolName="Fetch" subtitle={hostname} />
   }
 
   return (
     <div className="rounded-lg border border-border bg-muted/30 overflow-hidden mx-2">
-      {/* Header - clickable to toggle expand */}
       <div
         onClick={() => hasContent && !isPending && setIsExpanded(!isExpanded)}
         className={cn(
@@ -74,7 +70,6 @@ export const AgentWebFetchTool = memo(function AgentWebFetchTool({
           <span className="truncate text-foreground">{hostname}</span>
         </div>
 
-        {/* Status and expand button */}
         <div className="flex items-center gap-2 flex-shrink-0 ml-2">
           <div className="flex items-center gap-1.5 text-xs">
             {isPending ? (
@@ -88,7 +83,6 @@ export const AgentWebFetchTool = memo(function AgentWebFetchTool({
             )}
           </div>
 
-          {/* Expand/Collapse icon */}
           {hasContent && !isPending && (
             <div className="relative w-4 h-4">
               <ExpandIcon
@@ -108,7 +102,6 @@ export const AgentWebFetchTool = memo(function AgentWebFetchTool({
         </div>
       </div>
 
-      {/* Content - expandable */}
       {hasContent && isExpanded && (
         <div className="border-t border-border max-h-[300px] overflow-y-auto">
           <pre className="px-2.5 py-2 text-xs text-foreground whitespace-pre-wrap break-words font-mono">

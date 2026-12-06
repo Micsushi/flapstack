@@ -1,11 +1,3 @@
-/**
- * Local cache and refresh boundary for OpenCode-backed provider models (E7).
- *
- * A provider refresh is explicit. The renderer can still search the last known
- * list while offline, and never has to start an OpenCode sidecar just to choose
- * a model.
- */
-
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { getProviderBaseUrl, getProviderKey, getOpencodeStorageDir } from "./credentials"
@@ -45,7 +37,6 @@ export function getAvailableProviderModels(provider: OpencodeProviderId): {
   return { models: OPENCODE_SEED_MODELS[provider], source: "seed" }
 }
 
-/** Load persisted model prices into the process-local usage cache. */
 export function hydrateCachedProviderPricing(provider: OpencodeProviderId): boolean {
   try {
     const cached = getCachedProviderModels(provider)
@@ -53,8 +44,6 @@ export function hydrateCachedProviderPricing(provider: OpencodeProviderId): bool
     hydrateUsagePricing(provider, cached.models)
     return true
   } catch {
-    // Usage capture must still persist token-only data when the local catalog
-    // is corrupt or from an incompatible older shape.
     return false
   }
 }

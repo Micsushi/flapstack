@@ -11,7 +11,7 @@ import { assertSubChatNotRewinding } from "../sub-chat-rewind-guard"
 import { McpApprovalLifecycle } from "../mcp-control/approval-lifecycle"
 import { registerLocalWriteApprovalSession } from "../mcp-control/local-write-approval-context"
 import { createSqliteMcpApprovalCoordinator } from "../mcp-control/approval-coordinator"
-import { publishProductMcpInvalidation } from "../mcp-control/invalidation-bridge"
+import { notifyProductMcpInvalidation } from "../mcp-control/invalidation-bridge"
 import { appendMcpAuditRecord } from "../mcp-control/audit-storage"
 import type * as schema from "../db/schema"
 import type { LocalModelRunMetadata } from "../../../shared/local-model-contract"
@@ -552,9 +552,7 @@ export class LocalModelChatService {
           ...(usage ?? {}),
           capturedAt: completedAt,
         })
-      } catch {
-        // Usage telemetry must not convert completed provider work into a failed run.
-      }
+      } catch {}
       if (textStarted) yield { type: "text-end", id: LOCAL_TEXT_PART_ID }
       if (usage && Object.keys(usage).length > 0) {
         yield { type: "message-metadata", messageMetadata: usage }
@@ -870,7 +868,7 @@ const defaultLocalModelRunChangeTracker: LocalModelRunChangeTracker = {
 
 function createLocalModelWriteApprovalSession(): LocalModelWriteApprovalSession {
   const publishApprovalChange = () => {
-    void publishProductMcpInvalidation({
+    notifyProductMcpInvalidation({
       version: 1,
       source: "product-mcp",
       domains: ["approvals"],
@@ -920,7 +918,7 @@ function createLocalModelWriteApprovalSession(): LocalModelWriteApprovalSession 
 
 function createLocalModelExecApprovalSession(): LocalModelExecApprovalSession {
   const publishApprovalChange = () => {
-    void publishProductMcpInvalidation({
+    notifyProductMcpInvalidation({
       version: 1,
       source: "product-mcp",
       domains: ["approvals"],

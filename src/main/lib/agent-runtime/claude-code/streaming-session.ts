@@ -10,8 +10,6 @@ import type { ClaudeRuntimeQueryInput } from "./types"
 type PermissionCallback = (...args: unknown[]) => unknown
 type Input = { message: unknown; resolve(): void; reject(error: Error): void }
 
-// A persistent SDK input stream must remain open between prompts. Each output iterator
-// below stops at its own result without calling return() on the underlying SDK query.
 export class ClaudeStreamingSession {
   private readonly input = new PassThrough({ objectMode: true })
   private readonly controller = new AbortController()
@@ -80,7 +78,6 @@ export class ClaudeStreamingSession {
           : {}),
       })
     } catch {
-      // Older Claude Code versions can omit this SDK control request.
       return undefined
     } finally {
       cancelTimer?.()
@@ -91,7 +88,6 @@ export class ClaudeStreamingSession {
     for await (const entry of this.input) {
       if (this.closed) break
       yield entry.message
-      // The SDK requests the next input only after writing this one to the native transport.
       this.pending.delete(entry)
       entry.resolve()
     }
@@ -196,8 +192,6 @@ export class ClaudeStreamingSession {
           pendingTaskNotification = false
         if (next.value.type === "result") {
           const result = next.value
-          // A resumed SDK process can finish an old background task notification before
-          // it answers our submitted prompt. Older CLIs omit the notification origin.
           const notificationResult =
             result.origin?.kind === "task-notification" ||
             (!result.origin &&
@@ -211,8 +205,6 @@ export class ClaudeStreamingSession {
           pendingTaskNotification = false
           if (notificationResult) continue
         }
-        // Native priority:now can abort the first command and immediately start the
-        // queued steering command. Both belong to the same Flapstack run.
         if (
           command.type === "result" &&
           [...this.steering.values()].some((steer) => steer.queued) &&
@@ -242,13 +234,11 @@ export class ClaudeStreamingSession {
     this.steering.clear()
     this.controller.abort()
     this.input.end()
-    void this.messages.return?.().catch(() => undefined)
+    const closing = this.messages.return?.()
+    if (closing) closing.catch(() => undefined)
   }
 }
 
-// Settings and permissions are resolved for every turn. Retain only sessions with
-// precisely the same native arguments; run-owned callbacks other than canUseTool
-// must remain bound to their original run.
 export async function claudeWarmOptionsKey(
   options: Record<string, unknown>,
 ): Promise<string | null> {

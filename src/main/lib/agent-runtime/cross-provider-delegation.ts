@@ -4,7 +4,6 @@ import { createHash } from "node:crypto"
 import {
   runtimeAdapterForPreference,
   RuntimeStructuredOutputError,
-  type AgentRuntimePreference,
   type ResolvedAgentRuntime,
   type RuntimeAdapterProbe,
 } from "../../../shared/agent-runtime"
@@ -106,10 +105,6 @@ export type RuntimeRecoverySweep = {
   retryAfterMs: number | null
 }
 
-// A running attempt whose provider reconcile and terminalization both keep failing used to be
-// retried on every drain tick forever. Recovery failures are therefore backed off per attempt and
-// quarantined after a bounded number of consecutive failures. Quarantine is deliberately process
-// local: the attempt row stays 'running' and is retried from scratch on the next app start.
 const RECOVERY_RETRY_BASE_MS = 10_000
 const RECOVERY_RETRY_MAX_MS = 300_000
 const RECOVERY_MAX_FAILURES = 5
@@ -482,7 +477,11 @@ export class CrossProviderDelegationService {
     }
 
     if (reference.created) this.launch(reference.runId)
-    else if (reference.status === "running") void this.reconcile(reference.attemptId)
+    else if (reference.status === "running") {
+      void this.reconcile(reference.attemptId).catch(() => {
+        console.warn("[runtime-delegation] Could not reconcile the running attempt.")
+      })
+    }
     return reference
   }
 
@@ -595,8 +594,6 @@ export class CrossProviderDelegationService {
     if (attemptIds.length > 0) this.recoveryCursor = attemptIds.at(-1)!
     if (!hasMore) {
       this.recoveryUpperBound = undefined
-      // The completed sweep saw every running attempt, so failure state it never observed
-      // belongs to an attempt that has since become terminal.
       for (const attemptId of this.recoveryFailures.keys()) {
         if (!sweep.observedFailures.has(attemptId)) this.recoveryFailures.delete(attemptId)
       }
@@ -665,7 +662,9 @@ export class CrossProviderDelegationService {
   private launch(runId: string): void {
     const run = loadRunningAgentRun(this.databasePath, runId)
     if (!run) {
-      void this.finalizeByRun(runId, "uncertain")
+      void this.finalizeByRun(runId, "uncertain").catch(() => {
+        console.warn("[runtime-delegation] Could not record the uncertain run result.")
+      })
       return
     }
     void this.runtime

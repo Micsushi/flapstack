@@ -45,6 +45,12 @@ const testSteps = [
 ]
 
 const commandSteps = [
+  {
+    label: "comments",
+    command: node,
+    args: [path.join(root, "scripts/lint-new-comments.mjs")],
+    cwd: root,
+  },
   packageBinStep("lint", "eslint", "eslint", ["."], { root }),
   packageBinStep("style", "prettier", "prettier", ["--check", "."], { root }),
   packageBinStep("typecheck", "typescript", "tsc", ["--noEmit"], { root }),

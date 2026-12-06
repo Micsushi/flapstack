@@ -4,7 +4,6 @@ import { openDesktopMcpEndpoint, relayDesktopMcpStdio } from "./lib/mcp-control/
 import { MCP_REQUEST_BYTES } from "./lib/mcp-control/http-auth"
 
 async function main(): Promise<void> {
-  // stdout is reserved for newline-delimited MCP messages.
   console.log = console.error
   const { caller, resolveExternal, exposure } = readMcpLaunch(process.argv.slice(2))
   const endpoint = await openDesktopMcpEndpoint()
@@ -24,7 +23,13 @@ async function main(): Promise<void> {
   const shutdown = (): void => {
     if (closing) return
     closing = true
-    void connection.close().finally(() => process.exit(0))
+    connection.close().then(
+      () => process.exit(0),
+      () => {
+        console.error("Could not close the Flapstack MCP stdio connection.")
+        process.exit(0)
+      },
+    )
   }
   process.once("SIGINT", shutdown)
   process.once("SIGTERM", shutdown)

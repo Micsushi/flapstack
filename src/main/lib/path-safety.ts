@@ -17,7 +17,6 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
 type FileIdentity = { dev: bigint; ino: bigint; fileType: bigint }
-// NTFS inode values routinely exceed Number.MAX_SAFE_INTEGER.
 const lstat = (path: string) => nativeLstat(path, { bigint: true })
 type WrittenContent = { sha256: string; byteLength: number }
 
@@ -27,28 +26,20 @@ export type RootedWriteOptions = {
   overwrite?: boolean
   createParents?: boolean
   mode?: number
-  /** Undefined skips content CAS, null requires a missing target, and a hash requires exact content. */
   expectedSha256?: string | null
-  /** Bound rollback capture and every pre-commit content recheck. */
   maxExistingBytes?: number
-  /** Test seam for deterministic parent/final swap attacks. */
   beforeCommit?: (targetPath: string) => void | Promise<void>
-  /** Runs after the atomic rename; failure restores the exact prior file state. */
   afterCommit?: (targetPath: string) => void | Promise<void>
-  /** Test seam for deterministic replacement races before failed-write cleanup. */
   beforeFailureCleanup?: (targetPath: string) => void | Promise<void>
 }
 
 export type RootedMutationOptions = {
-  /** Test seam for deterministic root/parent/final swap attacks. */
   beforeCommit?: (targetPath: string) => void | Promise<void>
 }
 
 export type RootedReadOptions = {
-  /** Test seam for deterministic root/parent/final swap attacks. */
   beforeOpen?: (targetPath: string) => void | Promise<void>
   maxBytes?: number
-  /** Distinguish case-only rename aliases using the final directory entry. */
   exactName?: boolean
 }
 
@@ -88,7 +79,6 @@ export function resolveInsideRoot(rootPath: string, targetRelativePath: string):
   return resolvedTarget
 }
 
-/** Resolve and create a write parent without following symlinks inside the root. */
 export async function prepareSafeWritePath(
   rootPath: string,
   targetRelativePath: string,
@@ -127,16 +117,6 @@ export async function prepareSafeWritePath(
   return target
 }
 
-/**
- * Strongest portable rooted write available through Node's filesystem API.
- *
- * The writer uses O_NOFOLLOW where the host exposes it, pins the written inode
- * through a file descriptor, revalidates root/parent/final identities directly
- * before commit, and uses a same-directory atomic rename for replacement.
- * Node does not expose cross-platform openat/renameat directory-handle APIs, so
- * this is fail-closed against observed swaps but is not claimed as a perfect
- * defense against an attacker continuously racing filesystem namespace calls.
- */
 export async function writeFileInsideRoot(
   rootPath: string,
   targetRelativePath: string,
@@ -215,9 +195,6 @@ export async function writeFileInsideRoot(
     }
   }
 
-  // Run the caller-controlled/test seam and revalidate the namespace before a
-  // secret-bearing temporary file exists. If the root or parent moved, fail
-  // without materializing the payload in either the old or replacement tree.
   await options.beforeCommit?.(targetPath)
   await validateRootAndParent(lexicalRoot, realRoot, rootIdentity, parentPath, parentIdentity)
   await validateExpectedTarget(targetPath, initialIdentity)
@@ -290,10 +267,6 @@ export async function writeFileInsideRoot(
   }
 }
 
-/**
- * Read one regular file through a pinned descriptor after validating every
- * namespace component. Final symlinks and symlinked parents are rejected.
- */
 export async function readFileInsideRoot(
   rootPath: string,
   targetRelativePath: string,
@@ -333,7 +306,6 @@ export async function readFileInsideRoot(
   }
 }
 
-/** Rename an existing path without allowing the renderer to choose an absolute target. */
 export async function renameFileInsideRoot(
   rootPath: string,
   targetRelativePath: string,
@@ -361,7 +333,6 @@ export async function renameFileInsideRoot(
       throw existsError()
     await validateExistingSnapshot(snapshot)
     await validateTargetIdentity(newPath, snapshot.targetIdentity)
-    // Both spellings refer to one directory entry, not two overwrite candidates.
     await rename(snapshot.targetPath, newPath)
     await validateRootAndParent(
       snapshot.lexicalRoot,
@@ -375,8 +346,6 @@ export async function renameFileInsideRoot(
       throw new Error("Rename spelling was not applied")
     return { targetPath: snapshot.targetPath, newPath }
   }
-  // Exclusive hard-link creation cannot replace a destination appearing concurrently.
-  // A crash between link and unlink leaves both names for journal reconciliation.
   await link(snapshot.targetPath, newPath)
   try {
     await options.afterLink?.()
@@ -391,20 +360,16 @@ export async function renameFileInsideRoot(
     await validateExistingSnapshot(snapshot)
     await rm(snapshot.targetPath)
   } catch (error) {
-    // Drop the new alias only while the original name still preserves this same inode.
     try {
       await validateExistingSnapshot(snapshot)
       await validateTargetIdentity(newPath, snapshot.targetIdentity)
       await rm(newPath)
-    } catch {
-      /* Preserve both names when ownership is uncertain. */
-    }
+    } catch {}
     throw error
   }
   return { targetPath: snapshot.targetPath, newPath }
 }
 
-/** Rename a generic existing path; text-edit journal callers use renameFileInsideRoot. */
 export async function renamePathInsideRoot(
   rootPath: string,
   targetRelativePath: string,
@@ -439,11 +404,6 @@ export async function renamePathInsideRoot(
   return { targetPath: snapshot.targetPath, newPath }
 }
 
-/**
- * Invoke an operation such as platform trash only after immediate rooted
- * root/parent/final identity revalidation. The callback receives no
- * user-controlled absolute path; it receives the verified rooted target.
- */
 export async function actOnPathInsideRoot<T>(
   rootPath: string,
   targetRelativePath: string,
@@ -456,11 +416,6 @@ export async function actOnPathInsideRoot<T>(
   return action(snapshot.targetPath)
 }
 
-/**
- * Remove one regular file without following a final or parent symlink. Missing
- * files are idempotent. When requested, the verified parent is removed only if
- * it is still the same empty directory and is not the root itself.
- */
 export async function removeFileInsideRoot(
   rootPath: string,
   targetRelativePath: string,
@@ -543,7 +498,6 @@ async function readExpectedFile(
 
 async function readHandleContent(handle: FileHandle, maxBytes?: number): Promise<Buffer> {
   if (maxBytes === undefined) return handle.readFile()
-  // A file may grow after stat. Read at most the limit plus one sentinel byte.
   const chunks: Buffer[] = []
   let total = 0
   while (true) {
@@ -677,7 +631,6 @@ async function writeSource(
   handle: Awaited<ReturnType<typeof open>>,
   source: RootedWriteSource,
 ): Promise<WrittenContent> {
-  // Snapshot caller-owned bytes before yielding so rollback compares our payload.
   const data = "sourcePath" in source ? await readFile(source.sourcePath) : Buffer.from(source.data)
   const writtenContent = { sha256: sha256(data), byteLength: data.byteLength }
   await handle.writeFile(data)
@@ -840,9 +793,7 @@ async function removeIfStillOwned(
         await readExpectedFile(path, expected, writtenContent.sha256, writtenContent.byteLength)
       await rm(path)
     }
-  } catch {
-    // Never follow an unverified cleanup path.
-  }
+  } catch {}
 }
 
 async function lstatOrNull(path: string) {

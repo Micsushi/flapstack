@@ -11,37 +11,26 @@ export function createTransformer(options?: {
   let started = false
   let startTime: number | null = null
 
-  // Track streaming tool calls
   let currentToolCallId: string | null = null
   let currentToolName: string | null = null
   let accumulatedToolInput = ""
 
-  // Track already emitted tool IDs to avoid duplicates
-  // (tools can come via streaming AND in the final assistant message)
   const emittedToolIds = new Set<string>()
 
-  // Track the last text block ID for final response marking
-  // This is used to identify when there's a "final text" response after tools
   let lastTextId: string | null = null
 
-  // Track parent tool context for nested tools (e.g., Explore agent)
   let currentParentToolUseId: string | null = null
 
-  // Map original toolCallId -> composite toolCallId (for tool-result matching)
   const toolIdMapping = new Map<string, string>()
 
-  // Track compacting system tool for matching status->boundary events
   let lastCompactId: string | null = null
   let compactCounter = 0
 
-  // Track streaming provider reasoning output.
   let currentReasoningOutputId: string | null = null
   let accumulatedReasoningOutput = ""
   let inReasoningOutputBlock = false
   let reasoningOutputJsonStarted = false
 
-  // Track usage from the last main assistant message (exclude sidechain/subagents).
-  // This is used for accurate context window display in final metadata.
   let lastMainAssistantUsage: {
     input_tokens: number
     cache_read_input_tokens: number
@@ -49,7 +38,6 @@ export function createTransformer(options?: {
     output_tokens: number
   } | null = null
 
-  // Helper to create composite toolCallId: "parentId:childId" or just "childId"
   const makeCompositeId = (originalId: string, parentId: string | null): string => {
     if (parentId) return `${parentId}:${originalId}`
     return originalId
@@ -57,21 +45,17 @@ export function createTransformer(options?: {
 
   const genId = () => `text-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 
-  // Helper to end current text block
   function* endTextBlock(): Generator<UIMessageChunk> {
     if (textStarted && textId) {
       yield { type: "text-end", id: textId }
-      // Track the last text ID for final response marking
       lastTextId = textId
       textStarted = false
       textId = null
     }
   }
 
-  // Helper to end current tool input
   function* endToolInput(): Generator<UIMessageChunk> {
     if (currentToolCallId) {
-      // Track this tool ID to avoid duplicates from assistant message
       emittedToolIds.add(currentToolCallId)
 
       let parsedInput = {}
@@ -79,8 +63,6 @@ export function createTransformer(options?: {
         try {
           parsedInput = JSON.parse(accumulatedToolInput)
         } catch (e) {
-          // Stream may have been interrupted mid-JSON (e.g. network error, abort)
-          // resulting in incomplete JSON like '{"prompt":"write co'
           console.error(
             "[transform] Failed to parse tool input JSON:",
             (e as Error).message,
@@ -91,7 +73,6 @@ export function createTransformer(options?: {
         }
       }
 
-      // Emit complete tool call with accumulated input
       yield {
         type: "tool-input-available",
         toolCallId: currentToolCallId,
@@ -106,13 +87,10 @@ export function createTransformer(options?: {
   }
 
   return function* transform(msg: any): Generator<UIMessageChunk> {
-    // Track parent_tool_use_id for nested tools
-    // Only update when explicitly present (don't reset on messages without it)
     if (msg.parent_tool_use_id !== undefined) {
       currentParentToolUseId = msg.parent_tool_use_id
     }
 
-    // Emit start once
     if (!started) {
       started = true
       startTime = Date.now()
@@ -120,19 +98,16 @@ export function createTransformer(options?: {
       yield { type: "start-step" }
     }
 
-    // Reset reasoning-output state on new message start.
     if (msg.type === "stream_event" && msg.event?.type === "message_start") {
       currentReasoningOutputId = null
       accumulatedReasoningOutput = ""
       inReasoningOutputBlock = false
     }
 
-    // ===== STREAMING EVENTS (token-by-token) =====
     if (msg.type === "stream_event") {
       const event = msg.event
       if (!event) return
 
-      // Text block start
       if (event.type === "content_block_start" && event.content_block?.type === "text") {
         yield* endTextBlock()
         yield* endToolInput()
@@ -141,7 +116,6 @@ export function createTransformer(options?: {
         textStarted = true
       }
 
-      // Text delta
       if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
         if (!textStarted) {
           yield* endToolInput()
@@ -152,7 +126,6 @@ export function createTransformer(options?: {
         yield { type: "text-delta", id: textId!, delta: event.delta.text || "" }
       }
 
-      // Content block stop
       if (event.type === "content_block_stop") {
         if (textStarted) {
           yield* endTextBlock()
@@ -162,7 +135,6 @@ export function createTransformer(options?: {
         }
       }
 
-      // Tool use start (streaming)
       if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
         yield* endTextBlock()
         yield* endToolInput()
@@ -174,10 +146,8 @@ export function createTransformer(options?: {
         currentToolName = toolName
         accumulatedToolInput = ""
 
-        // Store mapping for tool-result lookup
         toolIdMapping.set(originalId, compositeId)
 
-        // Emit tool-input-start for progressive UI
         yield {
           type: "tool-input-start",
           toolCallId: compositeId,
@@ -185,12 +155,10 @@ export function createTransformer(options?: {
         }
       }
 
-      // Tool input delta
       if (event.delta?.type === "input_json_delta" && currentToolCallId) {
         const partialJson = event.delta.partial_json || ""
         accumulatedToolInput += partialJson
 
-        // Emit tool-input-delta for progressive UI
         yield {
           type: "tool-input-delta",
           toolCallId: currentToolCallId,
@@ -198,7 +166,6 @@ export function createTransformer(options?: {
         }
       }
 
-      // Claude reasoning-output content block start.
       if (event.type === "content_block_start" && event.content_block?.type === "thinking") {
         const [reasoningOutputStart] = normalizeClaudeReasoningOutput(event)
         if (!reasoningOutputStart) return
@@ -214,7 +181,6 @@ export function createTransformer(options?: {
         }
       }
 
-      // Stream provider reasoning output as tool-like chunks for the UI.
       if (
         event.delta?.type === "thinking_delta" &&
         currentReasoningOutputId &&
@@ -225,9 +191,6 @@ export function createTransformer(options?: {
 
         accumulatedReasoningOutput += reasoningOutputDelta.text
 
-        // Emit as JSON fragment so AI SDK's parsePartialJson can parse it incrementally.
-        // AI SDK accumulates all deltas and runs fixJson() to repair incomplete JSON,
-        // so we start with '{"text":"' and send JSON-escaped text chunks.
         const escaped = JSON.stringify(reasoningOutputDelta.text).slice(1, -1)
         const prefix = !reasoningOutputJsonStarted ? '{"text":"' : ""
         reasoningOutputJsonStarted = true
@@ -239,7 +202,6 @@ export function createTransformer(options?: {
         }
       }
 
-      // Reasoning output complete.
       if (
         event.type === "content_block_stop" &&
         inReasoningOutputBlock &&
@@ -260,7 +222,6 @@ export function createTransformer(options?: {
           toolCallId: currentReasoningOutputId,
           output: { completed: true },
         }
-        // Track as emitted to skip duplicate from assistant message
         emittedToolIds.add(currentReasoningOutputId)
         currentReasoningOutputId = null
         accumulatedReasoningOutput = ""
@@ -268,8 +229,6 @@ export function createTransformer(options?: {
       }
     }
 
-    // Track per-turn usage from main assistant messages only.
-    // Sidechain/subagent assistant messages have parent_tool_use_id set.
     if (msg.type === "assistant" && msg.message?.usage && msg.parent_tool_use_id == null) {
       lastMainAssistantUsage = {
         input_tokens: msg.message.usage.input_tokens ?? 0,
@@ -279,15 +238,9 @@ export function createTransformer(options?: {
       }
     }
 
-    // ===== ASSISTANT MESSAGE (complete, often with tool_use) =====
-    // When streaming is enabled, text arrives via stream_event, not here
     if (msg.type === "assistant" && msg.message?.content) {
       for (const block of msg.message.content) {
-        // Handle final Claude reasoning-output blocks.
-        // Skip if the provider `thinking_delta` stream already emitted them.
         if (block.type === "thinking" && block.thinking) {
-          // Check if this provider block already streamed or is still streaming.
-          // The assistant message can arrive BEFORE content_block_stop, so we also check inReasoningOutputBlock
           const [reasoningOutputFinal] = normalizeClaudeReasoningOutput(block)
           const reasoningOutputId = reasoningOutputFinal?.id
           const wasStreamed = reasoningOutputId ? emittedToolIds.has(reasoningOutputId) : false
@@ -304,7 +257,6 @@ export function createTransformer(options?: {
             toolName: "ReasoningOutput",
             input: { text: reasoningOutputFinal?.text || block.thinking },
           }
-          // Immediately mark as complete
           yield {
             type: "tool-output-available",
             toolCallId: fallbackReasoningOutputId,
@@ -315,8 +267,6 @@ export function createTransformer(options?: {
         if (block.type === "text") {
           yield* endToolInput()
 
-          // Only emit text if we're NOT already streaming (textStarted = false)
-          // When includePartialMessages is true, text comes via stream_event
           if (!textStarted) {
             textId = genId()
             yield { type: "text-start", id: textId }
@@ -331,7 +281,6 @@ export function createTransformer(options?: {
           yield* endTextBlock()
           yield* endToolInput()
 
-          // Skip if already emitted via streaming
           if (emittedToolIds.has(block.id)) {
             continue
           }
@@ -340,7 +289,6 @@ export function createTransformer(options?: {
 
           const compositeId = makeCompositeId(block.id, currentParentToolUseId)
 
-          // Store mapping for tool-result lookup
           toolIdMapping.set(block.id, compositeId)
 
           yield {
@@ -354,11 +302,9 @@ export function createTransformer(options?: {
       }
     }
 
-    // ===== USER MESSAGE (tool results) =====
     if (msg.type === "user" && msg.message?.content && Array.isArray(msg.message.content)) {
       for (const block of msg.message.content) {
         if (block.type === "tool_result") {
-          // Lookup composite ID from mapping, fallback to original
           const compositeId = toolIdMapping.get(block.tool_use_id) || block.tool_use_id
 
           if (block.is_error) {
@@ -368,18 +314,14 @@ export function createTransformer(options?: {
               errorText: String(block.content),
             }
           } else {
-            // Try to parse structured data from block.content if it's JSON
             let output = msg.tool_use_result
             if (!output && typeof block.content === "string") {
               try {
-                // Some tool results may have JSON embedded in the string
                 const parsed = JSON.parse(block.content)
                 if (parsed && typeof parsed === "object") {
                   output = parsed
                 }
-              } catch {
-                // Not JSON, use raw content
-              }
+              } catch {}
             }
             output = output || block.content
 
@@ -393,11 +335,8 @@ export function createTransformer(options?: {
       }
     }
 
-    // ===== SYSTEM STATUS (compacting, etc.) =====
     if (msg.type === "system") {
-      // Session init - extract MCP servers, plugins, tools
       if (msg.subtype === "init") {
-        // Map MCP servers with validated status type and additional info
         const mcpServers: MCPServer[] = (msg.mcp_servers || []).map(
           (s: {
             name: string
@@ -431,9 +370,7 @@ export function createTransformer(options?: {
         }
       }
 
-      // Compacting status - expose as a tool so it becomes a UI message part
       if (msg.subtype === "status" && msg.status === "compacting") {
-        // Create unique ID and save for matching with boundary event
         lastCompactId = `compact-${Date.now()}-${compactCounter++}`
         yield {
           type: "tool-input-available",
@@ -443,10 +380,8 @@ export function createTransformer(options?: {
         }
       }
 
-      // Compact boundary - mark the compacting tool as complete
       if (msg.subtype === "compact_boundary") {
         let compactId = lastCompactId
-        // If we didn't receive a compacting status, create a tool invocation now
         if (!compactId) {
           compactId = `compact-${Date.now()}-${compactCounter++}`
           yield {
@@ -461,11 +396,10 @@ export function createTransformer(options?: {
           toolCallId: compactId,
           output: { status: "compacted" },
         }
-        lastCompactId = null // Clear for next compacting cycle
+        lastCompactId = null
       }
     }
 
-    // ===== RESULT (final) =====
     if (msg.type === "result") {
       currentParentToolUseId = null
       yield* endTextBlock()
@@ -479,8 +413,6 @@ export function createTransformer(options?: {
         output_tokens: resultOutputTokens ?? 0,
       }
 
-      // Prefer the last main assistant usage snapshot for context metrics.
-      // Fallback to result usage when assistant usage is unavailable.
       const usage = lastMainAssistantUsage ?? fallbackUsage
 
       const resolvedInputTokens = usage.input_tokens
@@ -498,7 +430,6 @@ export function createTransformer(options?: {
         totalCostUsd: msg.total_cost_usd,
         durationMs: startTime ? Date.now() - startTime : undefined,
         resultSubtype: msg.subtype || "success",
-        // Include finalTextId for collapsing tools when there's a final response
         finalTextId: lastTextId || undefined,
       }
       yield { type: "message-metadata", messageMetadata: metadata }

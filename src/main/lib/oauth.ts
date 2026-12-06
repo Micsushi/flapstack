@@ -9,10 +9,6 @@ export interface OAuthMetadata {
   registration_endpoint?: string
 }
 
-/**
- * Fetch OAuth metadata from server's well-known endpoint
- * Returns null if server doesn't support OAuth
- */
 export async function fetchOAuthMetadata(mcpBaseUrl: string): Promise<OAuthMetadata | null> {
   try {
     const origin = new URL(mcpBaseUrl).origin
@@ -28,8 +24,8 @@ export async function fetchOAuthMetadata(mcpBaseUrl: string): Promise<OAuthMetad
 }
 
 export interface OAuthConfig {
-  mcpBaseUrl: string // e.g., http://localhost:3000/v1/links/abc123
-  redirectUri?: string // Optional custom redirect URI for deeplinks
+  mcpBaseUrl: string
+  redirectUri?: string
 }
 
 export interface OAuthTokens {
@@ -46,15 +42,9 @@ export interface OAuthCallbacks {
 
 const CALLBACK_PORT = 8914
 const CALLBACK_PATH = "/callback"
-// Client names for OAuth registration
-// Some MCP servers (like Figma) have an allowlist - try the app name first, fall back to 'Codex'
 const CLIENT_NAME = "flapstack"
 const FALLBACK_CLIENT_NAME = "Codex"
 
-/**
- * Generate a styled OAuth callback page with terminal emulator aesthetic
- * Matches application design with Tokyo Night theme
- */
 export function escapeOAuthHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -73,7 +63,6 @@ export function generateOAuthPage(options: {
 }): string {
   const { title, isSuccess, autoClose = false, errorDetail } = options
 
-  // Terminal output line type
   interface TerminalLine {
     text: string
     status?: string
@@ -84,7 +73,6 @@ export function generateOAuthPage(options: {
     isError?: boolean
   }
 
-  // Terminal output lines based on success/error
   const terminalLines: TerminalLine[] = isSuccess
     ? [
         { text: "initiating handshake sequence..." },
@@ -510,14 +498,12 @@ ${autoCloseScript}
 </html>`
 }
 
-// Generate PKCE code verifier and challenge
 export function generatePKCE(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString("base64url")
   const challenge = createHash("sha256").update(verifier).digest("base64url")
   return { verifier, challenge }
 }
 
-// Generate random state for CSRF protection
 export function generateState(): string {
   return randomBytes(16).toString("hex")
 }
@@ -532,7 +518,6 @@ export class CraftOAuth {
     this.callbacks = callbacks
   }
 
-  // Get OAuth server metadata
   private async getServerMetadata(): Promise<{
     authorization_endpoint: string
     token_endpoint: string
@@ -552,7 +537,6 @@ export class CraftOAuth {
     }>
   }
 
-  // Register OAuth client dynamically
   private async registerClient(
     registrationEndpoint: string,
     clientName: string,
@@ -571,7 +555,7 @@ export class CraftOAuth {
         redirect_uris: [redirectUri],
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],
-        token_endpoint_auth_method: "none", // Public client
+        token_endpoint_auth_method: "none",
       }),
     })
 
@@ -585,7 +569,6 @@ export class CraftOAuth {
     }>
   }
 
-  // Exchange authorization code for tokens
   private async exchangeCodeForTokens(
     tokenEndpoint: string,
     code: string,
@@ -605,7 +588,6 @@ export class CraftOAuth {
       code_verifier: codeVerifier,
     })
 
-    // Add client_secret if provided (some servers require it)
     if (clientSecret) {
       params.set("client_secret", clientSecret)
     }
@@ -635,7 +617,6 @@ export class CraftOAuth {
     }
   }
 
-  // Refresh access token
   async refreshAccessToken(refreshToken: string, clientId: string): Promise<OAuthTokens> {
     const metadata = await this.getServerMetadata()
 
@@ -670,7 +651,6 @@ export class CraftOAuth {
     }
   }
 
-  // Check if the MCP server requires OAuth
   async checkAuthRequired(): Promise<boolean> {
     const metadataUrl = `${this.config.mcpBaseUrl}/.well-known/oauth-authorization-server`
     this.callbacks.onStatus("Checking if authentication is required...")
@@ -681,7 +661,6 @@ export class CraftOAuth {
         this.callbacks.onStatus("OAuth required - server has OAuth metadata")
         return true
       }
-      // 404 or other error means no OAuth
       this.callbacks.onStatus("No OAuth metadata found - server may be public")
       return false
     } catch (error) {
@@ -690,11 +669,9 @@ export class CraftOAuth {
     }
   }
 
-  // Start the OAuth flow
   async authenticate(): Promise<{ tokens: OAuthTokens; clientId: string }> {
     this.callbacks.onStatus("Fetching OAuth server configuration...")
 
-    // Get server metadata
     let metadata
     try {
       metadata = await this.getServerMetadata()
@@ -705,17 +682,14 @@ export class CraftOAuth {
       throw error
     }
 
-    // Register client if endpoint available
     let clientId: string
     if (metadata.registration_endpoint) {
-      // Try primary client name first, fall back to alternative if rejected
       this.callbacks.onStatus(`Registering client as '${CLIENT_NAME}'...`)
       try {
         const client = await this.registerClient(metadata.registration_endpoint, CLIENT_NAME)
         clientId = client.client_id
         this.callbacks.onStatus(`Registered as client: ${clientId}`)
       } catch (error) {
-        // Try fallback client name (some servers have allowlists)
         this.callbacks.onStatus(
           `Registration as '${CLIENT_NAME}' failed, trying '${FALLBACK_CLIENT_NAME}'...`,
         )
@@ -733,18 +707,15 @@ export class CraftOAuth {
         }
       }
     } else {
-      // Use a default client ID for public clients
       clientId = "craft-agent"
       this.callbacks.onStatus(`Using default client ID: ${clientId}`)
     }
 
-    // Generate PKCE and state
     const pkce = generatePKCE()
     const state = generateState()
     const redirectUri = `http://localhost:${CALLBACK_PORT}${CALLBACK_PATH}`
     this.callbacks.onStatus("Generated PKCE challenge and state")
 
-    // Build authorization URL
     const authUrl = new URL(metadata.authorization_endpoint)
     authUrl.searchParams.set("response_type", "code")
     authUrl.searchParams.set("client_id", clientId)
@@ -753,20 +724,16 @@ export class CraftOAuth {
     authUrl.searchParams.set("code_challenge", pkce.challenge)
     authUrl.searchParams.set("code_challenge_method", "S256")
 
-    // Start local server to receive callback
     this.callbacks.onStatus(`Starting callback server on port ${CALLBACK_PORT}...`)
     const codePromise = this.startCallbackServer(state)
 
-    // Open browser for authorization
     this.callbacks.onStatus("Opening browser for authorization...")
     await openExternalSafe(authUrl.toString())
 
-    // Wait for the authorization code
     this.callbacks.onStatus("Waiting for you to authorize in browser...")
     const authCode = await codePromise
     this.callbacks.onStatus("Authorization code received!")
 
-    // Exchange code for tokens
     this.callbacks.onStatus("Exchanging authorization code for tokens...")
     const tokens = await this.exchangeCodeForTokens(
       metadata.token_endpoint,
@@ -795,11 +762,9 @@ export class CraftOAuth {
     this.callbacks.onStatus("Fetching OAuth server configuration...")
     const metadata = preloadedMetadata || (await this.getServerMetadata())
 
-    // Register client if endpoint available
     let clientId: string
     let clientSecret: string | undefined
     if (metadata.registration_endpoint) {
-      // Try primary client name first, fall back to alternative if rejected
       this.callbacks.onStatus(`Registering client as '${CLIENT_NAME}'...`)
       try {
         const client = await this.registerClient(metadata.registration_endpoint, CLIENT_NAME)
@@ -807,7 +772,6 @@ export class CraftOAuth {
         clientSecret = client.client_secret
         this.callbacks.onStatus(`Registered as client: ${clientId}`)
       } catch (error) {
-        // Try fallback client name (some servers have allowlists)
         this.callbacks.onStatus(
           `Registration as '${CLIENT_NAME}' failed, trying '${FALLBACK_CLIENT_NAME}'...`,
         )
@@ -820,7 +784,6 @@ export class CraftOAuth {
         this.callbacks.onStatus(`Registered as client: ${clientId}`)
       }
     } else {
-      // No registration endpoint - use default client ID
       clientId = "flapstack"
     }
 
@@ -847,9 +810,6 @@ export class CraftOAuth {
     }
   }
 
-  /**
-   * Complete OAuth flow by exchanging code for tokens (called after deeplink callback)
-   */
   async completeAuthFlow(
     code: string,
     codeVerifier: string,
@@ -869,13 +829,12 @@ export class CraftOAuth {
     )
   }
 
-  // Start local HTTP server to receive OAuth callback
   private startCallbackServer(expectedState: string): Promise<string> {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.stopServer()
         reject(new Error("OAuth timeout - no callback received"))
-      }, 300000) // 5 minute timeout
+      }, 300000)
 
       this.server = createServer((req, res) => {
         const url = new URL(req.url || "/", `http://localhost:${CALLBACK_PORT}`)
@@ -931,7 +890,6 @@ export class CraftOAuth {
             return
           }
 
-          // Success!
           res.writeHead(200, { "Content-Type": "text/html" })
           res.end(
             generateOAuthPage({
@@ -951,9 +909,7 @@ export class CraftOAuth {
         }
       })
 
-      this.server.listen(CALLBACK_PORT, "127.0.0.1", () => {
-        // Server started
-      })
+      this.server.listen(CALLBACK_PORT, "127.0.0.1", () => {})
 
       this.server.on("error", (err) => {
         clearTimeout(timeout)
@@ -969,14 +925,11 @@ export class CraftOAuth {
     }
   }
 
-  // Cancel the OAuth flow
   cancel(): void {
     this.stopServer()
   }
 }
 
-// Helper to extract the base MCP URL from a full MCP URL
 export function getMcpBaseUrl(mcpUrl: string): string {
-  // Remove /mcp or /sse suffix if present
   return mcpUrl.replace(/\/(mcp|sse)\/?$/, "")
 }

@@ -189,8 +189,6 @@ export async function migrateClaudeMcpSecretFiles(
     if (result.migrated > 0) await writeJsonRecoveryAtomic(filePath, result.config)
   }
 
-  // Process lower-precedence sources first so a duplicate server in the primary
-  // config remains the credential selected by the merged launch configuration.
   const directoryMcp = await readJsonFile(directoryMcpPath)
   if (directoryMcp) {
     const nested =

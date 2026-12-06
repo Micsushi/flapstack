@@ -21,9 +21,7 @@ export function writeSavedWorkspaceSelection(projectId: string, workspaceId: str
     const key = `${KEY_PREFIX}${projectId}`
     if (workspaceId) window.localStorage.setItem(key, workspaceId)
     else window.localStorage.removeItem(key)
-  } catch {
-    // Storage can be unavailable in hardened renderer sessions.
-  }
+  } catch {}
 }
 
 export function readPendingWorkspaceLayout(
@@ -58,7 +56,5 @@ export function writePendingWorkspaceLayout(
     const key = `${DRAFT_KEY_PREFIX}${workspaceId}`
     if (draft) window.sessionStorage.setItem(key, JSON.stringify(draft))
     else window.sessionStorage.removeItem(key)
-  } catch {
-    // Storage can be unavailable in hardened renderer sessions.
-  }
+  } catch {}
 }

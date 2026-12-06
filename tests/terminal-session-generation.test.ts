@@ -32,7 +32,6 @@ function fixture() {
     lastActive: 0,
   } as unknown as TerminalSession
   internals.sessions.set(session.paneId, session)
-  // Synthetic sessions bypass creation, including its Linux ownership registration.
   internals.linuxProcesses.set(session, { capture: () => [], survivors: () => [] })
   return { manager, internals, session }
 }

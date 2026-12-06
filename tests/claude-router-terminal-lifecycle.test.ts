@@ -31,7 +31,7 @@ vi.mock("../src/main/lib/claude", () => ({
   createTransformer: () => ({ transform: () => [] }),
   getBundledClaudeBinaryPath: () => "/tmp/claude",
   logClaudeEnv: () => undefined,
-  logRawClaudeMessage: () => undefined,
+  logRawClaudeMessage: async () => undefined,
 }))
 
 vi.mock("../src/main/lib/checkpoints", () => ({

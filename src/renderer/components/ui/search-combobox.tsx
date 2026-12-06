@@ -50,14 +50,12 @@ export function SearchCombobox<T>({
 }: SearchComboboxProps<T>) {
   const [search, setSearch] = useState("")
 
-  // Filter items ourselves instead of relying on cmdk's built-in filter
   const filteredItems = useMemo(() => {
     if (!search.trim()) return items
     const lowerSearch = search.toLowerCase()
     return items.filter((item) => getItemValue(item).toLowerCase().includes(lowerSearch))
   }, [items, search, getItemValue])
 
-  // Reset search when popover closes
   const handleOpenChange = (open: boolean) => {
     if (!open) setSearch("")
     onOpenChange(open)

@@ -336,7 +336,7 @@ export const planSourcesRouter = router({
           emit.error(error instanceof Error ? error : new Error(String(error)))
         })
         return () => {
-          void watcher.close()
+          void watcher.close().catch(() => console.warn("Could not close the plan source watcher"))
         }
       }),
     ),

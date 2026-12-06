@@ -26,7 +26,6 @@ const candidateLimits = { topics: 3, records: 6 } as const
 const dedupUnavailable =
   "Canonical comparison is unavailable. These groups are not confirmed unique against project records."
 
-/** Lossless sentence/newline segmentation. Coalesce adjacent spans if input is unusually fragmented. */
 export function segmentCaptureSource(text: string): DiscussionCaptureSpan[] {
   const ranges: Array<{ start: number; end: number }> = []
   let start = 0
@@ -72,7 +71,6 @@ function relevant<T>(rows: T[], original: string, label: (row: T) => string, lim
     .map((item) => item.row)
 }
 
-/** Materialize update identity before semantic review, so an update is never represented as a second topic. */
 export function projectCaptureTopics(
   existing: Array<{ id: string; title: string; summary: string }>,
   groups: Array<{
@@ -108,7 +106,6 @@ export function projectCaptureTopics(
   ]
 }
 
-/** Propose, verify meaning, and optionally repair once before the atomic write. */
 export async function captureMixed(
   service: DiscussionService,
   raw: z.input<typeof captureMixedSchema>,
@@ -128,7 +125,6 @@ export async function captureMixed(
     []
   try {
     records = await (options.records ?? configuredProjectRecordsClient)()
-    // The exact repository basename must be present in the canonical index. No guessed aliases.
     const slug = basename(context.projectPath.replace(/\\/g, "/"))
     const path = `projects/${slug}/features.md`
     const index = await records.list()
@@ -166,7 +162,6 @@ export async function captureMixed(
       sourceSpans: segmentCaptureSource(input.body),
       existingTopics,
     }
-    // Drop low-ranked candidates, never silently cut the original or a prior topic summary.
     while (
       JSON.stringify(source).length >
         DISCUSSION_ASSISTANT_POLICY.maxContextCharacters -
@@ -336,9 +331,7 @@ export async function captureMixed(
         model: null,
         topicIds: [],
       })
-    } catch {
-      // A late result must not overwrite owner edits, even just to change a failure label.
-    }
+    } catch {}
     return {
       topics: [saved],
       originalTopicId: original.id,
@@ -354,7 +347,6 @@ export async function captureMixed(
   }
 }
 
-/** Call after saving a note. Failure never rolls back the already-durable capture. */
 export async function refreshDiscussionSummary(
   service: DiscussionService,
   topic: DiscussionTopic,

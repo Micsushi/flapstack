@@ -72,10 +72,9 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       if (request !== navigationRequest.current) return false
       if (!destination || destination.archivedAt) {
         toast.error("This chat is no longer available. Refresh the results and try again.")
-        void chats.refetch()
+        void chats.refetch().catch(() => console.warn("Could not refresh Quick Open chats"))
         return false
       }
-      // Use the same ownership handshake as the sidebar before changing selection.
       if (window.desktopApi?.claimChat) {
         const result = await window.desktopApi.claimChat(chat.id).catch(() => null)
         if (request !== navigationRequest.current) {
@@ -230,9 +229,11 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
             context: "Command",
             kind: "Command",
             onSelect: () => {
-              void executeAgentAction(action.id, actions, "ui_button").then((result) => {
-                if (!result.success) toast.error(result.error || "Command could not run")
-              })
+              void executeAgentAction(action.id, actions, "ui_button")
+                .then((result) => {
+                  if (!result.success) toast.error(result.error || "Command could not run")
+                })
+                .catch(() => toast.error("Command could not run"))
             },
           })
       }
@@ -268,7 +269,7 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
             label,
             message: query.error.message,
             retry: () => {
-              void query.refetch()
+              void query.refetch().catch(() => toast.error("Could not refresh Quick Open results"))
             },
           },
         ]

@@ -22,7 +22,6 @@ function formatFileSize(bytes: number): string {
 function getFileIcon(filename: string) {
   const ext = filename.split(".").pop()?.toLowerCase()
 
-  // Code files
   if (
     [
       "js",
@@ -47,7 +46,6 @@ function getFileIcon(filename: string) {
     return FileCode
   }
 
-  // JSON/YAML/XML
   if (["json", "yaml", "yml", "xml"].includes(ext || "")) {
     return FileJson
   }

@@ -25,8 +25,6 @@ import type {
 } from "./types"
 import { ProgressSubscribers } from "./progress-subscribers"
 
-// Multilingual whisper.cpp models. Models stay out of the installer and are
-// downloaded on demand into app data with checksum validation.
 const MODEL_REVISION = "80da2d8bfee42b0e836fc3a9890373e5defc00a6"
 export const WHISPER_MODELS: Record<
   WhisperModelId,
@@ -56,7 +54,6 @@ export const WHISPER_MODELS: Record<
 }
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000
-// Sanity floor so a truncated/HTML error response is never mistaken for a model.
 const MIN_MODEL_SIZE_RATIO = 0.95
 
 export type SttModelDownloadState =
@@ -121,8 +118,6 @@ export const whisperCppAdapter: SttAdapter = {
   },
 
   async canAutoProvision() {
-    // Runtime tools must already be installed. Only the model can be downloaded
-    // atomically by transcribe() on first use.
     return Boolean(await findWorkingWhisperBinary())
   },
 
@@ -185,10 +180,6 @@ function setDownloadState(modelId: WhisperModelId, state: SttModelDownloadState)
   downloadProgressSubscribers.publish(modelId, state)
 }
 
-/**
- * Current status of the local Whisper model, used by the settings UI to render
- * an honest download/absent/present/error state (V2/V9).
- */
 export async function getSttModelStatus(
   modelId: WhisperModelId = getVoiceSettings().whisperModelId,
 ): Promise<SttModelDownloadState> {
@@ -196,7 +187,6 @@ export async function getSttModelStatus(
   const validation = await validateModelFile(modelPath, WHISPER_MODELS[modelId])
   let downloadState = getDownloadState(modelId)
   if (validation.valid) {
-    // A completed download supersedes a stale in-memory error/absent value.
     if (downloadState.status !== "present") {
       setDownloadState(modelId, { status: "present", sizeBytes: statSync(modelPath).size })
       downloadState = getDownloadState(modelId)
@@ -210,10 +200,6 @@ export async function getSttModelStatus(
   return downloadState
 }
 
-/**
- * Ensure the model exists locally, downloading on first use. Multiple callers
- * share one in-flight download. Throws an actionable error on failure.
- */
 export async function ensureModel(
   onProgress?: (state: SttModelDownloadState) => void,
   modelId: WhisperModelId = getVoiceSettings().whisperModelId,
@@ -291,7 +277,7 @@ async function downloadModel(modelId: WhisperModelId, modelPath: string): Promis
         }
       }
       fileStream.on("error", reject)
-      void pump()
+      void pump().catch(reject)
     })
     clearTimeout(totalTimer)
     if (idleTimer) clearTimeout(idleTimer)
@@ -414,8 +400,6 @@ async function convertToWhisperAudio(
   format: SttInput["format"],
   signal?: AbortSignal,
 ) {
-  // whisper.cpp accepts WAV/MP3/FLAC/OGG directly. Chromium records WebM and
-  // Safari records M4A, so normalize those two formats before invoking it.
   if (!requiresAudioConversion(format)) return audioPath
   const ffmpeg = findFfmpegBinary()
   if (!ffmpeg) {

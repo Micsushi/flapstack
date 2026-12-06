@@ -23,7 +23,6 @@ export type OllamaMetadataRequestTiming = {
   outputTokens: number | null
 }
 
-/** Never consumes the active chat provider's context or quota. */
 export async function generateChatMetadataWithOllama(input: {
   userMessage: string
   titleStyle: ChatTitleStyle
@@ -64,7 +63,6 @@ export async function generateChatMetadataWithOllama(input: {
     if (!metadata || input.currentTitle) return metadata
     return { ...metadata, title: singleTokenChatTitle(input.userMessage) ?? metadata.title }
   } catch {
-    // The caller retains its local fallback; never log message/model response contents.
     return null
   } finally {
     if (startedAtUnixMs !== undefined) {

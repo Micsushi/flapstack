@@ -1,7 +1,6 @@
 import { toast } from "sonner"
 import { insertTextAtCursor } from "./paste-text"
 
-/** Explicit menu action; desktop clipboard access is never used in the background. */
 export async function pasteFromContextMenu(editor: HTMLElement, savedRange: Range | null) {
   if (!editor.isConnected || editor.getAttribute("contenteditable") !== "true") return
   try {
@@ -25,7 +24,6 @@ export async function pasteFromContextMenu(editor: HTMLElement, savedRange: Rang
     selection.removeAllRanges()
     selection.addRange(range)
 
-    // Reuse keyboard paste, including undo snapshots and large-text attachments.
     const clipboardData = new DataTransfer()
     clipboardData.setData("text/plain", text)
     const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData })

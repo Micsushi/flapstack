@@ -12,7 +12,7 @@ import type {
   RuntimeBlockReason,
 } from "../../../../shared/agent-runtime"
 import { checkRuntimeCompatibility } from "../compatibility"
-import { projectLegacyActivity } from "../legacy-activity-projection"
+import { projectLegacyActivity } from "../../../../shared/legacy-activity-projection"
 import {
   flapstackNativeCapabilitySnapshot,
   getFlapstackNativeDiagnostics,
@@ -285,7 +285,6 @@ class FlapstackNativeAdapter<TChunk> implements FlapstackNativeHarnessAdapter<TC
     try {
       for await (const chunk of state.delegation.streamActivity(context, session, turn)) {
         await this.projectLosslessActivity(context, state, chunk)
-        // Preserve the exact Stage 3 provider chunk reference and ordering.
         yield chunk
       }
       state.terminal = true
@@ -332,7 +331,6 @@ class FlapstackNativeAdapter<TChunk> implements FlapstackNativeHarnessAdapter<TC
   async reconcile(context: RuntimeAdapterContext): Promise<"running" | "completed" | "uncertain"> {
     const state = this.states.get(context.runId)
     if (!state) {
-      // Ask the persisted provider authority directly. Never start/resume/replay.
       try {
         return await this.requiredDelegation(context.launch.harness).reconcile(context)
       } catch {
@@ -392,7 +390,6 @@ class FlapstackNativeAdapter<TChunk> implements FlapstackNativeHarnessAdapter<TC
       )
       for (const identity of stableIdentities) state.projectedIdentities.add(identity)
     } catch (error) {
-      // Activity projection is additive. The Stage 3 chunk still streams unchanged.
       this.reportProjectionDiagnostic(
         context,
         "activity-projection-failed",

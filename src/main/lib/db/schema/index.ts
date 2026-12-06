@@ -12,7 +12,6 @@ import {
 import { relations, sql } from "drizzle-orm"
 import { createId } from "../utils"
 
-// Local discussion content. Feature/checklist authority remains in project-records.
 export const discussionTopics = sqliteTable(
   "discussion_topics",
   {
@@ -59,7 +58,6 @@ export const recordChatLinks = sqliteTable("record_chat_links", {
   sourceRevision: text("source_revision").notNull(),
 })
 
-// Local execution links only; task state and claims remain in Project Records.
 export const recordsPlanPairs = sqliteTable("records_plan_pairs", {
   id: text("id").primaryKey(),
   endpoint: text("endpoint").notNull(),
@@ -101,7 +99,6 @@ export const recordTaskWorktrees = sqliteTable(
   ],
 )
 
-// ============ PROJECTS ============
 export const projects = sqliteTable("projects", {
   id: text("id")
     .primaryKey()
@@ -110,17 +107,13 @@ export const projects = sqliteTable("projects", {
   path: text("path").notNull().unique(),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
-  // Git remote info (extracted from local .git)
   gitRemoteUrl: text("git_remote_url"),
-  gitProvider: text("git_provider"), // "github" | "gitlab" | "bitbucket" | null
+  gitProvider: text("git_provider"),
   gitOwner: text("git_owner"),
   gitRepo: text("git_repo"),
-  // Custom project icon (absolute path to local image file)
   iconPath: text("icon_path"),
   defaultPermissionMode: text("default_permission_mode").notNull().default("ask-before-edits"),
   defaultCustomPermissions: text("default_custom_permissions"),
-  // Null is the fixed opt-in default: no vault context. A JSON array is an
-  // explicit project selection, including [] when the user selected none.
   vaultContextSections: text("vault_context_sections"),
   pinnedAt: integer("pinned_at", { mode: "timestamp" }),
   archivedAt: integer("archived_at", { mode: "timestamp" }),
@@ -138,8 +131,6 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   planSourceRegistrations: many(planSourceRegistrations),
 }))
 
-// OpenSpec is discovered from the registered project root. Only explicitly
-// selected Markdown needs durable configuration.
 export const planSourceRegistrations = sqliteTable(
   "plan_source_registrations",
   {
@@ -170,9 +161,6 @@ export const planSourceRegistrationsRelations = relations(planSourceRegistration
   }),
 }))
 
-// Project knowledge remains shared across every worktree for a project. Paths
-// are captured when a location is selected so later worktree or project-path
-// changes cannot silently move the vault.
 export const projectVaultPolicies = sqliteTable("project_vault_policies", {
   projectId: text("project_id")
     .primaryKey()
@@ -188,8 +176,6 @@ export const projectVaultPolicies = sqliteTable("project_vault_policies", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 })
 
-// Vault content stays readable Markdown on disk. SQLite owns the stable typed
-// index, optimistic versions, content hashes, and backup inventory.
 export const projectVaults = sqliteTable(
   "project_vaults",
   {
@@ -290,8 +276,6 @@ export const projectVaultBackupsRelations = relations(projectVaultBackups, ({ on
   }),
 }))
 
-// Rebuildable Obsidian-compatible graph indexes. Markdown files remain the
-// authority; readers select exactly one committed immutable generation.
 export const projectVaultGraphGenerations = sqliteTable(
   "project_vault_graph_generations",
   {
@@ -429,9 +413,6 @@ export const projectVaultCustomNotes = sqliteTable(
   ],
 )
 
-// Durable filesystem identity for project and worktree roots. The pathname is
-// only the lookup key; security decisions also require the canonical path and,
-// where the platform exposes them, the device/inode pair captured at binding.
 export const filesystemRootRegistrations = sqliteTable("filesystem_root_registrations", {
   path: text("path").primaryKey(),
   canonicalPath: text("canonical_path").notNull(),
@@ -440,7 +421,6 @@ export const filesystemRootRegistrations = sqliteTable("filesystem_root_registra
   boundAt: integer("bound_at", { mode: "timestamp" }).notNull(),
 })
 
-// ============ TASKS ============
 export const tasks = sqliteTable(
   "tasks",
   {
@@ -461,7 +441,6 @@ export const tasks = sqliteTable(
     sourceFingerprint: text("source_fingerprint"),
     defaultPermissionMode: text("default_permission_mode").notNull().default("ask-before-edits"),
     defaultCustomPermissions: text("default_custom_permissions"),
-    // Null inherits the project selection. A JSON array is an exact task override.
     vaultContextSections: text("vault_context_sections"),
     primaryWorktreePath: text("primary_worktree_path"),
     primaryBranch: text("primary_branch"),
@@ -500,9 +479,6 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
   }),
 }))
 
-// Provider-native extension content remains on disk. SQLite stores only the
-// user's additive enablement decisions so restart cannot change policy or
-// rewrite a harness configuration file.
 export const extensionEnablementPolicies = sqliteTable(
   "extension_enablement_policies",
   {
@@ -559,9 +535,6 @@ export const extensionEnablementPoliciesRelations = relations(
   }),
 )
 
-// AI-authored work stays inert here until a later approval transaction creates
-// real task/chat state. Caller identity is stored as evidence rather than a
-// foreign key so deleting a chat cannot erase who proposed the work.
 export const taskProposals = sqliteTable(
   "task_proposals",
   {
@@ -609,9 +582,6 @@ export const taskProposalsRelations = relations(taskProposals, ({ one }) => ({
   }),
 }))
 
-// ============ AGENT TASK ORCHESTRATION ============
-// The task remains the user-facing container. These rows own durable queue,
-// budgets, worker definitions, and lineage so restart never loses control state.
 export const taskOrchestrations = sqliteTable(
   "task_orchestrations",
   {
@@ -627,8 +597,6 @@ export const taskOrchestrations = sqliteTable(
     stopConditions: text("stop_conditions").notNull().default("{}"),
     stopReason: text("stop_reason"),
     blockerCount: integer("blocker_count").notNull().default(0),
-    // Version 0 preserves Stage 3 history as workflow-legacy-graph. New rows
-    // write version 1 before scheduler/provider work starts.
     engineSnapshotVersion: integer("engine_snapshot_version").notNull().default(0),
     coordinationEngine: text("coordination_engine").notNull().default("workflow"),
     coordinationEngineVersion: text("coordination_engine_version")
@@ -785,10 +753,6 @@ export const orchestrationAgentsRelations = relations(orchestrationAgents, ({ on
   run: one(agentRuns, { fields: [orchestrationAgents.runId], references: [agentRuns.id] }),
 }))
 
-// ============ SAVED WORKSPACES ============
-// `SavedWorkspace` is the durable multi-surface product object. Legacy
-// workspace IDs elsewhere still identify chats or terminal process scopes and
-// are intentionally not migrated into this table.
 export const savedWorkspaces = sqliteTable(
   "saved_workspaces",
   {
@@ -800,9 +764,6 @@ export const savedWorkspaces = sqliteTable(
     projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
     taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
     ownerKind: text("owner_kind").notNull().default("manual"),
-    // Stage 3 orchestration rows are keyed by task_id. Do not treat that task
-    // identity as the stable orchestration identity. T6 resolves this opaque
-    // link against authoritative orchestration data before writing it.
     orchestrationId: text("orchestration_id"),
     layoutVersion: integer("layout_version").notNull().default(1),
     layoutJson: text("layout_json").notNull(),
@@ -863,9 +824,6 @@ export const savedWorkspacesRelations = relations(savedWorkspaces, ({ one }) => 
   }),
 }))
 
-// ============ AGENT RUNTIME DEFAULTS ============
-// Runtime selection is keyed by harness, not model vendor. Global defaults use
-// a null scope ID; project rows cascade with their owning project.
 export const agentRuntimeDefaults = sqliteTable(
   "agent_runtime_defaults",
   {
@@ -907,9 +865,6 @@ export const agentRuntimeDefaultsRelations = relations(agentRuntimeDefaults, ({ 
   }),
 }))
 
-// ============ AGENT PROFILES ============
-// Profiles are local typed data. Capability, presentation, workflow binding,
-// and immutable launch snapshots stay separate so style cannot widen authority.
 export const agentProfiles = sqliteTable(
   "agent_profiles",
   {
@@ -918,9 +873,6 @@ export const agentProfiles = sqliteTable(
     description: text("description").notNull().default(""),
     category: text("category").notNull(),
     scopeType: text("scope_type").notNull(),
-    // Keep project provenance after project deletion. New writes are validated
-    // by AgentProfileService; a cascading FK would conflict with append-only
-    // versions and immutable launch snapshots.
     projectId: text("project_id"),
     source: text("source").notNull(),
     currentVersion: integer("current_version").notNull().default(1),
@@ -1176,9 +1128,6 @@ export const agentProfileSnapshotsRelations = relations(agentProfileSnapshots, (
   }),
 }))
 
-// ============ COORDINATION ENGINE DEFAULTS ============
-// Selection is independent from Agent Runtime. Global and project defaults are
-// resolved before one immutable orchestration snapshot is written.
 export const coordinationEngineDefaults = sqliteTable(
   "coordination_engine_defaults",
   {
@@ -1222,7 +1171,6 @@ export const coordinationEngineDefaultsRelations = relations(
   }),
 )
 
-// ============ MULTI-AGENT OPERATIONS ============
 export const orchestrationAuthorityApprovals = sqliteTable(
   "orchestration_authority_approvals",
   {
@@ -1548,7 +1496,6 @@ export const orchestrationActivityEvents = sqliteTable(
   ],
 )
 
-// ============ CHATS ============
 export const chats = sqliteTable(
   "chats",
   {
@@ -1568,7 +1515,6 @@ export const chats = sqliteTable(
     model: text("model"),
     reasoningEffort: text("reasoning_effort"),
     runtimePreference: text("runtime_preference"),
-    // Owner assignments are independent of automatic labels and runtime lineage.
     assignedRole: text("assigned_role", { enum: ["discussion", "lead", "worker"] }),
     leadChatId: text("lead_chat_id").references((): AnySQLiteColumn => chats.id, {
       onDelete: "set null",
@@ -1576,8 +1522,6 @@ export const chats = sqliteTable(
     discussionChatId: text("discussion_chat_id").references((): AnySQLiteColumn => chats.id, {
       onDelete: "set null",
     }),
-    // Cross-harness spawning keeps enough durable lineage to reject loops and
-    // explain where a thread came from without depending on a live process.
     parentChatId: text("parent_chat_id"),
     initiatorChatId: text("initiator_chat_id"),
     parentRunId: text("parent_run_id"),
@@ -1586,11 +1530,9 @@ export const chats = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
     archivedAt: integer("archived_at", { mode: "timestamp" }),
     pinnedAt: integer("pinned_at", { mode: "timestamp" }),
-    // Worktree fields (for git isolation per chat)
     worktreePath: text("worktree_path"),
     branch: text("branch"),
     baseBranch: text("base_branch"),
-    // PR tracking fields
     prUrl: text("pr_url"),
     prNumber: integer("pr_number"),
   },
@@ -1637,8 +1579,6 @@ export const chatsRelations = relations(chats, ({ one, many }) => ({
   waits: many(chatWaits),
 }))
 
-// Reusable user-defined labels for top-level chats. Color is a semantic token,
-// not a raw hex value, so chips remain legible in every theme.
 export const chatTags = sqliteTable(
   "chat_tags",
   {
@@ -1687,8 +1627,6 @@ export const chatTagAssignmentsRelations = relations(chatTagAssignments, ({ one 
   tag: one(chatTags, { fields: [chatTagAssignments.tagId], references: [chatTags.id] }),
 }))
 
-// Agent-inferred roles are system metadata, deliberately separate from the
-// user-owned tag vocabulary and tag editor.
 export const chatAgentLabels = sqliteTable(
   "chat_agent_labels",
   {
@@ -1715,7 +1653,6 @@ export const chatAgentLabelsRelations = relations(chatAgentLabels, ({ one }) => 
   chat: one(chats, { fields: [chatAgentLabels.chatId], references: [chats.id] }),
 }))
 
-// ============ SUB-CHATS ============
 export const subChats = sqliteTable(
   "sub_chats",
   {
@@ -1726,11 +1663,11 @@ export const subChats = sqliteTable(
     chatId: text("chat_id")
       .notNull()
       .references(() => chats.id, { onDelete: "cascade" }),
-    sessionId: text("session_id"), // Claude SDK session ID for resume
-    streamId: text("stream_id"), // Track in-progress streams
+    sessionId: text("session_id"),
+    streamId: text("stream_id"),
     codexRewindIntent: text("codex_rewind_intent"),
     codexRewindDiscarded: text("codex_rewind_discarded"),
-    mode: text("mode").notNull().default("write"), // "write" | "plan" | "read" | "review"
+    mode: text("mode").notNull().default("write"),
     harness: text("harness"),
     model: text("model"),
     needsProviderHandoff: integer("needs_provider_handoff", { mode: "boolean" })
@@ -1740,7 +1677,7 @@ export const subChats = sqliteTable(
     permissionMode: text("permission_mode"),
     worktreePath: text("worktree_path"),
     runStatus: text("run_status"),
-    messages: text("messages").notNull().default("[]"), // JSON array
+    messages: text("messages").notNull().default("[]"),
     createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   },
@@ -1755,7 +1692,6 @@ export const subChatsRelations = relations(subChats, ({ one, many }) => ({
   runs: many(agentRuns),
 }))
 
-// ============ AGENT RUNS ============
 export const agentRuns = sqliteTable(
   "agent_runs",
   {
@@ -1775,19 +1711,14 @@ export const agentRuns = sqliteTable(
     worktreePath: text("worktree_path"),
     promptMessageId: text("prompt_message_id"),
     initialPrompt: text("initial_prompt"),
-    // Exact run override and the immutable provenance report for the context used.
     vaultContextSections: text("vault_context_sections"),
     vaultContextManifest: text("vault_context_manifest"),
-    // Version 0 is reserved for rows migrated from Stage 3. Every new launch
-    // writes version 1 before pending/running intent.
     runtimeSnapshotVersion: integer("runtime_snapshot_version").notNull().default(0),
     runtimePreference: text("runtime_preference").notNull().default("flapstack-native"),
     runtimePreferenceSource: text("runtime_preference_source").notNull().default("legacy"),
     resolvedRuntime: text("resolved_runtime").notNull().default("flapstack-native"),
     runtimeAdapterVersion: text("runtime_adapter_version").notNull().default("legacy-stage3"),
     runtimeProtocolVersion: text("runtime_protocol_version").notNull().default("legacy-stage3"),
-    // Actual probed adapter versions, captured once with provider intent.
-    // The earlier selection snapshot remains immutable, including unprobed provenance.
     runtimeLaunchIdentity: text("runtime_launch_identity"),
     runtimeCapabilitySnapshot: text("runtime_capability_snapshot")
       .notNull()
@@ -1808,9 +1739,6 @@ export const agentRuns = sqliteTable(
   (table) => [index("agent_runs_chat_id_idx").on(table.chatId)],
 )
 
-// A wait is an agent-owned continuation intent. Its targets are stored as a
-// bounded JSON array because one wait can depend on several chats and is
-// reconciled as one atomic condition.
 export const chatWaits = sqliteTable(
   "chat_waits",
   {
@@ -1872,8 +1800,6 @@ export const agentProfileChatBindings = sqliteTable(
   ],
 )
 
-// Provider routers reserve run IDs before agent_runs exists, so run_id cannot
-// be an FK. The exact Chat and snapshot provenance still fail closed.
 export const agentProfileRunBindings = sqliteTable(
   "agent_profile_run_bindings",
   {
@@ -1962,9 +1888,6 @@ export const agentRunsRelations = relations(agentRuns, ({ one, many }) => ({
   activitySequence: one(agentActivitySequences),
 }))
 
-// ============ AGENT RUNTIME ACTIVITY ============
-// Provider events are append-only during normal operation. Explicit retention
-// and redaction maintenance preserve identity and order while removing payload.
 export const agentActivitySequences = sqliteTable(
   "agent_activity_sequences",
   {
@@ -2071,10 +1994,6 @@ export const agentActivityEventsRelations = relations(agentActivityEvents, ({ on
   }),
 }))
 
-// ============ LOCAL AUTOMATION ============
-// Automation rows are inert by default. Scheduler and control services may
-// only make an approved row active; the database rejects partial authority and
-// target combinations even when a caller bypasses the TypeScript contracts.
 export const automations = sqliteTable(
   "automations",
   {
@@ -2508,8 +2427,6 @@ export const automationInboxItemsRelations = relations(automationInboxItems, ({ 
   }),
 }))
 
-// ============ MCP AUDIT RECORDS ============
-// Deliberately no foreign keys: audit history must survive chat/run lifecycle changes.
 export const mcpAuditRecords = sqliteTable(
   "mcp_audit_records",
   {
@@ -2539,9 +2456,6 @@ export const mcpAuditRecords = sqliteTable(
   ],
 )
 
-// ============ MOBILE DEVICE IDENTITY ============
-// Pairing and session secrets are stored only as hashes. Public-key material is
-// intentionally the only device credential persisted by the desktop.
 export const mobilePairingTokens = sqliteTable(
   "mobile_pairing_tokens",
   {
@@ -2647,7 +2561,6 @@ export const mobileSessionNonces = sqliteTable(
   ],
 )
 
-// Deliberately no foreign key: device audit survives later device cleanup.
 export const mobileDeviceAuditRecords = sqliteTable(
   "mobile_device_audit_records",
   {
@@ -2695,9 +2608,6 @@ export const mobileSessionNoncesRelations = relations(mobileSessionNonces, ({ on
   }),
 }))
 
-// ============ MOBILE READ AUTHORITY AND EVENT STREAMS ============
-// Grants contain only the narrow, validated mobile contract projection. Event
-// rows store resource references, never provider payloads, prompts, or secrets.
 export const mobileAuthorityGrants = sqliteTable(
   "mobile_authority_grants",
   {
@@ -2829,9 +2739,6 @@ export const mobileProjectedResourcesRelations = relations(mobileProjectedResour
   }),
 }))
 
-// ============ MCP APPROVAL REQUESTS ============
-// Cross-process coordination only. The harness-owned MCP child keeps grants in
-// memory; this table lets the renderer see and resolve one pending decision.
 export const mcpApprovalRequests = sqliteTable(
   "mcp_approval_requests",
   {
@@ -2867,7 +2774,6 @@ export const agentRunTimingMarks = sqliteTable(
   (table) => [primaryKey({ columns: [table.runId, table.phase, table.itemId] })],
 )
 
-// ============ CHECKPOINTS ============
 export const checkpoints = sqliteTable(
   "checkpoints",
   {
@@ -2899,7 +2805,6 @@ export const checkpointsRelations = relations(checkpoints, ({ one }) => ({
   }),
 }))
 
-// ============ FILE CHANGE MANIFESTS ============
 export const fileChangeManifests = sqliteTable(
   "file_change_manifests",
   {
@@ -2926,7 +2831,6 @@ export const fileChangeManifestsRelations = relations(fileChangeManifests, ({ on
   }),
 }))
 
-// ============ ATTACHMENTS ============
 export const attachments = sqliteTable(
   "attachments",
   {
@@ -3025,9 +2929,6 @@ export const attachmentsRelations = relations(attachments, ({ one }) => ({
   }),
 }))
 
-// ============ VISUAL CAPTURE ARTIFACTS ============
-// Only the user-confirmed, metadata-stripped derivative is stored by default.
-// Source labels and window titles are intentionally absent from this schema.
 export const visualArtifacts = sqliteTable(
   "visual_artifacts",
   {
@@ -3143,9 +3044,6 @@ export const visualCaptureAudit = sqliteTable(
   ],
 )
 
-// ============ VOICE HISTORY ============
-// Speech metadata remains queryable in SQLite while generated TTS audio stays
-// in local files under userData/voice-history.
 export const voiceArtifacts = sqliteTable(
   "voice_artifacts",
   {
@@ -3155,7 +3053,7 @@ export const voiceArtifacts = sqliteTable(
     chatId: text("chat_id").references(() => chats.id, { onDelete: "cascade" }),
     subChatId: text("sub_chat_id").references(() => subChats.id, { onDelete: "set null" }),
     messageId: text("message_id"),
-    kind: text("kind").notNull(), // transcription | speech
+    kind: text("kind").notNull(),
     text: text("text").notNull(),
     adapterId: text("adapter_id").notNull(),
     modelId: text("model_id"),
@@ -3186,89 +3084,65 @@ export const voiceArtifactsRelations = relations(voiceArtifacts, ({ one }) => ({
   subChat: one(subChats, { fields: [voiceArtifacts.subChatId], references: [subChats.id] }),
 }))
 
-// ============ CLAUDE CODE CREDENTIALS ============
-// Stores encrypted OAuth token for Claude Code integration
-// DEPRECATED: Use anthropicAccounts for multi-account support
 export const claudeCodeCredentials = sqliteTable("claude_code_credentials", {
-  id: text("id").primaryKey().default("default"), // Single row, always "default"
-  oauthToken: text("oauth_token").notNull(), // Encrypted with safeStorage
+  id: text("id").primaryKey().default("default"),
+  oauthToken: text("oauth_token").notNull(),
   connectedAt: integer("connected_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
-  userId: text("user_id"), // Desktop auth user ID (for reference)
+  userId: text("user_id"),
 })
 
-// ============ ANTHROPIC ACCOUNTS (Multi-account support) ============
-// Stores multiple Anthropic OAuth accounts for quick switching
 export const anthropicAccounts = sqliteTable("anthropic_accounts", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => createId()),
-  email: text("email"), // User's email from OAuth (if available)
-  displayName: text("display_name"), // User-editable label
-  oauthToken: text("oauth_token").notNull(), // Encrypted with safeStorage
+  email: text("email"),
+  displayName: text("display_name"),
+  oauthToken: text("oauth_token").notNull(),
   authMode: text("auth_mode").notNull().default("subscription"),
   runtimeTarget: text("runtime_target").notNull().default("local"),
   credentialRevision: integer("credential_revision").notNull().default(1),
   connectedAt: integer("connected_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
-  desktopUserId: text("desktop_user_id"), // Reference to flapstack.dev user
+  desktopUserId: text("desktop_user_id"),
 })
 
-// Tracks which Anthropic account is currently active
 export const anthropicSettings = sqliteTable("anthropic_settings", {
-  id: text("id").primaryKey().default("singleton"), // Single row
-  activeAccountId: text("active_account_id"), // References anthropicAccounts.id
+  id: text("id").primaryKey().default("singleton"),
+  activeAccountId: text("active_account_id"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 })
 
-// ============ USAGE TRACKING (Stage 2 Track B - replaces onWatch) ============
-// Shared usage store written by the background daemon and read by the app.
-// See src/main/lib/usage/* for the engine, providers, and store helpers.
-
-// Normalized per-poll usage samples. One row = one observation of a provider's
-// usage/cost at a point in time. Raw provider payloads are preserved for drift
-// debugging; credentials must never be written into rawPayload.
 export const usageSamples = sqliteTable(
   "usage_samples",
   {
     id: text("id")
       .primaryKey()
       .$defaultFn(() => createId()),
-    providerId: text("provider_id").notNull(), // "codex" | "anthropic" | "cursor" | "openrouter" | "nanogpt"
-    accountTag: text("account_tag").notNull().default(""), // account/profile/key identifier for multi-account debugging
-    // Sample origin: "daemon-poll" | "app-poll" | "startup-reconcile" | "flapstack-run" | "external-provider"
+    providerId: text("provider_id").notNull(),
+    accountTag: text("account_tag").notNull().default(""),
     source: text("source").notNull(),
-    // Cost quality: "exact" | "provider-reported" | "estimated" | "unknown"
     costQuality: text("cost_quality").notNull().default("unknown"),
-    // Provider sub-source tag, e.g. Cursor "internal" | "admin" | "cli"
     sourceTag: text("source_tag"),
-    // Stable provider metric/quota key, e.g. "five_hour" | "credits".
     metricKey: text("metric_key"),
     capturedAt: integer("captured_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
     windowStart: integer("window_start", { mode: "timestamp" }),
     windowEnd: integer("window_end", { mode: "timestamp" }),
-    // Token + request counts (nullable - providers may only expose some)
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     reasoningTokens: integer("reasoning_tokens"),
     totalTokens: integer("total_tokens"),
     requestCount: integer("request_count"),
-    // Cost. costUsd = exact/provider-reported; costUsdEstimated = derived estimate.
-    costUsd: integer("cost_usd_micros"), // stored as integer micro-dollars to avoid float drift
+    costUsd: integer("cost_usd_micros"),
     costUsdEstimated: integer("cost_usd_estimated_micros"),
     currency: text("currency").notNull().default("USD"),
-    // Subscription/quota providers
-    percentUsed: integer("percent_used"), // 0-100 integer
+    percentUsed: integer("percent_used"),
     quotaUsed: integer("quota_used"),
     quotaLimit: integer("quota_limit"),
     quotaUnit: text("quota_unit"),
     resetAt: integer("reset_at", { mode: "timestamp" }),
-    // Provider-specific correlation ids
     model: text("model"),
-    generationId: text("generation_id"), // OpenRouter generation id for later reconciliation
+    generationId: text("generation_id"),
     runId: text("run_id").references(() => agentRuns.id, { onDelete: "set null" }),
-    // Immutable product-scope attribution. Null means unavailable, never an
-    // inferred current value. Snapshot ids deliberately have no foreign keys so
-    // rename/archive/delete cannot rewrite historical attribution.
     attributionState: text("attribution_state").notNull().default("unknown"),
     attributionHarness: text("attribution_harness"),
     attributionProjectId: text("attribution_project_id"),
@@ -3282,13 +3156,10 @@ export const usageSamples = sqliteTable(
     attributionOrchestrationId: text("attribution_orchestration_id"),
     attributionOrchestrationName: text("attribution_orchestration_name"),
     attributionRunId: text("attribution_run_id"),
-    // Source class separates provider totals from run facts. A dedupe group
-    // only exists when later reconciliation must compare overlapping classes.
     sourceClass: text("source_class").notNull().default("unknown"),
     dedupeStrategy: text("dedupe_strategy").notNull().default("unknown"),
     dedupeGroupKey: text("dedupe_group_key"),
-    rawPayload: text("raw_payload"), // JSON string of the normalized-from provider payload
-    // Deterministic dedup key (providerId/accountTag/window/source) to prevent double-counting.
+    rawPayload: text("raw_payload"),
     dedupeKey: text("dedupe_key").notNull(),
     createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   },
@@ -3342,8 +3213,6 @@ export const usageSamples = sqliteTable(
   ],
 )
 
-// Saved policy only. Enforcement, alerting, precedence, and reset scheduling
-// belong to later S4-F7 tasks.
 export const usageBudgets = sqliteTable(
   "usage_budgets",
   {
@@ -3416,14 +3285,12 @@ export const usageBudgets = sqliteTable(
   ],
 )
 
-// Retry state for provider generation reconciliation. Kept separate from
-// samples so unavailable ids can become terminal without mutating usage facts.
 export const usageGenerationReconciliation = sqliteTable(
   "usage_generation_reconciliation",
   {
     providerId: text("provider_id").notNull(),
     generationId: text("generation_id").notNull(),
-    state: text("state").notNull().default("pending"), // pending | retry | unavailable | resolved
+    state: text("state").notNull().default("pending"),
     attemptCount: integer("attempt_count").notNull().default(0),
     lastAttemptAt: integer("last_attempt_at", { mode: "timestamp" }),
     nextAttemptAt: integer("next_attempt_at", { mode: "timestamp" }),
@@ -3440,8 +3307,6 @@ export const usageGenerationReconciliation = sqliteTable(
   ],
 )
 
-// Aggregated billing/reset cycles per provider (rolled up from samples or
-// provider cost APIs). Kept separate so historical cycles survive sample pruning.
 export const usageCycles = sqliteTable(
   "usage_cycles",
   {
@@ -3468,7 +3333,6 @@ export const usageCycles = sqliteTable(
   ],
 )
 
-// Current health/status of each provider (+ account). One row per provider/account.
 export const usageProviderStates = sqliteTable(
   "usage_provider_states",
   {
@@ -3477,8 +3341,6 @@ export const usageProviderStates = sqliteTable(
       .$defaultFn(() => createId()),
     providerId: text("provider_id").notNull(),
     accountTag: text("account_tag").notNull().default(""),
-    // "not-configured" | "ok" | "auth-failed" | "rate-limited" | "source-unavailable"
-    // | "run-usage-only" | "estimate-only" | "not-installed" | "not-logged-in"
     status: text("status").notNull().default("not-configured"),
     statusDetail: text("status_detail"),
     configured: integer("configured", { mode: "boolean" }).notNull().default(false),
@@ -3495,7 +3357,6 @@ export const usageProviderStates = sqliteTable(
   (table) => [uniqueIndex("usage_provider_states_key_idx").on(table.providerId, table.accountTag)],
 )
 
-// Alert events raised by the threshold evaluator + Discord webhook delivery log.
 export const usageAlertEvents = sqliteTable(
   "usage_alert_events",
   {
@@ -3504,17 +3365,13 @@ export const usageAlertEvents = sqliteTable(
       .$defaultFn(() => createId()),
     providerId: text("provider_id").notNull(),
     accountTag: text("account_tag").notNull().default(""),
-    // "quota-percent" | "quota-reset" | "throttle-risk" | "api-dollar-budget"
-    // | "api-spend-rate" | "api-spend-spike" | "estimated-spend"
     alertType: text("alert_type").notNull(),
-    // Micro-units: USD values use micro-dollars; ratios/multipliers use 1e6.
     thresholdValue: integer("threshold_value"),
     observedValue: integer("observed_value"),
     costQuality: text("cost_quality").notNull().default("unknown"),
     channel: text("channel").notNull().default("discord"),
-    // "pending" | "sent" | "failed"
     deliveryStatus: text("delivery_status").notNull().default("pending"),
-    deliveryError: text("delivery_error"), // never contains the webhook URL
+    deliveryError: text("delivery_error"),
     message: text("message"),
     createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   },
@@ -3524,7 +3381,6 @@ export const usageAlertEvents = sqliteTable(
   ],
 )
 
-// Debounce/re-arm state for alerts so an alert fires once until usage resets.
 export const usageAlertArmStates = sqliteTable(
   "usage_alert_arm_states",
   {
@@ -3532,13 +3388,8 @@ export const usageAlertArmStates = sqliteTable(
       .primaryKey()
       .$defaultFn(() => createId()),
     providerId: text("provider_id").notNull(),
-    // Empty string is the canonical default account tag. SQLite unique indexes
-    // treat NULL values as distinct, which would otherwise allow duplicate
-    // provider/account/threshold arm rows for the default account.
     accountTag: text("account_tag").notNull().default(""),
     alertType: text("alert_type").notNull(),
-    // Same micro-unit convention as usage_alert_events. Converted back to the
-    // evaluator's decimal number at the store boundary.
     thresholdValue: integer("threshold_value"),
     armed: integer("armed", { mode: "boolean" }).notNull().default(true),
     lastFiredAt: integer("last_fired_at", { mode: "timestamp" }),
@@ -3554,7 +3405,6 @@ export const usageAlertArmStates = sqliteTable(
   ],
 )
 
-// Budget alerts have their own identity instead of overloading provider/account columns.
 export const usageBudgetArmStates = sqliteTable(
   "usage_budget_arm_states",
   {
@@ -3579,7 +3429,6 @@ export const usageBudgetArmStates = sqliteTable(
   ],
 )
 
-// Background daemon heartbeat/status. Singleton row keyed by host.
 export const usageDaemonStatus = sqliteTable("usage_daemon_status", {
   id: text("id").primaryKey().default("singleton"),
   host: text("host"),
@@ -3595,7 +3444,6 @@ export const usageDaemonStatus = sqliteTable("usage_daemon_status", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 })
 
-// ============ TYPE EXPORTS ============
 export type Project = typeof projects.$inferSelect
 export type NewProject = typeof projects.$inferInsert
 export type Task = typeof tasks.$inferSelect
@@ -3654,7 +3502,6 @@ export type NewUsageBudgetArmState = typeof usageBudgetArmStates.$inferInsert
 export type UsageDaemonStatus = typeof usageDaemonStatus.$inferSelect
 export type NewUsageDaemonStatus = typeof usageDaemonStatus.$inferInsert
 
-// Draft review comments never mutate Git and retain their exact diff anchor.
 export const diffFeedbackBatches = sqliteTable(
   "diff_feedback_batches",
   {
@@ -3718,7 +3565,6 @@ export const diffAnnotations = sqliteTable(
   ],
 )
 
-// Recoverable editor buffers; live window leases remain main-process memory only.
 export const workspaceDrafts = sqliteTable(
   "workspace_drafts",
   {
@@ -3754,7 +3600,6 @@ export const workspaceDrafts = sqliteTable(
   ],
 )
 
-// Durable byte snapshots for conflict-safe workspace saves and their inverse writes.
 export const workspaceEdits = sqliteTable(
   "workspace_edits",
   {
@@ -3800,7 +3645,6 @@ export const workspaceEdits = sqliteTable(
   ],
 )
 
-// Exact historical run review revisions. Missing/cleared review is unreviewed, never implicit approval.
 export const orchestrationRunReviews = sqliteTable(
   "orchestration_run_reviews",
   {
@@ -3817,7 +3661,6 @@ export const orchestrationRunReviews = sqliteTable(
   ],
 )
 
-// Manual advisory intentions, with append-only CAS revisions and retained release tombstones.
 export const orchestrationWorktreeDeclarations = sqliteTable(
   "orchestration_worktree_declarations",
   {
@@ -3834,7 +3677,6 @@ export const orchestrationWorktreeDeclarations = sqliteTable(
   ],
 )
 
-// Side questions retain their own context and never append to the source conversation.
 export const sideQuestions = sqliteTable(
   "side_questions",
   {

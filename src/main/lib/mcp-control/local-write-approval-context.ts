@@ -18,7 +18,6 @@ export function isLocalWriteApprovalTool(toolName: string): boolean {
   return localWriteTools.has(toolName)
 }
 
-// Only main-process local-write sessions register here. Durable audit rows stay redacted.
 export function registerLocalWriteApprovalSession(lifecycle: McpApprovalLifecycle): () => void {
   sessions.add(lifecycle)
   return () => sessions.delete(lifecycle)

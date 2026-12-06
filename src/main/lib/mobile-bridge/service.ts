@@ -128,8 +128,6 @@ export class MobileBridgeService {
       await this.stopLocked("rebind")
       const disabledNext = { ...next, enabled: false }
       try {
-        // Persist the target in a fail-closed state before any listener exists.
-        // A crash or failed TLS start therefore cannot auto-enable on restart.
         this.options.settings.write(disabledNext)
         this.settings = disabledNext
         await this.startLocked(next.bindAddress, next.port)
@@ -187,17 +185,20 @@ export class MobileBridgeService {
       admission,
       onRequest: this.options.onRequest,
       onWebSocket: this.options.onWebSocket,
-      onFailure: (error) => void this.handleTransportFailure(error),
+      onFailure: (error) => {
+        void this.handleTransportFailure(error).catch(() => {
+          console.warn("[Mobile Bridge] Could not finish handling a transport failure.")
+        })
+      },
     })
     this.handle = handle
     this.admission = admission
     this.settings = { ...this.settings, enabled: true, bindAddress: address, port }
     this.unsubscribeNetwork = this.options.network.subscribe((interfaces) => {
-      void this.handleNetworkChange(interfaces)
+      void this.handleNetworkChange(interfaces).catch(() => {
+        console.warn("[Mobile Bridge] Could not finish handling a network change.")
+      })
     })
-    // Subscription takes its own current-network baseline. Validate a fresh
-    // snapshot only after cleanup owns that subscription, so an interface change
-    // in the startup-to-subscribe gap cannot become an accepted unsafe baseline.
     validateMobileBridgeBindAddress(address, this.options.network.list())
     this.fingerprint = certificate.fingerprint
     this.state = "running"

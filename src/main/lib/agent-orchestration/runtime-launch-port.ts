@@ -53,7 +53,6 @@ export type RuntimeLaunchOwnership = {
   attemptCount: number
 }
 
-/** Exact durable input accepted by F11 MainRuntimeLaunchService.launch. */
 export type MainRuntimeQueuedRun = {
   providerAccount: ReturnType<typeof providerAccountSnapshotFromRow>
   runId: string
@@ -71,11 +70,9 @@ export type MainRuntimeQueuedRun = {
   profileRuntimeAuthority?: AgentProfileRuntimeAuthority
   localEndpoint?: string
   requiredLocalToolTiers?: Array<"read" | "project-write" | "shell" | "git" | "network">
-  /** Consumer seam for F11. F3 never selects or parses a provider adapter. */
   outputSchema: Record<string, unknown> | null
 }
 
-/** Structural view of the reviewed F11 singleton. F3 never constructs it. */
 export interface MainRuntimeLaunchServicePort {
   launch(run: MainRuntimeQueuedRun): Promise<void>
   reconcileRun(runId: string): Promise<RuntimeReconciliationState>
@@ -83,11 +80,9 @@ export interface MainRuntimeLaunchServicePort {
   pause?(runId: string): Promise<boolean>
   resume?(runId: string): Promise<boolean>
   readStructuredOutput?(runId: string): Promise<RuntimeStructuredOutput | null>
-  /** Optional F11-owned direct Codex request surface; no adapter/parser ownership crosses here. */
   codexCoordination?: CodexAppServerCoordinationTransportPort
 }
 
-/** F3 consumes this provider-neutral port only. */
 export interface RuntimeLaunchCoordinatorPort {
   reserve(
     request: RuntimeLaunchRequest,
@@ -104,10 +99,6 @@ export interface RuntimeLaunchCoordinatorPort {
   readStructuredOutput?(runId: string): Promise<RuntimeStructuredOutput | null>
 }
 
-/**
- * Thin F3 bridge over the F11 singleton and durable rows. It never selects an
- * adapter, rebuilds a Runtime snapshot, or copies provider activity text.
- */
 export function createMainRuntimeLaunchPort(
   databasePath: string,
   service: MainRuntimeLaunchServicePort,

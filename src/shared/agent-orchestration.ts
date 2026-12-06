@@ -324,8 +324,6 @@ export const orchestrationUsageUpdateSchema = z
     reasoningTokens: z.number().int().nonnegative().optional(),
     totalTokens: z.number().int().nonnegative().optional(),
     costUsdMicros: z.number().int().nonnegative().optional(),
-    // Public progress can report only estimates. Exact/provider-reported cost
-    // enters through the trusted provider usage pipeline and usage_samples.
     costQuality: z.enum(["estimated", "unknown"]).optional(),
     status: z.enum(["active", "completed", "failed", "stopped"]).optional(),
     resultSummary: z.string().max(20_000).optional(),

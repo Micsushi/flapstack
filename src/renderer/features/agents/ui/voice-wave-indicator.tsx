@@ -5,14 +5,10 @@ import { cn } from "../../../lib/utils"
 
 interface VoiceWaveIndicatorProps {
   isRecording: boolean
-  audioLevel: number // 0-1 normalized audio level
+  audioLevel: number
   className?: string
 }
 
-/**
- * Animated sound wave indicator that visualizes audio input
- * Shows animated bars that respond to real audio levels
- */
 export const VoiceWaveIndicator = memo(function VoiceWaveIndicator({
   isRecording,
   audioLevel,
@@ -22,25 +18,19 @@ export const VoiceWaveIndicator = memo(function VoiceWaveIndicator({
 
   useEffect(() => {
     if (!isRecording) {
-      // Reset bar heights when not recording
       barsRef.current.forEach((bar) => {
         if (bar) bar.style.height = "15%"
       })
       return
     }
 
-    // Update bars based on audio level
-    // Create a natural wave pattern with slight variations
     barsRef.current.forEach((bar, index) => {
       if (!bar) return
 
-      // Create wave pattern - center bars are taller, edges noticeably shorter
       const centerFactor = [0.45, 0.7, 1, 0.7, 0.45][index] ?? 1
 
-      // Add slight randomness for organic feel
       const randomVariation = 0.9 + Math.random() * 0.2
 
-      // Calculate height: minimum 10%, scale up to 100% based on audio level
       const baseHeight = 10
       const maxHeight = 100
       const levelHeight = audioLevel * (maxHeight - baseHeight) * centerFactor * randomVariation

@@ -90,11 +90,6 @@ const contract = (value: Omit<PortableScopeContract, "contentPath">): PortableSc
   contentPath: `scopes/${value.id}`,
 })
 
-/**
- * Pure descriptors only. T2+ attach scanning, export, staging, and apply I/O.
- * Source versions mirror the code-ready F1-T3/F2-T2/F4-T2 contracts without
- * copying their persistence or lifecycle behavior into this task lane.
- */
 export const PORTABLE_SCOPE_CONTRACTS = [
   contract({
     id: "settings",

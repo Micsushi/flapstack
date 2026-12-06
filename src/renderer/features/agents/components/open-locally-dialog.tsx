@@ -47,25 +47,23 @@ export function OpenLocallyDialog({
   const setDesktopView = useSetAtom(desktopViewAtom)
   const utils = trpc.useUtils()
 
-  // For multiple projects view
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
 
-  // Mutations
   const locateMutation = trpc.projects.locateAndAddProject.useMutation()
+
+  const openImportedChat = (chatId: string) => {
+    void utils.chats.list.invalidate().catch(() => console.warn("Could not refresh chats"))
+    void utils.projects.list.invalidate().catch(() => console.warn("Could not refresh projects"))
+    setChatSourceMode("local")
+    setSelectedChatId(chatId)
+    setDesktopView(null)
+    onClose()
+  }
 
   const importMutation = trpc.sandboxImport.importSandboxChat.useMutation({
     onSuccess: (result) => {
       toast.success("Opened locally")
-
-      // Invalidate list queries so sidebar updates
-      utils.chats.list.invalidate()
-      utils.projects.list.invalidate()
-
-      // Switch to local chat view - let the normal architecture load the chat
-      setChatSourceMode("local")
-      setSelectedChatId(result.chatId)
-      setDesktopView(null)
-      onClose()
+      openImportedChat(result.chatId)
     },
     onError: (error) => {
       toast.error(`Import failed: ${error.message}`)
@@ -77,16 +75,7 @@ export function OpenLocallyDialog({
   const cloneMutation = trpc.sandboxImport.cloneFromSandbox.useMutation({
     onSuccess: (result) => {
       toast.success("Cloned and opened locally")
-
-      // Invalidate list queries so sidebar updates
-      utils.chats.list.invalidate()
-      utils.projects.list.invalidate()
-
-      // Switch to local chat view - let the normal architecture load the chat
-      setChatSourceMode("local")
-      setSelectedChatId(result.chatId)
-      setDesktopView(null)
-      onClose()
+      openImportedChat(result.chatId)
     },
     onError: (error) => {
       toast.error(`Clone failed: ${error.message}`)
@@ -110,7 +99,6 @@ export function OpenLocallyDialog({
     }
   }, [isOpen])
 
-  // Keyboard support
   useEffect(() => {
     if (!isOpen) return
 
@@ -134,7 +122,6 @@ export function OpenLocallyDialog({
     onClose()
   }, [isAnyLoading, onClose])
 
-  // Handler: Locate existing project
   const handleLocateProject = useCallback(async () => {
     const repoString = remoteChat?.meta?.repository || remoteChat?.meta?.github_repo
     if (!repoString) return
@@ -148,7 +135,6 @@ export function OpenLocallyDialog({
     })
 
     if (result.success && result.project) {
-      // Now import into this project
       importMutation.mutate({
         sandboxId: remoteChat.sandbox_id!,
         remoteChatId: remoteChat.id,
@@ -159,10 +145,8 @@ export function OpenLocallyDialog({
     } else if (result.reason === "wrong-repo") {
       toast.error(`That folder is ${result.found}, not ${owner}/${repo}`)
     }
-    // canceled = do nothing
   }, [remoteChat, remoteSubChatId, locateMutation, importMutation])
 
-  // Handler: Clone from sandbox
   const handleCloneFromSandbox = useCallback(async () => {
     const repoString = remoteChat?.meta?.repository || remoteChat?.meta?.github_repo
     if (!repoString || !remoteChat?.sandbox_id) return
@@ -170,11 +154,9 @@ export function OpenLocallyDialog({
     const [, repo] = repoString.split("/")
     if (!repo) return
 
-    // Pick destination
     const destResult = await pickDestMutation.mutateAsync({ suggestedName: repo })
     if (!destResult.success || !destResult.targetPath) return
 
-    // Clone
     toast.info("Cloning repository... this may take a while")
     cloneMutation.mutate({
       sandboxId: remoteChat.sandbox_id,
@@ -185,7 +167,6 @@ export function OpenLocallyDialog({
     })
   }, [remoteChat, remoteSubChatId, pickDestMutation, cloneMutation])
 
-  // Handler: Select project from list
   const handleSelectProject = useCallback(() => {
     if (!selectedProjectId || !remoteChat?.sandbox_id) return
 
@@ -210,7 +191,6 @@ export function OpenLocallyDialog({
     <AnimatePresence mode="wait" initial={false}>
       {isOpen && remoteChat && (
         <>
-          {/* Overlay */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{
@@ -228,7 +208,6 @@ export function OpenLocallyDialog({
             data-modal="open-locally"
           />
 
-          {/* Main Dialog */}
           <div className="fixed top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] z-[46] pointer-events-none">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -243,7 +222,6 @@ export function OpenLocallyDialog({
                 data-canvas-dialog
               >
                 {mode === "no-projects" ? (
-                  // No matching projects view
                   <>
                     <div className="p-6">
                       <h2 className="text-lg font-semibold mb-2">Project not found locally</h2>
@@ -256,9 +234,12 @@ export function OpenLocallyDialog({
                       </p>
 
                       <div className="space-y-2">
-                        {/* Option 1: Locate existing clone */}
                         <button
-                          onClick={handleLocateProject}
+                          onClick={() => {
+                            void handleLocateProject().catch(() =>
+                              toast.error("Could not locate the local project"),
+                            )
+                          }}
                           disabled={isAnyLoading}
                           className="w-full p-3 rounded-lg text-left bg-muted/50 hover:bg-muted transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -275,9 +256,12 @@ export function OpenLocallyDialog({
                           </div>
                         </button>
 
-                        {/* Option 2: Clone from sandbox */}
                         <button
-                          onClick={handleCloneFromSandbox}
+                          onClick={() => {
+                            void handleCloneFromSandbox().catch(() =>
+                              toast.error("Could not choose a clone destination"),
+                            )
+                          }}
                           disabled={isAnyLoading}
                           className="w-full p-3 rounded-lg text-left bg-muted/50 hover:bg-muted transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -295,7 +279,6 @@ export function OpenLocallyDialog({
                         </button>
                       </div>
 
-                      {/* Loading indicator */}
                       {isAnyLoading && (
                         <div className="mt-4 text-xs text-muted-foreground text-center">
                           {locateMutation.isPending && "Opening folder picker..."}
@@ -306,7 +289,6 @@ export function OpenLocallyDialog({
                       )}
                     </div>
 
-                    {/* Footer with Cancel */}
                     <div className="bg-muted/50 px-6 py-4 flex justify-end border-t border-border">
                       <Button
                         variant="ghost"
@@ -319,7 +301,6 @@ export function OpenLocallyDialog({
                     </div>
                   </>
                 ) : (
-                  // Multiple matching projects view
                   <>
                     <div className="p-6">
                       <h2 className="text-lg font-semibold mb-2">Multiple copies found</h2>

@@ -102,9 +102,7 @@ describe("portability-export", () => {
       try {
         insert.run(`chat-${next}`, `History ${next}`)
         next += 1
-      } catch {
-        // Backup may briefly hold a read lock; the next tick retries with a new ID.
-      }
+      } catch {}
     }, 1)
     const outputPath = join(root, "history.flapstack-export")
     try {

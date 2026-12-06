@@ -171,7 +171,6 @@ export function RecoverySaveAs({
     setBusy(true)
     setMessage("")
     try {
-      // Only the displayed request can be retried; another window never supplies a new submission.
       let submitted = request
       if (!submitted) {
         const destination = path.trim().replaceAll("\\", "/")
@@ -270,7 +269,9 @@ export function RecoverySaveAs({
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault()
-        void saveAs()
+        void saveAs().catch(() => {
+          setMessage("Save As failed. Your text and any pending request are preserved.")
+        })
       }}
     >
       {pending.requests.length > 0 && (

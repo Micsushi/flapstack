@@ -1,69 +1,55 @@
-/**
- * Types for the git changes/diff viewer feature
- */
-
-/** File status from git, matching short format codes */
 export type FileStatus = "added" | "modified" | "deleted" | "renamed" | "copied" | "untracked"
 
-/** Change categories for organizing the sidebar */
 export type ChangeCategory = "against-base" | "committed" | "staged" | "unstaged"
 
-/** A changed file entry */
 export interface ChangedFile {
-  path: string // Relative path from repo root
-  oldPath?: string // Original path for renames/copies
+  path: string
+  oldPath?: string
   status: FileStatus
   additions: number
   deletions: number
 }
 
-/** A commit summary for the committed changes section */
 export interface CommitInfo {
   hash: string
-  shortHash: string // Short hash (7 chars)
-  message: string // Commit message (first line)
-  description?: string // Commit description (body, optional)
+  shortHash: string
+  message: string
+  description?: string
   author: string
   date: Date
   files: ChangedFile[]
 }
 
-/** Full git changes status for a worktree */
 export interface GitChangesStatus {
   branch: string
-  defaultBranch: string // Default branch (main/master)
-  againstBase: ChangedFile[] // All files changed vs base branch
-  commits: CommitInfo[] // Individual commits on branch (not on default)
+  defaultBranch: string
+  againstBase: ChangedFile[]
+  commits: CommitInfo[]
   staged: ChangedFile[]
   unstaged: ChangedFile[]
   untracked: ChangedFile[]
-  ahead: number // Commits ahead of default branch
-  behind: number // Commits behind default branch
-  // Tracking branch status (for push/pull)
-  pushCount: number // Commits to push to tracking branch
-  pullCount: number // Commits to pull from tracking branch
-  hasUpstream: boolean // Whether branch has an upstream tracking branch
+  ahead: number
+  behind: number
+  pushCount: number
+  pullCount: number
+  hasUpstream: boolean
 }
 
-/** Diff view mode toggle */
 export type DiffViewMode = "side-by-side" | "inline"
 
-/** Input for getting file diff */
 export interface FileDiffInput {
   worktreePath: string
   filePath: string
   category: ChangeCategory
-  commitHash?: string // For committed category: which commit to show
+  commitHash?: string
 }
 
-/** File contents for Monaco diff editor */
 export interface FileContents {
-  original: string // Original content (before changes)
-  modified: string // Modified content (after changes)
-  language: string // Detected language for syntax highlighting
+  original: string
+  modified: string
+  language: string
 }
 
-/** Parsed diff file for the diff viewer */
 export interface ParsedDiffFile {
   key: string
   oldPath: string
@@ -78,12 +64,10 @@ export interface ParsedDiffFile {
   isDeletedFile: boolean
 }
 
-/** Response from getParsedDiff endpoint */
 export interface ParsedDiffResponse {
   files: ParsedDiffFile[]
   totalAdditions: number
   totalDeletions: number
   fileContents: Record<string, string>
-  /** Hash of the raw diff, so callers can skip re-applying an unchanged diff. */
   diffHash: string
 }

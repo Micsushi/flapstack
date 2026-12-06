@@ -136,7 +136,6 @@ export type RuntimeActivityBatcher = {
   dispose(): void
 }
 
-/** Bounds high-frequency provider deltas before one reducer/store update. */
 export function createRuntimeActivityBatcher(
   emit: (events: AgentActivityEvent[]) => void,
   options: { maxBatch?: number; delayMs?: number } = {},

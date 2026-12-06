@@ -31,7 +31,6 @@ export function observeStage6StartupReadiness(): void {
       firstFrame = frame
     }
     const shellSurface = shell?.dataset.startupInteractiveSurface
-    // The second frame permits the browser to paint the first actionable one.
     if (shellSurface && frame > firstFrame) {
       startupReadiness = {
         shellReadyAtEpochMs: performance.timeOrigin + frame,

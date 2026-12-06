@@ -1,9 +1,6 @@
 import type { ReactNode } from "react"
 import type { FileStatus } from "../../../../shared/changes-types"
 
-/**
- * Git status icon - Add (green square with plus)
- */
 function IconStatusAdd({ className }: { className?: string }) {
   return (
     <svg
@@ -31,9 +28,6 @@ function IconStatusAdd({ className }: { className?: string }) {
   )
 }
 
-/**
- * Git status icon - Delete (red square with minus)
- */
 function IconStatusDelete({ className }: { className?: string }) {
   return (
     <svg
@@ -61,9 +55,6 @@ function IconStatusDelete({ className }: { className?: string }) {
   )
 }
 
-/**
- * Git status icon - Edit/Modified (yellow square with dot)
- */
 function IconStatusEdit({ className }: { className?: string }) {
   return (
     <svg
@@ -92,9 +83,6 @@ function IconStatusEdit({ className }: { className?: string }) {
   )
 }
 
-/**
- * Get text color for status
- */
 export function getStatusColor(status: FileStatus): string {
   switch (status) {
     case "added":
@@ -113,9 +101,6 @@ export function getStatusColor(status: FileStatus): string {
   }
 }
 
-/**
- * Git status indicator with appropriate icon and color
- */
 export function getStatusIndicator(status: FileStatus): ReactNode {
   const color = getStatusColor(status)
 

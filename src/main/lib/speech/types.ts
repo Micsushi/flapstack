@@ -23,7 +23,6 @@ export type SttResult = {
 
 export type SttAdapter = SttAdapterInfo & {
   isAvailable(): Promise<SpeechAdapterAvailability>
-  /** True when runtime dependencies exist and transcribe() can provision its missing model. */
   canAutoProvision?(): Promise<boolean>
   transcribe(input: SttInput): Promise<SttResult>
 }
@@ -38,9 +37,7 @@ export type TtsInput = {
   text: string
   voiceId?: string | null
   rate?: number
-  /** Electron-window ownership for scoped native cancellation. */
   requestScopeId?: string
-  /** Cheap cooperative cancellation between local synthesis chunks. */
   interactive?: () => boolean
   onChunk?: (chunk: SpeechAudioChunk) => void
   shouldContinue?: () => boolean

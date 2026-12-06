@@ -21,9 +21,6 @@ export interface FileSkill {
   content: string
 }
 
-/**
- * Parse SKILL.md frontmatter to extract name and description
- */
 function parseSkillMd(rawContent: string): {
   name?: string
   description?: string
@@ -42,18 +39,14 @@ function parseSkillMd(rawContent: string): {
   }
 }
 
-/**
- * Scan a directory for SKILL.md files
- */
 async function scanSkillsDirectory(
   dir: string,
   source: "user" | "project" | "plugin",
-  basePath?: string, // For project skills, the cwd to make paths relative to
+  basePath?: string,
 ): Promise<FileSkill[]> {
   const skills: FileSkill[] = []
 
   try {
-    // Check if directory exists
     try {
       await fs.access(dir)
     } catch {
@@ -63,11 +56,9 @@ async function scanSkillsDirectory(
     const entries = await fs.readdir(dir, { withFileTypes: true })
 
     for (const entry of entries) {
-      // Check if entry is a directory (follows symlinks)
       const isDir = await isDirentDirectory(dir, entry)
       if (!isDir) continue
 
-      // Validate entry name for security (prevent path traversal)
       if (entry.name.includes("..") || entry.name.includes("/") || entry.name.includes("\\")) {
         console.warn(`[skills] Skipping invalid directory name: ${entry.name}`)
         continue
@@ -80,12 +71,10 @@ async function scanSkillsDirectory(
         const content = await fs.readFile(skillMdPath, "utf-8")
         const parsed = parseSkillMd(content)
 
-        // For project skills, show relative path; for user skills, show ~/.claude/... path
         let displayPath: string
         if (source === "project" && basePath) {
           displayPath = path.relative(basePath, skillMdPath)
         } else {
-          // For user skills, show ~/.claude/skills/... format
           const homeDir = os.homedir()
           displayPath = skillMdPath.startsWith(homeDir)
             ? "~" + skillMdPath.slice(homeDir.length)
@@ -99,9 +88,7 @@ async function scanSkillsDirectory(
           path: displayPath,
           content: parsed.content,
         })
-      } catch (err) {
-        // Skill directory doesn't have SKILL.md or read failed - skip it
-      }
+      } catch (err) {}
     }
   } catch (err) {
     console.error(`[skills] Failed to scan directory ${dir}:`, err)
@@ -129,7 +116,6 @@ async function discoverEnabledPluginSkills(): Promise<FileSkill[]> {
   return (await Promise.all(pluginSkillsPromises)).flat()
 }
 
-// Shared procedure for listing skills
 const listSkillsProcedure = publicProcedure
   .input(
     z
@@ -161,7 +147,6 @@ const listSkillsProcedure = publicProcedure
 
     const pluginSkillsPromise = discoverEnabledPluginSkills()
 
-    // Scan all directories in parallel
     const [userSkills, projectSkills, pluginSkills] = await Promise.all([
       userSkillsPromise,
       projectSkillsPromise,
@@ -181,9 +166,6 @@ function dedupeSkills(skills: FileSkill[]): FileSkill[] {
   })
 }
 
-/**
- * Generate SKILL.md content from name, description, and body
- */
 function generateSkillMd(skill: { name: string; description: string; content: string }): string {
   const frontmatter: string[] = []
   frontmatter.push(`name: ${skill.name}`)
@@ -193,9 +175,6 @@ function generateSkillMd(skill: { name: string; description: string; content: st
   return `---\n${frontmatter.join("\n")}\n---\n\n${skill.content}`
 }
 
-/**
- * Resolve the absolute filesystem path of a skill given its display path
- */
 function resolveSkillPath(displayPath: string): string {
   if (displayPath.startsWith("~")) {
     return path.join(os.homedir(), displayPath.slice(1))
@@ -225,19 +204,13 @@ function resolveWritableSkillPath(displayPath: string, cwd?: string): string {
 }
 
 export const skillsRouter = router({
-  /**
-   * List all skills from filesystem
-   * - User skills: ~/.claude/skills/ and ~/.codex/skills/
-   * - Project skills: .claude/skills/ and .codex/skills/ (relative to cwd)
-   */
   list: listSkillsProcedure,
 
-  /** Enabled composer inventory uses the same native policy resolver as runtime launch. */
   listEnabled: publicProcedure
     .input(
       z
         .object({
-          cwd: z.string().optional(), // Legacy callers cannot establish scope with cwd alone.
+          cwd: z.string().optional(),
           subChatId: z.string().optional(),
           projectId: z.string().optional(),
           taskId: z.string().optional(),
@@ -252,9 +225,6 @@ export const skillsRouter = router({
       return [...native.skills, ...dedupeSkills(pluginSkills)]
     }),
 
-  /**
-   * Create a new skill
-   */
   create: publicProcedure
     .input(
       z.object({
@@ -292,7 +262,6 @@ export const skillsRouter = router({
       const skillDir = path.join(targetDir, safeName)
       const skillMdPath = path.join(skillDir, "SKILL.md")
 
-      // Check if already exists
       try {
         await fs.access(skillMdPath)
         throw new Error(`Skill "${safeName}" already exists`)
@@ -302,7 +271,6 @@ export const skillsRouter = router({
         }
       }
 
-      // Create directory and write SKILL.md
       await fs.mkdir(skillDir, { recursive: true })
 
       const fileContent = generateSkillMd({
@@ -320,9 +288,6 @@ export const skillsRouter = router({
       }
     }),
 
-  /**
-   * Update a skill's SKILL.md content
-   */
   update: publicProcedure
     .input(
       z.object({
@@ -336,7 +301,6 @@ export const skillsRouter = router({
     .mutation(async ({ input }) => {
       const absolutePath = resolveWritableSkillPath(input.path, input.cwd)
 
-      // Verify file exists before writing
       await fs.access(absolutePath)
 
       const fileContent = generateSkillMd({
@@ -350,9 +314,6 @@ export const skillsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Delete a skill directory
-   */
   delete: publicProcedure
     .input(
       z.object({
@@ -367,7 +328,6 @@ export const skillsRouter = router({
 
       const absolutePath = resolveWritableSkillPath(input.path, input.cwd)
 
-      // Skills are directories containing SKILL.md - delete the parent directory
       const skillDir = path.dirname(absolutePath)
       await fs.access(skillDir)
       await fs.rm(skillDir, { recursive: true })

@@ -1,11 +1,3 @@
-/**
- * Terminal utility functions.
- */
-
-/**
- * Compute the terminal scope key for a chat/workspace.
- * Every chat owns one isolated terminal scope, regardless of checkout mode.
- */
 export function getTerminalScopeKey(chat: {
   branch: string | null
   worktreePath: string | null
@@ -14,9 +6,6 @@ export function getTerminalScopeKey(chat: {
   return `ws:${chat.id}`
 }
 
-/**
- * Check if a scope key represents a shared (local-mode) terminal scope.
- */
 export function isSharedTerminalScope(scopeKey: string): boolean {
   return scopeKey.startsWith("path:")
 }
@@ -31,9 +20,7 @@ export function isSharedTerminalScope(scopeKey: string): boolean {
 export function shellEscapePaths(paths: string[]): string {
   return paths
     .map((p) => {
-      // If path contains spaces, special chars, or is empty, quote it
       if (!p || /[\s'"\\$`!]/.test(p)) {
-        // Escape any existing double quotes and wrap in double quotes
         return `"${p.replace(/"/g, '\\"')}"`
       }
       return p

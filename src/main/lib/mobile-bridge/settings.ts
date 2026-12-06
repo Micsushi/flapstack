@@ -87,9 +87,7 @@ export function defaultMobileBridgeDataDir(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userData = electron.app?.getPath("userData")
     if (userData) return join(userData, "data")
-  } catch {
-    // Headless services and tests do not require Electron.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack", "data")
 }
 

@@ -202,9 +202,6 @@ export type ProjectRecordWriteResult = {
   snapshot: ProjectRecordSnapshot
 }
 
-// Yap source/proposal contracts are intentionally independent of legacy chat
-// attachment/task foreign keys.  A source instance keeps identity/order even
-// when two instances point at the same immutable content-addressed bytes.
 export const yapAttachmentSourceSchema = z
   .object({
     attachmentId: z.string().min(1).max(160),

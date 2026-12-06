@@ -10,6 +10,7 @@ tests/fixtures/extension-management/native
 resources/bin
 native/**/target
 package-lock.json
+eslint-suppressions.json
 bun.lock
 bun.lockb
 *.icns

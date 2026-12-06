@@ -162,7 +162,7 @@ export function AgentsProfilesStudioTab() {
         details.data?.profile.id !== selectedId ||
         details.data?.version.version !== selected?.currentVersion ||
         loadedVersion === null))
-  const retryReads = async () => {
+  const retryReads = () => {
     const retries: Array<Promise<unknown>> = [
       projects.refetch(),
       profiles.refetch(),
@@ -171,7 +171,7 @@ export function AgentsProfilesStudioTab() {
     ]
     if (selectedId && selected) retries.push(details.refetch())
     if (workflowRunId.trim()) retries.push(workflowBindings.refetch())
-    await Promise.all(retries)
+    void Promise.all(retries).catch(() => setStatus("Could not refresh the Agent Profiles"))
   }
 
   useEffect(() => {
@@ -215,11 +215,39 @@ export function AgentsProfilesStudioTab() {
   useEffect(() => {
     const channel = new BroadcastChannel(PROFILE_CHANNEL)
     channel.onmessage = () => {
-      void utils.agentProfiles.list.invalidate()
-      if (selectedId) void utils.agentProfiles.get.invalidate()
+      const updates = [utils.agentProfiles.list.invalidate()]
+      if (selectedId) updates.push(utils.agentProfiles.get.invalidate())
+      void Promise.all(updates).catch(() => console.warn("Could not refresh saved Agent Profiles"))
     }
     return () => channel.close()
   }, [selectedId, utils])
+
+  const previewInlineConversion = (profile: AgentProfileDto) => {
+    const revision = editorRevision.current
+    void trpcClient.agentPersonalities.previewInlineConversion
+      .query({ profile: { profileId: profile.id, version: profile.currentVersion } })
+      .then((preview) => {
+        if (revision !== editorRevision.current) return
+        setConversionDigest(preview.digest)
+        setStatus(
+          `Previewed ${preview.name}. Confirm to create one immutable Personality and Agent Profile v${profile.currentVersion + 1}.`,
+        )
+      })
+      .catch((error) => {
+        if (revision !== editorRevision.current) return
+        setStatus(error instanceof Error ? error.message : String(error))
+      })
+  }
+
+  const exportWorkflowReference = () => {
+    void trpcClient.agentProfiles.exportWorkflowBinding
+      .query({ workflowRunId: workflowRunId.trim(), stepId: workflowStepId.trim() })
+      .then((value) => {
+        setWorkflowReference(value)
+        setStatus("Workflow template reference ready. It contains no resolved authority.")
+      })
+      .catch((error) => setStatus(error instanceof Error ? error.message : String(error)))
+  }
 
   const refresh = async (profile?: AgentProfileDto) => {
     await utils.agentProfiles.list.invalidate()
@@ -598,7 +626,7 @@ export function AgentsProfilesStudioTab() {
               size="sm"
               className="shrink-0"
               disabled={isRefreshingReads}
-              onClick={() => void retryReads()}
+              onClick={retryReads}
             >
               <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Retry reads
             </Button>
@@ -618,7 +646,7 @@ export function AgentsProfilesStudioTab() {
             onClick={() => {
               if (!leaveDraft()) return
               resetEditor()
-              void retryReads()
+              retryReads()
             }}
           >
             Reload saved version
@@ -770,26 +798,7 @@ export function AgentsProfilesStudioTab() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={async () => {
-                    const revision = editorRevision.current
-                    try {
-                      const preview =
-                        await trpcClient.agentPersonalities.previewInlineConversion.query({
-                          profile: {
-                            profileId: selected.id,
-                            version: selected.currentVersion,
-                          },
-                        })
-                      if (revision !== editorRevision.current) return
-                      setConversionDigest(preview.digest)
-                      setStatus(
-                        `Previewed ${preview.name}. Confirm to create one immutable Personality and Agent Profile v${selected.currentVersion + 1}.`,
-                      )
-                    } catch (error) {
-                      if (revision !== editorRevision.current) return
-                      setStatus(error instanceof Error ? error.message : String(error))
-                    }
-                  }}
+                  onClick={() => previewInlineConversion(selected)}
                 >
                   Preview inline conversion
                 </Button>
@@ -878,20 +887,7 @@ export function AgentsProfilesStudioTab() {
               <Button
                 variant="outline"
                 disabled={!workflowBinding}
-                onClick={async () => {
-                  try {
-                    const value = await trpcClient.agentProfiles.exportWorkflowBinding.query({
-                      workflowRunId: workflowRunId.trim(),
-                      stepId: workflowStepId.trim(),
-                    })
-                    setWorkflowReference(value)
-                    setStatus(
-                      "Workflow template reference ready. It contains no resolved authority.",
-                    )
-                  } catch (error) {
-                    setStatus(error instanceof Error ? error.message : String(error))
-                  }
-                }}
+                onClick={exportWorkflowReference}
               >
                 Export step reference
               </Button>

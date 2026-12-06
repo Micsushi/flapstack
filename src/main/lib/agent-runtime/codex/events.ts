@@ -79,7 +79,6 @@ export function mapCodexNotification(
     case "thread/started":
       return [lifecycle(base, "started", "thread-started", null)]
     case "rawResponseItem/completed":
-      // Structured item notifications carry public content; raw envelopes may contain private reasoning.
       return [opaque(base, notification.method, { itemType: string(record(params.item).type) })]
     case "thread/settings/updated": {
       const settings = record(params.threadSettings)

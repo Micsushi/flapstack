@@ -1,7 +1,6 @@
 import * as React from "react"
 import { cn } from "../../lib/utils"
 
-/** Native keyboard and option behavior for workspace filters and forms. */
 export const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"select">>(
   ({ className, ...props }, ref) => (
     <select

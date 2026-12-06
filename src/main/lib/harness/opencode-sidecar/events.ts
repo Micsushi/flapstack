@@ -1,32 +1,14 @@
-/**
- * OpenCode SSE event bridge + reasoning-output normalization (Track E - E4).
- *
- * Two pure pieces, both unit-testable without a running server:
- *  1. `parseSseChunk` - incremental SSE framing (id/event/data lines).
- *  2. `normalizeOpencodeEvent` - one raw OpenCode event -> NormalizedSidecarEvent.
- *
- * Reasoning handling maps OpenRouter (`reasoning`, `reasoning_details`) and
- * NanoGPT (`reasoning`, legacy `reasoning_content`) visible reasoning into the
- * shared reasoning-output contract. Encrypted / provider-private reasoning is preserved
- * only as opaque metadata upstream - never fabricated here.
- */
-
 import type { NormalizedSidecarEvent, SidecarUsage } from "./contract"
 import { sanitizeHarnessEnvelopeEcho } from "../../../../shared/harness-envelope-sanitizer"
 
 export type SseEvent = { id?: string; event?: string; data: string }
 
-/**
- * Incremental SSE parser. Feed it raw text chunks; it returns any complete
- * events and retains the trailing partial frame in `buffer` for the next call.
- */
 export function parseSseChunk(
   buffer: string,
   chunk: string,
 ): { buffer: string; events: SseEvent[] } {
   const combined = buffer + chunk
   const frames = combined.split(/\n\n/)
-  // The last element is an incomplete frame (or empty) - keep it buffered.
   const remainder = frames.pop() ?? ""
   const events: SseEvent[] = []
 
@@ -35,7 +17,7 @@ export function parseSseChunk(
     const evt: SseEvent = { data: "" }
     const dataLines: string[] = []
     for (const line of frame.split("\n")) {
-      if (line.startsWith(":")) continue // comment
+      if (line.startsWith(":")) continue
       const colon = line.indexOf(":")
       const field = colon === -1 ? line : line.slice(0, colon)
       const value = colon === -1 ? "" : line.slice(colon + 1).replace(/^ /, "")
@@ -76,7 +58,6 @@ function asStringArray(value: unknown): string[] {
     : []
 }
 
-/** Extract the sessionID an event belongs to, across the known event shapes. */
 export function eventSessionId(event: Record<string, unknown>): string | undefined {
   const type = asString(event.type)
   const props = ["properties"]
@@ -116,26 +97,14 @@ function extractUsage(event: Record<string, unknown>): SidecarUsage | undefined 
     ...(total !== undefined ? { totalTokens: total } : {}),
     ...(cost !== undefined ? { costUsd: cost } : {}),
     ...(observationId ? { observationId } : {}),
-    // OpenCode reports its own calculated message cost. It is useful, but it
-    // is not an upstream provider billing record or generation id.
     costQuality: cost !== undefined ? "estimated" : "unknown",
   }
 }
 
-/**
- * Normalize one parsed OpenCode event into zero-or-more Flapstack events.
- * Returns an array because a single OpenCode event (e.g. a part update carrying
- * both text and reasoning) can fan out.
- */
 export function normalizeOpencodeEvent(event: Record<string, unknown>): NormalizedSidecarEvent[] {
   return new OpencodeEventNormalizer().normalize(event)
 }
 
-/**
- * Stateful normalizer for one OpenCode session. OpenCode emits a compact
- * `message.part.delta` shape and later full part updates; tracking part kinds
- * and text prevents reasoning from being rendered as prose or duplicated.
- */
 export class OpencodeEventNormalizer {
   private readonly partKinds = new Map<string, string>()
   private readonly partText = new Map<string, string>()
@@ -152,7 +121,6 @@ export class OpencodeEventNormalizer {
     switch (type) {
       case "message.part.delta": {
         const part = pointer(event, ["properties", "part"])
-        // Compatibility with older server payloads that included the full part.
         if (part && typeof part === "object")
           return this.normalizePartUpdate(part as Record<string, unknown>)
 
@@ -249,7 +217,6 @@ export class OpencodeEventNormalizer {
         )
     }
 
-    // Visible reasoning from OpenRouter/NanoGPT compatibility fields.
     const reasoning = asString(part.reasoning) ?? asString(part.reasoning_content)
     if (reasoning) {
       const previous = this.partReasoning.get(partId) ?? ""

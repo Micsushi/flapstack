@@ -6,11 +6,9 @@ import { discoverInstalledPlugins, getPluginComponentPaths } from "../../plugins
 import { resolveDirentType } from "../../fs/dirent"
 import { getEnabledPlugins } from "./claude-settings"
 
-// Valid model values for agents
 export const VALID_AGENT_MODELS = ["sonnet", "opus", "haiku", "inherit"] as const
 export type AgentModel = (typeof VALID_AGENT_MODELS)[number]
 
-// Agent definition parsed from markdown file
 export interface ParsedAgent {
   name: string
   description: string
@@ -20,30 +18,16 @@ export interface ParsedAgent {
   model?: AgentModel
 }
 
-// Agent with source/path metadata
 export interface FileAgent extends ParsedAgent {
   source: "user" | "project" | "plugin"
   pluginName?: string
   path: string
 }
 
-/**
- * Parse agent markdown file with YAML frontmatter
- * Format:
- * ---
- * name: code-reviewer
- * description: Reviews code for quality
- * tools: Read, Glob, Grep
- * model: sonnet
- * ---
- *
- * You are a code reviewer. When invoked...
- */
 export function parseAgentMd(content: string, filename: string): Partial<ParsedAgent> {
   try {
     const { data, content: body } = parseFrontmatter(content)
 
-    // Parse tools - can be comma-separated string or array
     let tools: string[] | undefined
     if (typeof data.tools === "string") {
       tools = data.tools
@@ -54,7 +38,6 @@ export function parseAgentMd(content: string, filename: string): Partial<ParsedA
       tools = data.tools
     }
 
-    // Parse disallowedTools
     let disallowedTools: string[] | undefined
     if (typeof data.disallowedTools === "string") {
       disallowedTools = data.disallowedTools
@@ -65,7 +48,6 @@ export function parseAgentMd(content: string, filename: string): Partial<ParsedA
       disallowedTools = data.disallowedTools
     }
 
-    // Validate model
     const model =
       typeof data.model === "string" && VALID_AGENT_MODELS.includes(data.model as AgentModel)
         ? (data.model as AgentModel)
@@ -85,9 +67,6 @@ export function parseAgentMd(content: string, filename: string): Partial<ParsedA
   }
 }
 
-/**
- * Generate markdown content for agent file
- */
 export function generateAgentMd(agent: {
   name: string
   description: string
@@ -112,10 +91,6 @@ export function generateAgentMd(agent: {
   return `---\n${frontmatter.join("\n")}\n---\n\n${agent.prompt}`
 }
 
-/**
- * Load agent definition from filesystem by name
- * Searches in user (~/.claude/agents/) and project (.claude/agents/) directories
- */
 export async function loadAgent(name: string, cwd?: string): Promise<ParsedAgent | null> {
   const locations = [
     path.join(os.homedir(), ".claude", "agents"),
@@ -143,7 +118,6 @@ export async function loadAgent(name: string, cwd?: string): Promise<ParsedAgent
     }
   }
 
-  // Search in plugin directories
   const [enabledPluginSources, installedPlugins] = await Promise.all([
     getEnabledPlugins(),
     discoverInstalledPlugins(),
@@ -173,14 +147,10 @@ export async function loadAgent(name: string, cwd?: string): Promise<ParsedAgent
   return pluginResults.find((r) => r !== null) ?? null
 }
 
-/**
- * Scan directory for agent .md files
- * Format: .claude/agents/agent-name.md
- */
 export async function scanAgentsDirectory(
   dir: string,
   source: "user" | "project" | "plugin",
-  basePath?: string, // For project agents, the cwd to make paths relative to
+  basePath?: string,
 ): Promise<FileAgent[]> {
   const agents: FileAgent[] = []
 
@@ -189,13 +159,11 @@ export async function scanAgentsDirectory(
     const entries = await fs.readdir(dir, { withFileTypes: true })
 
     for (const entry of entries) {
-      // Validate entry name for security (prevent path traversal)
       if (entry.name.includes("..") || entry.name.includes("/") || entry.name.includes("\\")) {
         console.warn(`[agents] Skipping invalid filename: ${entry.name}`)
         continue
       }
 
-      // Accept .md files (Claude Code native format)
       const { isFile } = await resolveDirentType(dir, entry)
       if (isFile && entry.name.endsWith(".md")) {
         const agentPath = path.join(dir, entry.name)
@@ -204,12 +172,10 @@ export async function scanAgentsDirectory(
           const parsed = parseAgentMd(content, entry.name)
 
           if (parsed.description && parsed.prompt) {
-            // For project agents, show relative path; for user agents, show ~/.claude/... path
             let displayPath: string
             if (source === "project" && basePath) {
               displayPath = path.relative(basePath, agentPath)
             } else {
-              // For user agents, show ~/.claude/agents/... format
               const homeDir = os.homedir()
               displayPath = agentPath.startsWith(homeDir)
                 ? "~" + agentPath.slice(homeDir.length)
@@ -233,7 +199,6 @@ export async function scanAgentsDirectory(
       }
     }
   } catch (err) {
-    // Directory doesn't exist or not accessible
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
       console.warn(`[agents] Could not scan directory ${dir}:`, err)
     }
@@ -242,22 +207,13 @@ export async function scanAgentsDirectory(
   return agents
 }
 
-// Cache for loaded agents to avoid re-reading from disk
 const agentCache = new Map<string, ParsedAgent | null>()
 
-/**
- * Clear the agent cache (for testing/debugging)
- */
 export function clearAgentCache() {
   agentCache.clear()
   console.log("[agents] Cache cleared")
 }
 
-/**
- * Build agents Record for SDK Options
- * This properly registers agents with the SDK so Claude can invoke them via Task tool
- * OPTIMIZATION: Caches loaded agents to avoid re-reading from disk
- */
 export async function buildAgentsOption(
   agentNames: string[],
   cwd?: string,
@@ -272,13 +228,10 @@ export async function buildAgentsOption(
   > = {}
 
   for (const name of agentNames) {
-    // Create cache key including cwd to handle project-specific agents
     const cacheKey = cwd ? `${name}:${cwd}` : name
 
-    // Check cache first
     let agent = agentCache.get(cacheKey)
     if (agent === undefined) {
-      // Not in cache, load from disk
       console.log(`[agents] Cache MISS for ${name} - loading from disk`)
       agent = await loadAgent(name, cwd)
       agentCache.set(cacheKey, agent)

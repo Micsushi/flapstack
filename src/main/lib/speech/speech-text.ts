@@ -1,8 +1,6 @@
 import { filterSpeakableText } from "./speakable-filter"
 import { createFallbackSpokenSummary } from "./spoken-summary"
 
-// Roughly several minutes of normal prose. This bounds synthesis CPU, PCM
-// allocation, persisted artifacts, and the base64 response returned to the renderer.
 export const MAX_SPEECH_TEXT_CHARACTERS = 10_000
 
 export function assertSpeechTextWithinLimit(text: string): void {

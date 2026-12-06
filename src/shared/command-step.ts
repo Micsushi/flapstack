@@ -3,7 +3,6 @@ function fileName(path: string) {
 }
 
 function searchStep(searching: string, term: string | undefined, scope = " files") {
-  // The quantifiers already catch .*, .+, and .? while plain dots keep filenames readable.
   if (!term || term.length > 72 || /[\\*+?()[\]{}^$]/.test(term)) return `${searching} files`
   const alternatives = term.split("|").map((word) => word.trim())
   if (alternatives.length > 3 || alternatives.some((word) => !word)) return `${searching} files`

@@ -8,7 +8,6 @@ import { nowEpochSeconds } from "../db/timestamps"
 import type { AgentHarness } from "../../../shared/harness-types"
 import type { ReasoningEffort } from "../../../shared/model-catalog"
 
-/** A project grant permits creation only inside that exact project. */
 export function createMobileChat(
   database: Database.Database,
   input: {

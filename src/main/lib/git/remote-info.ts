@@ -12,9 +12,6 @@ export interface GitRemoteInfo {
   repo: string | null
 }
 
-/**
- * Check if a path is a git repository
- */
 async function isGitRepo(path: string): Promise<boolean> {
   try {
     await execAsync("git rev-parse --git-dir", { cwd: path, windowsHide: true })
@@ -24,27 +21,17 @@ async function isGitRepo(path: string): Promise<boolean> {
   }
 }
 
-/**
- * Parse a git remote URL to extract provider, owner, and repo
- * Handles both formats:
- * - https://github.com/owner/repo.git
- * - git@github.com:owner/repo.git
- */
 function parseGitRemoteUrl(url: string): Omit<GitRemoteInfo, "remoteUrl"> {
-  // Normalize the URL
   let normalized = url.trim()
 
-  // Remove .git suffix
   if (normalized.endsWith(".git")) {
     normalized = normalized.slice(0, -4)
   }
 
-  // Try to extract provider, owner, repo
   let provider: GitProvider = null
   let owner: string | null = null
   let repo: string | null = null
 
-  // Match HTTPS format: https://github.com/owner/repo
   const httpsMatch = normalized.match(
     /https?:\/\/(github\.com|gitlab\.com|bitbucket\.org)\/([^/]+)\/([^/]+)/,
   )
@@ -63,7 +50,6 @@ function parseGitRemoteUrl(url: string): Omit<GitRemoteInfo, "remoteUrl"> {
     return { provider, owner, repo }
   }
 
-  // Match SSH format: git@github.com:owner/repo
   const sshMatch = normalized.match(/git@(github\.com|gitlab\.com|bitbucket\.org):([^/]+)\/(.+)/)
   if (sshMatch) {
     const [, host, ownerPart, repoPart] = sshMatch
@@ -83,10 +69,6 @@ function parseGitRemoteUrl(url: string): Omit<GitRemoteInfo, "remoteUrl"> {
   return { provider: null, owner: null, repo: null }
 }
 
-/**
- * Get git remote info for a project path
- * Extracts remote URL, provider (github/gitlab/bitbucket), owner, and repo name
- */
 export async function getGitRemoteInfo(projectPath: string): Promise<GitRemoteInfo> {
   const emptyResult: GitRemoteInfo = {
     remoteUrl: null,
@@ -95,14 +77,12 @@ export async function getGitRemoteInfo(projectPath: string): Promise<GitRemoteIn
     repo: null,
   }
 
-  // Check if it's a git repo
   const isRepo = await isGitRepo(projectPath)
   if (!isRepo) {
     return emptyResult
   }
 
   try {
-    // Get the remote URL for origin
     const { stdout } = await execAsync("git remote get-url origin", {
       cwd: projectPath,
       windowsHide: true,
@@ -120,7 +100,6 @@ export async function getGitRemoteInfo(projectPath: string): Promise<GitRemoteIn
       ...parsed,
     }
   } catch {
-    // No remote configured or other error
     return emptyResult
   }
 }

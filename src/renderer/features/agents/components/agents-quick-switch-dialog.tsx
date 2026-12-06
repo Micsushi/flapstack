@@ -32,24 +32,20 @@ export function AgentsQuickSwitchDialog({
   projectsMap,
   onHover,
 }: AgentsQuickSwitchDialogProps) {
-  if (typeof window === "undefined") return null
-
-  // Derive loading parent chat IDs from loadingSubChats Map
   const loadingSubChats = useAtomValue(loadingSubChatsAtom)
   const loadingChatIds = useMemo(() => new Set([...loadingSubChats.values()]), [loadingSubChats])
+
+  if (typeof window === "undefined") return null
 
   return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <div className="fixed inset-0 z-[10000]" />
 
-          {/* Dialog */}
           <div className="fixed inset-0 flex items-center justify-center z-[10001] p-4 pointer-events-none">
             <div className="pointer-events-auto">
               <div className="max-w-5xl mx-auto">
-                {/* Chat List or Empty State */}
                 {chats.length === 0 ? (
                   <div className="px-4 py-12 text-center bg-background rounded-xl border-[0.5px]">
                     <p className="text-sm text-muted-foreground">No recent agents</p>

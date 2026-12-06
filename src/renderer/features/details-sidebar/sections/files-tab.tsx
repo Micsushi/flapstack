@@ -32,10 +32,6 @@ import { getFileIconByExtension } from "../../agents/mentions/agents-file-mentio
 import { fileSearchDialogOpenAtom } from "../../agents/atoms"
 import { fileTreeExpandedAtomFamily } from "../atoms"
 
-// ============================================================================
-// Types
-// ============================================================================
-
 interface FileTreeNode {
   id: string
   name: string
@@ -48,7 +44,6 @@ interface FilesTabProps {
   worktreePath: string | null
   onSelectFile: (filePath: string) => void
   onExpandedStateChange?: (allExpanded: boolean) => void
-  /** Absolute path of the file currently open in file viewer (for highlight sync) */
   currentViewerFilePath?: string | null
   className?: string
 }
@@ -56,21 +51,17 @@ interface FilesTabProps {
 export interface FilesTabHandle {
   toggleExpandCollapse: () => void
   openSearch: () => void
-  /** true when all folders are expanded */
   isAllExpanded: boolean
 }
 
 const INDENT_PX = 12
 
-// Static noop atom to avoid creating a family entry for "__noop__"
-const noopExpandedAtom = atom<string[] | null, [string[]], void>(
-  null,
-  () => {}, // noop write
-)
+const noopExpandedAtom = atom<string[] | null, [string[]], void>(null, () => {})
 
-// ============================================================================
-// Helpers
-// ============================================================================
+async function copyFilePath(path: string) {
+  await navigator.clipboard.writeText(path)
+  toast.success("Copied to clipboard", { description: path })
+}
 
 function buildFileTree(files: Array<{ path: string; type: "file" | "folder" }>): FileTreeNode[] {
   type Internal = Omit<FileTreeNode, "children"> & {
@@ -132,7 +123,6 @@ function collectRootFolderPaths(nodes: FileTreeNode[]): Set<string> {
   return s
 }
 
-/** Flatten tree into visible-order list respecting expanded state */
 function flattenVisible(nodes: FileTreeNode[], expanded: Set<string>): FileTreeNode[] {
   const out: FileTreeNode[] = []
   ;(function walk(list: FileTreeNode[]) {
@@ -148,10 +138,6 @@ function parentPath(p: string): string | null {
   const i = p.lastIndexOf("/")
   return i > 0 ? p.slice(0, i) : null
 }
-
-// ============================================================================
-// TreeNode - receives only primitive/stable props for effective memo
-// ============================================================================
 
 const TreeNode = memo(function TreeNode({
   node,
@@ -171,10 +157,8 @@ const TreeNode = memo(function TreeNode({
   level: number
   focusedPath: string | null
   activePath: string | null
-  /** Whether THIS folder node is expanded (ignored for files) */
   isExpanded: boolean
   editorLabel: string
-  /** Callback to check if a child path is expanded */
   isPathExpanded: (path: string) => boolean
   onToggleExpand: (path: string) => void
   onActivate: (path: string) => void
@@ -194,7 +178,6 @@ const TreeNode = memo(function TreeNode({
   }, [isFocused])
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    // Prevent this row from stealing DOM focus from the tree container
     e.preventDefault()
   }, [])
 
@@ -205,7 +188,6 @@ const TreeNode = memo(function TreeNode({
     } else {
       onActivate(node.path)
     }
-    // Ensure the tree container has DOM focus so keyboard navigation works
     treeRef.current?.focus()
   }, [isFolder, onToggleExpand, onActivate, onFocus, node.path, treeRef])
 
@@ -217,8 +199,6 @@ const TreeNode = memo(function TreeNode({
         <ContextMenuTrigger
           asChild
           onPointerDown={(e) => {
-            // Only allow right-click (context menu) through.
-            // For left-click, prevent ContextMenuTrigger from stealing focus.
             if (e.button !== 2) e.preventDefault()
           }}
         >
@@ -315,11 +295,6 @@ const TreeNode = memo(function TreeNode({
   )
 })
 
-// ============================================================================
-// FilesTab
-// ============================================================================
-
-// Scope pending dialogs and completion callbacks to the workspace that opened them.
 export const FilesTab = memo(
   forwardRef<FilesTabHandle, FilesTabProps>(function FilesTab(props, ref) {
     return <FilesTabContent key={props.worktreePath} {...props} ref={ref} />
@@ -331,7 +306,6 @@ const FilesTabContent = memo(
     { worktreePath, onSelectFile, onExpandedStateChange, currentViewerFilePath, className },
     ref,
   ) {
-    // activePath = file currently open in viewer (secondary highlight), derived from prop
     const activePath = useMemo(() => {
       if (!currentViewerFilePath || !worktreePath) return null
       const prefix = worktreePath + "/"
@@ -340,25 +314,20 @@ const FilesTabContent = memo(
         : null
     }, [currentViewerFilePath, worktreePath])
 
-    // focusedPath = keyboard/click cursor (primary highlight)
     const [focusedPath, setFocusedPath] = useState<string | null>(null)
     const treeRef = useRef<HTMLDivElement>(null)
     const emptyRef = useRef<HTMLDivElement>(null)
-    const retryFocus = useRef(false)
+    const retryFocus = useRef<symbol | null>(null)
     const setFileSearchOpen = useSetAtom(fileSearchDialogOpenAtom)
 
-    // Persisted expanded paths (per worktree, survives reloads)
-    // Use a static noop atom when worktreePath is null to avoid polluting storage
     const expandedAtom = useMemo(
       () => (worktreePath ? fileTreeExpandedAtomFamily(worktreePath) : noopExpandedAtom),
       [worktreePath],
     )
     const [storedExpanded, setStoredExpanded] = useAtom(expandedAtom)
 
-    // Stable expanded paths Set - only recreate when storedExpanded array changes
     const expandedPaths = useMemo(() => new Set(storedExpanded ?? []), [storedExpanded])
 
-    // Ref for reading current value in setExpandedPaths (Jotai doesn't support functional updaters)
     const expandedPathsRef = useRef(expandedPaths)
     expandedPathsRef.current = expandedPaths
 
@@ -371,30 +340,25 @@ const FilesTabContent = memo(
       [setStoredExpanded],
     )
 
-    // Stable callback for TreeNode to check if a path is expanded (avoids passing Set)
     const isPathExpanded = useCallback((path: string): boolean => {
       return expandedPathsRef.current.has(path)
     }, [])
 
-    // Preferred editor for "Open in Editor" action
     const preferredEditor = useAtomValue(preferredEditorAtom)
     const editorLabel = useMemo(() => {
       const opt = getAppOption(preferredEditor)
       return opt.displayLabel ?? opt.label
     }, [preferredEditor])
 
-    // Rename dialog state
     const [renameTarget, setRenameTarget] = useState<FileTreeNode | null>(null)
     const [renameLoading, setRenameLoading] = useState(false)
 
-    // tRPC mutations
     const openInAppMutation = trpc.external.openInApp.useMutation()
     const openInFinderMutation = trpc.external.openInFinder.useMutation()
     const renameMutation = trpc.files.renameFile.useMutation()
     const deleteMutation = trpc.files.deleteFile.useMutation()
     const trpcUtils = trpc.useUtils()
 
-    // ---- Data ----
     const {
       data: allFiles,
       isLoading,
@@ -407,7 +371,7 @@ const FilesTabContent = memo(
 
     useEffect(() => {
       if (error || !retryFocus.current) return
-      retryFocus.current = false
+      retryFocus.current = null
       if (document.activeElement === document.body) (treeRef.current ?? emptyRef.current)?.focus()
     }, [error])
 
@@ -416,7 +380,6 @@ const FilesTabContent = memo(
       return buildFileTree(allFiles)
     }, [allFiles])
 
-    // Auto-expand root folders on first visit (storedExpanded === null means never set)
     useEffect(() => {
       if (tree.length > 0 && worktreePath && storedExpanded === null) {
         setStoredExpanded([...collectRootFolderPaths(tree)])
@@ -426,8 +389,6 @@ const FilesTabContent = memo(
     const allFolderPaths = useMemo(() => collectAllFolderPaths(tree), [tree])
 
     const visibleNodes = useMemo(() => flattenVisible(tree, expandedPaths), [tree, expandedPaths])
-
-    // ---- Actions ----
 
     const toggleExpand = useCallback(
       (path: string) => {
@@ -441,7 +402,6 @@ const FilesTabContent = memo(
       [setExpandedPaths],
     )
 
-    /** Open a file - calls parent callback (activePath syncs via prop) */
     const activateFile = useCallback(
       (relativePath: string) => {
         if (!worktreePath) return
@@ -454,7 +414,6 @@ const FilesTabContent = memo(
       setFileSearchOpen(true)
     }, [setFileSearchOpen])
 
-    // Proper subset check: all folder paths must be in expanded set
     const isAllExpanded = useMemo(() => {
       if (allFolderPaths.size === 0) return false
       for (const p of allFolderPaths) {
@@ -465,7 +424,6 @@ const FilesTabContent = memo(
 
     const toggleExpandCollapse = useCallback(() => {
       setExpandedPaths((prev) => {
-        // Check if anything is expanded - if so, collapse all
         if (prev.size > 0) {
           setFocusedPath(null)
           return new Set()
@@ -474,12 +432,10 @@ const FilesTabContent = memo(
       })
     }, [allFolderPaths, setExpandedPaths])
 
-    // Notify parent of expanded state changes
     useEffect(() => {
       onExpandedStateChange?.(isAllExpanded)
     }, [isAllExpanded, onExpandedStateChange])
 
-    // Expose actions to parent
     useImperativeHandle(
       ref,
       () => ({
@@ -490,8 +446,6 @@ const FilesTabContent = memo(
       [toggleExpandCollapse, openSearch, isAllExpanded],
     )
 
-    // ---- Context Menu Actions ----
-
     const toAbsolute = useCallback(
       (relativePath: string) => {
         return worktreePath ? worktreePath + "/" + relativePath : relativePath
@@ -500,7 +454,7 @@ const FilesTabContent = memo(
     )
 
     const invalidateFiles = useCallback(() => {
-      trpcUtils.files.search.invalidate()
+      void trpcUtils.files.search.invalidate().catch(() => console.warn("Could not refresh files"))
     }, [trpcUtils])
 
     const handleContextAction = useCallback(
@@ -537,14 +491,11 @@ const FilesTabContent = memo(
             break
 
           case "copy-path":
-            navigator.clipboard.writeText(absolutePath)
-            toast.success("Copied to clipboard", { description: absolutePath })
+          case "copy-relative": {
+            const path = action === "copy-path" ? absolutePath : node.path
+            void copyFilePath(path).catch(() => toast.error("Could not copy the path"))
             break
-
-          case "copy-relative":
-            navigator.clipboard.writeText(node.path)
-            toast.success("Copied to clipboard", { description: node.path })
-            break
+          }
 
           case "rename":
             setRenameTarget(node)
@@ -593,7 +544,6 @@ const FilesTabContent = memo(
           })
           toast.success(`Renamed to ${newName}`)
 
-          // Update expanded paths: replace old path prefix with new
           const oldPath = renameTarget.path
           const parentDir = parentPath(oldPath)
           const newRelativePath = parentDir ? parentDir + "/" + newName : newName
@@ -612,7 +562,6 @@ const FilesTabContent = memo(
             return next
           })
 
-          // Update focused path if it was on the renamed item
           setFocusedPath((prev) => {
             if (!prev) return prev
             if (prev === oldPath) return newRelativePath
@@ -624,15 +573,13 @@ const FilesTabContent = memo(
           setRenameTarget(null)
         } catch (err: any) {
           toast.error("Failed to rename", { description: err.message })
-          throw err // Keep dialog open
+          throw err
         } finally {
           setRenameLoading(false)
         }
       },
       [renameTarget, worktreePath, renameMutation, invalidateFiles, setExpandedPaths],
     )
-
-    // ---- Keyboard (VS Code behaviour) ----
 
     const refocusTree = useCallback(() => {
       requestAnimationFrame(() => treeRef.current?.focus())
@@ -766,10 +713,7 @@ const FilesTabContent = memo(
       ],
     )
 
-    // Stable close callback for RenameDialog
     const handleRenameClose = useCallback(() => setRenameTarget(null), [])
-
-    // ---- Render ----
 
     if (!worktreePath) {
       return (
@@ -790,8 +734,18 @@ const FilesTabContent = memo(
               <button
                 className="mt-2 underline"
                 onClick={(event) => {
-                  retryFocus.current = document.activeElement === event.currentTarget
+                  const focusRequest =
+                    document.activeElement === event.currentTarget ? Symbol() : null
+                  retryFocus.current = focusRequest
                   void refetch()
+                    .then((result) => {
+                      if (result.isError && retryFocus.current === focusRequest)
+                        retryFocus.current = null
+                    })
+                    .catch(() => {
+                      if (retryFocus.current === focusRequest) retryFocus.current = null
+                      console.warn("Could not retry loading files")
+                    })
                 }}
               >
                 Retry
@@ -837,7 +791,6 @@ const FilesTabContent = memo(
           )}
         </div>
 
-        {/* Rename Dialog */}
         <RenameDialog
           isOpen={!!renameTarget}
           onClose={handleRenameClose}

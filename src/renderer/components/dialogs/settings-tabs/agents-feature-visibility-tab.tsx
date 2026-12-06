@@ -77,7 +77,9 @@ export function AgentsFeatureVisibilityTab() {
       setDraft((current) =>
         current === submitted ? null : current ? { ...current, revision: applied.revision } : null,
       )
-      void utils.featureVisibility.get.invalidate({ profileKind: "existing" })
+      void utils.featureVisibility.get.invalidate({ profileKind: "existing" }).catch(() => {
+        console.warn("Could not refresh feature visibility.")
+      })
       toast.success("Feature visibility updated")
     } catch (saveError) {
       const message =

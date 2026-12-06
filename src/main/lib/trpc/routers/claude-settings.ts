@@ -10,28 +10,18 @@ import { writeJsonRecoveryAtomic } from "../../portability/io"
 
 const CLAUDE_SETTINGS_PATH = path.join(os.homedir(), ".claude", "settings.json")
 
-// Cache for enabled plugins to avoid repeated filesystem reads
 let enabledPluginsCache: { plugins: string[]; timestamp: number } | null = null
-const ENABLED_PLUGINS_CACHE_TTL_MS = 5000 // 5 seconds
+const ENABLED_PLUGINS_CACHE_TTL_MS = 5000
 
-// Cache for approved plugin MCP servers
 let approvedMcpCache: { servers: string[]; timestamp: number } | null = null
 let approvedProjectMcpCache: { configs: string[]; timestamp: number } | null = null
-const APPROVED_MCP_CACHE_TTL_MS = 5000 // 5 seconds
+const APPROVED_MCP_CACHE_TTL_MS = 5000
 const settingsMutex = new Mutex()
 
-/**
- * Invalidate the enabled plugins cache
- * Call this when enabledPlugins setting changes
- */
 export function invalidateEnabledPluginsCache(): void {
   enabledPluginsCache = null
 }
 
-/**
- * Invalidate the approved MCP servers cache
- * Call this when approvedPluginMcpServers setting changes
- */
 export function invalidateApprovedMcpCache(): void {
   approvedMcpCache = null
   approvedProjectMcpCache = null
@@ -85,28 +75,16 @@ export async function getApprovedProjectMcpConfigs(): Promise<string[]> {
   return configs
 }
 
-/**
- * Read Claude settings.json file
- * Returns empty object if file doesn't exist
- */
 async function readClaudeSettings(): Promise<Record<string, unknown>> {
   try {
     const content = await fs.readFile(CLAUDE_SETTINGS_PATH, "utf-8")
     return JSON.parse(content)
   } catch (error) {
-    // File doesn't exist or is invalid JSON
     return {}
   }
 }
 
-/**
- * Get list of enabled plugin identifiers from settings.json
- * Plugins are DISABLED by default - only plugins explicitly in this list are active.
- * Returns empty array if no plugins have been enabled.
- * Results are cached for 5 seconds to reduce filesystem reads.
- */
 export async function getEnabledPlugins(): Promise<string[]> {
-  // Return cached result if still valid
   if (
     enabledPluginsCache &&
     Date.now() - enabledPluginsCache.timestamp < ENABLED_PLUGINS_CACHE_TTL_MS
@@ -123,14 +101,7 @@ export async function getEnabledPlugins(): Promise<string[]> {
   return plugins
 }
 
-/**
- * Get list of approved plugin MCP server identifiers from settings.json
- * Format: "{pluginSource}:{serverName}" e.g., "ccsetup:ccsetup:context7"
- * Returns empty array if no approved servers
- * Results are cached for 5 seconds to reduce filesystem reads
- */
 export async function getApprovedPluginMcpServers(): Promise<string[]> {
-  // Return cached result if still valid
   if (approvedMcpCache && Date.now() - approvedMcpCache.timestamp < APPROVED_MCP_CACHE_TTL_MS) {
     return approvedMcpCache.servers
   }
@@ -144,9 +115,6 @@ export async function getApprovedPluginMcpServers(): Promise<string[]> {
   return servers
 }
 
-/**
- * Check if a plugin MCP server is approved
- */
 export async function isPluginMcpApproved(
   pluginSource: string,
   serverName: string,
@@ -156,10 +124,6 @@ export async function isPluginMcpApproved(
   return approved.includes(identifier)
 }
 
-/**
- * Write Claude settings.json file
- * Creates the .claude directory if it doesn't exist
- */
 async function writeClaudeSettings(settings: Record<string, unknown>): Promise<void> {
   await writeJsonRecoveryAtomic(CLAUDE_SETTINGS_PATH, settings)
 }
@@ -193,29 +157,19 @@ export const claudeSettingsRouter = router({
       return { success: true, approvalId }
     }),
 
-  /**
-   * Get the includeCoAuthoredBy setting
-   * Returns true only when setting is explicitly enabled.
-   */
   getIncludeCoAuthoredBy: publicProcedure.query(async () => {
     const settings = await readClaudeSettings()
-    // Default is false. Users can opt in explicitly.
     return settings.includeCoAuthoredBy === true
   }),
 
-  /**
-   * Set the includeCoAuthoredBy setting
-   */
   setIncludeCoAuthoredBy: publicProcedure
     .input(z.object({ enabled: z.boolean() }))
     .mutation(async ({ input }) => {
       const settings = await readClaudeSettings()
 
       if (input.enabled) {
-        // Explicitly enable because the app default is false.
         settings.includeCoAuthoredBy = true
       } else {
-        // Keep the setting explicit so downstream Claude tooling also sees it.
         settings.includeCoAuthoredBy = false
       }
 
@@ -223,18 +177,10 @@ export const claudeSettingsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Get list of enabled plugins
-   * Plugins are disabled by default - only explicitly enabled ones are active.
-   */
   getEnabledPlugins: publicProcedure.query(async () => {
     return await getEnabledPlugins()
   }),
 
-  /**
-   * Set a plugin's enabled state
-   * Plugins are disabled by default - adding to enabledPlugins activates them.
-   */
   setPluginEnabled: publicProcedure
     .input(
       z.object({
@@ -261,17 +207,10 @@ export const claudeSettingsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Get list of approved plugin MCP servers
-   */
   getApprovedPluginMcpServers: publicProcedure.query(async () => {
     return await getApprovedPluginMcpServers()
   }),
 
-  /**
-   * Approve a plugin MCP server
-   * Identifier format: "{pluginSource}:{serverName}"
-   */
   approvePluginMcpServer: publicProcedure
     .input(z.object({ identifier: z.string() }))
     .mutation(async ({ input }) => {
@@ -290,10 +229,6 @@ export const claudeSettingsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Revoke approval for a plugin MCP server
-   * Identifier format: "{pluginSource}:{serverName}"
-   */
   revokePluginMcpServer: publicProcedure
     .input(z.object({ identifier: z.string() }))
     .mutation(async ({ input }) => {
@@ -313,10 +248,6 @@ export const claudeSettingsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Approve all MCP servers from a plugin
-   * Takes the pluginSource (e.g., "ccsetup:ccsetup") and list of server names
-   */
   approveAllPluginMcpServers: publicProcedure
     .input(
       z.object({
@@ -343,10 +274,6 @@ export const claudeSettingsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Revoke all MCP servers from a plugin
-   * Removes all identifiers matching "{pluginSource}:*"
-   */
   revokeAllPluginMcpServers: publicProcedure
     .input(
       z.object({

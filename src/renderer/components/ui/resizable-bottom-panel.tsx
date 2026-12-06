@@ -84,7 +84,6 @@ export function ResizableBottomPanel({
     }
   }, [isOpen])
 
-  // Cleanup tooltip timeout on unmount or close
   useEffect(() => {
     if (!isOpen) {
       if (tooltipTimeoutRef.current) {
@@ -164,7 +163,6 @@ export function ResizableBottomPanel({
         setIsResizing(false)
 
         if (!hasMoved && e) {
-          // Click without drag - close
           handleClose()
         } else if (hasMoved && e) {
           const finalHeight = clampHeight(startHeight + (startY - e.clientY))
@@ -244,7 +242,6 @@ export function ResizableBottomPanel({
             className={`relative flex-shrink-0 ${className}`}
             style={{ minHeight, overflow: "hidden", ...style }}
           >
-            {/* Extended hover area */}
             <div
               data-extended-hover-area
               className="absolute left-0 right-0 cursor-row-resize"
@@ -259,7 +256,6 @@ export function ResizableBottomPanel({
               onMouseLeave={handleMouseLeave}
             />
 
-            {/* Resize handle - top edge */}
             <div
               ref={resizeHandleRef}
               onPointerDown={handleResizePointerDown}
@@ -285,7 +281,6 @@ export function ResizableBottomPanel({
               style={{ marginTop: "-2px" }}
             />
 
-            {/* Hover Tooltip - Notion style */}
             {showResizeTooltip &&
               isHoveringResizeHandle &&
               !isResizing &&

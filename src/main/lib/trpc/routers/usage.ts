@@ -1,11 +1,3 @@
-// Stage 2 Track B - usage tracking tRPC router.
-//
-// App/renderer surface for the shared usage engine: settings, credential
-// presence, provider states, samples, manual refresh, and daemon status. Reads
-// are DB-first so the dashboard loads fast before a refresh completes. Actual
-// provider polling records honest capability/error states and never fabricates
-// zero usage.
-
 import { z } from "zod"
 import { and, count, gte, inArray, ne } from "drizzle-orm"
 import { publicProcedure, router } from "../index"
@@ -81,7 +73,7 @@ import {
 } from "../../usage/budgets"
 import { McpApprovalLifecycle } from "../../mcp-control/approval-lifecycle"
 import { createSqliteMcpApprovalCoordinator } from "../../mcp-control/approval-coordinator"
-import { publishProductMcpInvalidation } from "../../mcp-control/invalidation-bridge"
+import { notifyProductMcpInvalidation } from "../../mcp-control/invalidation-bridge"
 import { randomUUID } from "node:crypto"
 
 const providerIdSchema = z.enum(USAGE_PROVIDER_IDS)
@@ -108,7 +100,6 @@ function engineDeps() {
 }
 
 export const usageRouter = router({
-  // ---- Capabilities (kept for back-compat with the earlier scaffold) ----
   getCapabilities: publicProcedure.query(() => ({
     enabled: true,
     daemonInstall: describeInstall(join(app.getPath("userData"), "data")),
@@ -123,7 +114,6 @@ export const usageRouter = router({
     note: "Usage reads are local-first; provider capability labels distinguish account reports, key limits, and run-only data.",
   })),
 
-  // ---- Settings ----
   getSettings: publicProcedure.query(() => getUsageSettings({ strict: true })),
 
   setSettings: publicProcedure
@@ -215,7 +205,6 @@ export const usageRouter = router({
       return getUsageSettings()
     }),
 
-  // ---- Credentials (presence only; values never returned) ----
   getSecretPresence: publicProcedure.query(async () => ({
     "openai.api_key": hasUsageSecret("openai.api_key"),
     "anthropic.admin_key": hasUsageSecret("anthropic.admin_key"),
@@ -394,7 +383,6 @@ export const usageRouter = router({
 
   antigravitySubscriptionQuota: publicProcedure.query(() => antigravitySubscriptionQuota()),
 
-  // ---- Provider states + samples (DB-first reads) ----
   sidebarRunCounts: publicProcedure.query(() =>
     getDatabase()
       .select({ harness: agentRuns.harness, runs: count() })
@@ -440,7 +428,6 @@ export const usageRouter = router({
         since: input?.sinceMs ? new Date(input.sinceMs) : undefined,
         limit: input?.limit,
       })
-      // Map micro-dollars back to USD for the renderer.
       return rows.map((r) => ({
         ...r,
         costUsd: microsToUsd(r.costUsd),
@@ -489,12 +476,10 @@ export const usageRouter = router({
     )
     .query(async ({ input }) => listRecentAlertEvents(getDatabase(), input ?? {})),
 
-  // ---- Manual refresh (same reconcile path as startup catch-up) ----
   refresh: publicProcedure
     .input(z.object({ providerId: providerIdSchema.optional() }).optional())
     .mutation(async ({ input }) => runManualRefresh(engineDeps(), input?.providerId)),
 
-  // ---- Single-shot poll for one provider (dev/debug) ----
   pollProvider: publicProcedure
     .input(z.object({ providerId: providerIdSchema }))
     .mutation(async ({ input }) => {
@@ -509,7 +494,6 @@ export const usageRouter = router({
       return { ok: true }
     }),
 
-  // ---- Daemon status ----
   getDaemonStatus: publicProcedure.query(async () => readDaemonStatus(getDatabase())),
 
   installDaemon: publicProcedure.mutation(async () => {
@@ -554,7 +538,6 @@ export const usageRouter = router({
     return readDaemonStatus(getDatabase())
   }),
 
-  // ---- Legacy per-run summary (kept; now reads samples by runId) ----
   summarizeRun: publicProcedure.input(z.object({ runId: z.string() })).query(async ({ input }) => {
     const rows = await listRecentSamples(getDatabase(), { limit: 1000 })
     const match = rows.find((r) => r.runId === input.runId)
@@ -588,7 +571,7 @@ async function requestBudgetOverride(input: z.infer<typeof usageBudgetOverrideRe
     }
   }
   const publishApprovalChange = () => {
-    void publishProductMcpInvalidation({
+    notifyProductMcpInvalidation({
       version: 1,
       source: "product-mcp",
       domains: ["approvals"],

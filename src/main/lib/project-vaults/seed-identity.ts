@@ -29,7 +29,6 @@ type SeedMigrationJournal = {
 }
 
 export type ProjectVaultSeedMigrationHooks = {
-  /** Test seam that simulates process interruption after a durable file replace. */
   afterSeedWrite?: (sectionId: ProjectVaultSectionId) => void | Promise<void>
 }
 

@@ -15,10 +15,6 @@ import { bindFilesystemRootIdentity } from "./security/path-validation"
 
 const execFileAsync = promisify(execFile)
 
-/**
- * Error thrown by execFile when the command fails.
- * `code` can be a number (exit code) or string (spawn error like "ENOENT").
- */
 interface ExecFileException extends Error {
   code?: number | string
   killed?: boolean
@@ -362,18 +358,15 @@ export async function hasOriginRemote(mainRepoPath: string): Promise<boolean> {
 export async function getDefaultBranch(mainRepoPath: string): Promise<string> {
   const git = simpleGit(mainRepoPath)
 
-  // First check if we have an origin remote
   const hasRemote = await hasOriginRemote(mainRepoPath)
 
   if (hasRemote) {
-    // Try to get the default branch from origin/HEAD
     try {
       const headRef = await git.raw(["symbolic-ref", "refs/remotes/origin/HEAD"])
       const match = headRef.trim().match(/refs\/remotes\/origin\/(.+)/)
       if (match) return match[1]
     } catch {}
 
-    // Check remote branches for common default branch names
     try {
       const branches = await git.branch(["-r"])
       const remoteBranches = branches.all.map((b) => b.replace("origin/", ""))
@@ -385,7 +378,6 @@ export async function getDefaultBranch(mainRepoPath: string): Promise<string> {
       }
     } catch {}
 
-    // Try ls-remote as last resort for remote repos
     try {
       const result = await git.raw(["ls-remote", "--symref", "origin", "HEAD"])
       const symrefMatch = result.match(/ref:\s+refs\/heads\/(.+?)\tHEAD/)
@@ -395,8 +387,6 @@ export async function getDefaultBranch(mainRepoPath: string): Promise<string> {
     } catch {}
   }
 
-  // An origin may exist without any fetched refs. Fall back to a real local
-  // branch before assuming main.
   try {
     const currentBranch = await getCurrentBranch(mainRepoPath)
     if (currentBranch) return currentBranch
@@ -438,8 +428,6 @@ export async function refreshDefaultBranch(mainRepoPath: string): Promise<string
   }
 
   try {
-    // Git doesn't auto-update origin/HEAD on fetch, so we must explicitly
-    // sync it to detect when the remote's default branch changes
     await git.remote(["set-head", "origin", "--auto"])
 
     const headRef = await git.raw(["symbolic-ref", "refs/remotes/origin/HEAD"])
@@ -448,17 +436,13 @@ export async function refreshDefaultBranch(mainRepoPath: string): Promise<string
       return match[1]
     }
   } catch {
-    // set-head requires network access; fall back to ls-remote which may
-    // work in some edge cases or provide a more specific error
     try {
       const result = await git.raw(["ls-remote", "--symref", "origin", "HEAD"])
       const symrefMatch = result.match(/ref:\s+refs\/heads\/(.+?)\tHEAD/)
       if (symrefMatch) {
         return symrefMatch[1]
       }
-    } catch {
-      // Network unavailable - caller will use cached value
-    }
+    } catch {}
   }
 
   return null
@@ -497,22 +481,12 @@ export async function hasUnpushedCommits(worktreePath: string): Promise<boolean>
 export type BranchExistsResult =
   { status: "exists" } | { status: "not_found" } | { status: "error"; message: string }
 
-/**
- * Git exit codes for ls-remote --exit-code:
- * - 0: Refs found (branch exists)
- * - 2: No matching refs (branch doesn't exist)
- * - 128: Fatal error (auth, network, invalid repo, etc.)
- */
 const GIT_EXIT_CODES = {
   SUCCESS: 0,
   NO_MATCHING_REFS: 2,
   FATAL_ERROR: 128,
 } as const
 
-/**
- * Patterns for categorizing git fatal errors (exit code 128).
- * These are checked against lowercase error messages/stderr.
- */
 const GIT_ERROR_PATTERNS = {
   network: [
     "could not resolve host",
@@ -528,7 +502,6 @@ const GIT_ERROR_PATTERNS = {
     "permission denied",
     "403",
     "401",
-    // SSH-specific auth failures
     "permission denied (publickey)",
     "host key verification failed",
   ],
@@ -577,17 +550,13 @@ export async function branchExistsOnRemote(
   const env = await getGitEnv()
 
   try {
-    // Use execFileAsync directly to get reliable exit codes
-    // simple-git doesn't expose exit codes in a predictable way
     await execFileAsync(
       "git",
       ["-C", worktreePath, "ls-remote", "--exit-code", "--heads", "origin", branchName],
       { env, timeout: 30_000, windowsHide: true },
     )
-    // Exit code 0 = branch exists (--exit-code flag ensures this)
     return { status: "exists" }
   } catch (error) {
-    // Use type guard to safely access ExecFileException properties
     if (!isExecFileException(error)) {
       return {
         status: "error",
@@ -595,7 +564,6 @@ export async function branchExistsOnRemote(
       }
     }
 
-    // Handle spawn/system errors first (code is a string like "ENOENT")
     if (typeof error.code === "string") {
       if (error.code === "ENOENT") {
         return {
@@ -609,14 +577,12 @@ export async function branchExistsOnRemote(
           message: "Git command timed out. Check your network connection.",
         }
       }
-      // Other system errors
       return {
         status: "error",
         message: `System error: ${error.code}`,
       }
     }
 
-    // Handle killed/timed out processes (timeout option triggers this)
     if (error.killed || error.signal) {
       return {
         status: "error",
@@ -624,22 +590,15 @@ export async function branchExistsOnRemote(
       }
     }
 
-    // Now code is numeric - it's a git exit code
     if (error.code === GIT_EXIT_CODES.NO_MATCHING_REFS) {
       return { status: "not_found" }
     }
 
-    // For fatal errors (128) or other codes, categorize using stderr (preferred) or message
-    // stderr contains the actual git error; message may include wrapper text
     const errorText = error.stderr || error.message || ""
     return categorizeGitError(errorText)
   }
 }
 
-/**
- * Detect which branch a worktree was likely based off of.
- * Uses merge-base to find the closest common ancestor with candidate base branches.
- */
 export async function detectBaseBranch(
   worktreePath: string,
   currentBranch: string,
@@ -647,25 +606,20 @@ export async function detectBaseBranch(
 ): Promise<string | null> {
   const git = simpleGit(worktreePath)
 
-  // Candidate base branches to check, in priority order
   const candidates = [defaultBranch, "main", "master", "develop", "development"].filter(
     (b, i, arr) => arr.indexOf(b) === i,
-  ) // dedupe
+  )
 
   let bestCandidate: string | null = null
   let bestAheadCount = Number.POSITIVE_INFINITY
 
   for (const candidate of candidates) {
-    // Skip if this is the current branch
     if (candidate === currentBranch) continue
 
     try {
-      // Check if the remote branch exists
       const remoteBranch = `origin/${candidate}`
       await git.raw(["rev-parse", "--verify", remoteBranch])
 
-      // Count how many commits the current branch is ahead of the merge-base
-      // The branch with the fewest commits "ahead" is likely the base
       const mergeBase = await git.raw(["merge-base", "HEAD", remoteBranch])
       const aheadCount = await git.raw(["rev-list", "--count", `${mergeBase.trim()}..HEAD`])
 
@@ -692,20 +646,15 @@ export async function listBranches(
 ): Promise<{ local: string[]; remote: string[] }> {
   const git = simpleGit(repoPath)
 
-  // Optionally fetch and prune to get up-to-date remote refs
   if (options?.fetch) {
     try {
       await git.fetch(["--prune"])
-    } catch {
-      // Ignore fetch errors (e.g., offline)
-    }
+    } catch {}
   }
 
-  // Get local branches
   const localResult = await git.branchLocal()
   const local = localResult.all
 
-  // Get remote branches (strip "origin/" prefix)
   const remoteResult = await git.branch(["-r"])
   const remote = remoteResult.all
     .filter((b) => b.startsWith("origin/") && !b.includes("->"))
@@ -724,16 +673,12 @@ export async function getCurrentBranch(repoPath: string): Promise<string | null>
   try {
     const branch = await git.revparse(["--abbrev-ref", "HEAD"])
     const trimmed = branch.trim()
-    // "HEAD" means detached HEAD state
     return trimmed === "HEAD" ? null : trimmed
   } catch {
     return null
   }
 }
 
-/**
- * Result of pre-checkout safety checks
- */
 export interface CheckoutSafetyResult {
   safe: boolean
   error?: string
@@ -775,7 +720,6 @@ export async function checkBranchCheckoutSafety(repoPath: string): Promise<Check
       }
     }
 
-    // Block on untracked files as they could be overwritten by checkout
     if (hasUntrackedFiles) {
       return {
         safe: false,
@@ -786,12 +730,9 @@ export async function checkBranchCheckoutSafety(repoPath: string): Promise<Check
       }
     }
 
-    // Fetch and prune stale remote refs (best-effort, ignore errors if offline)
     try {
       await git.fetch(["--prune"])
-    } catch {
-      // Ignore fetch errors
-    }
+    } catch {}
 
     return {
       safe: true,
@@ -815,23 +756,19 @@ export async function checkBranchCheckoutSafety(repoPath: string): Promise<Check
 export async function checkoutBranch(repoPath: string, branch: string): Promise<void> {
   const git = simpleGit(repoPath)
 
-  // Check if branch exists locally
   const localBranches = await git.branchLocal()
   if (localBranches.all.includes(branch)) {
     await git.checkout(branch)
     return
   }
 
-  // Branch doesn't exist locally - check if it exists on remote and create tracking branch
   const remoteBranches = await git.branch(["-r"])
   const remoteBranchName = `origin/${branch}`
   if (remoteBranches.all.includes(remoteBranchName)) {
-    // Create local branch tracking the remote
     await git.checkout(["-b", branch, "--track", remoteBranchName])
     return
   }
 
-  // Branch doesn't exist anywhere - let git checkout fail with its normal error
   await git.checkout(branch)
 }
 
@@ -852,8 +789,6 @@ export async function checkoutBranch(repoPath: string, branch: string): Promise<
 export async function refExistsLocally(repoPath: string, ref: string): Promise<boolean> {
   const git = simpleGit(repoPath)
   try {
-    // Use --verify --quiet to check if ref exists without output
-    // Append ^{commit} to ensure it resolves to a commit-ish
     await git.raw(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])
     return true
   } catch {
@@ -876,22 +811,18 @@ export function sanitizeGitError(message: string): string {
 }
 
 export async function safeCheckoutBranch(repoPath: string, branch: string): Promise<void> {
-  // Check if we're already on the target branch - no checkout needed
   const currentBranch = await getCurrentBranch(repoPath)
   if (currentBranch === branch) {
     return
   }
 
-  // Run safety checks before switching branches
   const safety = await checkBranchCheckoutSafety(repoPath)
   if (!safety.safe) {
     throw new Error(safety.error)
   }
 
-  // Proceed with checkout
   await checkoutBranch(repoPath, branch)
 
-  // Verify we landed on the correct branch
   const verifyBranch = await getCurrentBranch(repoPath)
   if (verifyBranch !== branch) {
     throw new Error(
@@ -899,8 +830,6 @@ export async function safeCheckoutBranch(repoPath: string, branch: string): Prom
     )
   }
 }
-
-// ============ Utility functions for chats.ts compatibility ============
 
 export interface WorktreeResult {
   success: boolean
@@ -939,7 +868,6 @@ export async function createWorktreeForChat(
       return { success: true, worktreePath: projectPath }
     }
 
-    // Use provided base branch or auto-detect
     const baseBranch = selectedBaseBranch || (await getDefaultBranch(projectPath))
 
     const branch = generateBranchName()
@@ -957,15 +885,10 @@ export async function createWorktreeForChat(
     const folderName = resolveWorktreeFolderName(parentDirectory, options?.worktreeName)
     const worktreePath = join(parentDirectory, folderName)
 
-    // Determine startPoint based on branch type
-    // For local branches, use the local ref directly
-    // For remote branches or when type is not specified, use origin/{branch}
     const startPoint = branchType === "local" ? baseBranch : `origin/${baseBranch}`
 
     const creation = await createWorktree(projectPath, branch, worktreePath, startPoint)
 
-    // Run worktree setup commands in BACKGROUND (don't block chat creation)
-    // This allows the user to start chatting immediately while deps install
     executeWorktreeSetup(worktreePath, projectPath)
       .then((setupResult) => {
         options?.onSetupComplete?.(setupResult)
@@ -1000,7 +923,6 @@ export async function createWorktreeForChat(
   }
 }
 
-/** Shared review collection: bounded streams and no partial-success result. */
 async function getBoundedUncommittedDiff(
   worktreePath: string,
   signal?: AbortSignal,
@@ -1074,7 +996,6 @@ async function getBoundedUncommittedDiff(
       file.endsWith("yarn.lock")
     )
       continue
-    // Git recognizes /dev/null on Windows too; node:os.devNull is a Win32 device path.
     parts.push(await run([...diffArgs, "--no-index", "--", "/dev/null", file], true))
   }
   const diff = parts.filter(Boolean).join("\n")
@@ -1083,7 +1004,6 @@ async function getBoundedUncommittedDiff(
   return diff
 }
 
-/** Get uncommitted review changes, or compare a clean worktree to its base branch. */
 export async function getWorktreeDiff(
   worktreePath: string,
   baseBranch?: string,
@@ -1096,7 +1016,6 @@ export async function getWorktreeDiff(
     const git = simpleGit(worktreePath)
     const status = await git.status()
 
-    // Has uncommitted changes - diff against HEAD
     if (!status.isClean()) {
       const exclusionArgs = [
         ":!*.lock",
@@ -1117,9 +1036,6 @@ export async function getWorktreeDiff(
         return true
       })
 
-      // git diff --no-index only accepts 2 paths, so we need to diff each file separately
-      // Also, git diff --no-index returns exit code 1 when files differ, which simple-git treats as error
-      // So we use raw() to get the output regardless of exit code
       const untrackedDiffs: string[] = []
       for (const file of untrackedFiles) {
         try {
@@ -1135,11 +1051,8 @@ export async function getWorktreeDiff(
             untrackedDiffs.push(fileDiff)
           }
         } catch (error: unknown) {
-          // git diff --no-index returns exit code 1 when files differ
-          // simple-git throws but includes the diff output in the error
           const gitError = error as { message?: string }
           if (gitError.message && gitError.message.includes("diff --git")) {
-            // Extract the diff from the error message
             const diffStart = gitError.message.indexOf("diff --git")
             if (diffStart !== -1) {
               untrackedDiffs.push(gitError.message.substring(diffStart))
@@ -1154,10 +1067,8 @@ export async function getWorktreeDiff(
       return { success: true, diff: combinedDiff }
     }
 
-    // All committed - diff against base branch
     const targetBranch = baseBranch || (await getDefaultBranch(worktreePath))
 
-    // Use origin if available, fallback to local branch
     const baseRef = (await refExistsLocally(worktreePath, `origin/${targetBranch}`))
       ? `origin/${targetBranch}`
       : targetBranch
@@ -1185,9 +1096,6 @@ export async function getWorktreeDiff(
   }
 }
 
-/**
- * Commit all changes in a worktree
- */
 export async function commitWorktreeChanges(
   worktreePath: string,
   message: string,
@@ -1215,9 +1123,6 @@ export async function commitWorktreeChanges(
   }
 }
 
-/**
- * Merge worktree branch into base branch
- */
 export async function mergeWorktreeToMain(
   projectPath: string,
   worktreeBranch: string,
@@ -1245,9 +1150,6 @@ export async function mergeWorktreeToMain(
   }
 }
 
-/**
- * Push worktree branch to remote
- */
 export async function pushWorktreeBranch(
   worktreePath: string,
   branch: string,
@@ -1271,9 +1173,6 @@ export async function pushWorktreeBranch(
   }
 }
 
-/**
- * Get current git status summary
- */
 export async function getGitStatus(worktreePath: string): Promise<{
   hasUncommittedChanges: boolean
   hasUnpushedCommits: boolean

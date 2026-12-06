@@ -141,7 +141,6 @@ const unknownCurrent = () => ({
   recordedAt: null,
 })
 
-/** Metadata-only comparison: no vault creation, filesystem reads, graph rebuild, or provider receipt claim. */
 export function getRunContextHealth(
   db: Database.Database,
   raw: z.input<typeof runContextHealthInputSchema>,
@@ -184,7 +183,6 @@ export function getRunContextHealth(
   } catch {
     return result
   }
-  // Only the explicit fixed-default empty manifest may omit launch scope.
   const emptyDefault =
     parsed.status === "empty" &&
     parsed.selectionSource === "fixed-default" &&
@@ -277,8 +275,6 @@ export function getRunContextHealth(
     }
   })
   const graphSources = parsed.graphContext?.entries ?? []
-  // Graph timestamps use epoch seconds, just like section metadata. Only the
-  // current committed generation is evidence; a missing index is not a missing node.
   const generation = graphSources.length
     ? db
         .prepare(

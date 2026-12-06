@@ -16,7 +16,6 @@ const storedGrant = z.object({
 
 export function externalGrantDirectory(databasePath: string): string {
   const db = realpathSync.native(databasePath)
-  // Keep a hard-linked database from being paired with a different directory's grants.
   const info = statSync(db)
   if (!info.isFile() || info.nlink !== 1)
     throw new Error("External MCP requires a regular profile database.")
@@ -46,9 +45,7 @@ function loadGrant(databasePath: string, grantId: string) {
       JSON.parse(readFileSync(externalGrantPath(databasePath, grantId), "utf8")),
     )
     if (grant.databasePath === realpathSync.native(databasePath)) return grant
-  } catch {
-    // Missing, revoked and malformed grants all fail closed.
-  }
+  } catch {}
   throw new Error("External MCP grant is missing, revoked, or belongs to another profile.")
 }
 

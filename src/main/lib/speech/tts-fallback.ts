@@ -4,10 +4,6 @@ export type TtsFallbackOptions = {
   shouldContinue?: () => boolean
 }
 
-/**
- * Use the system voice when the selected engine cannot synthesize. This covers
- * Kokoro's first model download as well as an installed runtime failing later.
- */
 export async function speakWithTtsFallback(
   adapter: TtsAdapter,
   nativeAdapter: TtsAdapter,
@@ -26,9 +22,6 @@ export async function speakWithTtsFallback(
     assertSpeechActive(options)
     if (!availability.available) throw error
 
-    // Voice identifiers are adapter-specific. A Kokoro voice such as
-    // `af_heart` is not a valid macOS/Windows native voice and must never be
-    // forwarded into the fallback adapter.
     const result = await nativeAdapter.speak({ ...input, voiceId: null })
     assertSpeechActive(options)
     return result

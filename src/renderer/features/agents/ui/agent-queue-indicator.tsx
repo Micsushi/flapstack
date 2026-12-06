@@ -9,10 +9,8 @@ import type { AgentQueueItem } from "../lib/queue-utils"
 import { RenderFileMentions } from "../mentions/render-file-mentions"
 import { getWindowId } from "../../../contexts/WindowContext"
 
-// Window-scoped key so each window has its own queue expanded state
 const getQueueExpandedKey = () => `${getWindowId()}:agent-queue-expanded`
 
-// Queue item row component
 const QueueItemRow = memo(function QueueItemRow({
   item,
   onRemove,
@@ -63,7 +61,6 @@ const QueueItemRow = memo(function QueueItemRow({
     [item.id, onEdit],
   )
 
-  // Build attachment summary parts by type (matching sent message bubble style)
   const attachmentParts: string[] = []
   const imageCount = item.images?.length || 0
   const fileCount = item.files?.length || 0
@@ -215,7 +212,6 @@ interface AgentQueueIndicatorProps {
   onEditItem?: (itemId: string) => void
   onReorderItem?: (itemId: string, targetItemId: string) => void
   isStreaming?: boolean
-  /** Whether there's a status card below this one - affects border radius */
   hasStatusCardBelow?: boolean
 }
 
@@ -228,11 +224,10 @@ export const AgentQueueIndicator = memo(function AgentQueueIndicator({
   isStreaming = false,
   hasStatusCardBelow = false,
 }: AgentQueueIndicatorProps) {
-  // Load expanded state from localStorage (window-scoped)
   const [isExpanded, setIsExpanded] = useState(() => {
     if (typeof window === "undefined") return true
     const saved = localStorage.getItem(getQueueExpandedKey())
-    return saved !== null ? saved === "true" : true // Default to expanded
+    return saved !== null ? saved === "true" : true
   })
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null)
   const [dragOverItemId, setDragOverItemId] = useState<string | null>(null)
@@ -247,7 +242,6 @@ export const AgentQueueIndicator = memo(function AgentQueueIndicator({
     [onReorderItem, queue],
   )
 
-  // Save expanded state to localStorage (window-scoped)
   useEffect(() => {
     localStorage.setItem(getQueueExpandedKey(), String(isExpanded))
   }, [isExpanded])
@@ -260,12 +254,9 @@ export const AgentQueueIndicator = memo(function AgentQueueIndicator({
     <div
       className={cn(
         "border border-border bg-muted/30 overflow-hidden flex flex-col rounded-t-xl",
-        // If status card below - no bottom border/radius, no padding
-        // If no status card - need pb-6 for input overlap
         hasStatusCardBelow ? "border-b-0" : "border-b-0 pb-6",
       )}
     >
-      {/* Header - at top */}
       <div
         role="button"
         tabIndex={0}
@@ -291,7 +282,6 @@ export const AgentQueueIndicator = memo(function AgentQueueIndicator({
         </div>
       </div>
 
-      {/* Expanded content - queue items */}
       <AnimatePresence initial={false}>
         {isExpanded && (
           <motion.div

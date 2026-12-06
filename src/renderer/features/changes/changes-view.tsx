@@ -20,6 +20,7 @@ import { toast } from "sonner"
 import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo, memo } from "react"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { trpc } from "../../lib/trpc"
+import { writeClipboardText } from "../../lib/clipboard"
 import { preferredEditorAtom } from "../../lib/atoms"
 import { APP_META } from "../../../shared/external-apps"
 import {
@@ -44,7 +45,14 @@ import { viewedFilesAtomFamily, type ViewedFileState } from "../agents/atoms"
 import { Kbd } from "../../components/ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip"
 
-// Memoized file item component with context menu to prevent re-renders
+function copyPaths(text: string, count?: number) {
+  writeClipboardText(text)
+    .then(() => {
+      if (count !== undefined) toast.success(`Copied ${count} paths`)
+    })
+    .catch(() => toast.error("Could not copy file paths"))
+}
+
 const ChangesFileItemWithContext = memo(function ChangesFileItemWithContext({
   file,
   readOnly,
@@ -105,7 +113,6 @@ const ChangesFileItemWithContext = memo(function ChangesFileItemWithContext({
   const fileName = file.path.split("/").pop() || file.path
   const dirPath = file.path.includes("/") ? file.path.substring(0, file.path.lastIndexOf("/")) : ""
   const isUntracked = file.status === "untracked" || file.status === "added"
-  // Show multi-discard when multiple files are highlighted (shift+click selected)
   const showMultiDiscard = highlightedCount > 1 && isHighlighted
 
   return (
@@ -171,7 +178,6 @@ const ChangesFileItemWithContext = memo(function ChangesFileItemWithContext({
       <ContextMenuContent className="w-64">
         {showMultiDiscard ? (
           <>
-            {/* Multi-select context menu */}
             <ContextMenuItem
               onClick={onDiscardSelected}
               disabled={readOnly}
@@ -194,7 +200,6 @@ const ChangesFileItemWithContext = memo(function ChangesFileItemWithContext({
           </>
         ) : (
           <>
-            {/* Single file context menu */}
             <ContextMenuItem onClick={onCopyPath}>Copy Path</ContextMenuItem>
             <ContextMenuItem onClick={onCopyRelativePath}>Copy Relative Path</ContextMenuItem>
             <ContextMenuSeparator />
@@ -227,32 +232,20 @@ const ChangesFileItemWithContext = memo(function ChangesFileItemWithContext({
 interface ChangesViewProps {
   worktreePath: string
   readOnly?: boolean
-  /** Controlled active tab (optional) */
   activeTab?: "changes" | "history"
   selectedFilePath?: string | null
   onFileSelect?: (file: ChangedFile, category: ChangeCategory, commitHash?: string) => void
   onFileOpenPinned?: (file: ChangedFile, category: ChangeCategory, commitHash?: string) => void
-  /** Callback to create a PR (sends prompt to chat) */
   onCreatePr?: () => void
-  /** Called after a successful commit to reset diff view state */
   onCommitSuccess?: () => void
-  /** Called after discarding/deleting changes to refresh diff */
   onDiscardSuccess?: () => void
-  /** Available subchats for filtering */
   subChats?: SubChatFilterItem[]
-  /** Currently selected subchat ID for filtering (passed from Review button) */
   initialSubChatFilter?: string | null
-  /** Chat ID for AI-generated commit messages */
   chatId?: string
-  /** Selected commit hash for History tab */
   selectedCommitHash?: string | null
-  /** Callback when commit is selected in History tab */
   onCommitSelect?: (commit: CommitInfo | null) => void
-  /** Callback when file is selected in commit History */
   onCommitFileSelect?: (file: HistoryChangedFile, commitHash: string) => void
-  /** Callback when active tab changes (Changes/History) */
   onActiveTabChange?: (tab: "changes" | "history") => void
-  /** Number of commits ahead of upstream (for unpushed indicator) */
   pushCount?: number
 }
 
@@ -277,7 +270,6 @@ export function ChangesView({
 }: ChangesViewProps) {
   useFileChangeListener(worktreePath)
 
-  // Viewed files state from agents diff view (for showing eye icon and toggling)
   const [viewedFiles, setViewedFiles] = useAtom(viewedFilesAtomFamily(chatId || ""))
 
   const { baseBranch } = useChangesStore()
@@ -297,7 +289,6 @@ export function ChangesView({
     {
       enabled: !!worktreePath,
       refetchOnWindowFocus: true,
-      // Use default staleTime (5000ms) - GitWatcher handles real-time invalidation
     },
   )
 
@@ -307,33 +298,25 @@ export function ChangesView({
   })
 
   const handleRefresh = () => {
-    refetch()
+    refetch({ throwOnError: true }).catch(() => toast.error("Could not refresh changes"))
     refetchPRStatus()
   }
 
-  // Handle successful commit - reset local state and notify parent
   const handleCommitSuccess = useCallback(() => {
-    // Clear commit selection without re-initializing auto-select
-    // (prevents remaining files from being re-selected after commit)
     setSelectedForCommit(new Set())
-    // Notify parent to reset diff view selection
     onCommitSuccess?.()
   }, [onCommitSuccess])
 
-  // External actions
   const openInFinderMutation = trpc.external.openInFinder.useMutation()
   const openInEditorMutation = trpc.external.openFileInEditor.useMutation()
   const openInAppMutation = trpc.external.openInApp.useMutation()
 
-  // Preferred editor
   const preferredEditor = useAtomValue(preferredEditorAtom)
   const editorMeta = APP_META[preferredEditor]
 
-  // File viewer (file preview sidebar)
   const fileViewerAtom = useMemo(() => fileViewerOpenAtomFamily(chatId || ""), [chatId])
   const setFileViewerPath = useSetAtom(fileViewerAtom)
 
-  // Diff sidebar state (to close dialog/fullscreen when opening file preview)
   const diffDisplayMode = useAtomValue(diffViewDisplayModeAtom)
   const diffSidebarAtom = useMemo(() => diffSidebarOpenAtomFamily(chatId || ""), [chatId])
   const setDiffSidebarOpen = useSetAtom(diffSidebarAtom)
@@ -361,9 +344,7 @@ export function ChangesView({
     }
   }, [actionScope])
 
-  // Discard confirmation dialog state - single file
   const [discardFile, setDiscardFile] = useState<ChangedFile | null>(null)
-  // Discard confirmation dialog state - multiple files
   const [discardFiles, setDiscardFiles] = useState<ChangedFile[] | null>(null)
   const discardCancelRef = useRef<HTMLButtonElement>(null)
   const discardConfirmRef = useRef<HTMLButtonElement>(null)
@@ -395,11 +376,9 @@ export function ChangesView({
 
   const handleActiveTabChange = useCallback(
     (newTab: "changes" | "history") => {
-      // Update internal state only in uncontrolled mode
       if (controlledActiveTab === undefined) {
         setInternalActiveTab(newTab)
       }
-      // Always notify parent and reset selected commit when leaving History
       onActiveTabChange?.(newTab)
       if (newTab === "changes" && onCommitSelect) {
         onCommitSelect(null)
@@ -408,25 +387,17 @@ export function ChangesView({
     [controlledActiveTab, onActiveTabChange, onCommitSelect],
   )
 
-  // Update subchat filter when initialSubChatFilter changes (e.g., from Review button)
   useEffect(() => {
     setSubChatFilter(initialSubChatFilter)
   }, [initialSubChatFilter])
 
-  // Local selection state - tracks which files are selected for commit (checkboxes)
   const [selectedForCommit, setSelectedForCommit] = useState<Set<string>>(new Set())
   const [hasInitializedSelection, setHasInitializedSelection] = useState(false)
 
-  // Highlighted files state - for multi-select operations like discard (Shift+Click)
-  // This is separate from selectedForCommit (checkboxes)
-  // Anchor for Shift+Click is the currently selected file (selectedFile) - the one showing in diff view
   const [highlightedFiles, setHighlightedFiles] = useState<Set<string>>(new Set())
 
-  // Reset filters when worktreePath changes, but preserve initialSubChatFilter
   useEffect(() => {
     setFileFilter("")
-    // Don't reset subChatFilter to null - use initialSubChatFilter instead
-    // This preserves the filter when component remounts (e.g., when diff sidebar opens)
     setSubChatFilter(initialSubChatFilter)
     setHasInitializedSelection(false)
     setSelectedForCommit(new Set())
@@ -434,34 +405,28 @@ export function ChangesView({
     prevAllPathsRef.current = new Set()
   }, [worktreePath, initialSubChatFilter])
 
-  // Combine all files into a flat list
   const allFiles = useMemo(() => {
     if (!status) return []
 
     const files: Array<{ file: ChangedFile; category: ChangeCategory }> = []
 
-    // Staged files
     for (const file of status.staged) {
       files.push({ file, category: "staged" })
     }
 
-    // Unstaged files
     for (const file of status.unstaged) {
       files.push({ file, category: "unstaged" })
     }
 
-    // Untracked files
     for (const file of status.untracked) {
       files.push({ file, category: "unstaged" })
     }
 
-    // Sort by full path alphabetically
     files.sort((a, b) => a.file.path.localeCompare(b.file.path))
 
     return files
   }, [status])
 
-  // Initialize selection, then auto-select newly added paths on subsequent updates
   useEffect(() => {
     const allPaths = new Set(allFiles.map((f) => f.file.path))
 
@@ -493,18 +458,15 @@ export function ChangesView({
     prevAllPathsRef.current = allPaths
   }, [allFiles, hasInitializedSelection])
 
-  // Get file paths for selected subchat filter
   const subChatFilterPaths = useMemo(() => {
     if (!subChatFilter) return null
     const subChat = subChats.find((sc) => sc.id === subChatFilter)
     return subChat?.filePaths || null
   }, [subChatFilter, subChats])
 
-  // Apply filters (text filter + subchat filter)
   const filteredFiles = useMemo(() => {
     let result = allFiles
 
-    // Apply subchat filter first
     if (subChatFilterPaths) {
       result = result.filter(({ file }) =>
         subChatFilterPaths.some(
@@ -516,7 +478,6 @@ export function ChangesView({
       )
     }
 
-    // Then apply text filter
     if (fileFilter.trim()) {
       result = result.filter(({ file }) =>
         file.path.toLowerCase().includes(fileFilter.toLowerCase()),
@@ -528,20 +489,16 @@ export function ChangesView({
 
   const filteredCount = filteredFiles.length
   const totalCount = allFiles.length
-  // Counts for commit selection (checkboxes)
   const selectedCount = filteredFiles.filter((f) => selectedForCommit.has(f.file.path)).length
   const allSelected = filteredCount > 0 && selectedCount === filteredCount
   const someSelected = selectedCount > 0 && selectedCount < filteredCount
-  // Count for highlighted files (shift+click selection for discard)
   const highlightedCount = highlightedFiles.size
 
-  // Handle file click - selects file for diff view and clears highlighting
   const handleFileSelect = useCallback(
     (file: ChangedFile, category: ChangeCategory) => {
       if (!worktreePath) return
       selectFile(worktreePath, file, category, null)
       onFileSelectProp?.(file, category)
-      // Clear multi-select highlighting on regular click
       setHighlightedFiles(new Set())
     },
     [worktreePath, selectFile, onFileSelectProp],
@@ -553,7 +510,6 @@ export function ChangesView({
     onFileOpenPinned?.(file, category)
   }
 
-  // Toggle individual file for commit (checkbox) - doesn't affect highlighting
   const handleCheckboxChange = useCallback((filePath: string) => {
     setSelectedForCommit((prev) => {
       const next = new Set(prev)
@@ -566,17 +522,13 @@ export function ChangesView({
     })
   }, [])
 
-  // Shift+Click range selection handler for highlighting (multi-select for discard)
-  // Uses the currently selected file (the one showing in diff view) as anchor
   const handleShiftClick = useCallback(
     (clickedIndex: number) => {
-      // Find anchor index from currently selected file (the one showing diff)
       const anchorIndex = selectedFile
         ? filteredFiles.findIndex((f) => f.file.path === selectedFile.path)
         : -1
 
       if (anchorIndex === -1) {
-        // No anchor - just highlight this one file
         const file = filteredFiles[clickedIndex]
         if (file) {
           setHighlightedFiles(new Set([file.file.path]))
@@ -584,7 +536,6 @@ export function ChangesView({
         return
       }
 
-      // Highlight range from anchor to clicked (inclusive)
       const startIndex = Math.min(anchorIndex, clickedIndex)
       const endIndex = Math.max(anchorIndex, clickedIndex)
 
@@ -600,12 +551,10 @@ export function ChangesView({
     [filteredFiles, selectedFile],
   )
 
-  // Get highlighted file paths as array (for context menu actions)
   const highlightedPaths = useMemo(() => {
     return filteredFiles.filter((f) => highlightedFiles.has(f.file.path)).map((f) => f.file.path)
   }, [filteredFiles, highlightedFiles])
 
-  // Include highlighted files in commit (check their checkboxes)
   const handleIncludeSelected = useCallback(() => {
     setSelectedForCommit((prev) => {
       const next = new Set(prev)
@@ -616,7 +565,6 @@ export function ChangesView({
     })
   }, [highlightedFiles])
 
-  // Exclude highlighted files from commit (uncheck their checkboxes)
   const handleExcludeSelected = useCallback(() => {
     setSelectedForCommit((prev) => {
       const next = new Set(prev)
@@ -627,26 +575,20 @@ export function ChangesView({
     })
   }, [highlightedFiles])
 
-  // Copy paths of highlighted files
   const handleCopySelectedPaths = useCallback(
     (worktreePath: string) => {
       const paths = highlightedPaths.map((p) => `${worktreePath}/${p}`)
-      navigator.clipboard.writeText(paths.join("\n"))
-      toast.success(`Copied ${paths.length} paths`)
+      copyPaths(paths.join("\n"), paths.length)
     },
     [highlightedPaths],
   )
 
-  // Copy relative paths of highlighted files
   const handleCopySelectedRelativePaths = useCallback(() => {
-    navigator.clipboard.writeText(highlightedPaths.join("\n"))
-    toast.success(`Copied ${highlightedPaths.length} paths`)
+    copyPaths(highlightedPaths.join("\n"), highlightedPaths.length)
   }, [highlightedPaths])
 
-  // Toggle all files selection
   const handleSelectAllChange = useCallback(() => {
     if (allSelected) {
-      // Deselect all filtered files
       setSelectedForCommit((prev) => {
         const next = new Set(prev)
         for (const { file } of filteredFiles) {
@@ -655,7 +597,6 @@ export function ChangesView({
         return next
       })
     } else {
-      // Select all filtered files
       setSelectedForCommit((prev) => {
         const next = new Set(prev)
         for (const { file } of filteredFiles) {
@@ -666,7 +607,6 @@ export function ChangesView({
     }
   }, [allSelected, filteredFiles])
 
-  // Keyboard navigation handler for arrow up/down
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
 
@@ -698,25 +638,16 @@ export function ChangesView({
     }
   }
 
-  // Get selected file paths for commit - only from filtered files (visible in current view)
-  // This ensures that when filtering by subchat, only the visible selected files are committed
   const selectedFilePaths = useMemo(() => {
     return filteredFiles.filter((f) => selectedForCommit.has(f.file.path)).map((f) => f.file.path)
   }, [filteredFiles, selectedForCommit])
 
-  // Check if a file is marked as viewed in the diff view
-  // Key format matches agent-diff-view.tsx: `${oldPath}->${newPath}`
-  // Must be defined before early returns to maintain hooks order
   const isFileMarkedAsViewed = useCallback(
     (filePath: string): boolean => {
-      // For new files: /dev/null->{path}
-      // For modified files: {path}->{path}
-      // For deleted files: {path}->/dev/null
-      // We check all possible key formats
       const possibleKeys = [
-        `${filePath}->${filePath}`, // Modified
-        `/dev/null->${filePath}`, // New file
-        `${filePath}->/dev/null`, // Deleted file
+        `${filePath}->${filePath}`,
+        `/dev/null->${filePath}`,
+        `${filePath}->/dev/null`,
       ]
 
       for (const key of possibleKeys) {
@@ -730,14 +661,12 @@ export function ChangesView({
     [viewedFiles],
   )
 
-  // Toggle viewed state for a file in the list
   const toggleFileViewed = useCallback(
     (filePath: string) => {
-      // Try to find existing key
       const possibleKeys = [
-        `${filePath}->${filePath}`, // Modified
-        `/dev/null->${filePath}`, // New file
-        `${filePath}->/dev/null`, // Deleted file
+        `${filePath}->${filePath}`,
+        `/dev/null->${filePath}`,
+        `${filePath}->/dev/null`,
       ]
 
       let existingKey: string | null = null
@@ -748,7 +677,6 @@ export function ChangesView({
         }
       }
 
-      // Use existing key or default to modified format
       const fileKey = existingKey || `${filePath}->${filePath}`
       const currentState = viewedFiles[fileKey]
       const isCurrentlyViewed = currentState?.viewed || false
@@ -764,7 +692,6 @@ export function ChangesView({
     [viewedFiles, setViewedFiles],
   )
 
-  // Handler for discarding highlighted files (multi-file discard via Shift+Click)
   const handleDiscardSelected = useCallback(() => {
     if (readOnly) return
     const filesToDiscard = filteredFiles
@@ -826,8 +753,10 @@ export function ChangesView({
       if (failures.length) toast.error(`Could not discard changes in ${worktreePath}`)
       return
     }
-    // A failed batch can have made partial progress; refresh without forgetting failed selections.
-    void refetch()
+    refetch({ throwOnError: true }).catch(() => {
+      if (currentScope.current === actionScope)
+        toast.error("Could not refresh changes after discard")
+    })
     const completed = new Set(
       groups.flatMap((group, index) =>
         results[index]?.status === "fulfilled" ? group.map((file) => file.path) : [],
@@ -835,7 +764,13 @@ export function ChangesView({
     )
     setSelectedForCommit((prev) => new Set([...prev].filter((path) => !completed.has(path))))
     setHighlightedFiles((prev) => new Set([...prev].filter((path) => !completed.has(path))))
-    if (completed.size > 0) onDiscardSuccess?.()
+    if (completed.size > 0) {
+      try {
+        onDiscardSuccess?.()
+      } catch {
+        toast.error("Changes were discarded, but the diff could not refresh")
+      }
+    }
     if (failures.length) {
       const message = failures
         .map((result) =>
@@ -856,11 +791,20 @@ export function ChangesView({
     setDiscardBusy(false)
   }
 
+  const confirmDiscard = (files: ChangedFile[], multiple: boolean) => {
+    discard(files, multiple).catch(() => {
+      if (currentScope.current !== actionScope) return
+      setDiscardError("Could not update changes. Review the remaining files before retrying.")
+      discardPending.current = false
+      setDiscardBusy(false)
+    })
+  }
+
   const handleConfirmDiscard = () => {
-    if (discardFile) void discard([discardFile], false)
+    if (discardFile) confirmDiscard([discardFile], false)
   }
   const handleConfirmMultiDiscard = () => {
-    if (discardFiles?.length) void discard(discardFiles, true)
+    if (discardFiles?.length) confirmDiscard(discardFiles, true)
   }
 
   const restoreDiscardFocus = (event: Event) => {
@@ -869,14 +813,13 @@ export function ChangesView({
       fileListRef.current?.focus()
   }
 
-  // Context menu handlers
   const handleCopyPath = (filePath: string) => {
     const absolutePath = `${worktreePath}/${filePath}`
-    navigator.clipboard.writeText(absolutePath)
+    copyPaths(absolutePath)
   }
 
   const handleCopyRelativePath = (filePath: string) => {
-    navigator.clipboard.writeText(filePath)
+    copyPaths(filePath)
   }
 
   const handleRevealInFinder = (filePath: string) => {
@@ -918,7 +861,6 @@ export function ChangesView({
           }}
           className="flex flex-col h-full"
         >
-          {/* Tab triggers */}
           <TabsList className="h-8 px-2 bg-transparent border-b border-border/50 rounded-none justify-start gap-1 shrink-0">
             <TabsTrigger
               value="changes"
@@ -934,12 +876,10 @@ export function ChangesView({
             </TabsTrigger>
           </TabsList>
 
-          {/* Changes tab content */}
           <TabsContent
             value="changes"
             className="flex-1 flex flex-col m-0 overflow-hidden data-[state=inactive]:hidden"
           >
-            {/* Filter */}
             <ChangesFileFilter
               value={fileFilter}
               onChange={setFileFilter}
@@ -948,7 +888,6 @@ export function ChangesView({
               onSubChatFilterChange={setSubChatFilter}
             />
 
-            {/* Select all header */}
             <div className="flex items-center gap-2 px-2 py-1.5 border-b border-border/50">
               <Checkbox
                 checked={someSelected ? "indeterminate" : allSelected}
@@ -962,7 +901,6 @@ export function ChangesView({
               </span>
             </div>
 
-            {/* File list */}
             {totalCount === 0 ? (
               <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm px-4 text-center">
                 No changes detected
@@ -1022,7 +960,6 @@ export function ChangesView({
               </div>
             )}
 
-            {/* Commit input */}
             <CommitInput
               worktreePath={worktreePath}
               readOnly={readOnly}
@@ -1036,7 +973,6 @@ export function ChangesView({
             />
           </TabsContent>
 
-          {/* History tab content */}
           <TabsContent
             value="history"
             className="flex-1 flex flex-col m-0 overflow-hidden data-[state=inactive]:hidden"
@@ -1053,7 +989,6 @@ export function ChangesView({
         </Tabs>
       </div>
 
-      {/* Discard confirmation dialog - single file */}
       <AlertDialog
         open={!!discardFile && discardScope.current === actionScope}
         onOpenChange={(open) => !open && !discardBusy && setDiscardFile(null)}
@@ -1103,7 +1038,6 @@ export function ChangesView({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Discard confirmation dialog - multiple files */}
       <AlertDialog
         open={!!discardFiles && discardScope.current === actionScope}
         onOpenChange={(open) => !open && !discardBusy && setDiscardFiles(null)}

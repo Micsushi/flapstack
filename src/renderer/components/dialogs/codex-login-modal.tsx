@@ -2,7 +2,8 @@
 
 import { useAtom, useSetAtom } from "jotai"
 import { X } from "lucide-react"
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { pendingAuthRetryMessageAtom } from "../../features/agents/atoms"
 import { CodexLoginContent } from "../../features/agents/components/codex-login-content"
 import { useCodexLoginFlow } from "../../features/agents/hooks/use-codex-login-flow"
@@ -31,7 +32,9 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
   const [pendingAuthRetry, setPendingAuthRetry] = useAtom(pendingAuthRetryMessageAtom)
   const didInitForOpenRef = useRef(false)
   const didStartForOpenRef = useRef(false)
-  const shouldAutoOpenUrlRef = useRef(false)
+  const dialogScopeRef = useRef<{ attempt: object | null; autoOpen: boolean } | null>(null)
+  const [readyToOpenAttempt, setReadyToOpenAttempt] = useState<object | null>(null)
+  const [initializedScope, setInitializedScope] = useState<object | null>(null)
   const isAuthRetryFlow = pendingAuthRetry?.provider === "codex"
   const shouldAutoStartForCurrentFlow = autoStart && !isAuthRetryFlow
 
@@ -52,6 +55,63 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
     openUrl,
   } = useCodexLoginFlow()
 
+  useLayoutEffect(() => {
+    if (!open) return
+    dialogScopeRef.current = { attempt: null, autoOpen: false }
+    return () => {
+      dialogScopeRef.current = null
+      didInitForOpenRef.current = false
+      didStartForOpenRef.current = false
+    }
+  }, [open])
+
+  const startSignIn = useCallback(
+    (autoOpen = false) => {
+      const scope = dialogScopeRef.current
+      if (!scope) return
+      const attempt = {}
+      scope.attempt = attempt
+      scope.autoOpen = autoOpen
+      start()
+        .then(() => {
+          if (dialogScopeRef.current === scope && scope.attempt === attempt && scope.autoOpen) {
+            setReadyToOpenAttempt(attempt)
+          }
+        })
+        .catch(() => {
+          if (dialogScopeRef.current === scope && scope.attempt === attempt) {
+            scope.autoOpen = false
+            toast.error("Could not start Codex sign-in")
+          }
+        })
+    },
+    [start],
+  )
+
+  const handleSaveApiKey = () => {
+    const scope = dialogScopeRef.current
+    if (!scope) return
+    const attempt = {}
+    scope.attempt = attempt
+    scope.autoOpen = false
+    saveApiKey().catch(() => {
+      if (dialogScopeRef.current === scope && scope.attempt === attempt) {
+        toast.error("Could not save the Codex API key")
+      }
+    })
+  }
+
+  const handleOpenUrl = useCallback(() => {
+    const scope = dialogScopeRef.current
+    if (!scope) return
+    const attempt = scope.attempt
+    openUrl().catch(() => {
+      if (dialogScopeRef.current === scope && scope.attempt === attempt) {
+        toast.error("Could not open Codex sign-in")
+      }
+    })
+  }, [openUrl])
+
   const clearPendingRetryIfNeeded = () => {
     if (
       pendingAuthRetry &&
@@ -63,16 +123,13 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
   }
 
   useEffect(() => {
-    if (!open) {
-      didInitForOpenRef.current = false
-      didStartForOpenRef.current = false
-      shouldAutoOpenUrlRef.current = false
-      return
-    }
+    const scope = dialogScopeRef.current
+    if (!open || !scope) return
 
     if (!didInitForOpenRef.current) {
       didInitForOpenRef.current = true
       reset()
+      setInitializedScope(scope)
       if (requestedMethod && requestedMethod !== method) {
         setMethod(requestedMethod)
         return
@@ -88,32 +145,35 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
     }
 
     didStartForOpenRef.current = true
-    void start()
-  }, [method, open, requestedMethod, reset, setMethod, shouldAutoStartForCurrentFlow, start])
+    startSignIn()
+  }, [method, open, requestedMethod, reset, setMethod, shouldAutoStartForCurrentFlow, startSignIn])
 
   useEffect(() => {
-    if (!open || method !== "chatgpt") {
-      shouldAutoOpenUrlRef.current = false
-      return
-    }
-
-    if (!shouldAutoOpenUrlRef.current) {
-      return
-    }
-
-    if (url) {
-      shouldAutoOpenUrlRef.current = false
-      void openUrl()
+    const scope = dialogScopeRef.current
+    if (!scope?.autoOpen || method !== "chatgpt" || scope.attempt !== readyToOpenAttempt) {
       return
     }
 
     if (state === "error" || state === "cancelled" || state === "success") {
-      shouldAutoOpenUrlRef.current = false
+      scope.autoOpen = false
+      return
     }
-  }, [method, open, openUrl, state, url])
+
+    if (url) {
+      scope.autoOpen = false
+      handleOpenUrl()
+    }
+  }, [handleOpenUrl, method, readyToOpenAttempt, state, url])
 
   useEffect(() => {
-    if (!open || state !== "success") return
+    if (
+      !open ||
+      state !== "success" ||
+      !initializedScope ||
+      dialogScopeRef.current !== initializedScope
+    ) {
+      return
+    }
 
     setCodexOnboardingCompleted(true)
     setCodexOnboardingAuthMethod(method)
@@ -122,9 +182,11 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
       setPendingAuthRetry({ ...pendingAuthRetry, readyToRetry: true })
     }
 
+    dialogScopeRef.current = null
     setRequestedMethod(null)
     setOpen(false)
   }, [
+    initializedScope,
     method,
     open,
     pendingAuthRetry,
@@ -138,26 +200,37 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
 
   const handleConnect = () => {
     if (method === "api_key") {
-      void saveApiKey()
+      handleSaveApiKey()
       return
     }
 
-    shouldAutoOpenUrlRef.current = true
-    void start()
+    startSignIn(true)
   }
 
-  const handleMethodChange = async (nextMethod: typeof method) => {
-    if (nextMethod === method) return
-    await cancel()
-    didStartForOpenRef.current = false
-    shouldAutoOpenUrlRef.current = false
-    reset()
-    setMethod(nextMethod)
+  const handleMethodChange = (nextMethod: typeof method) => {
+    const scope = dialogScopeRef.current
+    if (!scope || nextMethod === method) return
+    const attempt = {}
+    scope.attempt = attempt
+    scope.autoOpen = false
+    cancel()
+      .then(() => {
+        if (dialogScopeRef.current !== scope || scope.attempt !== attempt) return
+        didStartForOpenRef.current = false
+        reset()
+        setMethod(nextMethod)
+      })
+      .catch(() => {
+        if (dialogScopeRef.current === scope && scope.attempt === attempt) {
+          toast.error("Could not change the Codex sign-in method")
+        }
+      })
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
-      void cancel()
+      dialogScopeRef.current = null
+      cancel().catch(() => console.warn("Could not cancel Codex sign-in"))
       clearPendingRetryIfNeeded()
       setRequestedMethod(null)
     }
@@ -165,6 +238,7 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
   }
 
   const handleOpenModelsSettings = () => {
+    dialogScopeRef.current = null
     clearPendingRetryIfNeeded()
     setSettingsActiveTab("models" as SettingsTab)
     setSettingsOpen(true)
@@ -189,29 +263,23 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
           showConnectButton={!shouldAutoStartForCurrentFlow}
           isConnecting={isRunning || isOpeningUrl}
           onConnect={handleConnect}
-          onOpenUrl={() => {
-            void openUrl()
-          }}
+          onOpenUrl={handleOpenUrl}
           onRetry={() => {
             if (method === "api_key") {
-              void saveApiKey()
+              handleSaveApiKey()
               return
             }
 
             if (shouldAutoStartForCurrentFlow) {
-              void start()
+              startSignIn()
               return
             }
 
             handleConnect()
           }}
-          onMethodChange={(nextMethod) => {
-            void handleMethodChange(nextMethod)
-          }}
+          onMethodChange={handleMethodChange}
           onApiKeyChange={setApiKeyInput}
-          onSubmitApiKey={() => {
-            void saveApiKey()
-          }}
+          onSubmitApiKey={handleSaveApiKey}
         />
 
         {isAuthRetryFlow && (

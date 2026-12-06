@@ -18,25 +18,18 @@ type ClaimOptions = {
   returnWindowId?: number | null
 }
 
-/**
- * Manages multiple application windows
- */
 export class WindowManager {
   private windows: Map<number, BrowserWindow> = new Map()
   private focusedWindowId: number | null = null
-  private mainWindowId: number | null = null // Track the "main" window
-  private windowIdMap: Map<number, string> = new Map() // Map Electron window.id to stable ID
+  private mainWindowId: number | null = null
+  private windowIdMap: Map<number, string> = new Map()
   private rendererAvailable: Map<number, boolean> = new Map()
-  private nextSecondaryId = 2 // Counter for secondary windows
-  private chatOwnership: Map<string, number> = new Map() // chatId -> electronWindowId
+  private nextSecondaryId = 2
+  private chatOwnership: Map<string, number> = new Map()
   private directChatOwnership: Map<string, number> = new Map()
   private workspacePaneOwnership: Map<string, WorkspacePaneOwner> = new Map()
   private ownershipRevision = 0
 
-  /**
-   * Register a window with the manager and assign a stable ID
-   * Returns the stable window ID to use for localStorage namespacing
-   */
   register(window: BrowserWindow, preferredStableId?: string): string {
     const electronId = window.id
     if (preferredStableId) {
@@ -49,7 +42,6 @@ export class WindowManager {
     this.rendererAvailable.set(electronId, true)
     if (this.mainWindowId === null) this.mainWindowId = electronId
 
-    // Assign stable ID
     let stableId: string
     if (preferredStableId) {
       stableId = preferredStableId
@@ -59,17 +51,14 @@ export class WindowManager {
         this.nextSecondaryId = Math.max(this.nextSecondaryId, Number(restoredSecondary[1]) + 1)
       }
     } else if (this.windows.size === 1) {
-      // First window ever registered becomes the "main" window
       stableId = "main"
     } else {
-      // Secondary windows get incrementing IDs
       do {
         stableId = `window-${this.nextSecondaryId++}`
       } while (this.findRegisteredByStableId(stableId))
     }
     this.windowIdMap.set(electronId, stableId)
 
-    // Track focus
     window.on("focus", () => {
       this.focusedWindowId = electronId
     })
@@ -93,11 +82,16 @@ export class WindowManager {
 
     window.webContents.on("render-process-gone", () => {
       this.rendererAvailable.set(electronId, false)
+      cleanupWindowSubscriptions(electronId)
       releaseAuthority()
     })
     window.webContents.on("destroyed", () => {
       this.rendererAvailable.set(electronId, false)
+      cleanupWindowSubscriptions(electronId)
       releaseAuthority()
+    })
+    window.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+      if (isMainFrame && !isSameDocument) cleanupWindowSubscriptions(electronId)
     })
     window.webContents.on("did-finish-load", () => {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -105,11 +99,7 @@ export class WindowManager {
       }
     })
 
-    // Clean up on close
-    // Note: Electron automatically removes all listeners when a window is destroyed,
-    // so we only need to clean up our internal tracking here
     window.on("closed", () => {
-      // Cleanup git watcher subscriptions for this window to prevent memory leaks
       cleanupWindowSubscriptions(electronId)
       releaseAuthority()
 
@@ -119,17 +109,12 @@ export class WindowManager {
       if (this.focusedWindowId === electronId) {
         this.focusedWindowId = null
       }
-      // If main window is closed, update mainWindowId for internal tracking
-      // but DON'T change the stable ID of remaining windows - they keep their localStorage namespace
       if (this.mainWindowId === electronId) {
         const remainingWindows = Array.from(this.windows.keys())
         this.mainWindowId = remainingWindows.length > 0 ? remainingWindows[0] : null
-        // Note: We intentionally keep the existing stable ID (e.g., "window-2")
-        // Changing it to "main" would orphan the window's localStorage data
       }
     })
 
-    // Set as focused if it's the only window
     if (this.windows.size === 1) {
       this.focusedWindowId = electronId
     }
@@ -137,9 +122,6 @@ export class WindowManager {
     return stableId
   }
 
-  /**
-   * Get the stable ID for a window
-   */
   getStableId(window: BrowserWindow): string {
     return this.windowIdMap.get(window.id) ?? "main"
   }
@@ -169,9 +151,6 @@ export class WindowManager {
     return "focused"
   }
 
-  /**
-   * Unregister a window
-   */
   unregister(window: BrowserWindow): void {
     const electronId = window.id
     cleanupWindowSubscriptions(electronId)
@@ -188,16 +167,10 @@ export class WindowManager {
     }
   }
 
-  /**
-   * Get a window by ID
-   */
   get(id: number): BrowserWindow | undefined {
     return this.windows.get(id)
   }
 
-  /**
-   * Get the currently focused window
-   */
   getFocused(): BrowserWindow | null {
     if (this.focusedWindowId !== null) {
       const win = this.windows.get(this.focusedWindowId)
@@ -205,7 +178,6 @@ export class WindowManager {
         return win
       }
     }
-    // Fallback to BrowserWindow.getFocusedWindow() with destroyed check
     const focusedWin = BrowserWindow.getFocusedWindow()
     const focusedIsLive = focusedWin
       ? this.windows.has(focusedWin.id)
@@ -218,18 +190,12 @@ export class WindowManager {
     return null
   }
 
-  /**
-   * Get all windows
-   */
   getAll(): BrowserWindow[] {
     return Array.from(this.windows.entries())
       .filter(([electronId]) => this.isLive(electronId))
       .map(([, window]) => window)
   }
 
-  /**
-   * Get the number of windows
-   */
   count(): number {
     return this.windows.size
   }
@@ -241,9 +207,6 @@ export class WindowManager {
       .filter((stableId): stableId is string => Boolean(stableId))
   }
 
-  /**
-   * Find window by webContents ID
-   */
   findByWebContentsId(webContentsId: number): BrowserWindow | undefined {
     for (const [electronId, window] of this.windows) {
       if (this.isLive(electronId) && window.webContents.id === webContentsId) {
@@ -253,29 +216,22 @@ export class WindowManager {
     return undefined
   }
 
-  /**
-   * Attempt to claim a chat for a window.
-   * Returns { ok: true } if claimed, or { ok: false, ownerStableId } if already owned by another window.
-   */
   claimChat(
     chatId: string,
     electronId: number,
   ): { ok: true } | { ok: false; ownerStableId: string } {
     const existingOwner = this.chatOwnership.get(chatId)
 
-    // Already owned by this same window - idempotent success
     if (existingOwner === electronId) {
       this.directChatOwnership.set(chatId, electronId)
       return { ok: true }
     }
 
-    // Owned by another window - check it still exists
     if (existingOwner !== undefined) {
       if (this.isLive(existingOwner)) {
         const ownerStableId = this.windowIdMap.get(existingOwner) ?? "unknown"
         return { ok: false, ownerStableId }
       }
-      // Owner window is gone - stale entry, clean it up
       this.chatOwnership.delete(chatId)
     }
 
@@ -289,9 +245,6 @@ export class WindowManager {
     return { ok: true }
   }
 
-  /**
-   * Release a chat owned by a specific window.
-   */
   releaseChat(chatId: string, electronId: number): void {
     if (this.chatOwnership.get(chatId) === electronId) {
       this.directChatOwnership.delete(chatId)
@@ -306,9 +259,6 @@ export class WindowManager {
     }
   }
 
-  /**
-   * Release all chats owned by a window (called on window close).
-   */
   releaseAllChats(electronId: number): void {
     for (const [chatId, owner] of this.chatOwnership.entries()) {
       if (owner === electronId) {
@@ -320,10 +270,6 @@ export class WindowManager {
     }
   }
 
-  /**
-   * Focus the window that owns a given chatId.
-   * Returns true if the window was found and focused.
-   */
   focusChatOwner(chatId: string): boolean {
     const ownerId = this.chatOwnership.get(chatId)
     if (ownerId === undefined) return false
@@ -339,9 +285,6 @@ export class WindowManager {
     return true
   }
 
-  /**
-   * Get the electron window ID that owns a chat, if any.
-   */
   getChatOwner(chatId: string): number | undefined {
     const ownerId = this.chatOwnership.get(chatId)
     if (ownerId === undefined) return undefined
@@ -706,5 +649,4 @@ export function stableWorkspaceRemainderWindowId(workspaceId: string, skipPaneId
   return `workspace-remainder-${digest}`
 }
 
-// Singleton instance
 export const windowManager = new WindowManager()

@@ -57,13 +57,6 @@ export function encryptClaudeCredential(
   return safeStorage.encryptString(token).toString("base64")
 }
 
-/**
- * Read an existing credential and upgrade the old base64-plaintext format.
- *
- * The migration callback must durably replace the legacy row. Its failure is
- * intentionally propagated so plaintext is never returned while it remains
- * stored in the database.
- */
 export function decryptClaudeCredential(
   encoded: string,
   safeStorage: ClaudeCredentialSafeStorage,

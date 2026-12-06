@@ -16,10 +16,6 @@ export type FlapstackNativeRollbackResult = {
   preserved: typeof FLAPSTACK_NATIVE_ROLLBACK_PRESERVES
 }
 
-/**
- * Applies only an explicitly selected Runtime default. Data ownership remains
- * with existing persistence services; this helper has no delete/rewrite seam.
- */
 export async function selectFlapstackNativeRollback(input: {
   explicitlySelected: boolean
   setPreference: (preference: AgentRuntimePreference) => Promise<void> | void

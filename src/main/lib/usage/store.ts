@@ -1,15 +1,3 @@
-// Stage 2 Track B - U4: shared SQLite usage store helpers.
-//
-// One local SQLite DB is written by the daemon and read by the app. These
-// helpers take the drizzle db instance so the same code runs in both processes
-// (the daemon opens its own connection to the same file). Dedupe keys prevent
-// double-counting across daemon/app overlap. Credentials must never reach the
-// raw payload column.
-//
-// Locking: the DB is opened WAL + `foreign_keys=ON` + `busy_timeout` so app
-// reads and daemon writes coexist. On SQLITE_BUSY the writer retries with
-// backoff (see withWriteRetry); samples are never silently discarded.
-
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import * as schema from "../db/schema"
@@ -38,15 +26,12 @@ function costQualityRank(quality: CostQuality): number {
         : 0
 }
 
-/** Apply the pragmas both app and daemon need for safe coexistence. Call once
- * per connection right after open. */
 export function applyUsageStorePragmas(sqlite: { pragma: (source: string) => unknown }): void {
   sqlite.pragma("journal_mode = WAL")
   sqlite.pragma("foreign_keys = ON")
   sqlite.pragma(`busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`)
 }
 
-/** Retry a write on transient SQLITE_BUSY/locked errors. Never drops the write. */
 export async function withWriteRetry<T>(fn: () => T, attempts = 5): Promise<T> {
   let lastErr: unknown
   for (let i = 0; i < attempts; i++) {
@@ -63,9 +48,6 @@ export async function withWriteRetry<T>(fn: () => T, attempts = 5): Promise<T> {
   throw lastErr
 }
 
-/** Insert or refresh samples by dedupe key. Current provider buckets can change
- * during a billing window, so conflicts update the observation instead of
- * freezing the first value seen. Returns changed row count. */
 export async function insertSamples(db: UsageDb, samples: UsageSampleInput[]): Promise<number> {
   if (samples.length === 0) return 0
   let inserted = 0
@@ -159,8 +141,6 @@ export async function insertSamples(db: UsageDb, samples: UsageSampleInput[]): P
       model: sql<string | null>`COALESCE(${schema.usageSamples.model}, ${row.model})`,
       ...(row.generationId != null ? { generationId: row.generationId } : {}),
       ...(row.rawPayload != null ? { rawPayload: row.rawPayload } : {}),
-      // A retry or later estimate may add token/raw metadata, but it must never
-      // replace stronger provider-reported/exact cost data already stored.
       costQuality: sql<string>`CASE
         WHEN ${hasIncomingCost ? 0 : 1} = 1
           THEN ${schema.usageSamples.costQuality}
@@ -182,8 +162,6 @@ export async function insertSamples(db: UsageDb, samples: UsageSampleInput[]): P
           THEN ${schema.usageSamples.costUsdEstimated}
         ELSE ${row.costUsdEstimated}
       END`,
-      // Provider reconciliation identifies a stored run by generation id and
-      // does not know the run id itself. Never erase that existing link.
       runId: sql<string | null>`COALESCE(${schema.usageSamples.runId}, ${row.runId})`,
       attributionState: sql<string>`CASE
         WHEN ${schema.usageSamples.attributionState} = 'attributed'
@@ -275,9 +253,6 @@ function immutableAttributionValue<T>(column: T, incoming: string | null | undef
   END`
 }
 
-/** Roll windowed samples into the historical cycle table. Cost and token
- * observations often arrive from separate provider endpoints, so only fields
- * present on the new sample are updated. */
 async function upsertUsageCycle(db: UsageDb, sample: UsageSampleInput): Promise<void> {
   if (!sample.windowStart && !sample.windowEnd && !sample.resetAt) return
   const accountTag = sample.accountTag ?? ""
@@ -348,7 +323,6 @@ async function upsertUsageCycle(db: UsageDb, sample: UsageSampleInput): Promise<
   )
 }
 
-/** Latest captured-at timestamp for a provider - the reconcile watermark. */
 export async function getLatestSampleAt(
   db: UsageDb,
   providerId: UsageProviderId,
@@ -362,16 +336,11 @@ export async function getLatestSampleAt(
   return rows[0]?.capturedAt ?? null
 }
 
-/** Generation ids that have run metadata but still lack exact provider cost.
- * Newest first prevents an old permanently unavailable id from starving newer
- * runs. This is not an account-history query: ids only come from stored
- * Flapstack run samples. */
 export async function listPendingGenerationIds(
   db: UsageDb,
   providerId: UsageProviderId,
   limit = 100,
 ): Promise<string[]> {
-  // Schema uses SQLite timestamp seconds, not JavaScript milliseconds.
   const nowSeconds = Math.floor(Date.now() / 1_000)
   const rows = await db
     .selectDistinct({ generationId: schema.usageSamples.generationId })
@@ -463,7 +432,6 @@ export async function resetGenerationReconciliation(
   )
 }
 
-/** Recent samples for the dashboard, newest first. */
 export async function listRecentSamples(
   db: UsageDb,
   opts: {
@@ -493,8 +461,6 @@ export async function listRecentSamples(
     .limit(opts.limit ?? 200)
 }
 
-/** Recent rows per provider/account for current cards. A noisy provider cannot
- * evict every row for another provider from one global LIMIT. */
 export async function listCurrentSamples(
   db: UsageDb,
   opts: {
@@ -538,7 +504,6 @@ export async function listCurrentSamples(
     .sort((left, right) => (right.capturedAt?.getTime() ?? 0) - (left.capturedAt?.getTime() ?? 0))
 }
 
-/** Historical billing/reset cycles, newest first. */
 export async function listRecentCycles(
   db: UsageDb,
   opts: { providerId?: UsageProviderId; accountTag?: string; limit?: number } = {},
@@ -554,7 +519,6 @@ export async function listRecentCycles(
     .limit(opts.limit ?? 100)
 }
 
-/** Upsert the current status row for a provider/account. */
 export async function upsertProviderState(
   db: UsageDb,
   status: ProviderStatus,
@@ -589,8 +553,6 @@ export async function upsertProviderState(
   )
 }
 
-/** Serialize provider diagnostics without allowing malformed/circular payloads
- * or common credential fields into the shared DB. */
 function serializeRawPayload(payload: unknown, pricingVersion?: string | null): string | null {
   const normalizedVersion = pricingVersion?.trim() || null
   if (normalizedVersion && normalizedVersion.length > 256) {
@@ -633,7 +595,6 @@ export async function getProviderLastPollAt(
   return rows[0]?.lastPollAt ?? null
 }
 
-/** Record an alert event + its delivery outcome. */
 export async function recordAlertEvent(
   db: UsageDb,
   event: schema.NewUsageAlertEvent,
@@ -708,8 +669,6 @@ export async function upsertAlertArmStates(
   }
 }
 
-/** Atomically claim an armed threshold before external delivery. This closes
- * the daemon/app race and makes a crash after HTTP success at-most-once. */
 export async function claimAlertArmState(
   db: UsageDb,
   state: {
@@ -750,8 +709,6 @@ export async function claimAlertArmState(
     }),
   )
 }
-
-// ---- Daemon heartbeat/status --------------------------------------------
 
 export async function getDaemonStatus(db: UsageDb): Promise<schema.UsageDaemonStatus | null> {
   const rows = await db

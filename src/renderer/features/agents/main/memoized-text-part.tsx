@@ -14,13 +14,11 @@ interface MemoizedTextPartProps {
   isStreaming?: boolean
 }
 
-// Helper function to highlight text in DOM using TreeWalker
 function highlightTextInDom(
   container: HTMLElement,
   searchText: string,
   currentMatchIndex: number | null = null,
 ) {
-  // Remove existing highlights first
   const existingHighlights = container.querySelectorAll(".search-highlight")
   existingHighlights.forEach((el) => {
     const parent = el.parentNode
@@ -89,8 +87,6 @@ function highlightTextInDom(
   }
 }
 
-// Inner component - pure render, no hooks that cause re-renders
-// Only re-renders when props change (text, styling props)
 const MemoizedTextPartInner = memo(
   function MemoizedTextPartInner({
     text,
@@ -124,9 +120,6 @@ const MemoizedTextPartInner = memo(
   },
 )
 
-// Outer component - handles search highlighting via DOM manipulation
-// This may re-render when search changes, but the inner MemoizedTextPartInner won't
-// because its props (text, etc.) haven't changed
 export const MemoizedTextPart = memo(
   function MemoizedTextPart({
     text,
@@ -138,15 +131,11 @@ export const MemoizedTextPart = memo(
   }: MemoizedTextPartProps) {
     const containerRef = useRef<HTMLDivElement>(null)
 
-    // Search hooks - when search is closed, these return empty/null values
-    // and don't cause re-renders (SearchHighlightProvider returns static context)
     const searchQuery = useSearchQuery()
     const highlights = useSearchHighlight(messageId, partIndex, "text")
     const currentHighlight = highlights.find((h) => h.isCurrent)
     const currentMatchIndexInPart = currentHighlight?.indexInPart ?? null
 
-    // Apply DOM-based highlighting after render
-    // Skip during streaming to avoid performance issues
     useEffect(() => {
       if (!containerRef.current || isStreaming || !searchQuery) return
 
@@ -181,8 +170,6 @@ export const MemoizedTextPart = memo(
     )
   },
   (prev, next) => {
-    // Only re-render outer component when these props change
-    // Search-related re-renders happen but inner component stays memoized
     return (
       prev.text === next.text &&
       prev.messageId === next.messageId &&

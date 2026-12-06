@@ -11,17 +11,11 @@ import {
 } from "../../agent-runtime/activity-fixture-settings"
 import { isPreviewExecutable, resolveFlapstackProtocol } from "../../mcp-test-control/lifecycle"
 
-// Protocol constant (must match main/index.ts)
 const IS_DEV = !!process.env.ELECTRON_RENDERER_URL
 const PROTOCOL = resolveFlapstackProtocol(IS_DEV, !IS_DEV && isPreviewExecutable())
 
-// Global flag for simulating offline mode (for testing)
 let simulateOfflineMode = false
 
-/**
- * Check if offline mode is being simulated (for testing)
- * Used by network-detector.ts
- */
 export function isOfflineSimulated(): boolean {
   return simulateOfflineMode
 }
@@ -43,11 +37,7 @@ export const debugRouter = router({
       return { ...setRuntimeActivityFixtureSettings(input), available: true }
     }),
 
-  /**
-   * Get system information for debug display
-   */
   getSystemInfo: publicProcedure.query(() => {
-    // Check protocol registration
     let protocolRegistered = false
     try {
       protocolRegistered = process.defaultApp
@@ -67,9 +57,6 @@ export const debugRouter = router({
     }
   }),
 
-  /**
-   * Get database statistics
-   */
   getDbStats: publicProcedure.query(() => {
     const db = getDatabase()
     const projectCount = db.select().from(projects).all().length
@@ -83,24 +70,16 @@ export const debugRouter = router({
     }
   }),
 
-  /**
-   * Clear all chats and sub-chats (keeps projects)
-   */
   clearChats: publicProcedure.mutation(() => {
     const db = getDatabase()
-    // Delete sub_chats first (foreign key constraint)
     db.delete(subChats).run()
     db.delete(chats).run()
     console.log("[Debug] Cleared all chats and sub-chats")
     return { success: true }
   }),
 
-  /**
-   * Clear all data (projects, chats, sub-chats)
-   */
   clearAllData: publicProcedure.mutation(() => {
     const db = getDatabase()
-    // Delete in order due to foreign key constraints
     db.delete(subChats).run()
     db.delete(chats).run()
     db.delete(projects).run()
@@ -108,9 +87,6 @@ export const debugRouter = router({
     return { success: true }
   }),
 
-  /**
-   * Logout (clear auth only)
-   */
   logout: publicProcedure.mutation(() => {
     const authManager = getAuthManager()
     authManager.logout()
@@ -118,31 +94,24 @@ export const debugRouter = router({
     return { success: true }
   }),
 
-  /**
-   * Open userData folder in system file manager
-   */
-  openUserDataFolder: publicProcedure.mutation(() => {
+  openUserDataFolder: publicProcedure.mutation(async () => {
     const userDataPath = app.getPath("userData")
-    shell.openPath(userDataPath)
-    console.log("[Debug] Opened userData folder:", userDataPath)
+    const opened = await shell.openPath(userDataPath).then(
+      (error) => error === "",
+      () => false,
+    )
+    if (!opened) throw new Error("Could not open the app data folder.")
     return { success: true }
   }),
 
-  /**
-   * Get offline simulation status
-   */
   getOfflineSimulation: publicProcedure.query(() => {
     return { enabled: simulateOfflineMode }
   }),
 
-  /**
-   * Set offline simulation status (for testing)
-   */
   setOfflineSimulation: publicProcedure
     .input(z.object({ enabled: z.boolean() }))
     .mutation(({ input }) => {
       simulateOfflineMode = input.enabled
-      // Clear network cache to force immediate re-check
       clearNetworkCache()
       console.log(`[Debug] Offline simulation ${input.enabled ? "enabled" : "disabled"}`)
       return { success: true, enabled: simulateOfflineMode }

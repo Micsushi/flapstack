@@ -190,9 +190,6 @@ export class StandaloneAgentLaunchService {
           now,
           now,
         )
-        // The profile can remain "auto" on the new chat, but this run must use
-        // the effective Runtime confirmed in the preview. Re-resolving from
-        // the new chat would lose an explicit source-chat preference.
         const speed = agentProfileSpeedCompatibility(
           snapshot.capability,
           snapshot.runtimeResolution,
@@ -1270,8 +1267,6 @@ function timestamp(value: unknown) {
 }
 
 async function runtimeLaunchService(databasePath: string) {
-  // Lazy import avoids a router -> profile router -> standalone launcher ->
-  // main launcher -> router cycle. F11 still owns the singleton and dispatch.
   const { getMainRuntimeLaunchService } = await import("../main-run-launcher")
   return getMainRuntimeLaunchService(databasePath)
 }

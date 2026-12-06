@@ -1,25 +1,10 @@
-/**
- * Coalesces node-pty output chunks before they cross the IPC boundary.
- *
- * node-pty emits one chunk per read, so a noisy command (an install, a test run,
- * a build) produces hundreds of chunks per second per pane. Each chunk otherwise
- * pays a superjson encode, a structured clone across IPC, a renderer
- * subscription callback and an `xterm.write`. Batching within a single frame
- * collapses that message count without making interactive echo perceptible.
- */
-
-/** Flush window in ms. Kept at or below one frame so shell echo stays snappy. */
 export const TERMINAL_FLUSH_MS = 8
 
-/** Flush immediately once the buffer reaches this many characters. */
 export const TERMINAL_FLUSH_BYTES = 32 * 1024
 
 export interface TerminalOutputBatcher {
-  /** Buffer a chunk, flushing if the size threshold is reached. */
   push: (data: string) => void
-  /** Emit whatever is buffered right now and cancel any pending timer. */
   flush: () => void
-  /** Cancel the pending timer and drop the buffer without emitting. */
   dispose: () => void
 }
 

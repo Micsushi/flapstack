@@ -25,9 +25,7 @@ export function parseClaudeAuthOutput(output: string): ClaudeAuthOutputState {
         oauthUrl = url.toString()
         break
       }
-    } catch {
-      // Ignore malformed terminal output.
-    }
+    } catch {}
   }
 
   return {

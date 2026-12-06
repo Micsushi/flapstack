@@ -32,7 +32,6 @@ export function getProductMcpInvalidationEndpoint(): string | undefined {
   return activeProductMcpInvalidationEndpoint ?? process.env[PRODUCT_MCP_INVALIDATION_ENDPOINT_ENV]
 }
 
-/** Main-process receiver for product stdio workers. This is not an MCP transport. */
 export async function startProductMcpInvalidationBridge(options: {
   endpoint?: string
   onInvalidation: (event: ProductMcpRendererInvalidation) => void
@@ -60,9 +59,7 @@ export async function startProductMcpInvalidationBridge(options: {
         try {
           const event = parseProductMcpRendererInvalidation(JSON.parse(line))
           if (event) options.onInvalidation(event)
-        } catch {
-          // Malformed and non-product payloads never reach renderer IPC.
-        }
+        } catch {}
         newline = buffered.indexOf("\n")
       }
       if (Buffer.byteLength(buffered) > MAX_EVENT_BYTES) socket.destroy()
@@ -91,7 +88,6 @@ export async function startProductMcpInvalidationBridge(options: {
   }
 }
 
-/** Best-effort post-commit notification. Database state remains authoritative. */
 export async function publishProductMcpInvalidation(
   event: ProductMcpRendererInvalidation,
   endpoint = getProductMcpInvalidationEndpoint() ??
@@ -113,18 +109,24 @@ export async function publishProductMcpInvalidation(
   })
 }
 
-/** Publish a committed main-process mutation through the same all-window bridge. */
+export function notifyProductMcpInvalidation(
+  event: ProductMcpRendererInvalidation,
+  endpoint?: string,
+): void {
+  publishProductMcpInvalidation(event, endpoint).catch(() => {
+    console.warn("[product-mcp] Could not deliver renderer invalidation")
+  })
+}
+
 export function publishLocalProductInvalidation(event: ProductMcpRendererInvalidation): void {
   const endpoint = getProductMcpInvalidationEndpoint()
-  if (endpoint) void publishProductMcpInvalidation(event, endpoint)
+  if (endpoint) notifyProductMcpInvalidation(event, endpoint)
 }
 
 export function publishLocalProjectVaultInvalidation(change: ProjectVaultRendererChange): void {
   try {
     publishLocalProductInvalidation(invalidationForProjectVaultChange(change))
-  } catch {
-    // Notification is best effort after the durable mutation has committed.
-  }
+  } catch {}
 }
 
 export function publishLocalProjectVaultGraphInvalidation(projectId: string): void {
@@ -144,7 +146,6 @@ type ProductInvalidationWindow = {
   }
 }
 
-/** Send once to every live renderer. Receivers only invalidate queries and never rebroadcast. */
 export function broadcastProductInvalidationToWindows(
   event: ProductMcpRendererInvalidation,
   windows: readonly ProductInvalidationWindow[],
@@ -157,9 +158,7 @@ export function broadcastProductInvalidationToWindows(
     try {
       window.webContents.send(PRODUCT_MCP_INVALIDATION_CHANNEL, safe)
       sent += 1
-    } catch {
-      // A renderer can disappear between the liveness check and send.
-    }
+    } catch {}
   }
   return sent
 }

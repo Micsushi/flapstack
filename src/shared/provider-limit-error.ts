@@ -1,4 +1,3 @@
-// A 429 alone does not establish exhausted quota or a known reset time.
 const QUOTA =
   /\b(?:insufficient[_ -]quota|usage[_ -]limit(?:[_ -]reached)?|quota[_ -]exceeded|out of (?:usage|credits))\b/i
 const RATE = /\b(?:rate[_ -]limit(?:ed|[_ -](?:exceeded|error))?|too many requests)\b/i

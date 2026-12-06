@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react"
 import { useListKeyboardNav } from "./use-list-keyboard-nav"
-import { useAtomValue } from "jotai"
+import { useAtomValue, useStore } from "jotai"
 import { selectedProjectAtom, settingsSkillsSidebarWidthAtom } from "../../../features/agents/atoms"
 import { trpc } from "../../../lib/trpc"
 import { cn } from "../../../lib/utils"
@@ -26,7 +26,6 @@ import {
 } from "../../ui/alert-dialog"
 import { toast } from "sonner"
 
-// --- Unified Item Type ---
 interface UnifiedItem {
   id: string
   kind: "skill" | "command"
@@ -39,7 +38,18 @@ interface UnifiedItem {
   argumentHint?: string
 }
 
-// --- Detail Panel (Editable) ---
+type DeleteRequest = {
+  item: UnifiedItem
+  project: { id: string; path: string } | null
+}
+
+function matchesDeleteProject(request: DeleteRequest, project: DeleteRequest["project"]) {
+  return (
+    !request.project ||
+    (project !== null && request.project.id === project.id && request.project.path === project.path)
+  )
+}
+
 function ItemDetail({
   item,
   onSave,
@@ -57,7 +67,6 @@ function ItemDetail({
 
   const isReadOnly = item.source === "plugin"
 
-  // Reset local state when item changes
   useEffect(() => {
     setDescription(item.description)
     setContent(item.content)
@@ -82,7 +91,6 @@ function ItemDetail({
   const handleToggleViewMode = useCallback(() => {
     setViewMode((prev) => {
       if (prev === "editor" && !isReadOnly) {
-        // Switching from editor to preview - auto-save
         if (description !== item.description || content !== item.content) {
           onSave({ description, content })
         }
@@ -94,7 +102,6 @@ function ItemDetail({
   return (
     <div className="h-full overflow-y-auto">
       <div className="max-w-2xl mx-auto p-6 space-y-5">
-        {/* Header */}
         <div className="flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
@@ -119,7 +126,6 @@ function ItemDetail({
           )}
         </div>
 
-        {/* Description */}
         <div className="space-y-1.5">
           <Label>Description</Label>
           {isReadOnly ? (
@@ -138,7 +144,6 @@ function ItemDetail({
           )}
         </div>
 
-        {/* Usage */}
         <div className="space-y-1.5">
           <Label>Usage</Label>
           <div className="px-3 py-2 text-sm bg-muted/50 border border-border rounded-lg">
@@ -148,7 +153,6 @@ function ItemDetail({
           </div>
         </div>
 
-        {/* Instructions */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <Label>Instructions</Label>
@@ -216,7 +220,6 @@ function ItemDetail({
           )}
         </div>
 
-        {/* Delete */}
         {!isReadOnly && onDelete && (
           <div className="pt-2 border-t border-border">
             <Button
@@ -235,7 +238,6 @@ function ItemDetail({
   )
 }
 
-// --- Create Form ---
 function CreateItemForm({
   onCreated,
   onCancel,
@@ -363,7 +365,6 @@ function CreateItemForm({
   )
 }
 
-// --- Sidebar List Item ---
 function SidebarListItem({
   item,
   isSelected,
@@ -404,14 +405,12 @@ function SidebarListItem({
   )
 }
 
-// --- Main Component ---
 export function AgentsSkillsTab() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [showAddForm, setShowAddForm] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // Focus search on "/" hotkey
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -426,8 +425,8 @@ export function AgentsSkillsTab() {
   }, [])
 
   const selectedProject = useAtomValue(selectedProjectAtom)
+  const store = useStore()
 
-  // Fetch skills
   const {
     data: skills = [],
     isLoading: isLoadingSkills,
@@ -436,7 +435,6 @@ export function AgentsSkillsTab() {
     refetch: refetchSkills,
   } = trpc.skills.list.useQuery(selectedProject?.path ? { cwd: selectedProject.path } : undefined)
 
-  // Fetch commands
   const {
     data: commands = [],
     isLoading: isLoadingCommands,
@@ -454,10 +452,42 @@ export function AgentsSkillsTab() {
     await Promise.all([refetchSkills(), refetchCommands()])
   }, [refetchSkills, refetchCommands])
 
-  // Delete confirmation dialog state
-  const [deletingItem, setDeletingItem] = useState<UnifiedItem | null>(null)
+  const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null)
+  const activeDeleteRequest = useRef<DeleteRequest | null>(null)
+  const pendingDeleteRequest = useRef<DeleteRequest | null>(null)
+  const deletingItem = deleteRequest?.item ?? null
 
-  // Mutations
+  const closeDeleteRequest = useCallback((request: DeleteRequest | null) => {
+    if (!request || activeDeleteRequest.current !== request) return
+    activeDeleteRequest.current = null
+    setDeleteRequest(null)
+  }, [])
+
+  useLayoutEffect(() => {
+    const unsubscribe = store.sub(selectedProjectAtom, () => {
+      const request = activeDeleteRequest.current
+      if (request && !matchesDeleteProject(request, store.get(selectedProjectAtom))) {
+        closeDeleteRequest(request)
+      }
+    })
+    return () => {
+      unsubscribe()
+      activeDeleteRequest.current = null
+    }
+  }, [closeDeleteRequest, store])
+
+  const requestDelete = (item: UnifiedItem) => {
+    if (item.source === "plugin" || (item.source === "project" && !selectedProject?.path)) return
+    const project =
+      item.source === "project" && selectedProject
+        ? { id: selectedProject.id, path: selectedProject.path }
+        : null
+    const request = { item, project }
+    if (!matchesDeleteProject(request, store.get(selectedProjectAtom))) return
+    activeDeleteRequest.current = request
+    setDeleteRequest(request)
+  }
+
   const updateSkillMutation = trpc.skills.update.useMutation()
   const createSkillMutation = trpc.skills.create.useMutation()
   const deleteSkillMutation = trpc.skills.delete.useMutation()
@@ -465,7 +495,6 @@ export function AgentsSkillsTab() {
   const createCommandMutation = trpc.commands.create.useMutation()
   const deleteCommandMutation = trpc.commands.delete.useMutation()
 
-  // Build unified items
   const allItems = useMemo<UnifiedItem[]>(() => {
     const skillItems: UnifiedItem[] = skills.map((s) => ({
       id: `skill:${s.source}:${s.name}`,
@@ -491,7 +520,6 @@ export function AgentsSkillsTab() {
     return [...skillItems, ...cmdItems]
   }, [skills, commands])
 
-  // Filter by search
   const filteredItems = useMemo(() => {
     if (!searchQuery.trim()) return allItems
     const q = searchQuery.toLowerCase()
@@ -500,7 +528,6 @@ export function AgentsSkillsTab() {
     )
   }, [allItems, searchQuery])
 
-  // Group by source
   const userItems = filteredItems.filter((i) => i.source === "user")
   const projectItems = filteredItems.filter((i) => i.source === "project")
   const pluginItems = filteredItems.filter((i) => i.source === "plugin")
@@ -518,14 +545,13 @@ export function AgentsSkillsTab() {
 
   const selectedItem = allItems.find((i) => i.id === selectedItemId) || null
 
-  // Auto-select first item when data loads
   useEffect(() => {
     if (selectedItemId || isLoading || allItems.length === 0) return
     setSelectedItemId(allItems[0]!.id)
   }, [allItems, selectedItemId, isLoading])
 
   const handleCreate = useCallback(
-    async (data: {
+    (data: {
       name: string
       description: string
       content: string
@@ -536,7 +562,7 @@ export function AgentsSkillsTab() {
         toast.error("Refresh skills and commands before creating an item")
         return
       }
-      try {
+      const create = async () => {
         if (data.kind === "skill") {
           const result = await createSkillMutation.mutateAsync({
             name: data.name,
@@ -562,21 +588,23 @@ export function AgentsSkillsTab() {
           await refetchAll()
           setSelectedItemId(`cmd:${data.source}:${result.name}`)
         }
-      } catch (error) {
+      }
+
+      create().catch((error) => {
         const message = error instanceof Error ? error.message : "Failed to create"
         toast.error("Failed to create", { description: message })
-      }
+      })
     },
     [canModifyItems, createSkillMutation, createCommandMutation, selectedProject?.path, refetchAll],
   )
 
   const handleSave = useCallback(
-    async (item: UnifiedItem, data: { description: string; content: string }) => {
+    (item: UnifiedItem, data: { description: string; content: string }) => {
       if (!canModifyItems) {
         toast.error("Refresh skills and commands before saving an item")
         return
       }
-      try {
+      const save = async () => {
         if (item.kind === "skill") {
           await updateSkillMutation.mutateAsync({
             path: item.path,
@@ -599,49 +627,73 @@ export function AgentsSkillsTab() {
           description: item.name,
         })
         await refetchAll()
-      } catch (error) {
+      }
+
+      save().catch((error) => {
         const message = error instanceof Error ? error.message : "Failed to save"
         toast.error("Failed to save", { description: message })
-      }
+      })
     },
     [canModifyItems, updateSkillMutation, updateCommandMutation, selectedProject?.path, refetchAll],
   )
 
-  const handleDelete = useCallback(async () => {
-    if (!deletingItem) return
+  const handleDelete = useCallback(() => {
+    if (
+      !deleteRequest ||
+      activeDeleteRequest.current !== deleteRequest ||
+      pendingDeleteRequest.current === deleteRequest ||
+      deleteRequest.item.source === "plugin"
+    )
+      return
+    if (!matchesDeleteProject(deleteRequest, store.get(selectedProjectAtom))) {
+      closeDeleteRequest(deleteRequest)
+      return
+    }
     if (!canModifyItems) {
       toast.error("Refresh skills and commands before deleting an item")
       return
     }
-    try {
-      if (deletingItem.kind === "skill") {
+    const item = deleteRequest.item
+    const root = deleteRequest.project?.path
+    pendingDeleteRequest.current = deleteRequest
+    const deleteItem = async () => {
+      if (item.kind === "skill") {
         await deleteSkillMutation.mutateAsync({
-          path: deletingItem.path,
-          cwd: selectedProject?.path,
+          path: item.path,
+          cwd: root,
         })
       } else {
         await deleteCommandMutation.mutateAsync({
-          path: deletingItem.path,
-          projectPath: selectedProject?.path,
+          path: item.path,
+          projectPath: root,
         })
       }
-      toast.success(`${deletingItem.kind === "skill" ? "Skill" : "Command"} deleted`, {
-        description: deletingItem.name,
+      toast.success(`${item.kind === "skill" ? "Skill" : "Command"} deleted`, {
+        description: item.name,
       })
-      setDeletingItem(null)
-      setSelectedItemId(null)
+      closeDeleteRequest(deleteRequest)
+      if (matchesDeleteProject(deleteRequest, store.get(selectedProjectAtom))) {
+        setSelectedItemId((id) => (id === item.id ? null : id))
+      }
       await refetchAll()
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to delete"
-      toast.error("Failed to delete", { description: message })
     }
+
+    deleteItem()
+      .finally(() => {
+        if (pendingDeleteRequest.current === deleteRequest) pendingDeleteRequest.current = null
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : "Failed to delete"
+        toast.error("Failed to delete", { description: message })
+      })
   }, [
     canModifyItems,
-    deletingItem,
+    closeDeleteRequest,
+    deleteRequest,
     deleteSkillMutation,
     deleteCommandMutation,
-    selectedProject?.path,
     refetchAll,
+    store,
   ])
 
   const isSaving = updateSkillMutation.isPending || updateCommandMutation.isPending
@@ -651,7 +703,6 @@ export function AgentsSkillsTab() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Left sidebar - item list */}
       <ResizableSidebar
         isOpen={true}
         onClose={() => {}}
@@ -668,7 +719,6 @@ export function AgentsSkillsTab() {
           className="flex flex-col h-full bg-background border-r overflow-hidden"
           style={{ borderRightWidth: "0.5px" }}
         >
-          {/* Search + Add */}
           <div className="px-2 pt-2 flex-shrink-0 flex items-center gap-1.5">
             <input
               ref={searchInputRef}
@@ -707,7 +757,6 @@ export function AgentsSkillsTab() {
               </Button>
             </div>
           )}
-          {/* Item list */}
           <div
             ref={listRef}
             onKeyDown={listKeyDown}
@@ -738,7 +787,6 @@ export function AgentsSkillsTab() {
               </div>
             ) : (
               <div className="space-y-3">
-                {/* User */}
                 {userItems.length > 0 && (
                   <div>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -757,7 +805,6 @@ export function AgentsSkillsTab() {
                   </div>
                 )}
 
-                {/* Project */}
                 {projectItems.length > 0 && (
                   <div>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -776,7 +823,6 @@ export function AgentsSkillsTab() {
                   </div>
                 )}
 
-                {/* Plugin */}
                 {pluginItems.length > 0 && (
                   <div>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -800,7 +846,6 @@ export function AgentsSkillsTab() {
         </div>
       </ResizableSidebar>
 
-      {/* Right content - detail panel */}
       <div className="flex-1 min-w-0 h-full overflow-hidden">
         {showAddForm ? (
           <CreateItemForm
@@ -816,7 +861,7 @@ export function AgentsSkillsTab() {
             item={selectedItem}
             onSave={(data) => handleSave(selectedItem, data)}
             onDelete={
-              selectedItem.source !== "plugin" ? () => setDeletingItem(selectedItem) : undefined
+              selectedItem.source !== "plugin" ? () => requestDelete(selectedItem) : undefined
             }
             isSaving={isSaving}
           />
@@ -867,7 +912,7 @@ export function AgentsSkillsTab() {
       <AlertDialog
         open={!!deletingItem}
         onOpenChange={(open) => {
-          if (!open) setDeletingItem(null)
+          if (!open) closeDeleteRequest(deleteRequest)
         }}
       >
         <AlertDialogContent>

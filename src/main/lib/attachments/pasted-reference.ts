@@ -51,9 +51,7 @@ export async function linkPastedText(
           path,
           "[Pasted text file. Read only if needed: " + JSON.stringify(target) + "]",
         )
-    } catch {
-      // Deleted, moved, or redirected attachments cannot enter the provider request.
-    }
+    } catch {}
   }
   return text.replace(textAttachmentReference, (reference, kind: string, path: string) =>
     kind === "pasted" ? verified.get(path)! : reference,

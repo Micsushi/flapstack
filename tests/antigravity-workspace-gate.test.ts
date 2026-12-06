@@ -203,7 +203,6 @@ it("applies a second turn's permission policy on the same ACP process", async ()
   ) {
     const turn = await adapter.startTurn(current, session, "Check the owned file.")
     for await (const _event of adapter.streamActivity(current, session, turn)) {
-      // Drain the provider events before reusing the process.
     }
     await adapter.complete(current)
     await adapter.cleanup(current)

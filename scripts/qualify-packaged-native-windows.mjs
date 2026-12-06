@@ -368,7 +368,6 @@ export async function main() {
     process.argv[2] ?? "release-preview/win-unpacked/Flapstack Preview.exe",
   )
   const resources = join(dirname(executable), "resources")
-  // Check authorization before touching the package or allocating a profile.
   assert.equal(
     process.env.FLAPSTACK_RUN_PACKAGED_NATIVE_QUALIFICATION,
     "1",
@@ -1188,7 +1187,6 @@ export async function main() {
     report.restartWithoutReplay = true
   } catch {
     report.status = "failed"
-    // Never persist provider errors, account discovery or raw activity payloads.
     if (activeRunId && page)
       await rpc("agentRuntimeChat.cancel", { runId: activeRunId }, "mutation").catch(() => {})
     throw new Error(
@@ -1203,7 +1201,6 @@ export async function main() {
       report.status = "failed"
     }
     report.rendererErrors = rendererErrors
-    // A failed evidence profile may be retained, but never a stale copied credential.
     report.credentialCopiesRemoved = []
     for (const credential of credentials) {
       try {
@@ -1217,7 +1214,6 @@ export async function main() {
         report.status = "failed"
       }
     }
-    // Preserve failed profiles for recovery; remove only this mkdtemp-owned tree after clean exit.
     if (report.status === "passed" && report.appExited) {
       try {
         rmSync(ownedRoot, { recursive: true, force: false })
@@ -1294,9 +1290,7 @@ async function settleOwnedProcessTree(owned, graceMs) {
         windowsHide: true,
         stdio: "ignore",
       })
-    } catch {
-      // A concurrent exit is acceptable; identity is verified again below.
-    }
+    } catch {}
   }
   const forcedDeadline = Date.now() + 10000
   do {

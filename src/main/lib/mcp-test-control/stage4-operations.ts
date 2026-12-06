@@ -1145,9 +1145,7 @@ async function cleanupPortabilityFixtureState(
         ) {
           operationIds.add(journal.operationId)
         }
-      } catch {
-        // Unrelated or incomplete journal state is preserved.
-      }
+      } catch {}
     }
   }
   for (const ownedOperationId of operationIds) {
@@ -1670,7 +1668,9 @@ function startPortabilityLifecycleJob(projectId: string): PortabilityLifecycleJo
   persistRegistry()
   const timer = setTimeout(() => {
     portabilityLifecycleTimers.delete(job.jobId)
-    void executePortabilityLifecycleJob(job.jobId)
+    executePortabilityLifecycleJob(job.jobId).catch(() => {
+      console.warn("[dev-mcp] Could not complete a portability lifecycle job.")
+    })
   }, 750)
   portabilityLifecycleTimers.set(job.jobId, timer)
   return job

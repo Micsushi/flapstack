@@ -3,21 +3,12 @@ import { stat, unlink } from "fs/promises"
 import { join } from "path"
 import { sleep } from "../../../shared/sleep"
 
-/**
- * Default timeout values for git operations (in milliseconds)
- */
 export const GIT_TIMEOUTS = {
-  /** Local operations (status, add, commit, etc.) */
-  LOCAL: 30_000, // 30 seconds
-  /** Network operations (fetch, push, pull, clone) */
-  NETWORK: 120_000, // 2 minutes
-  /** Long-running operations (clone large repos, initial fetch) */
-  LONG: 300_000, // 5 minutes
+  LOCAL: 30_000,
+  NETWORK: 120_000,
+  LONG: 300_000,
 } as const
 
-/**
- * Per-worktree operation locks to prevent concurrent git operations
- */
 const operationLocks = new Map<string, Promise<void>>()
 
 /**
@@ -45,18 +36,10 @@ export function createGit(
   return simpleGit(options)
 }
 
-/**
- * Creates a simple-git instance configured for network operations.
- * Uses longer timeout suitable for fetch, push, pull operations.
- */
 export function createGitForNetwork(worktreePath: string): SimpleGit {
   return createGit(worktreePath, GIT_TIMEOUTS.NETWORK)
 }
 
-/**
- * Creates a simple-git instance configured for long-running operations.
- * Uses extended timeout suitable for clone, large fetches, etc.
- */
 export function createGitForLongOperation(worktreePath: string): SimpleGit {
   return createGit(worktreePath, GIT_TIMEOUTS.LONG)
 }
@@ -74,13 +57,11 @@ export async function withGitLock<T>(
   worktreePath: string,
   operation: () => Promise<T>,
 ): Promise<T> {
-  // Wait for any existing operation to complete
   const existing = operationLocks.get(worktreePath)
   if (existing) {
-    await existing.catch(() => {}) // Ignore errors from previous operation
+    await existing.catch(() => {})
   }
 
-  // Create a new lock for this operation
   let resolveLock: () => void
   const lock = new Promise<void>((resolve) => {
     resolveLock = resolve
@@ -91,23 +72,11 @@ export async function withGitLock<T>(
     return await operation()
   } finally {
     resolveLock!()
-    // Clean up the lock if it's still ours
     if (operationLocks.get(worktreePath) === lock) {
       operationLocks.delete(worktreePath)
     }
   }
 }
-
-/**
- * Known lock files that git creates during operations
- */
-const GIT_LOCK_FILES = [
-  ".git/index.lock",
-  ".git/config.lock",
-  ".git/HEAD.lock",
-  ".git/refs/heads/*.lock",
-  ".git/shallow.lock",
-]
 
 /**
  * Checks for and removes stale git lock files.
@@ -137,17 +106,12 @@ export async function cleanStaleLockFiles(
           `[git-factory] Removed stale lock file: ${lockPath} (age: ${Math.round(age / 1000)}s)`,
         )
       }
-    } catch {
-      // Lock file doesn't exist, which is fine
-    }
+    } catch {}
   }
 
   return removedLocks
 }
 
-/**
- * Detects if an error is caused by a git lock file conflict.
- */
 export function isLockFileError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return (
@@ -187,10 +151,8 @@ export async function withLockRetry<T>(
           `[git-factory] Lock file conflict on attempt ${attempt + 1}, cleaning and retrying...`,
         )
 
-        // Try to clean stale locks
         await cleanStaleLockFiles(worktreePath)
 
-        // Wait before retry with exponential backoff
         await sleep(retryDelayMs * Math.pow(2, attempt))
       } else {
         throw error
@@ -201,10 +163,6 @@ export async function withLockRetry<T>(
   throw lastError
 }
 
-/**
- * Checks if a repository has uncommitted changes.
- * Returns true if there are staged, unstaged, or untracked changes.
- */
 export async function hasUncommittedChanges(worktreePath: string): Promise<boolean> {
   const git = createGit(worktreePath)
   const status = await git.status()
@@ -212,9 +170,6 @@ export async function hasUncommittedChanges(worktreePath: string): Promise<boole
   return !status.isClean()
 }
 
-/**
- * Gets detailed uncommitted changes information.
- */
 export async function getUncommittedChanges(worktreePath: string): Promise<{
   hasChanges: boolean
   staged: string[]
@@ -236,9 +191,6 @@ export async function getUncommittedChanges(worktreePath: string): Promise<{
   }
 }
 
-/**
- * Checks if the repository is in a rebase or merge state.
- */
 export async function getRepositoryState(worktreePath: string): Promise<{
   isRebasing: boolean
   isMerging: boolean
@@ -249,11 +201,9 @@ export async function getRepositoryState(worktreePath: string): Promise<{
   const git = createGit(worktreePath)
   const status = await git.status()
 
-  // Check for state indicators via git status
   const isRebasing = status.current?.includes("(no branch") || false
   const hasConflicts = status.conflicted.length > 0
 
-  // More accurate state detection via git internals
   const { existsSync } = await import("fs")
   const gitDir = join(worktreePath, ".git")
 

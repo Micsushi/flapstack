@@ -74,10 +74,6 @@ function toPolicy(row: PersistedPolicy): ProjectVaultPolicy {
   }
 }
 
-/**
- * Lazily migrates an existing project to the deterministic central default.
- * This records policy only; vault directories and content belong to S4-F2-T2.
- */
 export function getOrCreateProjectVaultPolicy(
   database: Database,
   input: { projectId: string; appDataRoot: string },

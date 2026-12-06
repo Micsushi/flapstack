@@ -415,8 +415,8 @@ export function AgentsVoiceTab() {
                     type="button"
                     className="text-emerald-600 hover:text-emerald-700"
                     title="Play recording"
-                    onClick={async () => {
-                      try {
+                    onClick={() => {
+                      const playRecording = async () => {
                         const result = await utils.speech.getHistoryAudio.fetch({ id: entry.id })
                         const synthesizedRate =
                           entry.kind === "speech" && result.artifact.rate
@@ -425,11 +425,12 @@ export function AgentsVoiceTab() {
                         await playManagedSpeech(result, {
                           rate: settings.rate / synthesizedRate,
                         })
-                      } catch (error) {
+                      }
+                      void playRecording().catch((error) => {
                         toast.error("Could not play voice history", {
                           description: error instanceof Error ? error.message : String(error),
                         })
-                      }
+                      })
                     }}
                   >
                     <Play className="h-3.5 w-3.5" />
@@ -439,15 +440,16 @@ export function AgentsVoiceTab() {
                   data-dev-voice-action="copy-history"
                   type="button"
                   title="Copy transcript"
-                  onClick={async () => {
-                    try {
+                  onClick={() => {
+                    const copyTranscript = async () => {
                       await window.desktopApi.clipboardWrite(entry.text)
                       toast.success("Copied voice transcript")
-                    } catch (error) {
+                    }
+                    void copyTranscript().catch((error) => {
                       toast.error("Could not copy voice transcript", {
                         description: error instanceof Error ? error.message : String(error),
                       })
-                    }
+                    })
                   }}
                 >
                   <Copy className="h-3.5 w-3.5" />
@@ -461,17 +463,18 @@ export function AgentsVoiceTab() {
                       const target = captureVoiceHistoryInsertTarget()
                       setSettingsOpen(false)
                       setDesktopView(null)
-                      window.setTimeout(async () => {
+                      const insertTranscript = async () => {
                         if (target && insertVoiceHistoryIntoTarget(target, entry.text)) {
                           toast.success("Inserted voice transcript")
                           return
                         }
-                        try {
-                          await window.desktopApi.clipboardWrite(entry.text)
-                          toast.warning("Draft target is unavailable; transcript copied instead")
-                        } catch {
+                        await window.desktopApi.clipboardWrite(entry.text)
+                        toast.warning("Draft target is unavailable; transcript copied instead")
+                      }
+                      window.setTimeout(() => {
+                        void insertTranscript().catch(() => {
                           toast.error("Draft target is unavailable; transcript remains in history")
-                        }
+                        })
                       }, 0)
                     }}
                   >
@@ -636,13 +639,14 @@ export function AgentsVoiceTab() {
           <button
             data-dev-voice-action="preview"
             type="button"
-            onClick={async () => {
-              try {
+            onClick={() => {
+              const previewVoice = async () => {
                 stopManagedSpeech()
                 const result = await speak.mutateAsync({ text: previewText, rate: 1 })
                 if (result.skipped) return
                 await playManagedSpeech(result, { rate: settings.rate })
-              } catch (error) {
+              }
+              void previewVoice().catch((error) => {
                 if (
                   (error instanceof DOMException && error.name === "AbortError") ||
                   (error instanceof Error && error.message.includes("Speech request was cancelled"))
@@ -651,7 +655,7 @@ export function AgentsVoiceTab() {
                 toast.error("Could not prepare voice preview", {
                   description: error instanceof Error ? error.message : String(error),
                 })
-              }
+              })
             }}
             className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border hover:bg-accent"
             title="Preview voice"

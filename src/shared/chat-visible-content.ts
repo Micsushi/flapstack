@@ -43,10 +43,6 @@ function questionAndAnswerText(part: UnknownRecord): Array<{ partType: string; t
   ]
 }
 
-/**
- * Extract only content rendered as conversation text. Arbitrary tool payloads,
- * metadata, opaque fields, private prompts, and secret-shaped fields stay out.
- */
 export function extractVisibleMessageParts(message: unknown): VisibleMessagePart[] {
   const record = asRecord(message)
   if (!record || !Array.isArray(record.parts)) return []
@@ -76,7 +72,6 @@ export function extractVisibleMessageParts(message: unknown): VisibleMessagePart
   })
 }
 
-/** Format one part for a full-history handoff without dumping private payloads. */
 export function formatVisiblePartForHandoff(partValue: unknown): string[] {
   const part = asRecord(partValue)
   if (!part) return []
@@ -108,8 +103,6 @@ export function formatVisiblePartForHandoff(partValue: unknown): string[] {
   }
   if (type === "tool-call" || type.startsWith("tool-")) {
     const name = nonEmptyString(part.toolName) ?? (type.replace(/^tool-/, "") || "tool")
-    // Tool payloads are provider-defined and may place credentials in any field.
-    // The tool name is the only stable, secret-safe handoff contract.
     return [`> Tool: ${name}`]
   }
   return []
@@ -135,7 +128,6 @@ function omitHiddenFileContent(value: unknown): unknown | typeof HIDDEN_FILE_CON
   )
 }
 
-/** Remove agent-only file payloads before render, clipboard, or JSON export. */
 export function omitHiddenFileContentFromMessage<T>(message: T): T {
   const sanitized = omitHiddenFileContent(message)
   return (sanitized === HIDDEN_FILE_CONTENT ? null : sanitized) as T

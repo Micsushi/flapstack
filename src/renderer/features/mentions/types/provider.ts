@@ -1,47 +1,16 @@
-/**
- * Mention Provider Interface
- *
- * The core extension point for the mention system.
- * Similar to VS Code's CompletionItemProvider.
- *
- * Providers are responsible for:
- * - Searching for mention items based on user input
- * - Serializing/deserializing mentions for storage
- * - Optionally providing custom rendering
- */
-
 import type { ReactNode } from "react"
 import type { MentionProviderId, MentionCategory, MentionTrigger, MentionItem } from "./core"
 import type { MentionSearchContext, MentionSearchResult } from "./search"
 
-/**
- * Main provider interface - implement this to add new mention types
- */
 export interface MentionProvider<TData = unknown> {
-  /**
-   * Unique provider ID (use createProviderId helper)
-   */
   readonly id: MentionProviderId
 
-  /**
-   * Human-readable name for the provider
-   */
   readonly name: string
 
-  /**
-   * Category for grouping in dropdown UI
-   */
   readonly category: MentionCategory
 
-  /**
-   * Trigger configuration (when to activate this provider)
-   */
   readonly trigger: MentionTrigger
 
-  /**
-   * Priority for ordering providers (higher = first)
-   * Used when multiple providers share the same trigger
-   */
   readonly priority: number
 
   /**
@@ -120,16 +89,8 @@ export interface MentionProvider<TData = unknown> {
    */
   renderTooltip?(item: MentionItem<TData>): ReactNode
 
-  /**
-   * Called when provider is activated
-   * Use for initialization, starting file watchers, etc.
-   */
   activate?(): Promise<void>
 
-  /**
-   * Called when provider is deactivated
-   * Use for cleanup
-   */
   deactivate?(): void
 
   /**
@@ -142,14 +103,8 @@ export interface MentionProvider<TData = unknown> {
   isAvailable?(context: { projectPath?: string; sessionId?: string }): boolean
 }
 
-/**
- * Helper type for defining provider with specific data type
- */
 export type TypedMentionProvider<TData> = MentionProvider<TData>
 
-/**
- * Options for creating a provider
- */
 export interface MentionProviderOptions<TData = unknown> {
   id: string
   name: string
@@ -169,9 +124,6 @@ export interface MentionProviderOptions<TData = unknown> {
   isAvailable?: MentionProvider<TData>["isAvailable"]
 }
 
-/**
- * Factory function to create a provider with sensible defaults
- */
 export function createMentionProvider<TData = unknown>(
   options: MentionProviderOptions<TData>,
 ): MentionProvider<TData> {

@@ -289,7 +289,6 @@ function objectOrNull(value: unknown): Record<string, unknown> | null {
   }
 }
 
-// Cursor values survive read marking and state changes; offsets and started_at do not.
 type PageScope = readonly ["history" | "inbox", string | null, boolean]
 function encodePageCursor(scope: PageScope, createdAt: number, id: string): string {
   return Buffer.from(JSON.stringify({ version: 1, scope, createdAt, id })).toString("base64url")

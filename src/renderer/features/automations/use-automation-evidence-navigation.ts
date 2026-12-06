@@ -44,7 +44,6 @@ export function useAutomationEvidenceNavigation(onCancel: () => void) {
     }
   }, [store, cancelNavigation])
 
-  // Begin before the inbox's read write so its completion cannot reopen a departed view.
   const beginNavigation = () => {
     const request = ++generation.current
     return () => request === generation.current
@@ -82,7 +81,6 @@ export function useAutomationEvidenceNavigation(onCancel: () => void) {
         "The evidence chat's project or task is no longer available. Refresh and retry.",
       )
     }
-    // Execution records can retain older scope metadata after a chat moves.
     store.set(
       selectedProjectAtom,
       project

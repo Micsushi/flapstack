@@ -16,7 +16,6 @@ interface AgentMcpToolCallProps {
   chatStatus?: string
 }
 
-// Priority arg keys to show in subtitle
 const PRIORITY_ARGS = [
   "query",
   "question",
@@ -123,7 +122,6 @@ function formatMcpArgs(input: any): string {
   const entries = Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== "")
   if (entries.length === 0) return ""
 
-  // Show up to 2 key: value pairs, prioritizing important keys
   const sorted = [...entries].sort(([a], [b]) => {
     const ai = PRIORITY_ARGS.indexOf(a)
     const bi = PRIORITY_ARGS.indexOf(b)
@@ -143,19 +141,9 @@ function formatMcpArgs(input: any): string {
   return parts.join("  ")
 }
 
-/**
- * Unwrap MCP output from various wrapper formats.
- * MCP tool results arrive from the Claude API as content block arrays:
- *  - [{type:"text", text:"{\"key\":\"value\"}"}] (array of content blocks)
- *  - {type:"text", text:"..."} (single content block)
- *  - a raw JSON string
- *  - already-parsed object
- */
 function unwrapMcpOutput(output: any): any {
   if (!output) return output
 
-  // Unwrap array of content blocks: [{type:"text", text:"..."}]
-  // Concatenate all text blocks into one string, then parse
   if (Array.isArray(output)) {
     const textParts: string[] = []
     for (const block of output) {
@@ -174,7 +162,6 @@ function unwrapMcpOutput(output: any): any {
     return output
   }
 
-  // Unwrap single content block: {type:"text", text:"..."}
   if (output?.type === "text" && typeof output?.text === "string") {
     const text = output.text
     try {
@@ -184,7 +171,6 @@ function unwrapMcpOutput(output: any): any {
     }
   }
 
-  // Unwrap raw JSON string
   if (typeof output === "string") {
     try {
       return JSON.parse(output)
@@ -196,9 +182,6 @@ function unwrapMcpOutput(output: any): any {
   return output
 }
 
-/**
- * Format MCP output as pretty-printed JSON for display.
- */
 function formatOutputForDisplay(output: any): string {
   const unwrapped = unwrapMcpOutput(output)
   if (typeof unwrapped === "string") {
@@ -208,7 +191,6 @@ function formatOutputForDisplay(output: any): string {
   return text.length > 3000 ? text.slice(0, 3000) + "\n..." : text
 }
 
-/** Highlighted JSON code block using shiki */
 function HighlightedJson({ code }: { code: string }) {
   const [html, setHtml] = useState<string | null>(null)
   const themeId = useCodeTheme()
@@ -257,7 +239,6 @@ export const AgentMcpToolCall = memo(function AgentMcpToolCall({
 
   const resultCount = useMemo(() => {
     if (isPending) return null
-    // Wrapper text can contain a large serialized payload. Parse it only if the row is open.
     const output = part.output
     if (isExpanded) return getResultCount(unwrapMcpOutput(output))
     if (
@@ -290,7 +271,6 @@ export const AgentMcpToolCall = memo(function AgentMcpToolCall({
 
   return (
     <div>
-      {/* Header */}
       <button
         type="button"
         aria-expanded={hasExpandableContent ? isExpanded : undefined}
@@ -317,21 +297,18 @@ export const AgentMcpToolCall = memo(function AgentMcpToolCall({
               )}
             </span>
 
-            {/* Subtitle: key arg value */}
             {subtitle && (
               <span className="text-muted-foreground/60 font-normal truncate min-w-0">
                 {subtitle}
               </span>
             )}
 
-            {/* Result count - more muted than args */}
             {resultCount && (
               <span className="text-muted-foreground/40 font-normal whitespace-nowrap flex-shrink-0">
                 {resultCount}
               </span>
             )}
 
-            {/* Expand chevron */}
             {hasExpandableContent && (
               <ChevronRight
                 className={cn(
@@ -345,10 +322,8 @@ export const AgentMcpToolCall = memo(function AgentMcpToolCall({
         </span>
       </button>
 
-      {/* Expanded content */}
       {isExpanded && hasExpandableContent && (
         <div className="mx-2 mb-1 rounded-md border border-border bg-muted/30 overflow-hidden">
-          {/* Arguments */}
           {part.input && Object.keys(part.input).length > 0 && (
             <div className="px-2.5 py-1.5 space-y-0.5">
               {Object.entries(part.input)
@@ -368,7 +343,6 @@ export const AgentMcpToolCall = memo(function AgentMcpToolCall({
             </div>
           )}
 
-          {/* Result */}
           {displayOutput && (
             <div
               className={cn(

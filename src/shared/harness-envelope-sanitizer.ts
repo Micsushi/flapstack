@@ -14,11 +14,6 @@ const COMPLETE_ENVELOPES = [
 const INCOMPLETE_ENVELOPE =
   /(^|\n)(?:\[(?:FLAPSTACK(?: STARTUP CONTEXT| PRODUCT MCP| DEFAULTS| THREAD DEFAULTS)|USER REQUEST|FILE:[^\]]*)\]|--- (?:FLAPSTACK (?:INTERNAL|COMPACT) CONTEXT(?: \(DO NOT QUOTE\))?|FLAPSTACK RESPONSE CONTRACT|USER REQUEST|BEGIN LOADED FILE:[^\n]*) ---)[\s\S]*$/i
 
-// A per-turn nonce boundary means BEGIN/END USER REQUEST markers can't be matched by a fixed
-// regex: only a BEGIN whose 32-hex nonce is later followed by an END USER REQUEST marker carrying
-// that same nonce closes the envelope. An END with a different (decoy) nonce doesn't close it, so
-// a BEGIN with no same-nonce END anywhere after it is still an unfinished, streaming envelope and
-// must stay hidden through the end of the current chunk even if a mismatched END is present.
 const NONCE_ENVELOPE_BEGIN = /(^|\n)--- BEGIN USER REQUEST ([0-9a-f]{32}) ---\s*/gim
 const INCOMPLETE_NONCE_ENVELOPE =
   /(^|\n)--- BEGIN USER REQUEST (?<nonce>[0-9a-f]{32}) ---(?![\s\S]*--- END USER REQUEST \k<nonce> ---)[\s\S]*$/gim
@@ -83,11 +78,6 @@ function stripTrailingMarkerPrefix(text: string): string {
   return fixedPrefix || variablePrefix ? text.slice(0, markerStart) : text
 }
 
-/**
- * Removes exact Flapstack prompt envelopes when a provider echoes them into
- * visible reasoning or prose. It intentionally leaves ordinary model text
- * untouched and hides an unfinished trailing envelope while it is streaming.
- */
 export function sanitizeHarnessEnvelopeEcho(text: string): string {
   let sanitized = text
   for (const pattern of COMPLETE_ENVELOPES) sanitized = sanitized.replace(pattern, "$1")

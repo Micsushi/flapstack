@@ -49,8 +49,6 @@ export class CascadeControlService {
       const intentId = randomUUID()
       let persistedPreview!: CascadePreview
       const tx = db.transaction(() => {
-        // BEGIN IMMEDIATE prevents a concurrent descendant insert from slipping
-        // between this authoritative requery and target materialization.
         const preview = buildPreview(db, taskId, action)
         if (expectedFingerprint && preview.fingerprint !== expectedFingerprint)
           throw new Error("Cascade preview is stale; descendants changed before request.")

@@ -1,15 +1,3 @@
-/**
- * OpenCode sidecar run orchestrator (Track E - E2/E4/E5/E6 glue).
- *
- * Ties launcher + client + event bridge + approval bridge into one async
- * generator of NormalizedSidecarEvents. The tRPC router maps these to
- * UIMessageChunks (via SidecarChunkMapper) and persists the run.
- *
- * The runtime is enabled by default once a user explicitly chooses an API
- * provider. Set `FLAPSTACK_OPENCODE_SIDECAR_ENABLED=0` to disable it for a
- * recovery/debug session.
- */
-
 import { OpencodeClient } from "./client"
 import { parseOpencodeModelString } from "./catalog"
 import {
@@ -71,11 +59,6 @@ function permissionScopeKey(
   return JSON.stringify([request.permission, [...request.patterns].sort()])
 }
 
-/**
- * Drive one sidecar run. Yields normalized events until the session goes idle,
- * errors, or is cancelled. Approval requests are routed through `onApproval`
- * unless the permission mode resolves them unambiguously.
- */
 export async function* runSidecarSession(
   input: SidecarLaunchInput,
   onApproval?: SidecarApprovalCallback,
@@ -85,8 +68,6 @@ export async function* runSidecarSession(
     cwd: input.cwd,
     customPermissions: input.customPermissions,
   })
-  // Make the applied controls and limitations part of the run stream so every
-  // exit path, including runtime-disabled and preflight failure, can persist an honest record.
   yield { kind: "permission-application", application: permissionApplication }
 
   if (!isSidecarRuntimeEnabled()) {
@@ -144,19 +125,11 @@ export async function* runSidecarSession(
       input.permissionMode,
       input.customPermissions,
     )
-    // Every run gets a new isolated XDG data directory, so a session ID from a
-    // previous sidecar cannot be forked here. Chat context is already rebuilt
-    // into the prompt by the router.
     const sessionId = await client.createSession(permission, input.signal)
     yield { kind: "session-start", sessionId }
 
     yield { kind: "phase", phase: "streaming" }
-    // Subscribe before prompting. Otherwise short provider responses can finish
-    // before the SSE connection exists and their events are lost.
     const eventResponse = await client.openEventStream(input.signal)
-    // The synchronous /message endpoint waits for the whole tool loop. That
-    // deadlocks ask-mode runs because permission requests arrive over SSE while
-    // the POST is still waiting. prompt_async returns once the run is queued.
     await client.promptAsync(sessionId, input.prompt, model, input.attachments, input.signal)
     yield* streamEvents({ client, handle, sessionId, input, onApproval, eventResponse })
     yield { kind: "done" }
@@ -230,9 +203,6 @@ export async function* streamEvents(ctx: {
           continue
         }
         const sid = eventSessionId(data)
-        // Child agents share this isolated sidecar and event stream. Ignore their
-        // prose/tool events, but bridge their permission requests or the parent
-        // task waits forever with no approval UI.
         const isNestedPermission = data.type === "permission.asked" && sid !== sessionId
         if (sid && sid !== sessionId && !isNestedPermission) continue
 
@@ -246,9 +216,6 @@ export async function* streamEvents(ctx: {
             seenPermissions.add(normalized.requestId)
             const scopeKey = permissionScopeKey(normalized)
             const remembered = alwaysApprovals.get(scopeKey)
-            // OpenCode's "always" reply can resolve equivalent requests that
-            // were already queued. Reuse that exact user decision instead of
-            // showing a duplicate approval that now has a stale request id.
             if (!remembered) yield normalized
             const resolution = await handlePermissionRequest(
               client,
@@ -355,10 +322,6 @@ export async function handlePermissionRequest(
       else await client.replyPermission(request.requestId, decision.reply)
     }
   } catch (error) {
-    // OpenCode removes permission requests after they expire and can also remove
-    // equivalent queued requests after an "always" reply. A late reply then gets
-    // a 404 even though the provider run is still valid. Keep consuming the run
-    // and record that the decision was not applied to a pending request.
     if (!isAlreadyResolvedPermissionReplyError(error)) throw error
     return { ...resolution, replyStatus: "no-longer-pending" }
   }

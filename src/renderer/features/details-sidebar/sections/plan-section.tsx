@@ -16,11 +16,6 @@ interface PlanSectionProps {
   isExpanded?: boolean
 }
 
-/**
- * Plan Section for Details Sidebar
- * Memoized to prevent re-renders when parent updates
- * Uses caching to show content instantly when switching workspaces
- */
 export const PlanSection = memo(function PlanSection({
   chatId,
   planPath,
@@ -28,19 +23,16 @@ export const PlanSection = memo(function PlanSection({
   refetchTrigger,
   isExpanded = false,
 }: PlanSectionProps) {
-  // Refs for scroll gradients (avoid re-renders)
   const contentRef = useRef<HTMLDivElement>(null)
   const topGradientRef = useRef<HTMLDivElement>(null)
   const bottomGradientRef = useRef<HTMLDivElement>(null)
 
-  // Plan content cache to avoid flashing loading state
   const [planCache, setPlanCache] = useAtom(planContentCacheAtomFamily(chatId))
   const fileTarget = useMemo(
     () => toDurablePlanFileTarget(worktreePath, chatId, planPath),
     [worktreePath, chatId, planPath],
   )
 
-  // Fetch plan file content using tRPC
   const {
     data: planContent,
     isLoading,
@@ -51,7 +43,6 @@ export const PlanSection = memo(function PlanSection({
     { enabled: !!fileTarget },
   )
 
-  // Update cache when content loads successfully
   useEffect(() => {
     if (planContent !== undefined && planPath) {
       setPlanCache({
@@ -62,14 +53,12 @@ export const PlanSection = memo(function PlanSection({
     }
   }, [planContent, planPath, setPlanCache])
 
-  // Refetch when trigger changes
   useEffect(() => {
-    if (refetchTrigger && planPath) {
-      refetch()
+    if (refetchTrigger && fileTarget) {
+      refetch().catch(() => console.warn("Could not refresh the plan"))
     }
-  }, [refetchTrigger, planPath, refetch])
+  }, [refetchTrigger, fileTarget, refetch])
 
-  // Update scroll gradients via DOM (no state, no re-renders)
   const updateScrollGradients = useCallback(() => {
     const content = contentRef.current
     const topGradient = topGradientRef.current
@@ -81,60 +70,46 @@ export const PlanSection = memo(function PlanSection({
     const isAtTop = scrollTop <= 1
     const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1
 
-    // Show top gradient when scrolled down
     topGradient.style.opacity = isScrollable && !isAtTop ? "1" : "0"
-    // Show bottom gradient when not at bottom
     bottomGradient.style.opacity = isScrollable && !isAtBottom ? "1" : "0"
   }, [])
 
-  // Update gradients on scroll
   useEffect(() => {
     const content = contentRef.current
     if (!content) return
 
     content.addEventListener("scroll", updateScrollGradients)
-    // Initial check
     updateScrollGradients()
 
     return () => content.removeEventListener("scroll", updateScrollGradients)
   }, [updateScrollGradients])
 
-  // Also update gradients when content changes
   useEffect(() => {
     updateScrollGradients()
   }, [planContent, updateScrollGradients])
 
-  // Use cached content while loading new content to prevent flashing
-  // Show cached content if: loading new content OR error occurred but we have cache
   const displayContent = useMemo(() => {
-    // If we have fresh content, use it
     if (planContent !== undefined) return planContent
-    // If loading or error, use cached content (same plan path)
     if (planCache?.isReady && planCache.planPath === planPath) {
       return planCache.content
     }
     return null
   }, [planContent, planCache, planPath])
 
-  // Only show loading if we have no content to display at all
   const showLoading = isLoading && displayContent === null
 
-  // Only show error if we have no content to display at all
   const showError = error && displayContent === null
 
-  // Extract plan title from markdown (first H1)
   const planTitle = useMemo(() => {
     if (!displayContent) return "Plan"
     const match = displayContent.match(/^#\s+(.+)$/m)
     return match ? match[1] : "Plan"
   }, [displayContent])
 
-  // No plan path - don't render anything (parent should hide the widget)
   if (!planPath) {
     return null
   }
 
-  // Show loading only if we have no cached content
   if (showLoading) {
     return (
       <div className="flex items-center justify-center py-8">
@@ -143,7 +118,6 @@ export const PlanSection = memo(function PlanSection({
     )
   }
 
-  // Show error only if we have no cached content
   if (showError) {
     return (
       <div className="px-3 py-4 text-center">
@@ -152,16 +126,13 @@ export const PlanSection = memo(function PlanSection({
     )
   }
 
-  // No content at all (shouldn't happen if planPath is set)
   if (!displayContent) {
     return null
   }
 
   return (
     <div className="flex flex-col">
-      {/* Plan content with scroll gradients */}
       <div className="relative">
-        {/* Top scroll gradient - matches header bg (muted/30) */}
         <div
           ref={topGradientRef}
           className="absolute top-0 left-0 right-0 h-6 pointer-events-none z-10 transition-opacity duration-150"
@@ -180,7 +151,6 @@ export const PlanSection = memo(function PlanSection({
           <ChatMarkdownRenderer content={displayContent} size="sm" />
         </div>
 
-        {/* Bottom scroll gradient */}
         <div
           ref={bottomGradientRef}
           className="absolute bottom-0 left-0 right-0 h-6 pointer-events-none z-10 transition-opacity duration-150"

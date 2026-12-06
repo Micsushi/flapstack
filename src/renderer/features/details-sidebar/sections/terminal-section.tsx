@@ -24,9 +24,7 @@ interface TerminalSectionProps {
   cwd: string
   workspaceId: string
   isExpanded?: boolean
-  /** Render header with tabs separately (for widget card integration) */
   renderHeader?: (header: React.ReactNode) => void
-  /** Background color for terminal */
   onTerminalBgChange?: (bg: string) => void
 }
 
@@ -58,14 +56,12 @@ export function TerminalSection({
   renderHeader,
   onTerminalBgChange,
 }: TerminalSectionProps) {
-  // Terminal state - reuse existing atoms
   const terminalsAtom = useMemo(() => terminalsForScopeAtomFamily(chatId), [chatId])
   const activeTerminalAtom = useMemo(() => activeTerminalForScopeAtomFamily(chatId), [chatId])
   const [terminals, setTerminals] = useAtom(terminalsAtom)
   const [activeTerminalId, setActiveTerminalId] = useAtom(activeTerminalAtom)
   const terminalCwds = useAtomValue(terminalCwdAtom)
 
-  // Theme detection for terminal background
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
   const fullThemeData = useAtomValue(fullThemeDataAtom)
@@ -80,7 +76,6 @@ export function TerminalSection({
     return getDefaultTerminalBg(isDark)
   }, [isDark, fullThemeData])
 
-  // Notify parent about terminal background color
   useEffect(() => {
     onTerminalBgChange?.(terminalBg)
   }, [terminalBg, onTerminalBgChange])
@@ -92,7 +87,6 @@ export function TerminalSection({
 
   const killMutation = trpc.terminal.kill.useMutation()
 
-  // Refs for stable callbacks
   const chatIdRef = useRef(chatId)
   chatIdRef.current = chatId
   const terminalsRef = useRef(terminals)
@@ -194,14 +188,12 @@ export function TerminalSection({
     [setTerminals, setActiveTerminalId, killMutation],
   )
 
-  // Auto-create first terminal when section is rendered and no terminals exist
   useEffect(() => {
     if (terminals.length === 0) {
       createTerminal()
     }
   }, [terminals.length, createTerminal])
 
-  // Delay terminal rendering slightly
   const [canRenderTerminal, setCanRenderTerminal] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -210,7 +202,6 @@ export function TerminalSection({
     return () => clearTimeout(timer)
   }, [])
 
-  // Tabs component for header
   const tabsHeader =
     terminals.length > 0 ? (
       <TerminalTabs
@@ -228,12 +219,10 @@ export function TerminalSection({
       />
     ) : null
 
-  // Call renderHeader if provided (for widget card integration)
   useEffect(() => {
     renderHeader?.(tabsHeader)
   }, [renderHeader, tabsHeader])
 
-  // If renderHeader is provided, only render content (header is handled by parent)
   if (renderHeader) {
     return (
       <div
@@ -264,13 +253,11 @@ export function TerminalSection({
     )
   }
 
-  // Standard render with tabs inside
   return (
     <div
       className="flex flex-col"
       style={{ minHeight: isExpanded ? "400px" : "200px", height: isExpanded ? "100%" : undefined }}
     >
-      {/* Tabs */}
       <div
         className="flex items-center gap-1 px-1 py-1 flex-shrink-0"
         style={{ backgroundColor: terminalBg }}
@@ -278,7 +265,6 @@ export function TerminalSection({
         {tabsHeader}
       </div>
 
-      {/* Terminal Content */}
       <div
         className="flex-1 min-h-0 overflow-hidden"
         style={{ backgroundColor: terminalBg, height: isExpanded ? "100%" : "200px" }}

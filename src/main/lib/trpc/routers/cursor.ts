@@ -110,8 +110,6 @@ export function abortAllCursorStreams(): void {
     console.log(`[cursor] Aborting stream ${subChatId} before reload`)
     terminateCursorStream(stream)
   }
-  // Keep each entry until its async finalizer observes cancelRequested. Clearing
-  // here loses that signal and can incorrectly mark a killed run as successful.
 }
 
 export function cancelActiveCursorRun(input: { subChatId: string; runId: string }) {
@@ -175,7 +173,6 @@ function resolveCursorPermissionMode(params: {
   )
 }
 
-/** Split a stored model id + optional `/effort` suffix into a CLI --model arg. */
 function resolveCursorModelArg(model: string | undefined): { id: string; cliArg: string } {
   const raw = model?.trim() || DEFAULT_CURSOR_MODEL_ID
   const [base, effort] = raw.split("/")
@@ -311,8 +308,6 @@ export const cursorRouter = router({
       const binary = resolveCursorAgentBinary()
       if (!binary) throw new CursorAgentNotFoundError()
 
-      // cursor-agent login opens a browser OAuth flow. NO_OPEN_BROWSER lets the
-      // renderer surface the URL instead; here we let it open and report exit.
       const child = spawn(binary, ["login"], {
         stdio: ["ignore", "pipe", "pipe"],
         env: buildCursorEnv(),
@@ -392,7 +387,6 @@ export const cursorRouter = router({
     )
     .subscription(({ input }) => {
       return observable<any>((emit) => {
-        // Supersede any in-flight stream for this sub-chat.
         const existingStream = activeStreams.get(input.subChatId)
         if (existingStream) {
           terminateCursorStream(existingStream)
@@ -420,9 +414,7 @@ export const cursorRouter = router({
           isActive = false
           try {
             emit.complete()
-          } catch {
-            // Ignore double completion.
-          }
+          } catch {}
         }
 
         const completeRunOnce = async (status: CursorRunStatus) => {
@@ -531,7 +523,6 @@ export const cursorRouter = router({
               productMcpEnabledAtLaunch,
             )
 
-            // Persist the user message (dedupe a resent prompt like Codex).
             const reusablePromptMessage = persistedRunSnapshot?.promptMessageId
               ? findPromptById(existingMessages, persistedRunSnapshot.promptMessageId, input.prompt)
               : findReusableCursorPromptMessage(
@@ -629,9 +620,6 @@ export const cursorRouter = router({
             let stdoutBuffer = ""
             let stderrBuffer = ""
 
-            // Install the stream error boundary before writing. cursor-agent
-            // can close stdin immediately; EPIPE must fail this run, not escape
-            // as a process-wide uncaught exception.
             child.stdin?.on("error", (error) => {
               stderrBuffer += `\nstdin: ${error.message}`
             })
@@ -666,7 +654,6 @@ export const cursorRouter = router({
               child?.once("close", (code) => resolveExit(code))
             })
 
-            // Flush any trailing buffered line + open blocks.
             const trailing = parseCursorStreamLine(stdoutBuffer)
             if (trailing) emitChunks(translator.push(trailing))
             emitChunks(translator.finish())
@@ -692,7 +679,6 @@ export const cursorRouter = router({
               }
             }
 
-            // Persist the assistant message if this run is still authoritative.
             const currentStream = activeStreams.get(input.subChatId)
             const isAuthoritative = currentStream?.runId === input.runId
             const metadata = translator.getMetadata()
@@ -777,7 +763,10 @@ export const cursorRouter = router({
             releaseProductMcpSession()
             productMcpPlugin?.cleanup()
           }
-        })()
+        })().catch(() => {
+          console.warn("[cursor] Could not finish the chat stream")
+          safeComplete()
+        })
 
         return () => {
           isActive = false
@@ -838,8 +827,8 @@ export async function startCursorDevRun(input: {
   const finish = () => devRunSubscriptions.delete(runId)
   if (typeof stream.subscribe === "function") {
     const subscription = stream.subscribe({
-      error: (error) => {
-        console.error(`[dev-mcp] Cursor run ${runId} failed`, error)
+      error: () => {
+        console.warn("[dev-mcp] Cursor run failed")
         finish()
       },
       complete: finish,
@@ -849,14 +838,13 @@ export async function startCursorDevRun(input: {
     void (async () => {
       try {
         for await (const _chunk of stream as AsyncIterable<unknown>) {
-          // Consuming the stream drives the production Cursor subscription lifecycle.
         }
-      } catch (error) {
-        console.error(`[dev-mcp] Cursor run ${runId} failed`, error)
+      } catch {
+        console.warn("[dev-mcp] Cursor run failed")
       } finally {
         finish()
       }
-    })()
+    })().catch(() => console.warn("[dev-mcp] Could not finish draining the Cursor run"))
   } else {
     throw new Error("Cursor chat subscription did not return a consumable stream")
   }

@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Button } from "../../components/ui/button"
 import type { SavedWorkspaceOperationProjection } from "../../../shared/saved-workspaces"
-import type { WorkspacePaneClaimResult } from "../../../shared/workspace-window-ownership"
+import type {
+  WorkspacePaneClaimResult,
+  WorkspacePaneWindowTarget,
+} from "../../../shared/workspace-window-ownership"
 import type { SavedWorkspacePane } from "./layout-reducer"
 import {
   asWorkbenchWindowCreationFailure,
   describeWorkbenchWindowCreationFailure,
   showWorkbenchWindowCreationFeedback,
 } from "../../lib/workbench-window-limit"
+
+function releaseWorkspaceTarget(target: WorkspacePaneWindowTarget) {
+  const api = window.desktopApi
+  if (!api?.releaseWorkspacePane) return
+  const reportFailure = () => console.warn("Could not release workspace pane ownership")
+  try {
+    void api.releaseWorkspacePane(target).catch(reportFailure)
+  } catch {
+    reportFailure()
+  }
+}
 
 export function workspacePaneChatIds(
   pane: SavedWorkspacePane,
@@ -94,11 +108,7 @@ export function WorkspacePaneOwnershipBoundary({
         const result = await api.claimWorkspacePane(target, mode)
         if (!isCurrent()) {
           if (result.ok && (!mounted.current || requestTargetKey !== activeTargetKey.current)) {
-            try {
-              void api.releaseWorkspacePane(target).catch(() => undefined)
-            } catch {
-              // Best effort only. Never disturb the current target for stale cleanup.
-            }
+            releaseWorkspaceTarget(target)
           }
           return
         }
@@ -127,6 +137,13 @@ export function WorkspacePaneOwnershipBoundary({
     [target, targetKey],
   )
 
+  const requestClaim = useCallback(
+    (mode?: "claim" | "move") => {
+      void claimHere(mode).catch(() => console.warn("Could not confirm workspace pane ownership"))
+    },
+    [claimHere],
+  )
+
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -137,8 +154,8 @@ export function WorkspacePaneOwnershipBoundary({
 
   useEffect(() => {
     if (skipped) return
-    void claimHere()
-  }, [claimHere, skipped])
+    requestClaim()
+  }, [requestClaim, skipped])
 
   useEffect(() => {
     const api = window.desktopApi
@@ -147,13 +164,13 @@ export function WorkspacePaneOwnershipBoundary({
       const relevantPane = event.workspaceId === workspaceId && event.paneId === pane.id
       const relevantChat = target.chatIds.some((chatId) => event.chatIds.includes(chatId))
       if (!relevantPane && !relevantChat) return
-      void claimHere()
+      requestClaim()
     })
-  }, [claimHere, pane.id, skipped, target.chatIds, workspaceId])
+  }, [requestClaim, pane.id, skipped, target.chatIds, workspaceId])
 
   useEffect(
     () => () => {
-      void window.desktopApi?.releaseWorkspacePane?.(target)
+      releaseWorkspaceTarget(target)
     },
     [target],
   )
@@ -163,7 +180,7 @@ export function WorkspacePaneOwnershipBoundary({
   if (skipped) {
     return (
       <OwnershipNotice title="Pane skipped" status={status}>
-        <Button type="button" size="sm" onClick={() => void claimHere()}>
+        <Button type="button" size="sm" onClick={() => requestClaim()}>
           Restore pane here
         </Button>
       </OwnershipNotice>
@@ -217,7 +234,7 @@ export function WorkspacePaneOwnershipBoundary({
         <Button type="button" size="sm" onClick={() => void focusOwner()}>
           Focus owner
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => void claimHere("move")}>
+        <Button type="button" size="sm" variant="outline" onClick={() => requestClaim("move")}>
           Move here
         </Button>
         <Button

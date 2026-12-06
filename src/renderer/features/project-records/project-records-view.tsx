@@ -19,7 +19,6 @@ import {
 } from "./project-record-projection"
 import { BlockerDetails } from "./blocker-details"
 
-// Pending text is a recovery draft, never a replacement for the canonical answer.
 const pendingDraftsAtom = atomWithStorage<Record<string, string>>("records:pending-drafts", {})
 const text = (value: unknown) => (typeof value === "string" ? value : "")
 const strings = (value: unknown) =>
@@ -88,6 +87,9 @@ export function ProjectRecordsView() {
   const refresh = async () => {
     await index.refetch()
     await utils.projectRecords.read.invalidate()
+  }
+  const requestRefresh = () => {
+    void refresh().catch(() => console.warn("Could not refresh project records"))
   }
   const visibleProjects = selectedProject ? [selectedProject] : projects
   const groups = useMemo(() => {
@@ -179,7 +181,6 @@ export function ProjectRecordsView() {
         }
       }
     }
-    // Active blockers remain visible even when there are no unanswered questions.
     return result.sort(
       (a, b) =>
         Number(b.blocker ?? false) - Number(a.blocker ?? false) ||
@@ -215,9 +216,7 @@ export function ProjectRecordsView() {
         patch: input,
         read: (path) => trpcClient.projectRecords.read.query({ path }),
         write: (patch) => trpcClient.projectRecords.patch.mutate(patch),
-        changed: () => {
-          void refresh()
-        },
+        changed: requestRefresh,
       })
       return true
     } catch (cause) {
@@ -238,7 +237,7 @@ export function ProjectRecordsView() {
           variant="ghost"
           size="icon"
           aria-label="Refresh project records"
-          onClick={() => void refresh()}
+          onClick={requestRefresh}
           disabled={index.isFetching || documents.some((document) => document.isFetching)}
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -538,7 +537,6 @@ function QuestionAnswer({
             ...(await trpcClient.projectRecords.answerContinuationIdentity.query()),
           }
       if (!intent) return
-      // Persist before sending: a lost response must retry the same runtime intent.
       localStorage.setItem(continuationKey, JSON.stringify(intent))
       setPendingContinuation(intent)
       await trpcClient.projectRecords.continueAnswer.mutate({

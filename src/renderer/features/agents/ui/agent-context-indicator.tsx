@@ -5,7 +5,6 @@ import { Button } from "../../../components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover"
 import { cn } from "../../../lib/utils"
 
-// Pre-computed token data to avoid re-computing on every render
 export interface MessageTokenData {
   totalInputTokens: number
   totalOutputTokens: number
@@ -35,7 +34,6 @@ function formatTokens(tokens: number): string {
   return tokens.toString()
 }
 
-// Circular progress component
 function CircularProgress({
   percent,
   size = 18,
@@ -53,7 +51,6 @@ function CircularProgress({
 
   return (
     <svg width={size} height={size} className={cn("transform -rotate-90", className)}>
-      {/* Background circle */}
       <circle
         cx={size / 2}
         cy={size / 2}
@@ -63,7 +60,6 @@ function CircularProgress({
         strokeWidth={strokeWidth}
         className="text-muted-foreground/20"
       />
-      {/* Progress circle */}
       <circle
         cx={size / 2}
         cy={size / 2}

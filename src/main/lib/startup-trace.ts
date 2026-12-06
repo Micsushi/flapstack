@@ -1,4 +1,3 @@
-/** Path-free phase timestamps for supervised launch diagnosis. */
 export function isStartupTraceEnabled(): boolean {
   return process.env.FLAPSTACK_STARTUP_TRACE === "1"
 }

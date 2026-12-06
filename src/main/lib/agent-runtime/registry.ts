@@ -10,7 +10,6 @@ import type {
 
 export type RuntimeRegistryEntry<TActivity = unknown> = {
   runtime: ResolvedAgentRuntime
-  /** Exact provider harness. Omit only for a Runtime that supports every harness. */
   harness?: string
   composition?: RuntimeAdapterCompositionSnapshot
   factory: HarnessAdapterFactory<TActivity>
@@ -34,7 +33,6 @@ export class RuntimeRegistryError extends Error {
   }
 }
 
-/** Process-local adapter authority. Disabled adapters remain usable for recovery. */
 export class AgentRuntimeRegistry<
   TActivity = unknown,
 > implements HarnessAdapterRegistryContract<TActivity> {

@@ -70,7 +70,6 @@ export function McpServerRow({
 
   return (
     <div className="rounded-lg border border-border bg-background overflow-hidden">
-      {/* Header row */}
       <button
         onClick={onToggle}
         className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-muted/50 transition-colors cursor-pointer"
@@ -131,7 +130,6 @@ export function McpServerRow({
         )}
       </button>
 
-      {/* Expanded tools list */}
       <AnimatePresence initial={false}>
         {isExpanded && hasTools && (
           <motion.div
@@ -165,7 +163,6 @@ export function McpServerRow({
         )}
       </AnimatePresence>
 
-      {/* Error display */}
       <AnimatePresence initial={false}>
         {isExpanded && server.error && (
           <motion.div

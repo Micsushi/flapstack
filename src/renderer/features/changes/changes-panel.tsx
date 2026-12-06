@@ -6,35 +6,20 @@ import type { CommitInfo } from "./components/history-view"
 interface ChangesPanelProps {
   worktreePath: string
   readOnly?: boolean
-  /** Controlled active tab for ChangesView */
   activeTab?: "changes" | "history"
-  /** Currently selected file path for highlighting */
   selectedFilePath?: string | null
-  /** Callback when a file is selected */
   onFileSelect?: (file: ChangedFile, category: ChangeCategory) => void
-  /** Callback when a file is double-clicked (pinned) */
   onFileOpenPinned?: (file: ChangedFile, category: ChangeCategory) => void
-  /** Callback to create a PR (sends prompt to chat) */
   onCreatePr?: () => void
-  /** Called after a successful commit to reset diff view state */
   onCommitSuccess?: () => void
-  /** Called after discarding/deleting changes to refresh diff */
   onDiscardSuccess?: () => void
-  /** Available subchats for filtering */
   subChats?: SubChatFilterItem[]
-  /** Currently selected subchat ID for filtering (passed from Review button) */
   initialSubChatFilter?: string | null
-  /** Chat ID for AI-generated commit messages */
   chatId?: string
-  /** Selected commit hash for History tab */
   selectedCommitHash?: string | null
-  /** Callback when commit is selected in History tab */
   onCommitSelect?: (commit: CommitInfo | null) => void
-  /** Callback when file is selected in commit History */
   onCommitFileSelect?: (file: ChangedFile, commitHash: string) => void
-  /** Callback when active tab changes (Changes/History) */
   onActiveTabChange?: (tab: "changes" | "history") => void
-  /** Number of commits ahead of upstream (for unpushed indicator) */
   pushCount?: number
 }
 

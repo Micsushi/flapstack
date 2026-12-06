@@ -4,6 +4,7 @@ import { memo, useCallback, useMemo, useState } from "react"
 import { GitCommit, GitPullRequest } from "lucide-react"
 import { useAtomValue, useSetAtom } from "jotai"
 import { AnimatePresence, motion } from "motion/react"
+import { toast } from "sonner"
 import { ExpandIcon, CollapseIcon } from "../../../components/ui/icons"
 import {
   extractGitActivity,
@@ -29,6 +30,11 @@ interface GitActivityBadgesProps {
   runId?: string
   chatId: string
   subChatId: string
+}
+
+function openGitHubLink(url: string) {
+  const open = async () => window.desktopApi.openExternal(url)
+  void open().catch(() => toast.error("Could not open GitHub link"))
 }
 
 export const GitActivityBadges = memo(function GitActivityBadges({
@@ -68,15 +74,13 @@ export const GitActivityBadges = memo(function GitActivityBadges({
   const handleOpenCommit = useCallback(() => {
     if (activity?.type !== "commit") return
 
-    // If pushed to remote - open on GitHub
     const owner = selectedProject?.gitOwner
     const repo = selectedProject?.gitRepo
     if (activity.pushed && activity.hash && owner && repo) {
-      window.desktopApi.openExternal(`https://github.com/${owner}/${repo}/commit/${activity.hash}`)
+      openGitHubLink(`https://github.com/${owner}/${repo}/commit/${activity.hash}`)
       return
     }
 
-    // Otherwise - open local diff sidebar with History tab
     if (activity.hash) {
       setSelectedCommit({
         hash: activity.hash,
@@ -104,10 +108,8 @@ export const GitActivityBadges = memo(function GitActivityBadges({
   const handleFileClick = useCallback(
     (file: ChangedFileInfo) => {
       if (filesCommitted) {
-        // Files already committed - open file preview
         onOpenFile?.(file.filePath)
       } else {
-        // Files not yet committed - open diff view with this file selected
         setSelectedFilePath(file.displayPath)
         setFilteredDiffFiles([file.displayPath])
         setFocusedDiffFile(file.displayPath)
@@ -133,10 +135,8 @@ export const GitActivityBadges = memo(function GitActivityBadges({
 
   return (
     <div className="mx-2 mt-1.5 mb-1 flex flex-col gap-1.5">
-      {/* Changed files block - edit tool style */}
       {changedFiles.length > 0 && (
         <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
-          {/* Header */}
           <div
             onClick={() => setIsExpanded(!isExpanded)}
             className="flex items-center justify-between pl-2.5 pr-0.5 h-7 cursor-pointer hover:bg-muted/50 transition-colors duration-150"
@@ -154,7 +154,6 @@ export const GitActivityBadges = memo(function GitActivityBadges({
             </div>
 
             <div className="flex items-center flex-shrink-0 ml-2">
-              {/* Expand/Collapse button */}
               <div className="w-6 h-6 flex items-center justify-center">
                 <button
                   onClick={(e) => {
@@ -182,7 +181,6 @@ export const GitActivityBadges = memo(function GitActivityBadges({
             </div>
           </div>
 
-          {/* File list */}
           <AnimatePresence initial={false}>
             {isExpanded && (
               <motion.div
@@ -229,7 +227,6 @@ export const GitActivityBadges = memo(function GitActivityBadges({
         </div>
       )}
 
-      {/* Git activity badge */}
       {activity?.type === "commit" && (
         <button
           onClick={handleOpenCommit}
@@ -242,7 +239,7 @@ export const GitActivityBadges = memo(function GitActivityBadges({
 
       {activity?.type === "pr" && (
         <button
-          onClick={() => window.desktopApi.openExternal(activity.url)}
+          onClick={() => openGitHubLink(activity.url)}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-muted/30 text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors cursor-pointer overflow-hidden min-w-0"
         >
           <GitPullRequest className="w-3.5 h-3.5 flex-shrink-0 text-emerald-500" />

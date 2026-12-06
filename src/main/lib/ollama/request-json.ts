@@ -1,6 +1,5 @@
 import { validateLocalModelEndpoint } from "../../../shared/local-model-contract"
 
-/** Bounded local-only Ollama requests, including the complete response body. */
 export async function requestOllamaJson(
   endpoint: "/api/tags" | "/api/generate" | "/api/show",
   options: {

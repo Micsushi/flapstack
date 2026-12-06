@@ -28,10 +28,6 @@ export type McpApprovalSurfaceProps = {
   onOpenChat?: (chatId: string) => void
 }
 
-/**
- * Renders decisions already resolved by the main-process approval lifecycle.
- * It deliberately has no navigation or focus behavior for background calls.
- */
 export function McpApprovalSurface({
   approvals,
   activeChatId,
@@ -126,12 +122,8 @@ export function McpApprovalDialog({
         decision,
         grantSession: decision === "approve" && canGrant && grantSession,
       })
-      // The lifecycle may have accepted this decision, or it may already have
-      // timed out or resolved elsewhere. Either way, close instead of leaving
-      // controls visible for a request that cannot accept another decision.
       setClosedId(approval.id)
     } catch {
-      // The bridge reports transport failures; leave this request available to retry.
     } finally {
       setSubmitting(false)
     }

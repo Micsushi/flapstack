@@ -33,8 +33,6 @@ export async function runAlerts(params: {
     armed: row.armed,
   }))
   let sent = 0
-  // A failed delivery stays armed for the next daemon tick, but do not hammer
-  // the same webhook repeatedly when one poll returned several high samples.
   const attemptedThisRun = new Set<string>()
   for (const sample of params.samples) {
     const spendUsd = sample.costUsd ?? sample.costUsdEstimated ?? null
@@ -103,8 +101,6 @@ export async function runAlerts(params: {
         color: intent.costQuality === "estimated" ? 0xf59e0b : 0xef4444,
       })
       if (!delivery.ok) {
-        // Release the claim before any fallible bookkeeping so a failed
-        // delivery is always retried on the next daemon tick.
         const rearm = { ...intent, armed: true }
         await upsertAlertArmStates(params.db, [rearm])
         arm = mergeArmStates(arm, [rearm])

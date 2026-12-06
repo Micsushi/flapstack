@@ -402,9 +402,7 @@ export class MobileEventService {
             if (run?.kind === "run" && run.chatId === input.chatId) {
               try {
                 page = this.options.readRunActivity?.(input) ?? null
-              } catch {
-                // Return the same unavailable response without storage or provider details.
-              }
+              } catch {}
             }
           }
           connection.transport.send(JSON.stringify({ kind: "run.activity", requestId, page }))

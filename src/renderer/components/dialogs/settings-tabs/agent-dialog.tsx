@@ -30,7 +30,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
   const [mounted, setMounted] = useState(false)
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null)
 
-  // Form state
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [prompt, setPrompt] = useState("")
@@ -56,7 +55,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
   const isEditing = agent !== null
   const isLoading = createMutation.isPending || updateMutation.isPending
 
-  // Initialize form when editing
   useEffect(() => {
     if (agent) {
       setName(agent.name)
@@ -80,7 +78,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
     }
   }, [agent, open])
 
-  // Ensure portal target only accessed on client
   useEffect(() => {
     setMounted(true)
     if (typeof document !== "undefined") {
@@ -88,7 +85,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
     }
   }, [])
 
-  // Handle escape key
   useEffect(() => {
     if (!open) return
 
@@ -151,7 +147,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
     <AnimatePresence mode="wait">
       {open && (
         <>
-          {/* Overlay */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -161,7 +156,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
             onClick={() => onOpenChange(false)}
           />
 
-          {/* Dialog */}
           <div className="fixed top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] z-[65]">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -172,7 +166,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
               role="dialog"
               aria-modal="true"
             >
-              {/* Header */}
               <div className="flex items-center justify-between px-6 py-4 border-b border-border">
                 <h2 className="text-lg font-semibold text-foreground">
                   {isEditing ? "Edit Agent" : "Create Agent"}
@@ -185,9 +178,7 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                 </button>
               </div>
 
-              {/* Content */}
               <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
-                {/* Name */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">
                     Name <span className="text-red-500">*</span>
@@ -204,7 +195,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                   </p>
                 </div>
 
-                {/* Description */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">
                     Description <span className="text-red-500">*</span>
@@ -221,7 +211,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                   </p>
                 </div>
 
-                {/* Prompt */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">
                     System Prompt <span className="text-red-500">*</span>
@@ -242,7 +231,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                   </p>
                 </div>
 
-                {/* Model */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">Model</label>
                   <div className="flex flex-wrap gap-2">
@@ -266,7 +254,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                   </div>
                 </div>
 
-                {/* Tools */}
                 <div className="space-y-3">
                   <label className="text-sm font-medium text-foreground">Tools</label>
                   <div className="flex flex-wrap gap-2">
@@ -301,7 +288,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                   )}
                 </div>
 
-                {/* Source (only for new agents) */}
                 {!isEditing && (
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium text-foreground">Location</label>
@@ -338,7 +324,6 @@ export function AgentDialog({ open, onOpenChange, agent, onSuccess }: AgentDialo
                 )}
               </form>
 
-              {/* Footer */}
               <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border">
                 <button
                   type="button"

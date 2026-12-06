@@ -1,7 +1,3 @@
-/**
- * Windows Platform Provider
- */
-
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir, readFile, unlink, rmdir, writeFile } from "node:fs/promises"
@@ -147,7 +143,7 @@ export class WindowsPlatformProvider extends BasePlatformProvider {
 
     return {
       executable: powershellPath,
-      loginArgs: [], // Windows shells don't have login mode like Unix
+      loginArgs: [],
       execArgs: (command: string) => ["-NoLogo", "-NoProfile", "-Command", command],
     }
   }
@@ -159,13 +155,10 @@ export class WindowsPlatformProvider extends BasePlatformProvider {
     return {
       separator: ";",
       commonPaths: [
-        // Git for Windows
         "C:\\Program Files\\Git\\cmd",
         "C:\\Program Files\\Git\\bin",
         "C:\\Program Files\\Git\\usr\\bin",
-        // Node.js
         "C:\\Program Files\\nodejs",
-        // System
         path.join(systemRoot, "System32"),
         systemRoot,
       ],
@@ -181,14 +174,12 @@ export class WindowsPlatformProvider extends BasePlatformProvider {
   }
 
   getCliConfig(): CliConfig {
-    // Install to ~/.local/bin which is already included in buildExtendedPath()
-    // This avoids needing to modify the system PATH
     const home = this.getHome()
 
     return {
       installPath: path.join(home, ".local", "bin", "flapstack.cmd"),
       scriptName: "flapstack.cmd",
-      requiresAdmin: false, // Install to user directory, no admin needed
+      requiresAdmin: false,
     }
   }
 
@@ -214,19 +205,14 @@ export class WindowsPlatformProvider extends BasePlatformProvider {
   }
 
   override async detectShell(): Promise<string> {
-    // Windows doesn't have a per-user shell preference like Unix
-    // Just return the default
     return this.getDefaultShell()
   }
 
   override async detectLocale(): Promise<string> {
-    // Windows uses different locale mechanism
-    // Try environment first
     if (process.env.LANG) {
       return process.env.LANG
     }
 
-    // Could query Windows locale via PowerShell, but for simplicity use default
     return "en_US.UTF-8"
   }
 
@@ -335,9 +321,7 @@ export class WindowsPlatformProvider extends BasePlatformProvider {
       if (markerExists) await unlink(markerPath)
       try {
         await rmdir(installDir)
-      } catch {
-        // Directory not empty or other error, that's okay
-      }
+      } catch {}
 
       console.log("[CLI] Uninstalled flapstack command")
       return { success: true }

@@ -6,7 +6,6 @@ function inside(root: string, candidate: string): boolean {
   return path === "" || (!path.startsWith("..") && !isAbsolute(path))
 }
 
-/** Resolve existing paths and the nearest existing parent without following an escape. */
 export async function isWithinProjectBoundary(
   root: string,
   requestedPath: string,

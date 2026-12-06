@@ -794,9 +794,7 @@ async function cleanupCreatedFiles(rootPath: string, relativePaths: string[]): P
   for (const relativePath of [...relativePaths].reverse()) {
     try {
       await unlink(join(rootPath, relativePath))
-    } catch {
-      // The reset route handles any known partial state left by a failed creation.
-    }
+    } catch {}
   }
   await removeFixtureDirectories(rootPath)
 }
@@ -815,9 +813,7 @@ async function quarantineAndDeleteFixtureFiles(
     if (content !== known1[relativePath] && content !== known2[relativePath]) {
       try {
         await rename(quarantinePath, absolutePath)
-      } catch {
-        // Quarantine preserves the unknown file if the original path was replaced again.
-      }
+      } catch {}
       throw new Error(`Reset preserved a source that changed during cleanup: ${relativePath}`)
     }
     await unlink(quarantinePath)
@@ -836,9 +832,7 @@ async function removeFixtureDirectories(rootPath: string): Promise<void> {
   ]) {
     try {
       await rmdir(join(rootPath, relativeDirectory))
-    } catch {
-      // Non-empty or pre-existing parent directories are preserved.
-    }
+    } catch {}
   }
 }
 

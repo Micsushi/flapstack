@@ -29,9 +29,6 @@ function databaseFile(db: AppDatabase) {
     ?.file
 }
 
-// Older portable exports contain checkpoint records without copying their raw files.
-// Preserve every pre-upgrade raw key. For new exports preserve the keys present
-// when the portable SQLite snapshot finished, even if the bundle is moved offline.
 function pinFiles(file: string, firstCapture: boolean) {
   const profile = dirname(file)
   const pins = join(profile, "checkpoint-file-retention")
@@ -77,8 +74,6 @@ export async function protectCheckpointExport<T>(
   }
 }
 
-// Taking the shared lease and removing files both use the database's SQLite write
-// lock. A second process cannot start capturing between our liveness check and unlink.
 export function leaseCheckpointFiles(db: AppDatabase) {
   const file = databaseFile(db)
   if (!file) return () => {}
@@ -144,8 +139,6 @@ export async function reclaimCheckpointFiles(db: AppDatabase) {
     if (!before.isDirectory()) return 0
     db.transaction(() => pinFiles(file, true), { behavior: "immediate" })
     const version = dbVersion(db)
-    // Retain identities anywhere in historical or imported checkpoint JSON. Malformed
-    // data throws before deletion. The snapshot survey happens outside the write lock.
     const live = new Set(
       db
         .all<{ key: string }>(
@@ -191,7 +184,6 @@ export async function reclaimCheckpointFiles(db: AppDatabase) {
           readdirSync(pins).filter((name) => !name.endsWith(".partial")).length !== pinCount
         )
           return 0
-        // Also avoid older capture clients that predate the file lease.
         if (db.get(sql`SELECT 1 FROM agent_runs WHERE completed_at IS NULL LIMIT 1`)) return 0
         const current = lstatSync(dir, { bigint: true })
         if (

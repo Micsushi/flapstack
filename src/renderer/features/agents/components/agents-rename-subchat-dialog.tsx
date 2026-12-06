@@ -1,7 +1,7 @@
 "use client"
 
 import { AnimatePresence, motion } from "motion/react"
-import { useEffect, useState, useRef } from "react"
+import { useCallback, useEffect, useState, useRef } from "react"
 import { createPortal } from "react-dom"
 import { Button } from "../../../components/ui/button"
 import { Input } from "../../../components/ui/input"
@@ -27,6 +27,7 @@ export function AgentsRenameSubChatDialog({
   const [mounted, setMounted] = useState(false)
   const [name, setName] = useState(currentName)
   const [isSaving, setIsSaving] = useState(false)
+  const savingRef = useRef(false)
   const openAtRef = useRef<number>(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -42,12 +43,43 @@ export function AgentsRenameSubChatDialog({
   }, [isOpen, currentName])
 
   const handleAnimationComplete = () => {
-    // Focus and select input after animation completes (only if still open)
     if (isOpen) {
       inputRef.current?.focus()
       inputRef.current?.select()
     }
   }
+
+  const handleClose = useCallback(() => {
+    const canInteract = performance.now() - openAtRef.current > INTERACTION_DELAY_MS
+    if (!canInteract || savingRef.current) return
+    onClose()
+  }, [onClose])
+
+  const handleSave = useCallback(async () => {
+    if (savingRef.current || isLoading) return
+    const trimmedName = name.trim()
+    if (!trimmedName || trimmedName === currentName) {
+      handleClose()
+      return
+    }
+
+    savingRef.current = true
+    let renamed = false
+    try {
+      setIsSaving(true)
+      await onSave(trimmedName)
+      renamed = true
+    } catch {
+    } finally {
+      savingRef.current = false
+      setIsSaving(false)
+    }
+    if (renamed) handleClose()
+  }, [currentName, handleClose, isLoading, name, onSave])
+
+  const requestSave = useCallback(() => {
+    void handleSave().catch(() => console.warn("Could not finish renaming this chat"))
+  }, [handleSave])
 
   useEffect(() => {
     if (!isOpen) return
@@ -59,37 +91,13 @@ export function AgentsRenameSubChatDialog({
       }
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault()
-        handleSave()
+        requestSave()
       }
     }
 
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isOpen, name])
-
-  const handleClose = () => {
-    const canInteract = performance.now() - openAtRef.current > INTERACTION_DELAY_MS
-    if (!canInteract || isSaving) return
-    onClose()
-  }
-
-  const handleSave = async () => {
-    const trimmedName = name.trim()
-    if (!trimmedName || trimmedName === currentName) {
-      handleClose()
-      return
-    }
-
-    setIsSaving(true)
-    try {
-      await onSave(trimmedName)
-      handleClose()
-    } catch {
-      // Error is already handled by parent (toast), keep dialog open
-    } finally {
-      setIsSaving(false)
-    }
-  }
+  }, [handleClose, isOpen, requestSave])
 
   if (!mounted) return null
 
@@ -100,7 +108,6 @@ export function AgentsRenameSubChatDialog({
     <AnimatePresence mode="wait" initial={false}>
       {isOpen && (
         <>
-          {/* Overlay */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{
@@ -118,7 +125,6 @@ export function AgentsRenameSubChatDialog({
             data-modal="agents-rename-subchat"
           />
 
-          {/* Main Dialog */}
           <div className="fixed top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] z-[46] pointer-events-none">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -136,7 +142,6 @@ export function AgentsRenameSubChatDialog({
                 <div className="p-6">
                   <h2 className="text-xl font-semibold mb-4">Rename agent</h2>
 
-                  {/* Input */}
                   <Input
                     ref={inputRef}
                     value={name}
@@ -147,7 +152,6 @@ export function AgentsRenameSubChatDialog({
                   />
                 </div>
 
-                {/* Footer with buttons */}
                 <div className="bg-muted p-4 flex justify-between border-t border-border rounded-b-xl">
                   <Button
                     onClick={handleClose}
@@ -158,7 +162,7 @@ export function AgentsRenameSubChatDialog({
                     Cancel
                   </Button>
                   <Button
-                    onClick={handleSave}
+                    onClick={requestSave}
                     variant="default"
                     disabled={!name.trim() || name.trim() === currentName || isSaving || isLoading}
                     className="rounded-md"

@@ -26,7 +26,9 @@ export class NodeMobileBridgeTransportFactory implements MobileBridgeTransportFa
     })
 
     server.on("request", (request, response) => {
-      void handleHttpsRequest(input, request, response)
+      void handleHttpsRequest(input, request, response).catch(() => {
+        if (!response.destroyed && !response.writableEnded) response.destroy()
+      })
     })
     server.on("upgrade", (request, socket, head) => {
       handleWebSocketUpgrade(input, webSockets, sessions, request, socket, head)

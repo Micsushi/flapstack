@@ -1,10 +1,3 @@
-/**
- * Themes module exports
- *
- * This module provides full VS Code theme support for the application.
- */
-
-// Theme provider
 export {
   VSCodeThemeProvider,
   useVSCodeTheme,
@@ -12,7 +5,6 @@ export {
   useShikiTheme,
 } from "./theme-provider"
 
-// Builtin themes
 export {
   BUILTIN_THEMES,
   getBuiltinThemeById,
@@ -21,10 +13,8 @@ export {
   DEFAULT_DARK_THEME_ID,
 } from "./builtin-themes"
 
-// Cursor themes (with full tokenColors)
 export { CURSOR_DARK, CURSOR_LIGHT, CURSOR_MIDNIGHT } from "./cursor-themes"
 
-// CSS variable mapping
 export {
   generateCSSVariables,
   applyCSSVariables,
@@ -34,10 +24,8 @@ export {
   getThemeTypeFromColors,
 } from "./vscode-to-css-mapping"
 
-// Terminal theme mapping
 export { extractTerminalTheme, hasTerminalColors } from "./terminal-theme-mapper"
 
-// Shiki theme loader
 export {
   getHighlighter,
   loadFullTheme,

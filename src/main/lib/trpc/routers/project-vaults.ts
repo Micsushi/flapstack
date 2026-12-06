@@ -87,7 +87,6 @@ export const projectVaultsRouter = router({
       z.object({
         projectId: z.string().min(1),
         taskId: z.string().min(1).optional(),
-        // Null is valid only for tasks and means inherit the project selection.
         sectionIds: z.array(sectionSchema).nullable(),
       }),
     )

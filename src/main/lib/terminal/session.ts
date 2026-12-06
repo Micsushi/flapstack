@@ -26,16 +26,12 @@ export function terminalShellArgs(shell: string, performanceOwnershipToken?: str
 }
 
 export function formatInitialCommands(shell: string, commands: string[]): string {
-  // Shell paths describe the child shell, not necessarily the current host.
-  // win32.basename accepts both slash styles, so Windows shell paths are
-  // recognized when this code is tested or orchestrated from Linux/macOS.
   const shellName = path.win32.basename(shell).toLowerCase()
   if (shellName === "powershell.exe" || shellName === "pwsh.exe") {
     let chain = commands.at(-1) ?? ""
     for (let index = commands.length - 2; index >= 0; index -= 1) {
       chain = `${commands[index]}; if ($?) { ${chain} }`
     }
-    // Windows console line editors submit on CR; LF only inserts another input line.
     return `${chain}\r`
   }
   return `${commands.join(" && ")}${shellName === "cmd.exe" ? "\r" : "\n"}`
@@ -47,12 +43,6 @@ export function terminalPtyPlatformOptions(
   return platform === "win32" ? { useConpty: false } : {}
 }
 
-/**
- * node-pty 1.1.0 does not expose a public disposal seam for the conout worker
- * created by its Windows winpty path. Its kill() branch closes the PTY but
- * leaves that worker alive. Keep the version-sensitive access isolated and
- * guarded so an upstream shape change degrades to a no-op.
- */
 export function initiateWindowsPtyConoutWorkerRelease(
   ptyProcess: unknown,
   platform: NodeJS.Platform = os.platform(),
@@ -76,10 +66,6 @@ export async function releaseWindowsPtyConoutWorker(
   return release ? release : false
 }
 
-/**
- * node-pty's public Unix kill() seam signals the child but does not dispose its
- * master stream or queued writer. Use the guarded runtime destroy() seam once.
- */
 export function releaseUnixPtyResources(
   ptyProcess: unknown,
   platform: NodeJS.Platform = os.platform(),
@@ -108,7 +94,6 @@ export async function releaseTerminalPtyResources(
     : releaseUnixPtyResources(ptyProcess, platform)
 }
 
-/** Ensure bounded performance controls cannot request teardown while kill() is still deferred. */
 export async function waitForWindowsPtyReady(
   ptyProcess: unknown,
   platform: NodeJS.Platform = os.platform(),
@@ -128,10 +113,6 @@ export async function waitForWindowsPtyReady(
   return ptyProcess._isReady === true
 }
 
-/**
- * Finalize a winpty session that never reached WindowsTerminal readiness.
- * Stop its conout worker before invoking the still-current native agent.
- */
 export async function terminateUnreadyWindowsPty(
   ptyProcess: unknown,
   platform: NodeJS.Platform = os.platform(),
@@ -220,17 +201,12 @@ async function releaseWindowsPtyConoutWorkerInternal(
   try {
     try {
       Reflect.apply(connection.dispose as (...args: unknown[]) => unknown, connection, [])
-    } catch {
-      // The bounded fallback below is still safer than rejecting terminal teardown.
-    }
+    } catch {}
 
     for (let attempt = 1; attempt < maximumAttempts && worker.threadId !== -1; attempt += 1) {
       await wait(25)
     }
     if (worker.threadId === -1) {
-      // node-pty's normal drain terminates the worker but leaves the exited
-      // winpty agent's main-thread pipe open. Release it only after the worker
-      // has confirmed the drain is complete.
       destroyNodePtySocket(agent._inSocket)
       destroyNodePtySocket(agent._outSocket)
       return true
@@ -249,11 +225,6 @@ async function releaseWindowsPtyConoutWorkerInternal(
   }
 }
 
-/**
- * Capture the exact OS processes owned by a PTY before teardown. The public
- * shell PID is always retained. The extra winpty identifiers are guarded
- * because node-pty 1.1.0 does not expose them through its public interface.
- */
 export interface TerminalPtyOwnedProcessCapture {
   processIds: number[]
   complete: boolean
@@ -386,9 +357,7 @@ function destroyNodePtySocket(value: unknown): void {
   if (isRecord(value) && typeof value.destroy === "function") {
     try {
       Reflect.apply(value.destroy, value, [])
-    } catch {
-      // Best-effort fallback after the normal node-pty drain window.
-    }
+    } catch {}
   }
 }
 
@@ -400,10 +369,6 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
-/**
- * Validate and resolve cwd path (Windows compatibility)
- * Falls back to home directory if path doesn't exist
- */
 function validateAndResolveCwd(cwd: string): string {
   if (!fs.existsSync(cwd)) {
     const homeDir = os.homedir()
@@ -433,17 +398,11 @@ function validateAndResolveCwd(cwd: string): string {
   }
 }
 
-/**
- * Resolve shell path for Windows
- * Tries to find shell in common Windows locations
- */
 function resolveShellPath(shell: string): string {
   if (os.platform() !== "win32") return shell
 
-  // If shell already has a path, use it as-is
   if (shell.includes("\\") || shell.includes("/")) return shell
 
-  // Try common Windows shell locations
   const commonPaths = [
     process.env.COMSPEC || "",
     process.env.SystemRoot
@@ -458,7 +417,6 @@ function resolveShellPath(shell: string): string {
     }
   }
 
-  // Return as-is, let node-pty handle PATH resolution
   return shell
 }
 
@@ -482,15 +440,10 @@ function spawnPty(params: {
       rows,
       cwd: resolvedCwd,
       env,
-      // node-pty's default ConPTY cancellation helper can fail AttachConsole
-      // under a GUI-subsystem Electron parent and emit noisy child errors even
-      // though the terminal closes. The bundled winpty path terminates the
-      // complete console process list without that helper.
       ...terminalPtyPlatformOptions(),
     })
   } catch (error) {
     console.error(`[Terminal] Failed to spawn PTY with ${resolvedShell}:`, error)
-    // Try with fallback shell
     console.log(`[Terminal] Retrying with fallback shell: ${FALLBACK_SHELL}`)
     return pty.spawn(FALLBACK_SHELL, terminalShellArgs(FALLBACK_SHELL, performanceOwnershipToken), {
       name: "xterm-256color",
@@ -583,10 +536,6 @@ export async function createSession(
   return session
 }
 
-/**
- * Set up initial commands to run after shell prompt is ready.
- * Commands are only sent for new sessions (not reattachments).
- */
 export function setupInitialCommands(
   session: TerminalSession,
   initialCommands: string[] | undefined,

@@ -153,10 +153,6 @@ export type McpAuditDetailDto = {
   resultSummary: string
 }
 
-/**
- * The only audit shape exposed outside storage. It deliberately contains the
- * already-redacted summaries, never raw invocation snapshots or payloads.
- */
 export type McpAuditRecordDto = {
   id: string
   invocationId: string
@@ -214,16 +210,11 @@ export type McpDispatchBlock = {
 const DEFAULT_PAGE_SIZE = 25
 const MAX_PAGE_SIZE = 100
 
-/** Store bounded, non-recoverable JSON suitable for durable audit summaries. */
 export function redactMcpAuditSummary(value: unknown): string {
   const summary = JSON.stringify(redactValue(value, 0))
   return summary.length <= MAX_SUMMARY_LENGTH ? summary : JSON.stringify(truncated)
 }
 
-/**
- * Storage only. Invocation/approval paths own when records are appended.
- * Snapshot fields are serialized at write time and intentionally have no FKs.
- */
 export function appendMcpAuditRecord(database: AuditDatabase, record: AppendMcpAuditRecord): void {
   const orchestrationContext = orchestrationAuditContext(record)
   database
@@ -268,22 +259,18 @@ function orchestrationAuditContext(record: AppendMcpAuditRecord): unknown | null
   return { contextHash: createHash("sha256").update(taskId).digest("hex") }
 }
 
-/** Resolve the folder only for an authorized dispatch, using registration's identity. */
 function summarizeMcpDispatchInput(toolName: string, input: unknown): unknown {
   if (toolName === "create_project") {
     const path = asRecord(input)?.path
     if (typeof path === "string" && isAbsolute(path)) {
       try {
         return { canonicalPath: summarizeText(resolveCanonicalProjectPath(path)) }
-      } catch {
-        // An unavailable directory cannot be reliably matched by its spelling.
-      }
+      } catch {}
     }
   }
   return summarizeMcpAuditInput(toolName, input)
 }
 
-/** Operation-specific allowlist. Arbitrary content is represented only by size and hash. */
 export function summarizeMcpAuditInput(toolName: string, value: unknown): unknown {
   const input = asRecord(value)
   if (!input) return null
@@ -663,7 +650,6 @@ function summarizeText(value: unknown): unknown {
   }
 }
 
-/** Query append-only audit storage in a stable newest-first order. */
 export function listMcpAuditRecords(
   database: QueryDatabase,
   query: McpAuditQuery = {},
@@ -837,10 +823,6 @@ function isSafeDigestField(key: string, value: unknown): value is string {
   )
 }
 
-/**
- * Returns a durable claim with no terminal audit for the same caller, tool,
- * and redacted input. Callers must reconcile it instead of blindly retrying.
- */
 export function findUnresolvedMcpDispatch(
   database: RecoveryDatabase,
   lookup: McpDispatchLookup,
@@ -866,7 +848,6 @@ export function findUnresolvedMcpDispatch(
     const claim = activeRecoveryClaims(rows).find(
       (row) =>
         row.inputSummary === inputSummary ||
-        // Older claims retained the spelling's hash or just its field names.
         (lookup.toolName === "create_project" && !row.inputSummary.startsWith('{"canonicalPath":')),
     )
     if (!claim) return null

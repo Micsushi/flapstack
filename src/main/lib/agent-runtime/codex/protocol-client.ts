@@ -9,7 +9,6 @@ const DEFAULT_SHUTDOWN_TIMEOUT_MS = 2_000
 const MAX_PENDING_REQUESTS = 128
 const MAX_CONCURRENT_SERVER_REQUESTS = 32
 const MAX_QUEUED_NOTIFICATIONS = 2_048
-// Completed commands and image tools carry their full results in one JSON-RPC line.
 const MAX_PROTOCOL_LINE_BYTES = 64 * 1024 * 1024
 const MAX_QUEUED_NOTIFICATION_BYTES = 128 * 1024 * 1024
 const MAX_STDERR_BYTES = 32_768
@@ -199,7 +198,6 @@ class ProcessCodexProtocolClient implements CodexProtocolClient {
       if (process.platform === "win32" && params?.sandbox !== "danger-full-access") {
         const current = isRecord(response) && isRecord(response.config) ? response.config : {}
         const windows = isRecord(current.windows) ? current.windows : {}
-        // Keep native elevated and MXC configurations when already configured.
         const sandbox =
           windows.sandbox === "elevated" || windows.sandbox === "mxc"
             ? windows.sandbox
@@ -412,7 +410,14 @@ class ProcessCodexProtocolClient implements CodexProtocolClient {
         }
         return
       }
-      void this.handleServerRequest({ id, method, params, ...(emittedAtMs ? { emittedAtMs } : {}) })
+      this.handleServerRequest({
+        id,
+        method,
+        params,
+        ...(emittedAtMs ? { emittedAtMs } : {}),
+      }).catch(() =>
+        this.failProtocol(new Error("[codex-runtime] Failed to handle App Server request.")),
+      )
       return
     }
     if (
@@ -430,18 +435,18 @@ class ProcessCodexProtocolClient implements CodexProtocolClient {
 
   private async handleServerRequest(request: CodexProtocolServerRequest): Promise<void> {
     this.activeServerRequests += 1
-    let response: Record<string, unknown>
     try {
-      const result = await this.requestHandler(request)
-      response = { jsonrpc: "2.0", id: request.id, result }
-    } catch (error) {
-      response = {
-        jsonrpc: "2.0",
-        id: request.id,
-        error: { code: -32_000, message: error instanceof Error ? error.message : String(error) },
+      let response: Record<string, unknown>
+      try {
+        const result = await this.requestHandler(request)
+        response = { jsonrpc: "2.0", id: request.id, result }
+      } catch (error) {
+        response = {
+          jsonrpc: "2.0",
+          id: request.id,
+          error: { code: -32_000, message: error instanceof Error ? error.message : String(error) },
+        }
       }
-    }
-    try {
       this.writeServerResponse(response)
     } finally {
       this.activeServerRequests -= 1

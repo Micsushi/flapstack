@@ -169,7 +169,7 @@ export async function startDesktopMcpTransport(
       for (const [id, session] of sessions) {
         if (session.lastRequest + SESSION_IDLE_MS > now) continue
         sessions.delete(id)
-        void session.close()
+        session.close().catch(() => console.warn("[MCP] Could not close an idle HTTP session."))
       }
       if (sessions.size + startingSessions >= MAX_HTTP_SESSIONS)
         return reply(429, "Too many MCP sessions.")
@@ -182,7 +182,7 @@ export async function startDesktopMcpTransport(
         },
         onsessionclosed: (id) => {
           sessions.delete(id)
-          void session.close()
+          session.close().catch(() => console.warn("[MCP] Could not close the HTTP session."))
         },
       })
       const control = createMcpControlServer(

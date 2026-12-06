@@ -12,7 +12,9 @@ export function useFeatureVisibility() {
   useEffect(
     () =>
       window.desktopApi.onFeatureVisibilityChanged(() => {
-        void utils.featureVisibility.get.invalidate()
+        void utils.featureVisibility.get.invalidate().catch(() => {
+          console.warn("Could not refresh feature visibility.")
+        })
       }),
     [utils.featureVisibility.get],
   )

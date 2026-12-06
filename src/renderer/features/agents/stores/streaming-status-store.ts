@@ -4,16 +4,13 @@ import { subscribeWithSelector } from "zustand/middleware"
 export type StreamingStatus = "ready" | "streaming" | "submitted" | "error"
 
 interface StreamingStatusState {
-  // Map: subChatId -> streaming status
   statuses: Record<string, StreamingStatus>
 
-  // Actions
   setStatus: (subChatId: string, status: StreamingStatus) => void
   getStatus: (subChatId: string) => StreamingStatus
   isStreaming: (subChatId: string) => boolean
   clearStatus: (subChatId: string) => void
 
-  // Get all sub-chats that are ready (not streaming)
   getReadySubChats: () => string[]
 }
 

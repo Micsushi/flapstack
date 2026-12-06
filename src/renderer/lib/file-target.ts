@@ -40,7 +40,6 @@ export function toDurablePlanFileTarget(
   return null
 }
 
-/** Match native relative watcher paths without folding POSIX file identity. */
 export function matchesRootedFileChange(
   target: RootedFileTarget | null,
   changedPath: string,

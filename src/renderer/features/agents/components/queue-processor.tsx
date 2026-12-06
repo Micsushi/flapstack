@@ -16,28 +16,16 @@ import {
 } from "../lib/queue-utils"
 import { trpcClient } from "../../../lib/trpc"
 
-// Delay between processing queue items (ms)
 const QUEUE_PROCESS_DELAY = 1000
 
-/**
- * Global queue processor component.
- *
- * This component runs at the app level (AgentsLayout) and processes
- * message queues for ALL sub-chats, regardless of which one is currently active.
- *
- * Key insight: Unlike the previous local useEffect in ChatViewInner which only
- * processed the currently active sub-chat's queue, this component listens to
- * ALL queues and streaming statuses globally.
- */
 export function QueueProcessor() {
-  // Track timers for cleanup
   const timersRef = useRef<Map<string, NodeJS.Timeout>>(new Map())
   const checkoutBlockedRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
-    // Function to process queue for a specific sub-chat
+    let disposed = false
     const processQueue = async (subChatId: string) => {
-      // Check streaming status
+      if (disposed) return
       const status = useStreamingStatusStore.getState().getStatus(subChatId)
       if (status !== "ready") {
         return
@@ -47,7 +35,6 @@ export function QueueProcessor() {
         return
       }
 
-      // Get the Chat object from agentChatStore
       const chat = agentChatStore.get(subChatId)
       if (!chat) {
         return
@@ -62,7 +49,16 @@ export function QueueProcessor() {
       try {
         checkout = await trpcClient.chats.resolveWorktreeStatus.query({ id: parentChatId })
       } catch (error) {
+        if (disposed) return
         console.error("[QueueProcessor] Failed to verify queued-message checkout:", error)
+        scheduleProcessing(subChatId)
+        return
+      }
+      if (disposed || useStreamingStatusStore.getState().getStatus(subChatId) !== "ready") return
+      if (
+        agentChatStore.get(subChatId) !== chat ||
+        agentChatStore.getParentChatId(subChatId) !== parentChatId
+      ) {
         scheduleProcessing(subChatId)
         return
       }
@@ -81,8 +77,6 @@ export function QueueProcessor() {
       }
       checkoutBlockedRef.current.delete(subChatId)
 
-      // The checkout lookup is asynchronous. Re-read the queue gate and item so a
-      // manual pause or edit that happened while it was pending cannot leak a send.
       const queueState = useMessageQueueStore.getState()
       if (!queueState.canAutoProcessQueue(subChatId)) {
         return
@@ -102,7 +96,6 @@ export function QueueProcessor() {
 
       if (!queueState.tryAcquireProcessing(subChatId)) return
 
-      // Pop the first item from queue (atomic operation)
       const item = useMessageQueueStore.getState().popItem(subChatId, nextItem.id)
       if (!item) {
         useMessageQueueStore.getState().releaseProcessing(subChatId)
@@ -112,29 +105,24 @@ export function QueueProcessor() {
       try {
         const parts = buildQueuedMessageParts(item)
 
-        // Get mode from sub-chat store for analytics
         const subChatStore = getAgentSubChatStore(parentChatId)
         const subChatMeta = subChatStore.getState().allSubChats.find((sc) => sc.id === subChatId)
         const mode = subChatMeta?.mode || "write"
 
-        // Track message sent
         trackMessageSent({
           workspaceId: subChatId,
           messageLength: item.message.length,
           mode,
         })
 
-        // Update timestamps
         subChatStore.getState().updateSubChatTimestamp(subChatId)
 
-        // Set loading state for sidebar indicator
         setLoading(
           (fn) => appStore.set(loadingSubChatsAtom, fn(appStore.get(loadingSubChatsAtom))),
           subChatId,
           parentChatId,
         )
 
-        // Send message using Chat's sendMessage method
         await chat.sendMessage({ role: "user", parts })
       } catch (error) {
         console.error(`[QueueProcessor] Error processing queue:`, error)
@@ -142,7 +130,6 @@ export function QueueProcessor() {
         const failedItem = queueItemAfterFailure(item, error)
         useMessageQueueStore.getState().prependItem(subChatId, failedItem)
 
-        // Clear loading state since send failed
         clearLoading(
           (fn) => appStore.set(loadingSubChatsAtom, fn(appStore.get(loadingSubChatsAtom))),
           subChatId,
@@ -151,11 +138,14 @@ export function QueueProcessor() {
         if (failedItem.status === "failed") {
           useMessageQueueStore.getState().holdQueue(subChatId)
           useStreamingStatusStore.getState().setStatus(subChatId, "ready")
-          toast.error("Queued message paused after repeated failures", {
-            description: failedItem.lastError,
-          })
+          if (!disposed) {
+            toast.error("Queued message paused after repeated failures", {
+              description: failedItem.lastError,
+            })
+          }
+        } else if (disposed) {
+          useStreamingStatusStore.getState().setStatus(subChatId, "ready")
         } else {
-          // The retry timer restores readiness immediately before trying again.
           useStreamingStatusStore.getState().setStatus(subChatId, "error")
           toast.error(
             `Failed to send queued message. Retrying (${failedItem.attempts}/${MAX_QUEUE_SEND_ATTEMPTS}).`,
@@ -167,34 +157,35 @@ export function QueueProcessor() {
         }
       } finally {
         useMessageQueueStore.getState().releaseProcessing(subChatId)
-        if (useStreamingStatusStore.getState().getStatus(subChatId) !== "error") {
+        if (!disposed && useStreamingStatusStore.getState().getStatus(subChatId) !== "error") {
           setTimeout(checkAllQueues, 0)
         }
       }
     }
 
-    // Schedule processing for a sub-chat with delay
     const scheduleProcessing = (subChatId: string, delay = QUEUE_PROCESS_DELAY) => {
-      // Clear any existing timer for this sub-chat
+      if (disposed) return
       const existingTimer = timersRef.current.get(subChatId)
       if (existingTimer) {
         clearTimeout(existingTimer)
       }
 
-      // Schedule new processing
       const timer = setTimeout(() => {
+        if (disposed) return
         timersRef.current.delete(subChatId)
         if (useStreamingStatusStore.getState().getStatus(subChatId) === "error") {
           useStreamingStatusStore.getState().setStatus(subChatId, "ready")
         }
-        void processQueue(subChatId)
+        void processQueue(subChatId).catch(() => {
+          if (!disposed) console.warn("[QueueProcessor] Could not process the queued message.")
+        })
       }, delay)
 
       timersRef.current.set(subChatId, timer)
     }
 
-    // Check all queues and schedule processing for ready sub-chats
     function checkAllQueues() {
+      if (disposed) return
       const queues = useMessageQueueStore.getState().queues
 
       for (const subChatId of Object.keys(queues)) {
@@ -210,12 +201,10 @@ export function QueueProcessor() {
       }
     }
 
-    // Subscribe to queue changes with selector (requires subscribeWithSelector middleware)
     const unsubscribeQueue = useMessageQueueStore.subscribe(
       (state) => state.queues,
       () => checkAllQueues(),
     )
-    // The ready event can precede the foreground sender releasing its lock.
     const unsubscribeProcessing = useMessageQueueStore.subscribe(
       (state) => state.processingQueues,
       () => checkAllQueues(),
@@ -225,23 +214,20 @@ export function QueueProcessor() {
       () => checkAllQueues(),
     )
 
-    // Subscribe to streaming status changes with selector
     const unsubscribeStatus = useStreamingStatusStore.subscribe(
       (state) => state.statuses,
       () => checkAllQueues(),
     )
 
-    // Initial check
     checkAllQueues()
 
-    // Cleanup
     return () => {
+      disposed = true
       unsubscribeQueue()
       unsubscribeHeldQueues()
       unsubscribeProcessing()
       unsubscribeStatus()
 
-      // Clear all timers
       for (const timer of timersRef.current.values()) {
         clearTimeout(timer)
       }
@@ -249,6 +235,5 @@ export function QueueProcessor() {
     }
   }, [])
 
-  // This component doesn't render anything
   return null
 }

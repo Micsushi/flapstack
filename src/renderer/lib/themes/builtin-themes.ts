@@ -1,43 +1,32 @@
-/**
- * Built-in VS Code themes with full color definitions
- *
- * These themes include both UI colors and are compatible with Shiki for syntax highlighting.
- * Each theme has been curated to work well with the app's design system.
- */
-
 import type { VSCodeFullTheme } from "../atoms"
 import { CURSOR_DARK, CURSOR_LIGHT, CURSOR_MIDNIGHT } from "./cursor-themes"
 
-/**
- * Flapstack Dark - Default dark theme matching the app's original design
- * Uses the brand blue (#0034FF) as primary/accent color
- */
 const FLAPSTACK_DARK: VSCodeFullTheme = {
   id: "flapstack-dark",
   name: "Flapstack Dark",
   type: "dark",
   source: "builtin",
   colors: {
-    "editor.background": "#0a0a0a", // 240 10% 3.9%
-    "editor.foreground": "#f4f4f5", // 240 4.8% 95.9%
+    "editor.background": "#0a0a0a",
+    "editor.foreground": "#f4f4f5",
     foreground: "#f4f4f5",
-    "sideBar.background": "#121212", // original tl-background (0 0% 7%)
+    "sideBar.background": "#121212",
     "sideBar.foreground": "#f4f4f5",
-    "sideBar.border": "#27272a", // 240 3.7% 15.9%
+    "sideBar.border": "#27272a",
     "activityBar.background": "#0a0a0a",
     "activityBar.foreground": "#f4f4f5",
-    "panel.background": "#121212", // match sidebar
+    "panel.background": "#121212",
     "panel.border": "#27272a",
     "tab.activeBackground": "#0a0a0a",
-    "tab.inactiveBackground": "#18181b", // 240 5.9% 10%
-    "tab.inactiveForeground": "#a1a1aa", // 240 4.4% 58%
+    "tab.inactiveBackground": "#18181b",
+    "tab.inactiveForeground": "#a1a1aa",
     "editorGroupHeader.tabsBackground": "#18181b",
-    "dropdown.background": "#171717", // popover
+    "dropdown.background": "#171717",
     "dropdown.foreground": "#fafafa",
-    "input.background": "#121212", // same as sidebar/tl-background
+    "input.background": "#121212",
     "input.border": "#27272a",
     "input.foreground": "#f4f4f5",
-    focusBorder: "#0034ff", // primary blue
+    focusBorder: "#0034ff",
     "textLink.foreground": "#0034ff",
     "textLink.activeForeground": "#3366ff",
     "list.activeSelectionBackground": "#27272a",
@@ -46,11 +35,10 @@ const FLAPSTACK_DARK: VSCodeFullTheme = {
     "editorLineNumber.foreground": "#52525b",
     descriptionForeground: "#a1a1aa",
     errorForeground: "#ef4444",
-    "button.background": "#0034ff", // primary
+    "button.background": "#0034ff",
     "button.foreground": "#ffffff",
     "button.secondaryBackground": "#27272a",
     "button.secondaryForeground": "#fafafa",
-    // Terminal colors
     "terminal.background": "#0a0a0a",
     "terminal.foreground": "#f4f4f5",
     "terminal.ansiBlack": "#18181b",
@@ -72,10 +60,6 @@ const FLAPSTACK_DARK: VSCodeFullTheme = {
   },
 }
 
-/**
- * Flapstack Light - Default light theme matching the app's original design
- * Uses the brand blue (#0034FF) as primary/accent color
- */
 const FLAPSTACK_LIGHT: VSCodeFullTheme = {
   id: "flapstack-light",
   name: "Flapstack Light",
@@ -83,25 +67,25 @@ const FLAPSTACK_LIGHT: VSCodeFullTheme = {
   source: "builtin",
   colors: {
     "editor.background": "#ffffff",
-    "editor.foreground": "#0a0a0a", // 240 10% 3.9%
+    "editor.foreground": "#0a0a0a",
     foreground: "#0a0a0a",
-    "sideBar.background": "#FAFAFA", // original tl-background (0 0% 98%)
+    "sideBar.background": "#FAFAFA",
     "sideBar.foreground": "#0a0a0a",
-    "sideBar.border": "#e4e4e7", // 240 5.9% 90%
+    "sideBar.border": "#e4e4e7",
     "activityBar.background": "#ffffff",
     "activityBar.foreground": "#0a0a0a",
-    "panel.background": "#FAFAFA", // match sidebar
+    "panel.background": "#FAFAFA",
     "panel.border": "#e4e4e7",
     "tab.activeBackground": "#ffffff",
-    "tab.inactiveBackground": "#f4f4f5", // 240 4.8% 95.9%
-    "tab.inactiveForeground": "#71717a", // 240 3.8% 46.1%
+    "tab.inactiveBackground": "#f4f4f5",
+    "tab.inactiveForeground": "#71717a",
     "editorGroupHeader.tabsBackground": "#f4f4f5",
     "dropdown.background": "#ffffff",
     "dropdown.foreground": "#0a0a0a",
-    "input.background": "#FAFAFA", // same as sidebar/tl-background
+    "input.background": "#FAFAFA",
     "input.border": "#e4e4e7",
     "input.foreground": "#0a0a0a",
-    focusBorder: "#0034ff", // primary blue
+    focusBorder: "#0034ff",
     "textLink.foreground": "#0034ff",
     "textLink.activeForeground": "#0028cc",
     "list.activeSelectionBackground": "#f4f4f5",
@@ -110,11 +94,10 @@ const FLAPSTACK_LIGHT: VSCodeFullTheme = {
     "editorLineNumber.foreground": "#a1a1aa",
     descriptionForeground: "#71717a",
     errorForeground: "#dc2626",
-    "button.background": "#0034ff", // primary
+    "button.background": "#0034ff",
     "button.foreground": "#ffffff",
     "button.secondaryBackground": "#f4f4f5",
     "button.secondaryForeground": "#18181b",
-    // Terminal colors
     "terminal.background": "#fafafa",
     "terminal.foreground": "#0a0a0a",
     "terminal.ansiBlack": "#18181b",
@@ -136,9 +119,6 @@ const FLAPSTACK_LIGHT: VSCodeFullTheme = {
   },
 }
 
-/**
- * Vitesse Dark theme colors
- */
 const VITESSE_DARK: VSCodeFullTheme = {
   id: "vitesse-dark",
   name: "Vitesse Dark",
@@ -177,7 +157,6 @@ const VITESSE_DARK: VSCodeFullTheme = {
     "button.foreground": "#121212",
     "button.secondaryBackground": "#2e2e2e",
     "button.secondaryForeground": "#dbd7ca",
-    // Terminal colors
     "terminal.background": "#121212",
     "terminal.foreground": "#dbd7ca",
     "terminal.ansiBlack": "#393a34",
@@ -199,9 +178,6 @@ const VITESSE_DARK: VSCodeFullTheme = {
   },
 }
 
-/**
- * Vitesse Light theme colors
- */
 const VITESSE_LIGHT: VSCodeFullTheme = {
   id: "vitesse-light",
   name: "Vitesse Light",
@@ -224,7 +200,7 @@ const VITESSE_LIGHT: VSCodeFullTheme = {
     "editorGroupHeader.tabsBackground": "#fafafa",
     "dropdown.background": "#ffffff",
     "dropdown.foreground": "#393a34",
-    "input.background": "#f5f5f5", // slightly gray for visibility
+    "input.background": "#f5f5f5",
     "input.border": "#eeeeee",
     "input.foreground": "#393a34",
     focusBorder: "#1e754f",
@@ -240,8 +216,7 @@ const VITESSE_LIGHT: VSCodeFullTheme = {
     "button.foreground": "#ffffff",
     "button.secondaryBackground": "#eeeeee",
     "button.secondaryForeground": "#393a34",
-    // Terminal colors
-    "terminal.background": "#fafafa", // match sidebar
+    "terminal.background": "#fafafa",
     "terminal.foreground": "#393a34",
     "terminal.ansiBlack": "#393a34",
     "terminal.ansiRed": "#ab5959",
@@ -262,9 +237,6 @@ const VITESSE_LIGHT: VSCodeFullTheme = {
   },
 }
 
-/**
- * Min Dark theme colors (minimal dark theme)
- */
 const MIN_DARK: VSCodeFullTheme = {
   id: "min-dark",
   name: "Min Dark",
@@ -303,7 +275,6 @@ const MIN_DARK: VSCodeFullTheme = {
     "button.foreground": "#1f1f1f",
     "button.secondaryBackground": "#3c3c3c",
     "button.secondaryForeground": "#d4d4d4",
-    // Terminal colors
     "terminal.background": "#1f1f1f",
     "terminal.foreground": "#d4d4d4",
     "terminal.ansiBlack": "#1f1f1f",
@@ -325,10 +296,6 @@ const MIN_DARK: VSCodeFullTheme = {
   },
 }
 
-/**
- * Vesper Dark theme colors
- * By Rauno Freiberg - https://github.com/raunofreiberg/vesper
- */
 const VESPER_DARK: VSCodeFullTheme = {
   id: "vesper-dark",
   name: "Vesper",
@@ -370,7 +337,6 @@ const VESPER_DARK: VSCodeFullTheme = {
     "button.foreground": "#000000",
     "button.secondaryBackground": "#232323",
     "button.secondaryForeground": "#FFFFFF",
-    // Terminal colors
     "terminal.background": "#101010",
     "terminal.foreground": "#FFFFFF",
     "terminal.ansiBlack": "#1C1C1C",
@@ -708,9 +674,6 @@ const VESPER_DARK: VSCodeFullTheme = {
   ],
 }
 
-/**
- * Min Light theme colors (minimal light theme)
- */
 const MIN_LIGHT: VSCodeFullTheme = {
   id: "min-light",
   name: "Min Light",
@@ -725,7 +688,7 @@ const MIN_LIGHT: VSCodeFullTheme = {
     "sideBar.border": "#e0e0e0",
     "activityBar.background": "#f3f3f3",
     "activityBar.foreground": "#1f1f1f",
-    "panel.background": "#f3f3f3", // match sidebar
+    "panel.background": "#f3f3f3",
     "panel.border": "#e0e0e0",
     "tab.activeBackground": "#ffffff",
     "tab.inactiveBackground": "#f3f3f3",
@@ -733,7 +696,7 @@ const MIN_LIGHT: VSCodeFullTheme = {
     "editorGroupHeader.tabsBackground": "#f3f3f3",
     "dropdown.background": "#ffffff",
     "dropdown.foreground": "#1f1f1f",
-    "input.background": "#f3f3f3", // match sidebar for visibility
+    "input.background": "#f3f3f3",
     "input.border": "#cecece",
     "input.foreground": "#1f1f1f",
     focusBorder: "#0451a5",
@@ -749,8 +712,7 @@ const MIN_LIGHT: VSCodeFullTheme = {
     "button.foreground": "#ffffff",
     "button.secondaryBackground": "#e0e0e0",
     "button.secondaryForeground": "#1f1f1f",
-    // Terminal colors
-    "terminal.background": "#f3f3f3", // match sidebar
+    "terminal.background": "#f3f3f3",
     "terminal.foreground": "#1f1f1f",
     "terminal.ansiBlack": "#1f1f1f",
     "terminal.ansiRed": "#cd3131",
@@ -771,10 +733,6 @@ const MIN_LIGHT: VSCodeFullTheme = {
   },
 }
 
-/**
- * Claude Light theme colors
- * Warm, beige tones with orange accent (Claude's signature color)
- */
 const CLAUDE_LIGHT: VSCodeFullTheme = {
   id: "claude-light",
   name: "Claude Light",
@@ -814,7 +772,6 @@ const CLAUDE_LIGHT: VSCodeFullTheme = {
     "button.foreground": "#ffffff",
     "button.secondaryBackground": "#e8e5dd",
     "button.secondaryForeground": "#4a4538",
-    // Terminal colors
     "terminal.background": "#FAF9F5",
     "terminal.foreground": "#4a4538",
     "terminal.ansiBlack": "#4a4538",
@@ -836,10 +793,6 @@ const CLAUDE_LIGHT: VSCodeFullTheme = {
   },
 }
 
-/**
- * Claude Dark theme colors
- * Warm dark tones with orange accent (Claude's signature color)
- */
 const CLAUDE_DARK: VSCodeFullTheme = {
   id: "claude-dark",
   name: "Claude Dark",
@@ -879,7 +832,6 @@ const CLAUDE_DARK: VSCodeFullTheme = {
     "button.foreground": "#ffffff",
     "button.secondaryBackground": "#3d3a36",
     "button.secondaryForeground": "#c9c5bc",
-    // Terminal colors
     "terminal.background": "#262624",
     "terminal.foreground": "#c9c5bc",
     "terminal.ansiBlack": "#232120",
@@ -901,49 +853,30 @@ const CLAUDE_DARK: VSCodeFullTheme = {
   },
 }
 
-/**
- * All built-in themes
- */
 export const BUILTIN_THEMES: VSCodeFullTheme[] = [
-  // Flapstack default themes (first)
   FLAPSTACK_DARK,
   FLAPSTACK_LIGHT,
-  // Cursor themes
   CURSOR_DARK,
   CURSOR_LIGHT,
   CURSOR_MIDNIGHT,
-  // Dark themes
   CLAUDE_DARK,
   VESPER_DARK,
   VITESSE_DARK,
   MIN_DARK,
-  // Light themes
   CLAUDE_LIGHT,
   VITESSE_LIGHT,
   MIN_LIGHT,
 ]
 
-/**
- * Get theme by ID
- */
 export function getBuiltinThemeById(id: string): VSCodeFullTheme | undefined {
   return BUILTIN_THEMES.find((theme) => theme.id === id)
 }
 
-/**
- * Get themes by type
- */
 export function getBuiltinThemesByType(type: "light" | "dark"): VSCodeFullTheme[] {
   return BUILTIN_THEMES.filter((theme) => theme.type === type)
 }
 
-/**
- * Default theme IDs for light/dark modes
- */
 export const DEFAULT_LIGHT_THEME_ID = "flapstack-light"
 export const DEFAULT_DARK_THEME_ID = "flapstack-dark"
 
-/**
- * Set of builtin theme names (lowercase) for filtering discovered themes
- */
 export const BUILTIN_THEME_NAMES = new Set(BUILTIN_THEMES.map((t) => t.name.toLowerCase()))

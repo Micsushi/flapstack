@@ -1,10 +1,3 @@
-// Stage 2 Track B - U7: Cursor usage provider.
-//
-// Tries a fallback chain: source #1 internal endpoints (implemented path,
-// local-token auth), then #2 Admin API (stub), then #3 cursor-agent CLI (stub).
-// Records the source tag (`internal` | `admin` | `cli`) on samples. Honest
-// states: not installed, not logged in, auth failed, source unavailable.
-
 import {
   type ProviderStatus,
   type UsageProvider,
@@ -30,7 +23,6 @@ const SOURCES: CursorSource[] = [
   { tag: "cli", probe: probeCliSource, poll: pollCliSource },
 ]
 
-/** First source whose probe reports it can run. */
 async function selectActiveSource(
   ctx: UsageProviderContext,
 ): Promise<{ source: CursorSource; probe: CursorSourceResult } | null> {
@@ -49,7 +41,6 @@ export function createCursorProvider(): UsageProvider {
     billingKind: "subscription-quota",
 
     async isConfigured(ctx) {
-      // Configured = at least one source probes available (local login present).
       return (await selectActiveSource(ctx)) != null
     },
 
@@ -58,8 +49,6 @@ export function createCursorProvider(): UsageProvider {
       if (active) {
         return {
           providerId: "cursor",
-          // The active source is provenance, not an account identity. Keep it
-          // in sourceTag on samples until Cursor exposes a stable account key.
           status: active.probe.status === "ok" ? "ok" : "source-unavailable",
           detail: active.probe.detail,
           configured: true,
@@ -67,7 +56,6 @@ export function createCursorProvider(): UsageProvider {
           supportsHistorical: false,
         }
       }
-      // Report the most informative probe (internal source drives login state).
       const internal = probeInternalSource(await ctx.getSecret("cursor.access_token"))
       return {
         providerId: "cursor",
@@ -92,7 +80,6 @@ export function createCursorProvider(): UsageProvider {
     },
 
     async reconcileSince(ctx): Promise<UsageSampleInput[]> {
-      // Cursor exposes only current aggregate; reconcile == poll latest.
       return this.pollLatest(ctx)
     },
 

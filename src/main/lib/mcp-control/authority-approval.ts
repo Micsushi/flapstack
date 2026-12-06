@@ -4,7 +4,7 @@ import type * as schema from "../db/schema"
 import { appendMcpAuditRecord } from "./audit-storage"
 import { createSqliteMcpApprovalCoordinator } from "./approval-coordinator"
 import { buildMcpApprovalContextHash, McpApprovalLifecycle } from "./approval-lifecycle"
-import { publishProductMcpInvalidation } from "./invalidation-bridge"
+import { notifyProductMcpInvalidation } from "./invalidation-bridge"
 
 type Database = BetterSQLite3Database<typeof schema>
 
@@ -20,7 +20,7 @@ export async function requestAuthorityApproval(
   input: AuthorityApprovalInput & { errorLabel: string },
 ): Promise<string> {
   const publish = () => {
-    void publishProductMcpInvalidation({
+    notifyProductMcpInvalidation({
       version: 1,
       source: "product-mcp",
       domains: ["approvals", "audit"],

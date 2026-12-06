@@ -58,19 +58,16 @@ const AlertDialogContent = React.forwardRef<
 ))
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
 
-// Alert dialog header (no border, just padding)
 const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("px-5 py-4", className)} {...props} />
 )
 AlertDialogHeader.displayName = "AlertDialogHeader"
 
-// Alert dialog body (content area)
 const AlertDialogBody = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("px-5 pb-5", className)} {...props} />
 )
 AlertDialogBody.displayName = "AlertDialogBody"
 
-// Alert dialog footer with muted background
 const AlertDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(

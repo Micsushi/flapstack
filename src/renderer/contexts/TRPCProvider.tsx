@@ -7,7 +7,6 @@ interface TRPCProviderProps {
   children: React.ReactNode
 }
 
-// Global query client instance for use outside React components
 let globalQueryClient: QueryClient | null = null
 
 export function getQueryClient(): QueryClient | null {
@@ -37,15 +36,17 @@ export function TRPCProvider({ children }: TRPCProviderProps) {
 
   useEffect(() => {
     return window.desktopApi?.onAgentActivityInvalidated?.(({ chatId, runId }) => {
-      void queryClient.invalidateQueries({
-        queryKey: getQueryKey(trpc.agentActivity.list, { chatId }, "query"),
-      })
-      void queryClient.invalidateQueries({
-        queryKey: getQueryKey(trpc.agentActivity.list, { runId }, "query"),
-      })
-      void queryClient.invalidateQueries({
-        queryKey: getQueryKey(trpc.agentActivity.replayRun, { runId }, "query"),
-      })
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: getQueryKey(trpc.agentActivity.list, { chatId }, "query"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getQueryKey(trpc.agentActivity.list, { runId }, "query"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getQueryKey(trpc.agentActivity.replayRun, { runId }, "query"),
+        }),
+      ]).catch(() => console.warn("Could not refresh agent activity"))
     })
   }, [queryClient])
 

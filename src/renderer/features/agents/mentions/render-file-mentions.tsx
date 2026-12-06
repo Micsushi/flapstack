@@ -9,10 +9,6 @@ import { UnknownFileIcon } from "../../../icons/framework-icons"
 import { MENTION_PREFIXES } from "./mention-prefixes"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../../../components/ui/hover-card"
 
-/**
- * Context for opening files in the file viewer sidebar.
- * Provided by ChatView, consumed by MentionChip.
- */
 type FileOpenHandler = (filePath: string) => void
 const FileOpenContext = createContext<FileOpenHandler | null>(null)
 
@@ -26,22 +22,16 @@ export function FileOpenProvider({
   return <FileOpenContext.Provider value={onOpenFile}>{children}</FileOpenContext.Provider>
 }
 
-/**
- * Hook to access the file open handler from any child component.
- * Returns null if not inside a FileOpenProvider.
- */
 export function useFileOpen(): FileOpenHandler | null {
   return useContext(FileOpenContext)
 }
 
-// UTF-8 safe base64 decoding (atob doesn't support Unicode)
 function base64ToUtf8(base64: string): string {
   const binString = atob(base64)
   const bytes = Uint8Array.from(binString, (char) => char.codePointAt(0)!)
   return new TextDecoder().decode(bytes)
 }
 
-// Text selection icon - "A" with text cursor
 function TextSelectIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
@@ -59,7 +49,6 @@ function TextSelectIcon({ className }: { className?: string }) {
   )
 }
 
-// Code selection icon - cursor arrow with text cursor
 function CodeSelectIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
@@ -75,7 +64,6 @@ function CodeSelectIcon({ className }: { className?: string }) {
   )
 }
 
-// Chat history icon - message square
 function ChatHistoryIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -92,7 +80,6 @@ function ChatHistoryIcon({ className }: { className?: string }) {
   )
 }
 
-// Custom folder icon matching design
 function FolderOpenIcon({ className }: { className?: string }) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className={className}>
@@ -112,20 +99,11 @@ interface ParsedMention {
   path: string
   repository: string
   type: "file" | "folder" | "skill" | "agent" | "tool" | "quote" | "diff" | "pasted" | "chatHistory"
-  // Extra data for quote/diff/pasted mentions
   fullText?: string
   lineNumber?: number
-  size?: number // Size in bytes for pasted mentions
+  size?: number
 }
 
-/**
- * Parse file/folder/skill/agent/tool/quote/diff/pasted mention ID into its components
- * Format: file:owner/repo:path/to/file.tsx or folder:owner/repo:path/to/folder or skill:skill-name or agent:agent-name or tool:servername
- * Quote format: quote:preview_text:full_text (base64 encoded full text)
- * Diff format: diff:filepath:lineNumber:preview_text:full_text (base64 encoded full text)
- * Pasted format: pasted:size:preview|filepath
- * ChatHistory format: chatHistory:size:preview|filepath
- */
 function parseMention(id: string): ParsedMention | null {
   const isFile = id.startsWith(MENTION_PREFIXES.FILE)
   const isFolder = id.startsWith(MENTION_PREFIXES.FOLDER)
@@ -150,12 +128,10 @@ function parseMention(id: string): ParsedMention | null {
   )
     return null
 
-  // Handle quote mentions (format: quote:preview_text:base64_full_text)
   if (isQuote) {
     const content = id.slice(MENTION_PREFIXES.QUOTE.length)
     const separatorIdx = content.indexOf(":")
     if (separatorIdx === -1) {
-      // Simple format without full text
       return {
         id,
         label: content.slice(0, 50) + (content.length > 50 ? "..." : ""),
@@ -183,7 +159,6 @@ function parseMention(id: string): ParsedMention | null {
     }
   }
 
-  // Handle diff mentions (format: diff:filepath:lineNumber:preview_text:base64_full_text)
   if (isDiff) {
     const content = id.slice(MENTION_PREFIXES.DIFF.length)
     const parts = content.split(":")
@@ -192,7 +167,7 @@ function parseMention(id: string): ParsedMention | null {
     const filePath = parts[0] || ""
     const lineNumber = parseInt(parts[1] || "0", 10) || undefined
     const preview = parts[2] || ""
-    const encodedText = parts.slice(3).join(":") // Handle colons in base64
+    const encodedText = parts.slice(3).join(":")
 
     let fullText = preview
     try {
@@ -217,8 +192,6 @@ function parseMention(id: string): ParsedMention | null {
     }
   }
 
-  // Handle pasted mentions (format: pasted:size:preview|filepath)
-  // Using | as separator between preview and filepath since filepath can contain colons
   if (isPasted) {
     const content = id.slice(MENTION_PREFIXES.PASTED.length)
     const pipeIndex = content.lastIndexOf("|")
@@ -243,7 +216,6 @@ function parseMention(id: string): ParsedMention | null {
     }
   }
 
-  // Handle chat history mentions (same format as pasted: chatHistory:size:preview|filepath)
   if (isChatHistory) {
     const content = id.slice(MENTION_PREFIXES.CHAT_HISTORY.length)
     const pipeIndex = content.lastIndexOf("|")
@@ -268,7 +240,6 @@ function parseMention(id: string): ParsedMention | null {
     }
   }
 
-  // Handle skill mentions (simpler format: skill:name)
   if (isSkill) {
     const skillName = id.slice(MENTION_PREFIXES.SKILL.length)
     return {
@@ -280,7 +251,6 @@ function parseMention(id: string): ParsedMention | null {
     }
   }
 
-  // Handle agent mentions (simpler format: agent:name)
   if (isAgent) {
     const agentName = id.slice(MENTION_PREFIXES.AGENT.length)
     return {
@@ -292,7 +262,6 @@ function parseMention(id: string): ParsedMention | null {
     }
   }
 
-  // Handle tool mentions: tool:servername (MCP server) or tool:mcp__server__toolname (individual tool)
   if (isTool) {
     const toolPath = id.slice(MENTION_PREFIXES.TOOL.length)
     if (toolPath.startsWith("mcp__")) {
@@ -324,7 +293,7 @@ function parseMention(id: string): ParsedMention | null {
 
   const type = parts[0] as "file" | "folder"
   const repository = parts[1]
-  const path = parts.slice(2).join(":") // Handle paths with colons
+  const path = parts.slice(2).join(":")
   const name = path.split("/").pop() || path
 
   return {
@@ -336,9 +305,6 @@ function parseMention(id: string): ParsedMention | null {
   }
 }
 
-/**
- * Component to render a single file/folder/skill/agent/tool/quote/diff mention chip (matching canvas style)
- */
 function MentionChip({
   mention,
   selectionActions,
@@ -346,19 +312,17 @@ function MentionChip({
   mention: ParsedMention
   selectionActions: boolean
 }) {
-  // Quote and diff mentions render as block cards
+  const onOpenFile = useContext(FileOpenContext)
+
   if (mention.type === "quote") {
-    // Get a short title from the label
     const title = mention.label.split("\n")[0]?.slice(0, 20) || mention.label.slice(0, 20)
     const displayTitle = title.length < mention.label.length ? `${title}...` : title
 
     return (
       <span className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-muted/50 cursor-default min-w-[120px] max-w-[200px] align-middle">
-        {/* Icon container */}
         <span className="flex items-center justify-center size-8 rounded-md bg-muted shrink-0">
           <TextSelectIcon className="size-4 text-muted-foreground" />
         </span>
-        {/* Text content */}
         <span className="flex flex-col min-w-0">
           <span className="text-sm font-medium text-foreground truncate">{displayTitle}</span>
           <span className="text-xs text-muted-foreground">Selected Text</span>
@@ -372,11 +336,9 @@ function MentionChip({
 
     return (
       <span className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-muted/50 cursor-default min-w-[120px] max-w-[200px] align-middle">
-        {/* Icon container */}
         <span className="flex items-center justify-center size-8 rounded-md bg-muted shrink-0">
           <CodeSelectIcon className="size-4 text-muted-foreground" />
         </span>
-        {/* Text content */}
         <span className="flex flex-col min-w-0">
           <span className="text-sm font-medium text-foreground truncate">{fileName}</span>
           <span className="text-xs text-muted-foreground">
@@ -387,7 +349,6 @@ function MentionChip({
     )
   }
 
-  const onOpenFile = useContext(FileOpenContext)
   const isPath = mention.type === "file" || mention.type === "folder"
   const isClickable = isPath && !!onOpenFile
   const isSelectionChip = isPath && selectionActions
@@ -440,9 +401,6 @@ function MentionChip({
   )
 }
 
-/**
- * Render text with ultrathink highlighting
- */
 function renderTextWithUltrathink(text: string): React.ReactNode {
   const parts = text.split(/(ultrathink)/gi)
   if (parts.length === 1) return text
@@ -459,10 +417,6 @@ function renderTextWithUltrathink(text: string): React.ReactNode {
   })
 }
 
-/**
- * Hook to render text with file/folder mentions and ultrathink highlighting
- * Returns array of React nodes with mentions rendered as chips
- */
 export function useRenderFileMentions(text: string, selectionActions = false): React.ReactNode[] {
   return useMemo(() => {
     const nodes: React.ReactNode[] = []
@@ -472,7 +426,6 @@ export function useRenderFileMentions(text: string, selectionActions = false): R
     let key = 0
 
     while ((match = regex.exec(text)) !== null) {
-      // Add text before mention (with ultrathink highlighting)
       if (match.index > lastIndex) {
         nodes.push(
           <span key={`text-${key++}`}>
@@ -493,14 +446,12 @@ export function useRenderFileMentions(text: string, selectionActions = false): R
           />,
         )
       } else {
-        // Fallback: show as plain text if not a valid mention
         nodes.push(<span key={`unknown-${key++}`}>{match[0]}</span>)
       }
 
       lastIndex = match.index + match[0].length
     }
 
-    // Add remaining text (with ultrathink highlighting)
     if (lastIndex < text.length) {
       nodes.push(
         <span key={`text-end-${key}`}>{renderTextWithUltrathink(text.slice(lastIndex))}</span>,
@@ -511,9 +462,6 @@ export function useRenderFileMentions(text: string, selectionActions = false): R
   }, [text, selectionActions])
 }
 
-/**
- * Component to render text with file mentions
- */
 export function RenderFileMentions({
   text,
   className,
@@ -527,10 +475,6 @@ export function RenderFileMentions({
   return <span className={className}>{nodes}</span>
 }
 
-/**
- * Extract all file/folder mentions from text
- * Returns array of parsed mentions
- */
 export function extractFileMentions(text: string): ParsedMention[] {
   const mentions: ParsedMention[] = []
   const regex = /@\[([^\]]+)\]/g
@@ -546,17 +490,10 @@ export function extractFileMentions(text: string): ParsedMention[] {
   return mentions
 }
 
-/**
- * Check if text contains any file, folder, skill, agent, tool, quote, diff, or pasted mentions
- */
 export function hasFileMentions(text: string): boolean {
   return /@\[(file|folder|skill|agent|tool|quote|diff|pasted|chatHistory):[^\]]+\]/.test(text)
 }
 
-/**
- * Extract quote/diff/pasted mentions from text and return them separately with cleaned text
- * Used for rendering these mentions as blocks above the message bubble
- */
 export function extractTextMentions(text: string): {
   textMentions: ParsedMention[]
   cleanedText: string
@@ -597,27 +534,20 @@ export function extractTextMentions(text: string): {
     }
   }
 
-  // Remove the mentions from text
   for (const mentionStr of mentionsToRemove) {
     cleanedText = cleanedText.replace(mentionStr, "")
   }
 
-  // Clean up extra whitespace but preserve newlines
-  // Only collapse multiple spaces (not newlines) into one space
-  // and trim leading/trailing whitespace from each line
   cleanedText = cleanedText
     .split("\n")
     .map((line) => line.trim())
     .join("\n")
-    .replace(/\n{3,}/g, "\n\n") // Collapse 3+ newlines to 2
+    .replace(/\n{3,}/g, "\n\n")
     .trim()
 
   return { textMentions, cleanedText }
 }
 
-/**
- * Format bytes to human readable size
- */
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   const kb = bytes / 1024
@@ -625,10 +555,6 @@ function formatSize(bytes: number): string {
   return `${(kb / 1024).toFixed(1)} MB`
 }
 
-/**
- * Component to render a single text mention block (quote/diff/pasted)
- * Used for displaying above message bubbles, not inline
- */
 export function TextMentionBlock({ mention }: { mention: ParsedMention }) {
   if (
     mention.type !== "quote" &&
@@ -699,9 +625,6 @@ export function TextMentionBlock({ mention }: { mention: ParsedMention }) {
   )
 }
 
-/**
- * Component to render multiple text mention blocks
- */
 export function TextMentionBlocks({ mentions }: { mentions: ParsedMention[] }) {
   const textMentions = mentions.filter(
     (m) =>

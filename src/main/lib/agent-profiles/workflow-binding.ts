@@ -36,11 +36,6 @@ import { productRuntimeForHarness } from "../agent-runtime/compatibility"
 type DatabaseLike = Database.Database | object
 type Row = Record<string, unknown>
 
-/**
- * F12-owned side of the missing F3 pre-durable-worker materialization hook.
- * F3 must call this before it creates chats, sub-chats, orchestration agents,
- * or Runtime runs for the checkpoint. F11 reserve/launch is intentionally later.
- */
 export type AgentProfileWorkflowMaterializeRequest = {
   workflowRunId: string
   taskId: string
@@ -272,11 +267,6 @@ export class AgentProfileWorkflowBindingService {
     return this.resolveDirectChild(input, true)
   }
 
-  /**
-   * Materializes the exact definition F3 must persist for a workflow worker.
-   * An absent binding is an explicit pass-through. A present but invalid binding
-   * throws; it never falls back to the embedded F3 definition.
-   */
   materializeForF3(
     request: AgentProfileWorkflowMaterializeRequest,
   ): AgentProfileWorkflowMaterializeResult {

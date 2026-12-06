@@ -203,7 +203,6 @@ async function readCheckpointFile(
   }
   const saved = await readTreeFile(worktreePath, tree, path, snapshot.profileObjects)
   if (!saved || saved.kind !== "file" || snapshot.crlfPaths !== undefined) return saved
-  // Historical dirty-file hashes were computed over the base64 of the physical bytes.
   const digest = snapshot.files[path]?.hash
   const matches = (bytes: Buffer) =>
     createHash("sha256").update(bytes.toString("base64")).digest("hex").slice(0, 16) === digest
@@ -361,7 +360,6 @@ async function writePlan(plans: FilePlan[]): Promise<void> {
   }
 }
 
-// Undo refs survive restart and may be packed. Read once per checkout, not once per turn.
 export async function listUndoneRunIds(runs: { runId: string; worktreePath: string | null }[]) {
   const byCheckout = new Map<string, Set<string>>()
   for (const { runId, worktreePath } of runs) {
@@ -379,9 +377,7 @@ export async function listUndoneRunIds(runs: { runId: string; worktreePath: stri
         { cwd, windowsHide: true, timeout: GIT_TIMEOUTS.LOCAL },
       )
       for (const id of stdout.split(/\r?\n/)) if (ids.has(id)) undone.add(id)
-    } catch {
-      // An unavailable checkout cannot establish that these changes were undone.
-    }
+    } catch {}
   }
   return undone
 }
@@ -428,7 +424,6 @@ export async function getRunChangeSet(runId: string, authorize?: AuthorizeChecko
       )
       undone = true
     } catch (error) {
-      // Missing refs mean not undone; unavailable worktrees leave status unknown.
       if ((error as { code?: unknown }).code === 1) undone = false
     }
   }
@@ -510,9 +505,7 @@ async function undoLeasedRunChangeSet(runId: string, authorize?: AuthorizeChecko
     try {
       await git.raw(["rev-parse", "--verify", undoneRef])
       return { success: true as const, alreadyUndone: true as const, files: [] }
-    } catch {
-      // No undo marker: continue with preflight.
-    }
+    } catch {}
     const db = getDatabase()
     const runCheckpoints = db.select().from(checkpoints).where(eq(checkpoints.runId, runId)).all()
     const before = runCheckpoints.find((checkpoint) => checkpoint.kind === "before")

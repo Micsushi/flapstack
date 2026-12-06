@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-// One enumeration of the whole process table, shared by every root.
 let processTable: Array<{ pid: number; ppid: number }> = []
 let enumerationCount = 0
 let enumerationError: Error | null = null

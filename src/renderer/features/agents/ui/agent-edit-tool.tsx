@@ -22,9 +22,6 @@ interface AgentEditToolProps {
   chatStatus?: string
 }
 
-// Removed local highlighter - using centralized loader from lib/themes/shiki-theme-loader
-
-// Get language from filename
 function getLanguageFromFilename(filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase() || ""
   const langMap: Record<string, string> = {
@@ -45,7 +42,6 @@ function getLanguageFromFilename(filename: string): string {
   return langMap[ext] || "plaintext"
 }
 
-// Calculate diff stats from structuredPatch
 function calculateDiffStatsFromPatch(
   patches: Array<{ lines?: string[] }>,
 ): { addedLines: number; removedLines: number } | null {
@@ -55,7 +51,6 @@ function calculateDiffStatsFromPatch(
   let removedLines = 0
 
   for (const patch of patches) {
-    // Skip patches without lines array
     if (!patch.lines) continue
     for (const line of patch.lines) {
       if (line.startsWith("+")) addedLines++
@@ -68,7 +63,6 @@ function calculateDiffStatsFromPatch(
 
 type DiffLine = { type: "added" | "removed" | "context"; content: string }
 
-// Get all diff lines from structuredPatch
 function getDiffLines(patches: Array<{ lines: string[] }>): DiffLine[] {
   const result: DiffLine[] = []
 
@@ -89,8 +83,6 @@ function getDiffLines(patches: Array<{ lines: string[] }>): DiffLine[] {
   return result
 }
 
-// Hook to batch-highlight all diff lines at once
-// During streaming, skip highlighting entirely to maximize FPS
 function useBatchHighlight(
   lines: DiffLine[],
   language: string,
@@ -99,15 +91,12 @@ function useBatchHighlight(
 ): Map<number, string> {
   const [highlightedMap, setHighlightedMap] = useState<Map<number, string>>(() => new Map())
 
-  // Create stable key from lines content to detect changes
-  // Only compute when NOT streaming to avoid expensive join during animation
   const linesKey = useMemo(
     () => (isStreaming ? "" : lines.map((l) => l.content).join("\n")),
     [lines, isStreaming],
   )
 
   useEffect(() => {
-    // Skip highlighting during streaming - show plain text for better FPS
     if (isStreaming) {
       return
     }
@@ -120,32 +109,27 @@ function useBatchHighlight(
     let cancelled = false
 
     const highlightAll = async () => {
-      try {
-        const results = new Map<number, string>()
+      const results = new Map<number, string>()
+      for (let i = 0; i < lines.length; i++) {
+        if (cancelled) return
+        const content = lines[i].content || " "
+        const highlighted = await highlightCode(content, language, themeId)
+        results.set(i, highlighted)
+      }
 
-        // Highlight all lines in one batch using centralized loader
-        for (let i = 0; i < lines.length; i++) {
-          // Check if cancelled between iterations to allow early exit
-          if (cancelled) return
-          const content = lines[i].content || " "
-          const highlighted = await highlightCode(content, language, themeId)
-          results.set(i, highlighted)
-        }
-
-        if (!cancelled) {
-          setHighlightedMap(results)
-        }
-      } catch (error) {
-        console.error("Failed to highlight code:", error)
-        // On error, leave map empty (fallback to plain text)
-        if (!cancelled) {
-          setHighlightedMap(new Map())
-        }
+      if (!cancelled) {
+        setHighlightedMap(results)
       }
     }
 
-    // Debounce highlighting after streaming completes
-    const timer = setTimeout(highlightAll, 50)
+    const timer = setTimeout(() => {
+      highlightAll().catch((error) => {
+        console.error("Failed to highlight code:", error)
+        if (!cancelled) {
+          setHighlightedMap(new Map())
+        }
+      })
+    }, 50)
     return () => {
       cancelled = true
       clearTimeout(timer)
@@ -155,8 +139,6 @@ function useBatchHighlight(
   return highlightedMap
 }
 
-// Memoized component for rendering a single diff line
-// Uses custom comparator to compare line content instead of object reference
 const DiffLineRow = memo(
   function DiffLineRow({
     line,
@@ -196,7 +178,6 @@ const DiffLineRow = memo(
       </div>
     )
   },
-  // Custom comparator: compare line content and type, not object reference
   (prevProps, nextProps) =>
     prevProps.line.type === nextProps.line.type &&
     prevProps.line.content === nextProps.line.content &&
@@ -213,19 +194,15 @@ export const AgentEditTool = memo(function AgentEditTool({
   const { isPending, isInterrupted } = getToolStatus(part, chatStatus)
   const codeTheme = useCodeTheme()
 
-  // Atoms for opening diff sidebar and focusing on file
   const setDiffSidebarOpen = useSetAtom(agentsDiffSidebarOpenAtom)
   const setFocusedDiffFile = useSetAtom(agentsFocusedDiffFileAtom)
   const selectedProject = useAtomValue(selectedProjectAtom)
   const projectPath = selectedProject?.path
   const onOpenFile = useFileOpen()
 
-  // Determine tool type
   const isWriteMode = part.type === "tool-Write"
   const toolPrefix = isWriteMode ? "tool-Write" : "tool-Edit"
 
-  // Only consider streaming if chat is actively streaming (prevents spinner hang on stop)
-  // Include "submitted" status - this is when request was sent but streaming hasn't started yet
   const isActivelyStreaming = chatStatus === "streaming" || chatStatus === "submitted"
   const isInputStreaming = part.state === "input-streaming" && isActivelyStreaming
 
@@ -233,28 +210,22 @@ export const AgentEditTool = memo(function AgentEditTool({
   const oldString = part.input?.old_string || ""
   const newString = part.input?.new_string || ""
 
-  // For Write mode, content is in input.content
   const writeContent = part.input?.content || ""
 
-  // Get structuredPatch from output (only available when complete)
   const structuredPatch = part.output?.structuredPatch
 
-  // Extract filename from path
   const filename = filePath ? filePath.split("/").pop() || "file" : ""
 
-  // Get clean display path (remove sandbox/project prefix to show project-relative path)
   const displayPath = useMemo(() => {
     return getDisplayPath(filePath, projectPath)
   }, [filePath, projectPath])
 
-  // Handler to open diff sidebar and focus on this file
   const handleOpenInDiff = useCallback(() => {
     if (!displayPath) return
     setDiffSidebarOpen(true)
     setFocusedDiffFile(displayPath)
   }, [displayPath, setDiffSidebarOpen, setFocusedDiffFile])
 
-  // Memoized click handlers to prevent inline function re-creation
   const handleHeaderClick = useCallback(() => {
     if (!isPending && !isInputStreaming) {
       setIsOutputExpanded((prev) => !prev)
@@ -282,14 +253,9 @@ export const AgentEditTool = memo(function AgentEditTool({
     }
   }, [isOutputExpanded, isPending, isInputStreaming])
 
-  // Get file icon component and language
-  // Pass true to not show default icon for unknown file types
   const FileIcon = filename ? getFileIconByExtension(filename, true) : null
   const language = filename ? getLanguageFromFilename(filename) : "plaintext"
 
-  // Calculate diff stats - prefer from patch, fallback to simple count
-  // For Write mode, count all lines as added
-  // For Edit mode without structuredPatch, count new_string lines as preview
   const diffStats = useMemo(() => {
     if (isWriteMode) {
       const content = writeContent || part.output?.content || ""
@@ -299,16 +265,12 @@ export const AgentEditTool = memo(function AgentEditTool({
     if (structuredPatch) {
       return calculateDiffStatsFromPatch(structuredPatch)
     }
-    // Fallback: count new_string lines as preview (for input-available state)
     if (newString) {
       return { addedLines: newString.split("\n").length, removedLines: 0 }
     }
     return null
   }, [structuredPatch, isWriteMode, writeContent, part.output?.content, newString])
 
-  // Get diff lines for display (memoized)
-  // For Write mode, treat all lines as added
-  // For Edit mode without structuredPatch, show new_string as preview
   const diffLines = useMemo(() => {
     if (isWriteMode) {
       const content = writeContent || part.output?.content || ""
@@ -318,11 +280,9 @@ export const AgentEditTool = memo(function AgentEditTool({
         content: line,
       }))
     }
-    // If we have structuredPatch, use it for proper diff display
     if (structuredPatch) {
       return getDiffLines(structuredPatch)
     }
-    // Fallback: show new_string as preview (for input-available state before execution)
     if (newString) {
       return newString.split("\n").map((line: string) => ({
         type: "added" as const,
@@ -332,7 +292,6 @@ export const AgentEditTool = memo(function AgentEditTool({
     return []
   }, [structuredPatch, isWriteMode, writeContent, part.output?.content, newString])
 
-  // For streaming state, get content being streamed
   const streamingContent = useMemo(() => {
     if (!isInputStreaming) return null
     if (isWriteMode) {
@@ -341,8 +300,6 @@ export const AgentEditTool = memo(function AgentEditTool({
     return newString
   }, [isInputStreaming, isWriteMode, writeContent, newString])
 
-  // Throttle streaming content updates for better FPS
-  // Only update the displayed content every 100ms during streaming
   const [throttledStreamingContent, setThrottledStreamingContent] = useState<string | null>(null)
   const lastStreamingUpdateRef = useRef<number>(0)
 
@@ -355,12 +312,10 @@ export const AgentEditTool = memo(function AgentEditTool({
     const now = Date.now()
     const timeSinceLastUpdate = now - lastStreamingUpdateRef.current
 
-    // Throttle to ~10 updates per second (100ms intervals)
     if (timeSinceLastUpdate >= 100) {
       lastStreamingUpdateRef.current = now
       setThrottledStreamingContent(streamingContent)
     } else {
-      // Schedule update for remaining time
       const timer = setTimeout(() => {
         lastStreamingUpdateRef.current = Date.now()
         setThrottledStreamingContent(streamingContent)
@@ -369,15 +324,11 @@ export const AgentEditTool = memo(function AgentEditTool({
     }
   }, [streamingContent, isInputStreaming])
 
-  // Convert streaming content to diff lines
-  // Up to 3 lines: show from top; more than 3 lines: show last N lines for autoscroll effect
   const { streamingLines, shouldAlignBottom } = useMemo(() => {
     const content = throttledStreamingContent
     if (!content) return { streamingLines: [], shouldAlignBottom: false }
     const lines = content.split("\n")
     const totalLines = lines.length
-    // If 3 or fewer lines, show all from top
-    // If more than 3, show last 15 lines for autoscroll effect
     const displayedLines = totalLines <= 3 ? lines : lines.slice(-15)
     return {
       streamingLines: displayedLines.map((line: string) => ({
@@ -388,25 +339,17 @@ export const AgentEditTool = memo(function AgentEditTool({
     }
   }, [throttledStreamingContent])
 
-  // Use streaming lines when streaming, otherwise use diff lines
-  // IMPORTANT: Must be memoized to prevent infinite render loop!
-  // Without useMemo, activeLines gets a new reference on every render, which triggers
-  // firstChangeIndex -> displayLines -> useBatchHighlight -> setHighlightedMap -> re-render
   const activeLines = useMemo(
     () => (isInputStreaming && streamingLines.length > 0 ? streamingLines : diffLines),
     [isInputStreaming, streamingLines, diffLines],
   )
 
-  // Find index of first change line (added or removed) to focus on when collapsed
-  // Prioritize added lines, but fall back to removed lines if no additions exist
   const firstChangeIndex = useMemo(() => {
     const firstAdded = activeLines.findIndex((line: DiffLine) => line.type === "added")
     if (firstAdded !== -1) return firstAdded
-    // No additions - look for first removal instead
     return activeLines.findIndex((line: DiffLine) => line.type === "removed")
   }, [activeLines])
 
-  // Reorder lines for collapsed view: show from first change line (memoized)
   const displayLines = useMemo(
     () =>
       !isOutputExpanded && firstChangeIndex > 0
@@ -415,18 +358,12 @@ export const AgentEditTool = memo(function AgentEditTool({
     [activeLines, isOutputExpanded, firstChangeIndex],
   )
 
-  // Batch highlight all lines at once (instead of N×useEffect)
-  // Pass isInputStreaming to use longer debounce during streaming for better FPS
   const highlightedMap = useBatchHighlight(displayLines, language, codeTheme, isInputStreaming)
 
-  // Check if we have VISIBLE content to show
-  // For streaming, only show content area if we have some content to display
-  // Use throttled content check during streaming for consistent render behavior
   const hasVisibleContent =
     displayLines.length > 0 ||
     (isInputStreaming && (throttledStreamingContent || newString || writeContent))
 
-  // Header title based on mode and state (used only in minimal view)
   const headerAction = useMemo(() => {
     if (isWriteMode) {
       return isInputStreaming ? "Creating" : "Created"
@@ -434,10 +371,7 @@ export const AgentEditTool = memo(function AgentEditTool({
     return isInputStreaming ? "Editing" : "Edited"
   }, [isWriteMode, isInputStreaming])
 
-  // Show minimal view (no background/border) until we have the full file path
-  // This prevents showing a large empty component while path is being streamed
   if (!filePath) {
-    // If interrupted without file path, show interrupted state
     if (isInterrupted) {
       return <AgentToolInterrupted toolName={isWriteMode ? "Write" : "Edit"} />
     }
@@ -464,7 +398,7 @@ export const AgentEditTool = memo(function AgentEditTool({
       data-tool-file-path={displayPath}
       className="rounded-lg border border-border bg-muted/30 overflow-hidden mx-2"
     >
-      {/* Header - clickable to expand, fixed height to prevent layout shift */}
+      {}
       <div
         onClick={hasVisibleContent ? handleHeaderClick : undefined}
         className={cn(
@@ -483,7 +417,7 @@ export const AgentEditTool = memo(function AgentEditTool({
           )}
         >
           {FileIcon && <FileIcon className="w-2.5 h-2.5 flex-shrink-0 text-muted-foreground" />}
-          {/* Filename with shimmer during progress */}
+          {}
           <Tooltip>
             <TooltipTrigger asChild>
               {isPending || isInputStreaming ? (
@@ -505,9 +439,9 @@ export const AgentEditTool = memo(function AgentEditTool({
           </Tooltip>
         </div>
 
-        {/* Status and expand button */}
+        {}
         <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
-          {/* Diff stats - only show when not pending */}
+          {}
           {!isPending && !isInputStreaming && diffStats && (
             <div className="flex items-center gap-1.5 text-xs">
               <span className="text-green-600 dark:text-green-400">+{diffStats.addedLines}</span>
@@ -517,7 +451,7 @@ export const AgentEditTool = memo(function AgentEditTool({
             </div>
           )}
 
-          {/* Expand/Collapse button or spinner */}
+          {}
           <div className="w-6 h-6 flex items-center justify-center">
             {isPending || isInputStreaming ? (
               <IconSpinner className="w-3 h-3" />
@@ -546,35 +480,32 @@ export const AgentEditTool = memo(function AgentEditTool({
         </div>
       </div>
 
-      {/* Content - git-style diff with syntax highlighting */}
+      {}
       {hasVisibleContent && (
         <div
           onClick={handleContentClick}
           className={cn(
             "border-t border-border transition-colors duration-150 font-mono text-xs",
-            isOutputExpanded ? "max-h-[200px] overflow-y-auto" : "h-[72px] overflow-hidden", // Fixed height when collapsed
+            isOutputExpanded ? "max-h-[200px] overflow-y-auto" : "h-[72px] overflow-hidden",
             !isOutputExpanded &&
               !isPending &&
               !isInputStreaming &&
               "cursor-pointer hover:bg-muted/50",
-            // When streaming with > 3 lines, use flex to push content to bottom
             isInputStreaming && shouldAlignBottom && "flex flex-col justify-end",
           )}
         >
-          {/* Display lines - either streaming content or completed diff */}
+          {}
           {displayLines.length > 0 ? (
             <div className={cn(isInputStreaming && shouldAlignBottom && "flex-shrink-0")}>
               {displayLines.map((line: DiffLine, idx: number) => (
                 <DiffLineRow
-                  // Stable key: type + index is sufficient during streaming
                   key={`${line.type}-${idx}`}
                   line={line}
                   highlightedHtml={highlightedMap.get(idx)}
                 />
               ))}
             </div>
-          ) : // Fallback: show raw streaming content when no lines parsed yet
-          throttledStreamingContent || newString ? (
+          ) : throttledStreamingContent || newString ? (
             <div
               className={cn(
                 "px-2.5 py-1.5 text-green-700 dark:text-green-300 whitespace-pre-wrap break-all",
@@ -582,8 +513,7 @@ export const AgentEditTool = memo(function AgentEditTool({
               )}
             >
               {isInputStreaming && !isOutputExpanded
-                ? // Show last ~500 chars during streaming (use throttled for FPS)
-                  (throttledStreamingContent || newString).slice(-500)
+                ? (throttledStreamingContent || newString).slice(-500)
                 : throttledStreamingContent || newString}
             </div>
           ) : null}

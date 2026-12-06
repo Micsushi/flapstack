@@ -33,7 +33,6 @@ export interface AutomationScheduleTrigger {
   timezone: string
 }
 
-/** T3 owns cron parsing. T2 only requires a deterministic next-fire seam. */
 export interface AutomationNextFireCalculator {
   nextFireAfter(trigger: AutomationScheduleTrigger, afterMs: number): number | null
 }
@@ -152,8 +151,6 @@ export class AutomationScheduler {
       try {
         await this.options.dispatch?.(occurrence)
       } catch (error) {
-        // The persisted lease is deliberately retained. Restart/expiry recovery
-        // decides whether this occurrence can retry; an in-memory error cannot.
         this.options.onError?.(error)
       }
     }
@@ -480,7 +477,9 @@ export class AutomationScheduler {
     )
     this.timer = this.timers.setTimeout(() => {
       this.timer = null
-      if (this.started) void this.runPass("tick")
+      if (this.started) {
+        void this.runPass("tick").catch(() => console.warn("[Automation] Scheduler wake failed."))
+      }
     }, delay)
   }
 

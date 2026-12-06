@@ -35,7 +35,6 @@ import {
   TooltipTrigger,
 } from "../../../components/ui/tooltip"
 
-// Custom folder icon matching design
 function FolderOpenIcon({ className }: { className?: string }) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className={className}>
@@ -104,18 +103,16 @@ interface AgentsFileMentionProps {
   teamId?: string
   repository?: string
   sandboxId?: string
-  branch?: string // For fetching files from specific branch via GitHub API
-  projectPath?: string // For fetching files from local project directory (desktop)
+  branch?: string
+  projectPath?: string
   skillScope?: { subChatId?: string; projectId?: string; taskId?: string; harness?: string }
-  changedFiles?: ChangedFile[] // Files changed in current sub-chat (shown at top)
-  // Subpage navigation state
+  changedFiles?: ChangedFile[]
   showingFilesList?: boolean
   showingSkillsList?: boolean
   showingAgentsList?: boolean
   showingToolsList?: boolean
 }
 
-// Category navigation options (shown on root view)
 const CATEGORY_OPTIONS: FileMentionOption[] = [
   { id: "files", label: "Files & Folders", type: "category", path: "", repository: "" },
   { id: "skills", label: "Skills", type: "category", path: "", repository: "" },
@@ -123,7 +120,6 @@ const CATEGORY_OPTIONS: FileMentionOption[] = [
   { id: "tools", label: "MCP", type: "category", path: "", repository: "" },
 ]
 
-// Known file extensions with icons
 const KNOWN_FILE_ICON_EXTENSIONS = new Set([
   "tsx",
   "ts",
@@ -177,17 +173,13 @@ const KNOWN_FILE_ICON_EXTENSIONS = new Set([
   "txt",
 ])
 
-// Get file icon component based on file extension
-// If returnNullForUnknown is true, returns null for unknown file types instead of default icon
 export function getFileIconByExtension(filename: string, returnNullForUnknown = false) {
   const filenameLower = filename.toLowerCase()
 
-  // Special handling for files without extensions (like Dockerfile)
   if (filenameLower === "dockerfile" || filenameLower.endsWith("/dockerfile")) {
     return DockerIcon
   }
 
-  // Special handling for dotfiles
   const baseFilename = filenameLower.split("/").pop() || filenameLower
   if (baseFilename === ".gitignore") {
     return GitIcon
@@ -199,20 +191,13 @@ export function getFileIconByExtension(filename: string, returnNullForUnknown = 
     return JSONIcon
   }
 
-  // Special handling for .env files
-  // .env (without suffix) -> TOML icon
-  // .env.local, .env.example, .env.development, etc. -> Shell icon
   if (baseFilename === ".env") {
     return TOMLIcon
   }
   if (baseFilename.startsWith(".env.")) {
-    // .env.local, .env.example, .env.development, etc.
     return ShellIcon
   }
 
-  // Special handling for markdown files
-  // README files -> MarkdownInfoIcon (with exclamation mark)
-  // Other .md/.mdx files -> MarkdownIcon (standard markdown icon)
   if (filenameLower.endsWith(".md") || filenameLower.endsWith(".mdx")) {
     const nameWithoutExt = filenameLower.replace(/\.(md|mdx)$/, "")
     if (nameWithoutExt === "readme") {
@@ -221,8 +206,6 @@ export function getFileIconByExtension(filename: string, returnNullForUnknown = 
     return MarkdownIcon
   }
 
-  // Special handling for JavaScript files
-  // Ensure .js/.mjs/.cjs files use JavaScriptIcon, not JSONIcon
   if (
     filenameLower.endsWith(".js") ||
     filenameLower.endsWith(".mjs") ||
@@ -254,8 +237,6 @@ export function getFileIconByExtension(filename: string, returnNullForUnknown = 
       return RustIcon
     case "md":
     case "mdx":
-      // This case is handled above in special handling, but kept as fallback
-      // Check if it's README
       const nameWithoutExt = filenameLower.replace(/\.(md|mdx)$/, "")
       if (nameWithoutExt === "readme") {
         return MarkdownInfoIcon
@@ -291,8 +272,6 @@ export function getFileIconByExtension(filename: string, returnNullForUnknown = 
     case "toml":
       return TOMLIcon
     case "env":
-      // This handles .env files, but we already handled them above
-      // This is a fallback for edge cases
       return TOMLIcon
     case "java":
       return JavaIcon
@@ -331,16 +310,11 @@ export function getFileIconByExtension(filename: string, returnNullForUnknown = 
   }
 }
 
-// Tool icon component (MCP icon) - slightly larger for visibility
 function ToolIcon({ className }: { className?: string }) {
-  // Override size to h-3.5 w-3.5 for better visibility
   const sizeClass = className?.replace(/h-3\b/, "h-3.5").replace(/w-3\b/, "w-3.5") || className
   return <OriginalMCPIcon className={sizeClass} />
 }
 
-/**
- * Create MCP icon SVG element directly via DOM API (avoids flushSync issues)
- */
 function createMCPIconElement(): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
   svg.setAttribute("viewBox", "0 0 24 24")
@@ -370,12 +344,10 @@ function createMCPIconElement(): SVGSVGElement {
   return svg
 }
 
-// Create SVG icon element in DOM based on file extension or type
 export function createFileIconElement(
   filename: string,
   type?: "file" | "folder" | "skill" | "agent" | "category" | "tool",
 ): SVGSVGElement {
-  // Tool type: create MCP icon directly via DOM API (flushSync is unreliable for this icon)
   if (type === "tool") {
     return createMCPIconElement()
   }
@@ -388,39 +360,31 @@ export function createFileIconElement(
         : type === "folder"
           ? FolderOpenIcon
           : (getFileIconByExtension(filename) ?? UnknownFileIcon)
-  // Note: "category" type will use the default file icon based on filename, which is fine since
-  // categories won't be inserted as mentions in the editor (they navigate to subpages)
 
-  // Create a temporary container
   const container = document.createElement("div")
   container.style.display = "none"
   container.style.position = "absolute"
   container.style.visibility = "hidden"
   document.body.appendChild(container)
 
-  // Create React element
   const iconElement = createElement(IconComponent, {
     className: "h-3 w-3 text-muted-foreground flex-shrink-0",
   })
 
   const root = createRoot(container)
 
-  // Render synchronously using flushSync
   flushSync(() => {
     root.render(iconElement)
   })
 
-  // Extract the SVG element
   const svgElement = container.querySelector("svg")
 
-  // Clean up
   root.unmount()
   if (container.parentNode) {
     document.body.removeChild(container)
   }
 
   if (!svgElement || !(svgElement instanceof SVGSVGElement)) {
-    // Fallback: create unknown file icon
     const fallbackSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
     fallbackSvg.setAttribute("width", "12")
     fallbackSvg.setAttribute("height", "12")
@@ -447,19 +411,16 @@ export function createFileIconElement(
     return fallbackSvg
   }
 
-  // Clone the SVG to avoid issues
   const clonedSvg = svgElement.cloneNode(true) as SVGSVGElement
   clonedSvg.setAttribute("class", "h-3 w-3 text-muted-foreground flex-shrink-0")
 
   return clonedSvg
 }
 
-// Folder icon component for consistency with file icons
 function FolderIcon({ className }: { className?: string }) {
   return <FolderOpenIcon className={className} />
 }
 
-// Skill icon component (local wrapper for getOptionIcon)
 function SkillIconWrapper({ className }: { className?: string }) {
   return <SkillIcon className={className} />
 }
@@ -468,9 +429,6 @@ function CustomAgentIconWrapper({ className }: { className?: string }) {
   return <CustomAgentIcon className={className} />
 }
 
-// ToolIconWrapper removed - use ToolIcon instead (they were identical)
-
-// Category icon component
 function CategoryIcon({ className, categoryId }: { className?: string; categoryId: string }) {
   if (categoryId === "files") {
     return <FilesIcon className={className} />
@@ -482,23 +440,18 @@ function CategoryIcon({ className, categoryId }: { className?: string; categoryI
     return <CustomAgentIcon className={className} />
   }
   if (categoryId === "tools") {
-    // Override size to h-3.5 w-3.5 for better visibility
     const sizeClass = className?.replace(/h-3\b/, "h-3.5").replace(/w-3\b/, "w-3.5") || className
     return <OriginalMCPIcon className={sizeClass} />
   }
   return <FilesIcon className={className} />
 }
 
-/**
- * Get icon component for a file, folder, skill, agent, tool, or category option
- */
 export function getOptionIcon(option: {
   id?: string
   label: string
   type?: "file" | "folder" | "skill" | "agent" | "category" | "tool"
 }) {
   if (option.type === "category") {
-    // Return a wrapper component for categories
     return function CategoryIconWrapper({ className }: { className?: string }) {
       return <CategoryIcon className={className} categoryId={option.id || ""} />
     }
@@ -518,13 +471,6 @@ export function getOptionIcon(option: {
   return getFileIconByExtension(option.label) ?? UnknownFileIcon
 }
 
-/**
- * Render folder path as a tree structure for tooltip
- * e.g., "apps/web/app" becomes:
- *   📁 apps
- *     📁 web
- *       📁 app
- */
 function renderFolderTree(path: string) {
   const parts = path.split("/").filter(Boolean)
   const lastIndex = parts.length - 1
@@ -555,10 +501,6 @@ function renderFolderTree(path: string) {
   )
 }
 
-/**
- * Check if a string matches all search words (multi-word search)
- * Splits search by whitespace, all words must match a segment.
- */
 function matchesMultiWordSearch(target: string, searchLower: string): boolean {
   if (!searchLower) return true
   const searchWords = searchLower.split(/\s+/).filter(Boolean)
@@ -574,12 +516,6 @@ function matchesMultiWordSearch(target: string, searchLower: string): boolean {
   })
 }
 
-/**
- * Sort files by relevance to search query
- * Priority: exact match > starts with > shorter match > contains in filename > alphabetical
- * Supports multi-word search - splits by whitespace, all words must match
- * When search ends with space, prioritize files with hyphen/underscore (e.g. "agents " -> "agents-sidebar")
- */
 function sortFilesByRelevance<T extends { label: string; path?: string }>(
   files: T[],
   searchText: string,
@@ -589,18 +525,15 @@ function sortFilesByRelevance<T extends { label: string; path?: string }>(
   const searchLower = searchText.toLowerCase()
   const searchWords = searchLower.split(/\s+/).filter(Boolean)
   const isSingleWord = searchWords.length <= 1
-  // Check if search ends with space - user wants to continue with hyphenated names
   const endsWithSpace = searchText.endsWith(" ")
 
   return [...files].sort((a, b) => {
     const aLabelLower = a.label.toLowerCase()
     const bLabelLower = b.label.toLowerCase()
 
-    // Get filename without extension for matching
     const aNameNoExt = aLabelLower.replace(/\.[^.]+$/, "")
     const bNameNoExt = bLabelLower.replace(/\.[^.]+$/, "")
 
-    // For multi-word search, prioritize files where all words match in filename
     if (!isSingleWord) {
       const aAllInFilename = searchWords.every((w) => aLabelLower.includes(w))
       const bAllInFilename = searchWords.every((w) => bLabelLower.includes(w))
@@ -608,11 +541,8 @@ function sortFilesByRelevance<T extends { label: string; path?: string }>(
       if (!aAllInFilename && bAllInFilename) return 1
     }
 
-    // When search ends with space, prioritize files with hyphen/underscore after first word
-    // e.g. "agents " should show "agents-sidebar" before "agents" folder
     if (endsWithSpace && searchWords.length >= 1) {
       const lastWord = searchWords[searchWords.length - 1]
-      // Check if filename has hyphen/underscore continuation after matching word
       const aHasContinuation =
         aNameNoExt.includes(`${lastWord}-`) || aNameNoExt.includes(`${lastWord}_`)
       const bHasContinuation =
@@ -621,7 +551,6 @@ function sortFilesByRelevance<T extends { label: string; path?: string }>(
       if (!aHasContinuation && bHasContinuation) return 1
     }
 
-    // Priority 1: EXACT match (chat.tsx when searching "chat") - single word only, not when ending with space
     if (isSingleWord && !endsWithSpace) {
       const aExact = aNameNoExt === searchLower
       const bExact = bNameNoExt === searchLower
@@ -629,25 +558,21 @@ function sortFilesByRelevance<T extends { label: string; path?: string }>(
       if (!aExact && bExact) return 1
     }
 
-    // Priority 2: filename STARTS with first search word
     const firstWord = searchWords[0] || searchLower
     const aStartsWith = aNameNoExt.startsWith(firstWord)
     const bStartsWith = bNameNoExt.startsWith(firstWord)
     if (aStartsWith && !bStartsWith) return -1
     if (!aStartsWith && bStartsWith) return 1
 
-    // Priority 3: If both start with query, shorter name = higher match %
-    // But when ending with space, prefer longer (hyphenated) names
     if (aStartsWith && bStartsWith) {
       if (aNameNoExt.length !== bNameNoExt.length) {
         if (endsWithSpace) {
-          return bNameNoExt.length - aNameNoExt.length // longer first when space at end
+          return bNameNoExt.length - aNameNoExt.length
         }
-        return aNameNoExt.length - bNameNoExt.length // shorter first normally
+        return aNameNoExt.length - bNameNoExt.length
       }
     }
 
-    // Priority 4: filename/path segment contains first word (but doesn't start with it)
     const aFilenameMatch =
       firstWord.length > 1 &&
       tokenizeSearchTarget(aLabelLower).some((token) => token.includes(firstWord))
@@ -657,7 +582,6 @@ function sortFilesByRelevance<T extends { label: string; path?: string }>(
     if (aFilenameMatch && !bFilenameMatch) return -1
     if (!aFilenameMatch && bFilenameMatch) return 1
 
-    // Finally: alphabetically by label
     return a.label.localeCompare(b.label)
   })
 }
@@ -680,12 +604,6 @@ function fuzzyMatch(value: string, query: string): boolean {
   return false
 }
 
-/**
- * Render tooltip content for a mention option
- * Skills/agents show description, tools, model info
- * Tools show MCP server name
- * Files/folders show path
- */
 function renderTooltipContent(option: FileMentionOption) {
   if (option.type === "folder") {
     return renderFolderTree(option.path)
@@ -714,13 +632,11 @@ function renderTooltipContent(option: FileMentionOption) {
     return null
   }
 
-  // Files - just path
   return (
     <div className="text-xs text-muted-foreground font-mono truncate w-full">{option.path}</div>
   )
 }
 
-// Memoized to prevent re-renders when parent re-renders
 export const AgentsFileMention = memo(function AgentsFileMention({
   isOpen,
   onClose,
@@ -746,10 +662,8 @@ export const AgentsFileMention = memo(function AgentsFileMention({
 
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
 
-  // Get session info (MCP servers, tools) from atom
   const sessionInfo = useAtomValue(sessionInfoAtom)
 
-  // Refresh the policy-aware catalog whenever the picker opens.
   const { data: skills = [], isFetching: isFetchingSkills } = trpc.skills.listEnabled.useQuery(
     skillScope,
     {
@@ -758,14 +672,12 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     },
   )
 
-  // Fetch custom agents from filesystem (cached for 5 minutes)
   const { data: customAgents = [], isFetching: isFetchingAgents } =
     trpc.agents.listEnabled.useQuery(projectPath ? { cwd: projectPath } : undefined, {
       enabled: isOpen,
-      staleTime: 5 * 60 * 1000, // 5 minutes - agents don't change frequently
+      staleTime: 5 * 60 * 1000,
     })
 
-  // Debounce only the file API query. Local filtering updates immediately.
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedApiSearchText(searchText)
@@ -773,16 +685,12 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     return () => clearTimeout(timer)
   }, [searchText])
 
-  // For multi-word search, send only first word to API (server filters by that),
-  // then filter results on client by all words
   const apiSearchQuery = useMemo(() => {
     if (!debouncedApiSearchText) return ""
     const words = debouncedApiSearchText.split(/\s+/).filter(Boolean)
     return words[0] || ""
   }, [debouncedApiSearchText])
 
-  // Fetch files from API
-  // Priority: sandboxId (includes uncommitted) > branch (GitHub API) > cached file_tree
   const {
     data: fileResults = [],
     isLoading,
@@ -795,31 +703,24 @@ export const AgentsFileMention = memo(function AgentsFileMention({
       query: apiSearchQuery,
       limit: 50,
       sandboxId: sandboxId,
-      branch: branch, // Pass branch for GitHub API fetch
-      projectPath: projectPath, // For local project file search (desktop)
+      branch: branch,
+      projectPath: projectPath,
     },
     {
-      // Enable if we have projectPath (desktop) OR teamId with repository/sandboxId/branch (web)
       enabled: isOpen && (!!projectPath || (!!teamId && (!!repository || !!sandboxId || !!branch))),
       staleTime: 5000,
       refetchOnWindowFocus: false,
-      // Keep showing previous results while fetching new ones
       placeholderData: keepPreviousData,
     },
   )
-  // Convert changed files to options (shown at top in separate group)
   const changedFileOptions: FileMentionOption[] = useMemo(() => {
     if (!changedFiles.length) return []
 
     const searchLower = searchText.toLowerCase()
 
     const mapped = changedFiles
-      .filter((file) =>
-        // Multi-word search: all words must match in file path
-        matchesMultiWordSearch(file.filePath, searchLower),
-      )
+      .filter((file) => matchesMultiWordSearch(file.filePath, searchLower))
       .map((file) => {
-        // Use displayPath (relative path) for UI display, filePath only for internal ID
         const displayPath = file.displayPath || file.filePath
         const pathParts = displayPath.split("/")
         const fileName = pathParts.pop() || displayPath
@@ -836,12 +737,9 @@ export const AgentsFileMention = memo(function AgentsFileMention({
         }
       })
 
-    // Sort by relevance using shared function
     return sortFilesByRelevance(mapped, searchText)
   }, [changedFiles, searchText, repository])
 
-  // Convert API results to options with truncated path
-  // Exclude files that are already in changedFileOptions
   const changedFilePaths = useMemo(
     () => new Set(changedFiles.map((f) => f.filePath)),
     [changedFiles],
@@ -852,10 +750,8 @@ export const AgentsFileMention = memo(function AgentsFileMention({
 
     const mapped = fileResults
       .filter((file) => !changedFilePaths.has(file.path))
-      // Client-side multi-word filtering (API only filtered by first word)
       .filter((file) => matchesMultiWordSearch(file.path, searchLower))
       .map((file) => {
-        // Get directory path (without filename/foldername) for inline display
         const pathParts = file.path.split("/")
         const dirPath = pathParts.slice(0, -1).join("/") || "/"
 
@@ -869,53 +765,46 @@ export const AgentsFileMention = memo(function AgentsFileMention({
         }
       })
 
-    // Sort by relevance using shared function
     return sortFilesByRelevance(mapped, searchText)
   }, [fileResults, changedFilePaths, searchText])
 
-  // Convert skills to mention options
   const skillOptions: FileMentionOption[] = useMemo(() => {
     const searchLower = searchText.toLowerCase()
 
     return skills
       .filter(
         (skill) =>
-          // Multi-word search: all words must match in name OR description
           matchesMultiWordSearch(skill.name, searchLower) ||
           matchesMultiWordSearch(skill.description, searchLower),
       )
       .map((skill) => ({
         id: `${MENTION_PREFIXES.SKILL}${skill.name}`,
         label: skill.name,
-        path: skill.path, // file path for tooltip
+        path: skill.path,
         repository: "",
         truncatedPath: skill.description,
         type: "skill" as const,
-        // Extended data for rich tooltip
         description: skill.description,
         source: skill.source,
       }))
   }, [skills, searchText])
 
-  // Convert custom agents to mention options
   const agentOptions: FileMentionOption[] = useMemo(() => {
     const searchLower = searchText.toLowerCase()
 
     return customAgents
       .filter(
         (agent) =>
-          // Multi-word search: all words must match in name OR description
           matchesMultiWordSearch(agent.name, searchLower) ||
           matchesMultiWordSearch(agent.description, searchLower),
       )
       .map((agent) => ({
         id: `${MENTION_PREFIXES.AGENT}${agent.name}`,
         label: agent.name,
-        path: agent.path, // file path for tooltip
+        path: agent.path,
         repository: "",
         truncatedPath: agent.description,
         type: "agent" as const,
-        // Extended data for rich tooltip
         description: agent.description,
         tools: agent.tools,
         model: agent.model,
@@ -923,7 +812,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
       }))
   }, [customAgents, searchText])
 
-  // Convert MCP servers to mention options (show servers, not individual tools)
   const allToolOptions: FileMentionOption[] = useMemo(() => {
     if (!sessionInfo?.mcpServers) return []
 
@@ -940,7 +828,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     }))
   }, [sessionInfo])
 
-  // Filtered tool options based on search (searches by server name)
   const toolOptions: FileMentionOption[] = useMemo(() => {
     if (!searchText) return allToolOptions
 
@@ -950,21 +837,17 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     })
   }, [allToolOptions, searchText])
 
-  // Check if we have skills, agents, or tools
-  // Use base data (not search-filtered) for stable category display
   const hasSkills = skills.length > 0
   const hasAgents = customAgents.length > 0
   const hasTools = allToolOptions.length > 0
   const hasOnlyFiles = !hasSkills && !hasAgents && !hasTools
 
-  // Determine if we're in a subpage view (or showing files directly when no skills/agents/tools)
   const isInSubpage =
     showingFilesList || showingSkillsList || showingAgentsList || showingToolsList || hasOnlyFiles
 
-  // Filter category options based on available data
   const availableCategoryOptions = useMemo(() => {
     return CATEGORY_OPTIONS.filter((category) => {
-      if (category.id === "files") return true // Always show files
+      if (category.id === "files") return true
       if (category.id === "skills") return hasSkills
       if (category.id === "agents") return hasAgents
       if (category.id === "tools") return hasTools
@@ -972,13 +855,7 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     })
   }, [hasSkills, hasAgents, hasTools])
 
-  // Combined options for keyboard navigation
-  // Subpage views show only that category's items
-  // Root view shows changed files + category navigation options
-  // Search filters globally in root view, within category in subpage
-  // If no skills, agents, or tools, skip root view and show files directly
   const options: FileMentionOption[] = useMemo(() => {
-    // SUBPAGE: Files (or if no skills/agents/tools, show files directly)
     if (showingFilesList || hasOnlyFiles) {
       const allFiles = [...changedFileOptions, ...repoFileOptions]
       if (searchText) {
@@ -987,24 +864,19 @@ export const AgentsFileMention = memo(function AgentsFileMention({
       return allFiles
     }
 
-    // SUBPAGE: Skills
     if (showingSkillsList) {
-      return skillOptions // already filtered by search in skillOptions memo
+      return skillOptions
     }
 
-    // SUBPAGE: Agents
     if (showingAgentsList) {
-      return agentOptions // already filtered by search in agentOptions memo
+      return agentOptions
     }
 
-    // SUBPAGE: MCP Tools
     if (showingToolsList) {
-      return toolOptions // already filtered by search in toolOptions memo
+      return toolOptions
     }
 
-    // ROOT VIEW
     if (searchText) {
-      // Global search: search across changed files + categories + skills + agents + tools + repo files
       const searchLower = searchText.toLowerCase()
       const filteredCategories = availableCategoryOptions.filter((c) =>
         matchesMultiWordSearch(c.label, searchLower),
@@ -1020,7 +892,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
       return sortFilesByRelevance(allItems, searchText)
     }
 
-    // No search: Changed files FIRST (quick access), then category navigation
     return [...changedFileOptions, ...availableCategoryOptions]
   }, [
     showingFilesList,
@@ -1037,7 +908,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     availableCategoryOptions,
   ])
 
-  // Track previous values for smarter selection reset
   const prevIsOpenRef = useRef(isOpen)
   const prevSearchRef = useRef(searchText)
   const prevShowingFilesListRef = useRef(showingFilesList)
@@ -1045,7 +915,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
   const prevShowingAgentsListRef = useRef(showingAgentsList)
   const prevShowingToolsListRef = useRef(showingToolsList)
 
-  // CONSOLIDATED: Single useLayoutEffect for selection management (was 3 separate)
   useLayoutEffect(() => {
     const didJustOpen = isOpen && !prevIsOpenRef.current
     const didSearchChange = searchText !== prevSearchRef.current
@@ -1055,16 +924,12 @@ export const AgentsFileMention = memo(function AgentsFileMention({
       showingAgentsList !== prevShowingAgentsListRef.current ||
       showingToolsList !== prevShowingToolsListRef.current
 
-    // Reset to 0 when opening, search changes, or subpage changes
     if (didJustOpen || didSearchChange || didSubpageChange) {
       setSelectedIndex(0)
-    }
-    // Clamp to valid range if options shrunk
-    else if (options.length > 0 && selectedIndex >= options.length) {
+    } else if (options.length > 0 && selectedIndex >= options.length) {
       setSelectedIndex(Math.max(0, options.length - 1))
     }
 
-    // Update refs
     prevIsOpenRef.current = isOpen
     prevSearchRef.current = searchText
     prevShowingFilesListRef.current = showingFilesList
@@ -1082,14 +947,12 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     showingToolsList,
   ])
 
-  // Reset placement when closed
   useEffect(() => {
     if (!isOpen) {
       placementRef.current = null
     }
   }, [isOpen])
 
-  // Keyboard navigation
   useEffect(() => {
     if (!isOpen) return
 
@@ -1133,11 +996,9 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true })
   }, [isOpen, options, selectedIndex, onSelect, onClose])
 
-  // Auto-scroll selected item into view
   useEffect(() => {
     if (!isOpen || !dropdownRef.current) return
 
-    // Account for header element
     const headerOffset = 1
     if (selectedIndex === 0) {
       dropdownRef.current.scrollTo({ top: 0, behavior: "auto" })
@@ -1151,7 +1012,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     }
   }, [selectedIndex, isOpen])
 
-  // Click outside
   useEffect(() => {
     if (!isOpen) return
 
@@ -1167,8 +1027,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
 
   if (!isOpen) return null
 
-  // Calculate dropdown dimensions (matching canvas style)
-  // Narrower dropdown when showing only categories (no changed files)
   const hasChangedFiles = changedFileOptions.length > 0
   const isRootView =
     !showingFilesList &&
@@ -1176,8 +1034,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     !showingAgentsList &&
     !showingToolsList &&
     !hasOnlyFiles
-  // Narrow dropdown for root view (categories only) and skills/agents/tools subpages
-  // Wide dropdown for files (showingFilesList or hasOnlyFiles)
   const useNarrowWidth =
     (isRootView && !hasChangedFiles && !searchText) ||
     showingSkillsList ||
@@ -1185,24 +1041,20 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     showingToolsList
   const dropdownWidth = useNarrowWidth ? 200 : 320
   const itemHeight = 28
-  const headerHeight = 28 // header with py-1.5 and text-xs
-  // Only add header height when header is actually shown (in subpages or when searching)
+  const headerHeight = 28
   const showsHeader = !isRootView || !!searchText
-  const paddingHeight = 8 // py-1 on container = 4px top + 4px bottom
+  const paddingHeight = 8
   const requestedHeight = Math.min(
     options.length * itemHeight + (showsHeader ? headerHeight : 0) + paddingHeight,
     200,
   )
   const gap = 8
 
-  // Decide placement like Radix Popover (auto-flip top/bottom)
   const safeMargin = 10
-  const lineHeight = 20 // approximate line height for better positioning
+  const lineHeight = 20
   const availableBelow = window.innerHeight - (position.top + lineHeight) - safeMargin
   const availableAbove = position.top - safeMargin
 
-  // Compute desired placement, but lock it for the duration of the open state
-  // Prefer above if there's more space above, or if below doesn't fit
   if (placementRef.current === null) {
     const condition1 = availableAbove >= requestedHeight && availableBelow < requestedHeight
     const condition2 = availableAbove > availableBelow && availableAbove >= requestedHeight
@@ -1211,14 +1063,10 @@ export const AgentsFileMention = memo(function AgentsFileMention({
   }
   const placeAbove = placementRef.current === "above"
 
-  // Compute final top based on placement
-  // Use line height for better positioning relative to cursor
   let finalTop = placeAbove ? position.top - gap : position.top + lineHeight + gap
 
-  // Position is already aligned to editor left edge, no offset needed
   let finalLeft = position.left
 
-  // Adjust horizontal overflow
   if (finalLeft + dropdownWidth > window.innerWidth - safeMargin) {
     finalLeft = window.innerWidth - dropdownWidth - safeMargin
   }
@@ -1226,7 +1074,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
     finalLeft = safeMargin
   }
 
-  // Compute actual maxHeight based on available space on the chosen side
   const computedMaxHeight = Math.max(
     80,
     Math.min(requestedHeight, placeAbove ? availableAbove - gap : availableBelow - gap),
@@ -1250,7 +1097,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
           } as React.CSSProperties
         }
       >
-        {/* Initial loading state (no previous data) */}
         {isLoading && options.length === 0 && (
           <div className="flex items-center gap-1.5 h-7 px-1.5 mx-1 text-xs text-muted-foreground">
             <IconSpinner className="h-3.5 w-3.5" />
@@ -1258,26 +1104,21 @@ export const AgentsFileMention = memo(function AgentsFileMention({
           </div>
         )}
 
-        {/* Error state */}
         {error && (
           <div className="h-7 px-1.5 mx-1 flex items-center text-xs text-muted-foreground">
             Error loading files
           </div>
         )}
 
-        {/* Empty state (only show when not fetching) */}
         {!isLoading && !isFetching && !error && options.length === 0 && (
           <div className="h-7 px-1.5 mx-1 flex items-center text-xs text-muted-foreground">
             {searchText ? `No files matching "${searchText}"` : "No files found"}
           </div>
         )}
 
-        {/* File list */}
         {!isLoading && !error && options.length > 0 && (
           <>
-            {/* Flat list sorted by relevance */}
             <>
-              {/* Header - only show in subpages or when searching, not in root view */}
               {(isInSubpage || searchText) && (
                 <div className="px-2.5 py-1.5 mx-1 text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                   <span>
@@ -1327,7 +1168,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
                       >
                         {option.label}
                       </span>
-                      {/* Diff stats for changed files */}
                       {(option.additions || option.deletions) && (
                         <span className="shrink-0 flex items-center gap-1 text-[10px] font-mono">
                           {option.additions ? (
@@ -1338,7 +1178,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
                           ) : null}
                         </span>
                       )}
-                      {/* Show truncated path for files only, not for skills/agents (they show in tooltip) */}
                       {option.truncatedPath &&
                         !isCategory &&
                         option.type !== "skill" &&
@@ -1355,7 +1194,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
                           </span>
                         )}
                     </span>
-                    {/* ChevronRight for category items (navigate to subpage) */}
                     {isCategory && (
                       <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
                     )}

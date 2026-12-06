@@ -118,7 +118,6 @@ export function McpServerForm({
 
   return (
     <div className="space-y-4">
-      {/* Server Name */}
       <div className="space-y-1.5">
         <Label>Server Name</Label>
         <Input
@@ -136,7 +135,6 @@ export function McpServerForm({
         )}
       </div>
 
-      {/* Scope */}
       <div className="space-y-1.5">
         <Label>Scope</Label>
         <div className="flex gap-2">
@@ -167,7 +165,6 @@ export function McpServerForm({
         </div>
       </div>
 
-      {/* Project Selector */}
       {scope === "project" && (
         <div className="space-y-1.5">
           <Label>Project</Label>
@@ -216,7 +213,6 @@ export function McpServerForm({
         </div>
       )}
 
-      {/* Transport */}
       <div className="space-y-1.5">
         <Label>Transport</Label>
         <div className="flex gap-2">
@@ -247,7 +243,6 @@ export function McpServerForm({
         </div>
       </div>
 
-      {/* Stdio fields */}
       {transport === "stdio" && (
         <>
           <div className="space-y-1.5">
@@ -284,7 +279,6 @@ export function McpServerForm({
         </>
       )}
 
-      {/* HTTP fields */}
       {transport === "http" && (
         <>
           <div className="space-y-1.5">
@@ -342,7 +336,6 @@ export function McpServerForm({
         </>
       )}
 
-      {/* Actions */}
       <div className="flex justify-end gap-2 pt-2">
         <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel

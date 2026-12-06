@@ -1,5 +1,5 @@
 import { LockKeyhole, Search } from "lucide-react"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "../../components/ui/button"
 import { Input } from "../../components/ui/input"
@@ -26,17 +26,27 @@ export function ChatAgentProfileControl({
     },
   )
   const isLocked = locked || binding.data?.frozen === true
+  const choiceScope = useRef<object | null>(null)
+  useLayoutEffect(() => {
+    choiceScope.current = isLocked ? null : {}
+    return () => {
+      choiceScope.current = null
+    }
+  }, [chatId, isLocked])
+
   const choices = trpc.agentProfiles.searchForChat.useQuery(
     { chatId, query },
     { enabled: !isLocked },
   )
   const bind = trpc.agentProfiles.bindChat.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_, submitted) => {
       await Promise.all([
-        utils.agentProfiles.getChatBinding.invalidate({ chatId }),
-        utils.chats.get.invalidate({ id: chatId }),
+        utils.agentProfiles.getChatBinding.invalidate({
+          chatId: submitted.chatId,
+        }),
+        utils.chats.get.invalidate({ id: submitted.chatId }),
         utils.chats.list.invalidate(),
-      ])
+      ]).catch(() => toast.warning("Could not refresh Agent Profile details."))
       toast.success("Exact Agent Profile version selected for this Chat.")
     },
     onError: (error) => toast.error(error.message),
@@ -123,31 +133,46 @@ export function ChatAgentProfileControl({
                   }
                   disabled={bind.isPending}
                   className="h-auto w-full justify-start px-2 py-2 text-left"
-                  onClick={async () => {
-                    try {
-                      const preview = await utils.agentProfiles.previewChatBinding.fetch({
+                  onClick={() => {
+                    const scope = choiceScope.current
+                    if (!scope) return
+
+                    utils.agentProfiles.previewChatBinding
+                      .fetch({
                         chatId,
                         profile: choice.profile,
                       })
-                      const blocker =
-                        preview.conflicts.find((conflict) =>
-                          (
-                            AGENT_PROFILE_LAUNCH_BLOCKING_CONFLICT_CODES as readonly string[]
-                          ).includes(conflict.code),
-                        )?.message ?? preview.unresolvedRequirements[0]?.reason
-                      if (blocker) {
-                        toast.error(blocker)
-                        return
-                      }
-                      await bind.mutateAsync({
-                        chatId,
-                        profile: choice.profile,
-                        confirmedDigest: preview.digest,
+                      .then((preview) => {
+                        if (choiceScope.current !== scope) return
+
+                        const blocker =
+                          preview.conflicts.find((conflict) =>
+                            (
+                              AGENT_PROFILE_LAUNCH_BLOCKING_CONFLICT_CODES as readonly string[]
+                            ).includes(conflict.code),
+                          )?.message ?? preview.unresolvedRequirements[0]?.reason
+                        if (blocker) {
+                          toast.error(blocker)
+                          return
+                        }
+                        bind.mutate(
+                          {
+                            chatId,
+                            profile: choice.profile,
+                            confirmedDigest: preview.digest,
+                          },
+                          {
+                            onSuccess: () => {
+                              if (choiceScope.current === scope) setOpen(false)
+                            },
+                          },
+                        )
                       })
-                      setOpen(false)
-                    } catch (error) {
-                      toast.error(error instanceof Error ? error.message : String(error))
-                    }
+                      .catch(() => {
+                        if (choiceScope.current === scope) {
+                          toast.error("Could not preview this Agent Profile.")
+                        }
+                      })
                   }}
                 >
                   <span>

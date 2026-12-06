@@ -2,8 +2,6 @@ import { shell } from "electron"
 import { pathToFileURL } from "node:url"
 import { extname } from "node:path"
 
-// Renderer/agent/MCP output can supply arbitrary URLs. Only hand web + mail
-// schemes to the OS; block file://, custom protocol handlers, javascript:, etc.
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:"])
 const EXECUTABLE_EXTENSIONS = new Set([
   ".bat",

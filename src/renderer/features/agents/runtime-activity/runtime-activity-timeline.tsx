@@ -12,6 +12,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react"
+import { toast } from "sonner"
 import type {
   AgentActivityEvent,
   AgentActivityKind,
@@ -396,6 +397,10 @@ export const RuntimeActivityTimeline = memo(function RuntimeActivityTimeline({
     [filteredRows, onExport],
   )
 
+  const requestExport = (format: RuntimeActivityExportFormat) => {
+    void exportRows(format).catch(() => toast.error("Could not export Runtime activity."))
+  }
+
   const onTimelineKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const target = event.target as HTMLElement
@@ -483,15 +488,17 @@ export const RuntimeActivityTimeline = memo(function RuntimeActivityTimeline({
           variant="outline"
           size="sm"
           type="button"
-          onClick={copy}
+          onClick={() => {
+            void copy().catch(() => toast.error("Could not copy Runtime activity."))
+          }}
           disabled={filteredRows.every((row) => !row.copyable)}
         >
           Copy visible
         </Button>
-        <Button variant="outline" size="sm" type="button" onClick={() => exportRows("markdown")}>
+        <Button variant="outline" size="sm" type="button" onClick={() => requestExport("markdown")}>
           Export Markdown
         </Button>
-        <Button variant="outline" size="sm" type="button" onClick={() => exportRows("json")}>
+        <Button variant="outline" size="sm" type="button" onClick={() => requestExport("json")}>
           Export JSON
         </Button>
         {diagnosticsHref && <a href={diagnosticsHref}>Runtime diagnostics</a>}

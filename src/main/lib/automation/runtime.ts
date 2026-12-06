@@ -1,5 +1,4 @@
 import { getMainRuntimeLaunchService } from "../main-run-launcher"
-import type { QueuedAgentRun } from "../run-launch-service"
 import { AutomationExecutionService } from "./execution"
 import type { LeasedAutomationOccurrence } from "./scheduler"
 

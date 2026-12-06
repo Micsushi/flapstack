@@ -20,9 +20,6 @@ export interface FileCommand {
   content: string
 }
 
-/**
- * Parse command .md frontmatter to extract description and argument-hint
- */
 function parseCommandMd(content: string): {
   description?: string
   argumentHint?: string
@@ -41,17 +38,10 @@ function parseCommandMd(content: string): {
   }
 }
 
-/**
- * Validate entry name for security (prevent path traversal)
- */
 function isValidEntryName(name: string): boolean {
   return !name.includes("..") && !name.includes("/") && !name.includes("\\")
 }
 
-/**
- * Recursively scan a directory for .md command files
- * Supports namespaces via nested folders: git/commit.md → git:commit
- */
 async function scanCommandsDirectory(
   dir: string,
   source: "user" | "project" | "plugin",
@@ -61,7 +51,6 @@ async function scanCommandsDirectory(
   const commands: FileCommand[] = []
 
   try {
-    // Check if directory exists
     try {
       await fs.access(dir)
     } catch {
@@ -80,7 +69,6 @@ async function scanCommandsDirectory(
       const { isDirectory, isFile } = await resolveDirentType(dir, entry)
 
       if (isDirectory) {
-        // Recursively scan nested directories
         const nestedCommands = await scanCommandsDirectory(
           fullPath,
           source,
@@ -98,7 +86,6 @@ async function scanCommandsDirectory(
           const { content: body } = parseFrontmatter(rawContent)
           const commandName = parsed.name || fallbackName
 
-          // Format display path: ~/... for user, relative for project
           let displayPath: string
           if (source === "project" && basePath) {
             displayPath = path.relative(basePath, fullPath)
@@ -129,9 +116,6 @@ async function scanCommandsDirectory(
   return commands
 }
 
-/**
- * Generate command .md content from name, description, and body
- */
 function generateCommandMd(command: {
   name: string
   description: string
@@ -151,9 +135,6 @@ function generateCommandMd(command: {
   return `---\n${frontmatter.join("\n")}\n---\n\n${command.content}`
 }
 
-/**
- * Resolve the absolute filesystem path of a command given its display path
- */
 function resolveCommandPath(displayPath: string, projectPath?: string): string {
   if (projectPath) {
     const root = assertRegisteredWorktree(projectPath).canonicalPath
@@ -178,11 +159,6 @@ function resolveCommandPath(displayPath: string, projectPath?: string): string {
 }
 
 export const commandsRouter = router({
-  /**
-   * List all commands from filesystem
-   * - User commands: ~/.claude/commands/
-   * - Project commands: .claude/commands/ (relative to projectPath)
-   */
   list: publicProcedure
     .input(
       z
@@ -212,7 +188,6 @@ export const commandsRouter = router({
         ).then((groups) => dedupeCommands(groups.flat()))
       }
 
-      // Discover plugin commands
       const [enabledPluginSources, installedPlugins] = await Promise.all([
         getEnabledPlugins(),
         discoverInstalledPlugins(),
@@ -228,7 +203,6 @@ export const commandsRouter = router({
         }
       })
 
-      // Scan all directories in parallel
       const [userCommands, projectCommands, ...pluginCommandsArrays] = await Promise.all([
         userCommandsPromise,
         projectCommandsPromise,
@@ -236,17 +210,12 @@ export const commandsRouter = router({
       ])
       const pluginCommands = pluginCommandsArrays.flat()
 
-      // Project commands first (more specific), then user commands, then plugin commands
       return [...projectCommands, ...userCommands, ...pluginCommands]
     }),
 
-  /**
-   * Get content of a specific command file (without frontmatter)
-   */
   getContent: publicProcedure
     .input(z.object({ path: z.string(), projectPath: z.string().optional() }))
     .query(async ({ input }) => {
-      // Security: prevent path traversal
       if (input.path.includes("..")) {
         throw new Error("Invalid path")
       }
@@ -299,7 +268,6 @@ export const commandsRouter = router({
 
       const commandPath = path.join(targetDir, `${safeName}.md`)
 
-      // Check if already exists
       try {
         await fs.access(commandPath)
         throw new Error(`Command "${safeName}" already exists`)
@@ -309,7 +277,6 @@ export const commandsRouter = router({
         }
       }
 
-      // Create directory and write command file
       await fs.mkdir(targetDir, { recursive: true })
       const fileContent = generateCommandMd({
         name: safeName,
@@ -338,14 +305,12 @@ export const commandsRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
-      // Security: prevent path traversal
       if (input.path.includes("..")) {
         throw new Error("Invalid path")
       }
 
       const absolutePath = resolveCommandPath(input.path, input.projectPath)
 
-      // Verify file exists before writing
       await fs.access(absolutePath)
 
       const fileContent = generateCommandMd({

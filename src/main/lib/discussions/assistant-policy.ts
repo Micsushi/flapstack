@@ -70,7 +70,6 @@ export const mixedCaptureReviewSchema = z
     "A rejected review needs issues; an accepted review must have none",
   )
 
-// Ollama constrains decoding; the Zod schemas still validate all returned data.
 export const discussionOutputFormats = {
   reply: {
     type: "object",

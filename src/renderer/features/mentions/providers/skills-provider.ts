@@ -1,10 +1,3 @@
-/**
- * Skills Mention Provider
- *
- * Wraps the existing tRPC skills.listEnabled endpoint as a mention provider.
- * Provides skill search with descriptions and source indicators.
- */
-
 import { trpcClient } from "../../../lib/trpc"
 import {
   createMentionProvider,
@@ -15,9 +8,6 @@ import {
   sortByRelevance,
 } from "../types"
 
-/**
- * Data payload for skill mentions
- */
 export interface SkillData {
   name: string
   description: string
@@ -25,9 +15,6 @@ export interface SkillData {
   path: string
 }
 
-/**
- * Skills provider
- */
 export const skillsProvider = createMentionProvider<SkillData>({
   id: "skills",
   name: "Skills",
@@ -45,7 +32,6 @@ export const skillsProvider = createMentionProvider<SkillData>({
   async search(context: MentionSearchContext): Promise<MentionSearchResult<SkillData>> {
     const startTime = performance.now()
 
-    // Check for abort
     if (context.signal.aborted) {
       return { items: [], hasMore: false, timing: 0 }
     }
@@ -55,12 +41,10 @@ export const skillsProvider = createMentionProvider<SkillData>({
     }
 
     try {
-      // Resolve policy from the exact conversation, including when panes differ.
       const skills = await trpcClient.skills.listEnabled.query({
         subChatId: context.subChatId,
       })
 
-      // Map to MentionItem format
       let items: MentionItem<SkillData>[] = skills.map((skill) => ({
         id: `${MENTION_PREFIXES.SKILL}${skill.name}`,
         label: skill.name,
@@ -72,19 +56,16 @@ export const skillsProvider = createMentionProvider<SkillData>({
           source: skill.source,
           path: skill.path,
         },
-        // Project skills have higher priority
         priority: skill.source === "project" ? 10 : 0,
         metadata: {
           type: "skill" as const,
         },
       }))
 
-      // Apply relevance sorting if there's a query
       if (context.query) {
         items = sortByRelevance(items, context.query)
       }
 
-      // Apply limit
       const limitedItems = items.slice(0, context.limit)
 
       const timing = performance.now() - startTime
@@ -112,12 +93,10 @@ export const skillsProvider = createMentionProvider<SkillData>({
 
   deserialize(token: string): MentionItem<SkillData> | null {
     try {
-      // Check if this token belongs to us
       if (!token.startsWith(MENTION_PREFIXES.SKILL)) {
         return null
       }
 
-      // Parse: skill:name
       const name = token.slice(MENTION_PREFIXES.SKILL.length)
 
       if (!name) {
@@ -127,12 +106,12 @@ export const skillsProvider = createMentionProvider<SkillData>({
       return {
         id: token,
         label: name,
-        description: "", // Will be resolved later if needed
+        description: "",
         icon: "skill",
         data: {
           name,
           description: "",
-          source: "user", // Default, will be resolved
+          source: "user",
           path: "",
         },
         metadata: {
@@ -145,7 +124,6 @@ export const skillsProvider = createMentionProvider<SkillData>({
     }
   },
 
-  // Skills are always available
   isAvailable() {
     return true
   },

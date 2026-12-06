@@ -81,7 +81,6 @@ export type LocalModelWriteToolOptions = {
     request: LocalModelWriteApprovalRequest,
   ) => Promise<LocalModelWriteApprovalDecision>
   maxFileBytes?: number
-  /** Deterministic attack/failure seams used by security tests. */
   beforeCommit?: (targetPath: string) => void | Promise<void>
   afterCommit?: (targetPath: string) => void | Promise<void>
 }

@@ -27,7 +27,6 @@ export const recordsNavigationAtom = atom<BoardNavigation | null>(null)
 
 export type SharedRecordsBoardProps = {
   initialView?: BoardView
-  /** Durable Yap identity to open in the canonical shared review surface. */
   yapReview?: YapReviewRequest | null
 }
 
@@ -50,7 +49,7 @@ export function SharedRecordsBoard({
   const setScope = useSetAtom(selectedChatScopeAtom)
   const setDraft = useSetAtom(selectedDraftIdAtom)
   const [pending, setPending] = useState<{
-    request: BoardTaskChatRequest & { localProjectId: string }
+    request: BoardTaskChatRequest & { localProjectId: string; claimId: string }
     preview: Awaited<ReturnType<typeof trpcClient.projectRecords.previewTaskChat.query>>
   } | null>(null)
   const [proposalPair, setProposalPair] = useState<{
@@ -60,6 +59,7 @@ export function SharedRecordsBoard({
   const [opening, setOpening] = useState(false)
   const [openError, setOpenError] = useState<string | null>(null)
   const utils = trpc.useUtils()
+  // Why: remounting on each native callback would discard the shared controller's form drafts.
   useEffect(() => {
     if (!host.current) return
     const destination = navigationRef.current
@@ -99,7 +99,8 @@ export function SharedRecordsBoard({
         const project = projectRef.current
         if (!project)
           throw new Error("Select a local project in the sidebar, then open the task again.")
-        const request = { ...task, localProjectId: project.id }
+        if (!task.claimId) throw new Error("Claim the task before opening its worktree Chat.")
+        const request = { ...task, claimId: task.claimId, localProjectId: project.id }
         const preview = await trpcClient.projectRecords.previewTaskChat.query(request)
         setOpenError(null)
         setPending({ request, preview })
@@ -116,8 +117,6 @@ export function SharedRecordsBoard({
         })
       },
     })
-    // The shared controller owns navigation and in-progress form drafts until
-    // the native route changes. Remounting for every callback loses those drafts.
   }, [initialView, setDesktopView, setNavigation, yapReview])
   const openChat = async () => {
     if ((!pending && !proposalPair) || opening) return

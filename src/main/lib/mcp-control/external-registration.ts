@@ -92,7 +92,6 @@ export function createExternalMcpRegistration(options: {
         ),
       ].join("\n")
     : JSON.stringify({ mcpServers: { [serverName]: registration } }, null, 2)
-  // Publish the grant only after its private credential and client configuration exist.
   mkdirSync(dirname(grantPath), { recursive: true, mode: 0o700 })
   mkdirSync(dirname(credentialPath), { recursive: true, mode: 0o700 })
   mkdirSync(directory, { mode: 0o700 })
@@ -134,9 +133,7 @@ export function externalOwnerCredentialPath(db: string, grantId: string): string
 function windowsStdioLauncher({ configPath, profilePath }: WindowsMcpLauncher) {
   if (!isAbsolute(configPath) || !isAbsolute(profilePath))
     throw new Error("Use absolute paths for the Windows launcher and its profile.")
-  // Match the launcher's profile path before the OS redirects it (e.g. MSIX AppData).
   const profile = resolve(profilePath)
-  // Relay byte streams directly to keep PowerShell from buffering MCP lines.
   const script = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

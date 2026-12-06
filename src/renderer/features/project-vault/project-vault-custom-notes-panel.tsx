@@ -191,14 +191,12 @@ export function ProjectVaultCustomNotesPanel({ projectId }: { projectId: string 
             },
           }
         })
-      } catch {
-        // Keep the local draft intact while the persistent toast reports the failed save.
-      }
+      } catch {}
       toast.error(error instanceof Error ? error.message : "Could not save note")
     }
   }
 
-  const useExternalVersion = async (current: VaultDocumentSnapshot) => {
+  const adoptExternalVersion = async (current: VaultDocumentSnapshot) => {
     if (!selectedPath || !selectedStableId) return
     try {
       const resolved = current.externallyModified
@@ -495,7 +493,7 @@ export function ProjectVaultCustomNotesPanel({ projectId }: { projectId: string 
                       className="mt-3"
                       variant="outline"
                       size="sm"
-                      onClick={() => void useExternalVersion(editor.base)}
+                      onClick={() => void adoptExternalVersion(editor.base)}
                       disabled={adoptExternal.isPending}
                     >
                       <RefreshCw className="mr-2 h-4 w-4" /> Adopt external version
@@ -550,7 +548,7 @@ export function ProjectVaultCustomNotesPanel({ projectId }: { projectId: string 
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => void useExternalVersion(editor.conflict!)}
+                        onClick={() => void adoptExternalVersion(editor.conflict!)}
                         disabled={adoptExternal.isPending}
                       >
                         <RefreshCw className="mr-2 h-4 w-4" /> Use external version
@@ -654,6 +652,8 @@ function VaultFileManager({ projectId }: { projectId: string }) {
       setStatus({ kind: "error", message: operationError(error, "Folder operation failed") })
     }
   }
+
+  const reportFolderStatusFailure = () => console.warn("Could not update folder operation status")
 
   const uploadAttachment = async () => {
     if (!attachmentFile || !attachmentPath.trim()) return
@@ -823,7 +823,7 @@ function VaultFileManager({ projectId }: { projectId: string }) {
                 onClick={() =>
                   void runFolderOperation("Creating folder…", `Created ${folderPath}.`, () =>
                     createFolder.mutateAsync({ projectId, relativePath: folderPath }),
-                  )
+                  ).catch(reportFolderStatusFailure)
                 }
                 disabled={!folderPath.trim() || folderPending}
               >
@@ -842,7 +842,7 @@ function VaultFileManager({ projectId }: { projectId: string }) {
                       "Checking and removing empty folder…",
                       `Removed empty folder ${folderPath}.`,
                       () => removeFolder.mutateAsync({ projectId, relativePath: folderPath }),
-                    )
+                    ).catch(reportFolderStatusFailure)
                   }
                 }}
                 disabled={!folderPath.trim() || folderPending}
@@ -872,7 +872,7 @@ function VaultFileManager({ projectId }: { projectId: string }) {
                       relativePath: folderPath,
                       newName: folderNewName,
                     }),
-                  )
+                  ).catch(reportFolderStatusFailure)
                 }
                 disabled={!folderPath.trim() || !folderNewName.trim() || folderPending}
               >

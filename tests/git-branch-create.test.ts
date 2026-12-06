@@ -17,8 +17,6 @@ describe("create and switch branch", () => {
     const root = mkdtempSync(join(tmpdir(), "flapstack-branch-"))
     roots.push(root)
     execFileSync("git", ["init", "-b", "main"], { cwd: root })
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root })
-    execFileSync("git", ["config", "user.name", "Test User"], { cwd: root })
     writeFileSync(join(root, "tracked.txt"), "initial")
     execFileSync("git", ["add", "tracked.txt"], { cwd: root })
     execFileSync("git", ["commit", "-m", "initial"], { cwd: root })

@@ -14,7 +14,6 @@ export function useFocusInputOnEnter(
     if (!enabled) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Only handle Enter without modifiers
       if (
         e.defaultPrevented ||
         e.key !== "Enter" ||
@@ -26,7 +25,6 @@ export function useFocusInputOnEnter(
         return
       }
 
-      // Don't handle if inside a dialog/modal/overlay
       const target = e.target instanceof Element ? e.target : null
       if (!target) return
       const isInsideOverlay = target.closest(
@@ -36,8 +34,6 @@ export function useFocusInputOnEnter(
         return
       }
 
-      // Native controls and composite widgets own Enter. Never turn their
-      // activation into an unrelated composer focus change.
       if (
         target.closest(
           'button, a[href], input, textarea, select, summary, [contenteditable="true"], [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="tab"], [role="treeitem"]',
@@ -46,7 +42,6 @@ export function useFocusInputOnEnter(
         return
       }
 
-      // Check if user is already in an input/textarea/contenteditable
       const activeElement = document.activeElement
       const isInputFocused =
         activeElement instanceof HTMLInputElement ||
@@ -58,7 +53,6 @@ export function useFocusInputOnEnter(
         return
       }
 
-      // Focus the editor
       e.preventDefault()
       editorRef.current?.focus()
     }

@@ -225,7 +225,6 @@ export function antigravityError(operation: string, cause: unknown): Error {
   )
 }
 
-/** An internal rejection during newSession is before any user prompt or tool dispatch. */
 export async function createAntigravitySession<T>(create: () => Promise<T>, signal: AbortSignal) {
   signal.throwIfAborted()
   try {
@@ -271,7 +270,6 @@ async function bounded<T>(
 
 function activityStream() {
   const events = new PassThrough({ objectMode: true })
-  // Setup may fail before attachment of the activity iterator.
   events.on("error", () => {})
   return events
 }
@@ -406,7 +404,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
 
   async function initialize(run: Connection) {
     if (run.state.initialized) return run.state.initialized
-    // SDK 0.14.1 forwards draft ACP capabilities and requests through extMethod.
     const clientCapabilities: ClientCapabilities & { elicitation: { form: object } } = {
       elicitation: { form: {} },
     }
@@ -463,7 +460,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
     runs.set(context.runId, run)
     const { state, connection } = run
     const init = await initialize(run)
-    // Only the protocol handshake runs before the checkpoint. A session can load project hooks.
     await context.waitForWorkspace?.()
     context.signal.throwIfAborted()
     const cwd = deps.cwd(context)
@@ -475,7 +471,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
     const mode = context.launch.permission.mode
     const allowsProjectMcp = mode === "full-access" || mode === "ask-before-edits"
     if (warm && state.hadProjectMcp && !allowsProjectMcp) {
-      // The provider may cache a previously authorized third-party process.
       close(run)
       return open(context, previous, false)
     }
@@ -504,8 +499,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
     const product = deps.registration?.(context.runId)
     if (product) {
       renameProductMcpServerCollisions(mcpServers)
-      // ACP can load MCP servers from outside the launcher's registration list and
-      // can identify a tool only by its flattened title. Use a fresh name for each run.
       const name = FLAPSTACK_MCP_SERVER_NAME + randomBytes(10).toString("hex")
       state.productMcpName = name
       mcpServers.push({
@@ -535,7 +528,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
           "session setup",
         )
     if (session === null) {
-      // Some releases cannot reattach an already loaded session to refresh its run-bound MCP server.
       close(run)
       return open(context, previous, false)
     }
@@ -708,7 +700,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
       const prompt: ContentBlock[] = [{ type: "text", text: state.prompt }]
       for (const image of deps.images(context.runId))
         prompt.push({ type: "image", data: image.base64Data, mimeType: image.mediaType })
-      // The durable turn has been recorded before the provider receives its prompt.
       let terminalError: Error | null = null
       let ended = false
       void connection
@@ -737,7 +728,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
         await deps.append(context.runId, [event])
         yield event
       }
-      // Drain already queued tool and reasoning events before reporting a failed turn.
       if (terminalError) throw terminalError
       state.completed = ended && !context.signal.aborted
     },
@@ -794,7 +784,6 @@ export function createAntigravityAdapter(deps: Dependencies): HarnessAdapter<Age
       )
       if (sessionCapabilities.close) {
         try {
-          // Release run-bound MCP processes while keeping agy available for session/resume.
           await bounded(
             run.connection.extMethod("session/close", { sessionId: state.sessionId }),
             "release of the completed session",

@@ -8,27 +8,15 @@ import { publicProcedure, router } from "../index"
 import { clearClaudeCaches } from "./claude"
 import { decryptClaudeCredential, encryptClaudeCredential } from "../../claude-credential-storage"
 
-/**
- * Encrypt token using Electron's safeStorage
- */
 function encryptToken(token: string): string {
   return encryptClaudeCredential(token, safeStorage)
 }
 
-/**
- * Decrypt token using Electron's safeStorage
- */
 function decryptToken(encrypted: string, migrateLegacy: (encrypted: string) => void): string {
   return decryptClaudeCredential(encrypted, safeStorage, migrateLegacy)
 }
 
-/**
- * Multi-account Anthropic management router
- */
 export const anthropicAccountsRouter = router({
-  /**
-   * List all stored Anthropic accounts
-   */
   list: publicProcedure.query(() => {
     const db = getDatabase()
 
@@ -45,7 +33,6 @@ export const anthropicAccountsRouter = router({
         .orderBy(anthropicAccounts.connectedAt)
         .all()
 
-      // If we have accounts in new table, return them
       if (accounts.length > 0) {
         return accounts.map((acc) => ({
           ...acc,
@@ -53,11 +40,8 @@ export const anthropicAccountsRouter = router({
           lastUsedAt: acc.lastUsedAt?.toISOString() ?? null,
         }))
       }
-    } catch {
-      // Table doesn't exist yet, fall through to legacy
-    }
+    } catch {}
 
-    // Fallback: check legacy table and return as single account
     try {
       const legacyCred = db
         .select()
@@ -76,16 +60,11 @@ export const anthropicAccountsRouter = router({
           },
         ]
       }
-    } catch {
-      // Legacy table also doesn't exist
-    }
+    } catch {}
 
     return []
   }),
 
-  /**
-   * Get currently active account info
-   */
   getActive: publicProcedure.query(() => {
     const db = getDatabase()
 
@@ -115,11 +94,8 @@ export const anthropicAccountsRouter = router({
           }
         }
       }
-    } catch {
-      // Tables don't exist yet, fall through to legacy
-    }
+    } catch {}
 
-    // Fallback: if legacy credential exists, treat it as active
     try {
       const legacyCred = db
         .select()
@@ -135,20 +111,14 @@ export const anthropicAccountsRouter = router({
           connectedAt: legacyCred.connectedAt?.toISOString() ?? null,
         }
       }
-    } catch {
-      // Legacy table also doesn't exist
-    }
+    } catch {}
 
     return null
   }),
 
-  /**
-   * Switch to a different account
-   */
   setActive: publicProcedure.input(z.object({ accountId: z.string() })).mutation(({ input }) => {
     const db = getDatabase()
 
-    // Verify account exists
     const account = db
       .select()
       .from(anthropicAccounts)
@@ -168,7 +138,6 @@ export const anthropicAccountsRouter = router({
       encryptedToken = oauthToken
     })
 
-    // Update or insert settings
     db.insert(anthropicSettings)
       .values({
         id: "singleton",
@@ -184,13 +153,11 @@ export const anthropicAccountsRouter = router({
       })
       .run()
 
-    // Update lastUsedAt on the account
     db.update(anthropicAccounts)
       .set({ lastUsedAt: new Date() })
       .where(eq(anthropicAccounts.id, input.accountId))
       .run()
 
-    // Sync legacy table so all code paths use the correct token
     db.delete(claudeCodeCredentials).where(eq(claudeCodeCredentials.id, "default")).run()
 
     db.insert(claudeCodeCredentials)
@@ -201,16 +168,12 @@ export const anthropicAccountsRouter = router({
       })
       .run()
 
-    // Clear cached SDK state to ensure fresh token is used
     clearClaudeCaches()
 
     console.log(`[AnthropicAccounts] Switched to account: ${input.accountId}`)
     return { success: true }
   }),
 
-  /**
-   * Add a new account (called after OAuth flow)
-   */
   add: publicProcedure
     .input(
       z.object({
@@ -238,13 +201,11 @@ export const anthropicAccountsRouter = router({
         })
         .run()
 
-      // Count accounts
       const countResult = db
         .select({ count: sql<number>`count(*)` })
         .from(anthropicAccounts)
         .get()
 
-      // Automatically set as active if it's the first account
       if (countResult?.count === 1) {
         db.insert(anthropicSettings)
           .values({
@@ -266,9 +227,6 @@ export const anthropicAccountsRouter = router({
       return { id: newId, success: true }
     }),
 
-  /**
-   * Update account display name
-   */
   rename: publicProcedure
     .input(
       z.object({
@@ -295,24 +253,18 @@ export const anthropicAccountsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Remove an account
-   */
   remove: publicProcedure.input(z.object({ accountId: z.string() })).mutation(({ input }) => {
     const db = getDatabase()
 
     const activeChanged = db.transaction((tx) => {
-      // Selection and the legacy launch credential must change together.
       const settings = tx
         .select()
         .from(anthropicSettings)
         .where(eq(anthropicSettings.id, "singleton"))
         .get()
 
-      // Delete the account
       tx.delete(anthropicAccounts).where(eq(anthropicAccounts.id, input.accountId)).run()
 
-      // If deleted account was active, set another account as active
       if (settings?.activeAccountId === input.accountId) {
         const firstRemaining = tx.select().from(anthropicAccounts).limit(1).get()
 
@@ -361,9 +313,6 @@ export const anthropicAccountsRouter = router({
     return { success: true }
   }),
 
-  /**
-   * Check if any accounts are connected
-   */
   hasAccounts: publicProcedure.query(() => {
     const db = getDatabase()
     const countResult = db
@@ -374,14 +323,9 @@ export const anthropicAccountsRouter = router({
     return { hasAccounts: (countResult?.count ?? 0) > 0 }
   }),
 
-  /**
-   * Migrate legacy account from claude_code_credentials to anthropic_accounts
-   * Called automatically if legacy account exists but no multi-accounts
-   */
   migrateLegacy: publicProcedure.mutation(() => {
     const db = getDatabase()
 
-    // Check if we already have accounts
     const existingAccounts = db
       .select({ count: sql<number>`count(*)` })
       .from(anthropicAccounts)
@@ -391,7 +335,6 @@ export const anthropicAccountsRouter = router({
       return { migrated: false, reason: "accounts_exist" }
     }
 
-    // Check for legacy credential
     const legacyCred = db
       .select()
       .from(claudeCodeCredentials)
@@ -412,7 +355,6 @@ export const anthropicAccountsRouter = router({
     })
     const newId = createId()
 
-    // Insert into new table
     db.insert(anthropicAccounts)
       .values({
         id: newId,
@@ -423,7 +365,6 @@ export const anthropicAccountsRouter = router({
       })
       .run()
 
-    // Set as active
     db.insert(anthropicSettings)
       .values({
         id: "singleton",

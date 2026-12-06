@@ -1,4 +1,3 @@
-/** Git's quoted paths use C escapes and octal UTF-8 bytes, not JSON escaping. */
 export function decodeGitPath(value: string): string {
   if (!value.startsWith('"') || !value.endsWith('"')) return value
   const text = value.slice(1, -1),
@@ -43,7 +42,6 @@ export function gitDiffHeaderPaths(line: string): [string, string] | null {
   if (!quoted) return null
   let oldPath = decodeGitPath(quoted[1]!),
     newPath = decodeGitPath(quoted[2]!)
-  // Unquoted spaces are legal. Prefer the identical-path split for ordinary changes.
   if (!text.startsWith('"')) {
     for (let index = text.indexOf(" b/"); index >= 0; index = text.indexOf(" b/", index + 1)) {
       if (text.slice(2, index) === text.slice(index + 3)) {

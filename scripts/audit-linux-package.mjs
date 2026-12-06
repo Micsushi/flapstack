@@ -367,9 +367,7 @@ async function inspectDebArtifact(outputRoot, expected, provenanceBytes) {
     try {
       assertDebPackageMetadata(metadata, expected)
       matches.push({ candidate, metadata })
-    } catch {
-      // Another architecture or channel may share the output directory.
-    }
+    } catch {}
   }
   if (matches.length !== 1) {
     throw new Error(`Expected exactly one matching Debian artifact, found ${matches.length}`)

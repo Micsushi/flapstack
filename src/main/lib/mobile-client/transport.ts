@@ -36,8 +36,6 @@ export class RemoteConnectionRejected extends Error {}
 export function pinnedAgent(endpoint: string, fingerprint: string) {
   const url = remoteEndpoint(endpoint)
   const agent = new Agent({ keepAlive: false, maxSockets: 1 })
-  // Only this socket uses explicit certificate pin trust. No bytes are handed to
-  // HTTP/WebSocket until the exact peer certificate has been verified.
   agent.createConnection = ((
     _options: unknown,
     done: (error: Error | null, socket?: TLSSocket) => void,

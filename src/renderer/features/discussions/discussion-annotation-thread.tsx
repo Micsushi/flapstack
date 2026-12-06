@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { toast } from "sonner"
 import type { DiscussionScope, DiscussionTopic } from "../../../shared/discussions"
 import { DiscussionAssist } from "./discussion-assist"
 import { Button } from "../../components/ui/button"
@@ -100,6 +101,7 @@ export function DiscussionAnnotationThread({
             .then((result) => {
               if (result) setDraft((current) => (current === draft ? "" : current))
             })
+            .catch(() => toast.error("Could not add the annotation follow-up"))
         }}
       >
         <label className="block space-y-1 text-sm">
@@ -155,8 +157,9 @@ export function DiscussionAnnotationThread({
             void store
               .change(topic, { type: "promote", annotationId: annotation.id, title: promotion })
               .then((result) => {
-                if (result) setPromotion(null)
+                if (result) setPromotion((current) => (current === promotion ? null : current))
               })
+              .catch(() => toast.error("Could not promote the annotation"))
           }}
         >
           <label className="block text-sm space-y-1">

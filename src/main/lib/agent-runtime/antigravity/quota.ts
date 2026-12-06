@@ -26,7 +26,6 @@ export async function antigravitySubscriptionQuota(): Promise<SubscriptionWindow
     try {
       const options = { env, windowsHide: true, timeout: 15_000, maxBuffer: 256_000 }
       const help = await exec(binary, ["--help"], options)
-      // Older releases can treat an unknown subcommand as a model prompt.
       if (!/^\s+usage\s+/m.test(help.stdout + "\n" + help.stderr)) return []
       const { stdout } = await exec(binary, ["usage", "--json"], options)
       return parseSubscriptionQuota(stdout)

@@ -4,20 +4,15 @@ import type { AgentQueueItem } from "../lib/queue-utils"
 import { removeQueueItem } from "../lib/queue-utils"
 import { getWindowId } from "../../../contexts/WindowContext"
 
-// Empty array constant to avoid creating new arrays on each call
-// Exported for use in selectors to maintain stable reference
 export const EMPTY_QUEUE: AgentQueueItem[] = []
 
 interface MessageQueueState {
-  // Map: subChatId -> queue items
   queues: Record<string, AgentQueueItem[]>
 
-  // Queues held after a manual stop. They resume only after an explicit send.
   heldQueues: Record<string, number>
   nextHoldId: number
   processingQueues: Record<string, boolean>
 
-  // Actions
   addToQueue: (subChatId: string, item: AgentQueueItem) => void
   removeFromQueue: (subChatId: string, itemId: string) => void
   reorderItem: (subChatId: string, itemId: string, targetItemId: string) => void
@@ -30,9 +25,7 @@ interface MessageQueueState {
   canAutoProcessQueue: (subChatId: string) => boolean
   tryAcquireProcessing: (subChatId: string) => boolean
   releaseProcessing: (subChatId: string) => void
-  // Returns and removes the item from queue (atomic operation)
   popItem: (subChatId: string, itemId: string) => AgentQueueItem | null
-  // Add item to front of queue (for error recovery)
   prependItem: (subChatId: string, item: AgentQueueItem) => void
 }
 
@@ -161,7 +154,6 @@ export const useMessageQueueStore = create<MessageQueueState>()(
           })
         },
 
-        // Atomic pop: find and remove in single set() call to prevent race conditions
         popItem: (subChatId, itemId) => {
           let foundItem: AgentQueueItem | null = null
           set((state) => {
@@ -178,7 +170,6 @@ export const useMessageQueueStore = create<MessageQueueState>()(
           return foundItem
         },
 
-        // Add item to front of queue (used for error recovery - requeue failed items)
         prependItem: (subChatId, item) => {
           set((state) => ({
             queues: {

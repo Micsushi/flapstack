@@ -1,8 +1,3 @@
-// Stage 2 Track B - U3: platform install helpers for the background daemon.
-//
-// Per-user lifecycle adapters: launchd on macOS, Scheduled Tasks on Windows,
-// and systemd user services on Linux. All run the same standalone daemon bundle.
-
 import { homedir, platform } from "node:os"
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
@@ -90,7 +85,6 @@ function launchctlDomain(): string {
   return `gui/${uid}`
 }
 
-/** Path of the macOS LaunchAgent plist for the current user. */
 export function launchAgentPlistPath(serviceId?: string | null): string {
   return join(
     homedir(),
@@ -100,7 +94,6 @@ export function launchAgentPlistPath(serviceId?: string | null): string {
   )
 }
 
-/** Build a macOS LaunchAgent plist that runs the daemon at login. */
 export function buildLaunchAgentPlist(params: DaemonInstallParams): string {
   const label = serviceLabel(LAUNCH_AGENT_LABEL, params.serviceId)
   const xml = (value: string | number) =>
@@ -139,7 +132,6 @@ disables the daemon and it exits cleanly. -->
 `
 }
 
-/** Describe the install support available on the current platform. */
 export function describeInstall(configDir?: string): {
   platform: DaemonPlatform
   supported: boolean
@@ -319,9 +311,6 @@ export function installWindowsScheduledTask(params: DaemonInstallParams): void {
   const scriptPath = windowsDaemonScriptPath(params.configDir)
   const launcherPath = windowsDaemonLauncherPath(params.configDir)
   const taskName = windowsTaskName(params.serviceId ?? daemonServiceIdForConfig(params.configDir))
-  // Windows PowerShell 5.1 treats BOM-less scripts as the active ANSI code page.
-  // The UTF-8 BOM preserves Unicode profile and database paths without requiring
-  // a machine-global code-page change.
   writeFileSync(scriptPath, `\uFEFF${buildWindowsDaemonScript(params)}`, {
     mode: 0o600,
   })
@@ -432,8 +421,6 @@ export function uninstallLinuxSystemdUserServiceWithRunner(
   try {
     run("systemctl", ["--user", "disable", "--now", unitName])
   } catch (error) {
-    // An inactive unit can still be enabled for the next login. Preserve the
-    // unit file unless disable itself succeeded, so repair remains possible.
     throw error
   }
   try {
@@ -543,8 +530,6 @@ export async function stopInstalledUsageDaemon(
           await waitUntilStopped(stopped)
         }
       } finally {
-        // A forced fallback can terminate the daemon before it consumes the
-        // sentinel. Never let that stale request stop the next launch.
         clearUsageDaemonStopRequest(configDir)
       }
       return true
@@ -651,8 +636,6 @@ export function uninstallLaunchAgent(params: {
       params.run(["print", serviceTarget], { stdio: "ignore" })
     } catch (printError) {
       if (!isLaunchctlServiceNotFound(printError)) throw printError
-      // launchctl confirms that no job remains loaded. A bootout error is
-      // expected when the plist exists but was already stopped.
       params.remove(params.path)
       return
     }

@@ -22,7 +22,6 @@ export function ScaleControl({
   const [inputValue, setInputValue] = useState(String(value))
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Sync input value when value prop changes
   useEffect(() => {
     setInputValue(String(value))
   }, [value])
@@ -86,7 +85,6 @@ export function ScaleControl({
             className,
           )}
           onClick={(e) => {
-            // If click is not on input, focus input
             if (e.target !== inputRef.current) {
               inputRef.current?.focus()
             }

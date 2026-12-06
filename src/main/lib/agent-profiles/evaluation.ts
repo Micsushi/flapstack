@@ -80,8 +80,6 @@ export class AgentProfileEvaluationService {
       ),
     )
     const passed = results.every((entry) => entry.passed)
-    // Deterministic local fixtures cannot claim provider/model quality. A live
-    // evidence importer may promote this append-only record in a later sweep.
     const state = passed ? "tested-local" : "failed"
     const evidence = {
       schemaVersion: 1,

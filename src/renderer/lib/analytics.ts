@@ -1,10 +1,3 @@
-/**
- * Renderer analytics facade.
- *
- * No hosted SDK runs in a renderer. Consented events cross IPC and are
- * validated again by the main process immediately before emission.
- */
-
 import type { ChatMode } from "../../shared/chat-mode"
 
 let consentGranted = false
@@ -41,15 +34,15 @@ export async function capture(
 ): Promise<void> {
   if (!consentGranted) return
   const generation = lifecycleGeneration
-  if (!(await getMainConsent()) || generation !== lifecycleGeneration) {
+  const granted = await getMainConsent()
+  if (generation !== lifecycleGeneration) return
+  if (!granted) {
     await shutdown()
     return
   }
   try {
     await window.desktopApi?.captureAnalyticsEvent(eventName, properties)
-  } catch {
-    // Telemetry is best-effort and must not affect product behavior.
-  }
+  } catch {}
 }
 
 export function identify(userId: string, traits?: Record<string, unknown>): void {
@@ -61,9 +54,7 @@ export function getCurrentUserId(): string | null {
   return null
 }
 
-export function reset(): void {
-  // Hosted analytics has no renderer identity or persistent client state.
-}
+export function reset(): void {}
 
 export async function shutdown(): Promise<void> {
   lifecycleGeneration += 1
@@ -71,10 +62,11 @@ export async function shutdown(): Promise<void> {
   initialization = null
 }
 
-/** Apply a main-process broadcast and invalidate any stale consent request. */
 export async function syncAnalyticsConsent(granted: boolean): Promise<void> {
-  await shutdown()
-  if (granted) await initAnalytics()
+  const resetConsent = shutdown()
+  const generation = lifecycleGeneration
+  await resetConsent
+  if (granted && generation === lifecycleGeneration) await initAnalytics()
 }
 
 export function trackMessageSent(data: {
@@ -84,5 +76,5 @@ export function trackMessageSent(data: {
 }): void {
   void data.workspaceId
   void data.messageLength
-  void capture("message_sent", { mode: data.mode })
+  void capture("message_sent", { mode: data.mode }).catch(() => {})
 }

@@ -5,9 +5,6 @@ export interface PrContext {
   hasUpstream: boolean
 }
 
-/**
- * Generates a message for Claude to create a PR
- */
 export function generatePrMessage(context: PrContext): string {
   const { branch, baseBranch, uncommittedCount, hasUpstream } = context
 
@@ -41,7 +38,6 @@ export function generatePrMessage(context: PrContext): string {
   )
   steps.push("If any of these steps fail, ask the user for help.")
 
-  // Add numbered steps
   steps.forEach((step, index) => {
     lines.push(`${index + 1}. ${step}`)
   })
@@ -49,9 +45,6 @@ export function generatePrMessage(context: PrContext): string {
   return lines.join("\n")
 }
 
-/**
- * Generates a message for Claude to commit and push changes to an existing PR
- */
 export function generateCommitToPrMessage(context: PrContext): string {
   const { branch, baseBranch, uncommittedCount } = context
 
@@ -70,9 +63,6 @@ Please commit and push these changes to update the PR:
 4. If any of these steps fail, ask the user for help.`
 }
 
-/**
- * Generates a message for Claude to perform a code review
- */
 export function generateReviewMessage(context: PrContext): string {
   const { branch, baseBranch } = context
 

@@ -563,7 +563,6 @@ describe("scheduled native assistant persistence", () => {
     sqlite
       .prepare("UPDATE sub_chats SET messages = ? WHERE id = ?")
       .run(JSON.stringify(messages), subId)
-    // Owner edits must not invalidate the already-started execution's frozen target.
     sqlite.exec(
       "INSERT INTO chats (id, name, scope) VALUES ('edited-target', 'New target', 'global')",
     )

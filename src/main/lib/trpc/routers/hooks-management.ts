@@ -17,7 +17,7 @@ import { createSqliteMcpApprovalCoordinator } from "../../mcp-control/approval-c
 import { appendMcpAuditRecord } from "../../mcp-control/audit-storage"
 import {
   publishLocalProductInvalidation,
-  publishProductMcpInvalidation,
+  notifyProductMcpInvalidation,
 } from "../../mcp-control/invalidation-bridge"
 import { publicProcedure, router } from "../index"
 
@@ -105,7 +105,7 @@ async function requestHookApproval(input: {
   commandHash: string
 }): Promise<HookApprovalDecision> {
   const publishApprovalChange = () => {
-    void publishProductMcpInvalidation({
+    notifyProductMcpInvalidation({
       version: 1,
       source: "product-mcp",
       domains: ["approvals"],
@@ -166,7 +166,7 @@ function appendHookAudit(event: HookAuditEvent): void {
     },
     durationMs: event.durationMs,
   })
-  void publishProductMcpInvalidation({
+  notifyProductMcpInvalidation({
     version: 1,
     source: "product-mcp",
     domains: ["audit"],

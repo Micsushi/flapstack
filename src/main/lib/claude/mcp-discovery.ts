@@ -2,7 +2,6 @@ import type { McpServerConfig } from "../claude-config"
 import { fetchMcpTools, fetchMcpToolsStdio, type McpToolInfo } from "../mcp-auth"
 import { hydrateMcpServerSecrets } from "../mcp-secrets"
 
-/** Discover tools with the same deadline for both transports, cancelling pending requests. */
 export async function fetchToolsForServer(serverConfig: McpServerConfig): Promise<McpToolInfo[]> {
   const resolvedConfig = hydrateMcpServerSecrets(serverConfig)
   const controller = new AbortController()

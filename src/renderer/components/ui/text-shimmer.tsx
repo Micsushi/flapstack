@@ -31,12 +31,10 @@ function TextShimmerComponent({
     }
   }, [delay])
 
-  // Calculate spread based on text content if it's a string, otherwise use a default
   const dynamicSpread = useMemo(() => {
     if (typeof children === "string") {
       return children.length * spread
     }
-    // For JSX elements, use a reasonable default spread
     return 50 * spread
   }, [children, spread])
 
@@ -70,5 +68,4 @@ function TextShimmerComponent({
   )
 }
 
-// Memoize component to prevent unnecessary re-renders
 export const TextShimmer = React.memo(TextShimmerComponent)

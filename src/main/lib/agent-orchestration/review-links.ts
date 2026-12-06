@@ -27,7 +27,6 @@ const dto = (row: Row): OrchestrationRunReview => ({
   review: row.review ? (JSON.parse(row.review) as OrchestrationReview) : null,
 })
 
-/** Manual evidence links only. No scheduler, provider attestation, or owner acceptance. */
 export class OrchestrationReviewService {
   constructor(private readonly db: Database.Database) {}
   private scope(scope: Scope) {

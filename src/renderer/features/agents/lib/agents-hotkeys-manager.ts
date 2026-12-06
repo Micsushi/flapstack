@@ -68,8 +68,6 @@ export function resolveRendererShortcut(
     if (options.availableActionIds && !options.availableActionIds.has(action.actionId)) continue
     if (conflicts.has(action.id)) continue
     if (!isShortcutFocusAllowed(action, event.target)) continue
-    // Global Quick Open may run in a composer/editor, but a custom binding must
-    // not take ordinary typing, editing, navigation or AltGr input from it.
     if (
       action.id === "file-search" &&
       event.target instanceof Element &&
@@ -151,15 +149,24 @@ export function useAgentsHotkeys(
     [createActionContext],
   )
 
+  const invokeHotkey = useCallback(
+    (actionId: string) => {
+      void handleHotkeyAction(actionId).catch(() =>
+        console.warn("Could not run the keyboard shortcut."),
+      )
+    },
+    [handleHotkeyAction],
+  )
+
   React.useEffect(() => {
     if (!enabled || !window.desktopApi?.onShortcutNewAgent) return
-    return window.desktopApi.onShortcutNewAgent(() => void handleHotkeyAction("create-new-agent"))
-  }, [enabled, handleHotkeyAction])
+    return window.desktopApi.onShortcutNewAgent(() => invokeHotkey("create-new-agent"))
+  }, [enabled, invokeHotkey])
 
   React.useEffect(() => {
     if (!enabled || !window.desktopApi?.onShortcutOpenSettings) return
-    return window.desktopApi.onShortcutOpenSettings(() => void handleHotkeyAction("open-settings"))
-  }, [enabled, handleHotkeyAction])
+    return window.desktopApi.onShortcutOpenSettings(() => invokeHotkey("open-settings"))
+  }, [enabled, invokeHotkey])
 
   React.useEffect(() => {
     if (!enabled) return
@@ -175,11 +182,11 @@ export function useAgentsHotkeys(
         event.preventDefault()
         event.stopPropagation()
       }
-      void handleHotkeyAction(action.actionId)
+      invokeHotkey(action.actionId)
     }
     window.addEventListener("keydown", handleKeyDown, true)
     return () => window.removeEventListener("keydown", handleKeyDown, true)
-  }, [config.customHotkeysConfig, createActionContext, enabled, handleHotkeyAction, preventDefault])
+  }, [config.customHotkeysConfig, createActionContext, enabled, invokeHotkey, preventDefault])
 
   return {
     executeAction: handleHotkeyAction,

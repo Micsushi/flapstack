@@ -125,7 +125,6 @@ export function useDiscussions(scope: DiscussionScope, includeArchived = false) 
   }
 }
 
-// Drafts survive navigation and renderer restarts; topic records remain server-owned.
 function matchesDraftShape(value: unknown, fallback: unknown): boolean {
   if (Array.isArray(fallback))
     return Array.isArray(value) && value.every((item) => typeof item === "string")
@@ -144,9 +143,7 @@ export function useDiscussionDraft<T>(key: string, fallback: T) {
       if (!saved) return { value: fallback, storageError: false }
       const value: unknown = JSON.parse(saved)
       if (matchesDraftShape(value, fallback)) return { value: value as T, storageError: false }
-    } catch {
-      /* Keep the original stored draft available for recovery. */
-    }
+    } catch {}
     return { value: fallback, storageError: true }
   })
   const save = (next: T | ((current: T) => T)) => {

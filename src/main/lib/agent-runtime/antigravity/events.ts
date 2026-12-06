@@ -7,10 +7,8 @@ import type {
   AgentActivityAppendBase,
 } from "../../../../shared/agent-activity"
 
-// Antigravity ACP reports executor startup failures as a message followed by end_turn.
 const EXECUTOR_ERROR_PREFIX = "\n⚠ agent executor error: "
 
-// ACP sends text deltas and tool boundaries, without a final aggregate message.
 export class AntigravityEvents {
   private kind: "agent-text" | "provider-visible-reasoning" | null = null
   private pending = ""
@@ -170,7 +168,6 @@ export class AntigravityEvents {
         if (update.content.text.trim()) this.answeredSinceTool = true
       }
       const events = this.kind && this.kind !== kind ? this.finish("commentary") : []
-      // Each aggregate fits the store's 64 KiB encoded JSON limit, even for escaped controls.
       let delta = ""
       for (const character of update.content.text) {
         if (this.pending.length + delta.length + character.length > 8000) {
@@ -208,8 +205,6 @@ export class AntigravityEvents {
     const name = (update.title || previous?.name || "Tool").slice(0, 512)
     const kind = update.kind || previous?.kind
     const exit = eventRecord(update.rawOutput).exit_code
-    // A completed command can return a nonzero status as normal data (e.g. a search).
-    // Its exit code remains visible while the native ACP result determines turn completion.
     const failed = update.status === "failed"
     if (failed && previous?.outcome === "declined") {
       if (this.pendingDeclines.has(update.toolCallId))

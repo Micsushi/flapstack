@@ -103,16 +103,19 @@ export function VisualCaptureDialog({
   const previewEdit = trpc.visualCapture.previewEdit.useMutation()
   const confirm = trpc.visualCapture.confirm.useMutation()
   const selectForChat = trpc.visualCapture.selectForChat.useMutation()
+  const refreshHistory = () => {
+    void history.refetch().catch(() => setError("Could not refresh visual artifact history."))
+  }
   const archiveArtifact = trpc.visualCapture.archive.useMutation({
-    onSuccess: () => void history.refetch(),
+    onSuccess: refreshHistory,
     onError: (caught) => setError(caught.message),
   })
   const setRetentionArtifact = trpc.visualCapture.setRetention.useMutation({
-    onSuccess: () => void history.refetch(),
+    onSuccess: refreshHistory,
     onError: (caught) => setError(caught.message),
   })
   const deleteArtifact = trpc.visualCapture.delete.useMutation({
-    onSuccess: () => void history.refetch(),
+    onSuccess: refreshHistory,
     onError: (caught) => setError(caught.message),
   })
   const exportArtifacts = trpc.visualCapture.exportSelected.useMutation({
@@ -124,7 +127,7 @@ export function VisualCaptureDialog({
   const importArtifact = trpc.visualCapture.importDerivative.useMutation({
     onSuccess: () => {
       toast.success("Visual derivative imported.")
-      void history.refetch()
+      refreshHistory()
     },
     onError: (caught) => setError(caught.message),
   })
@@ -133,7 +136,7 @@ export function VisualCaptureDialog({
       toast.success(
         `Retention cleanup deleted ${result.deleted.length}; ${result.skippedReferenced.length} referenced artifacts were preserved.`,
       )
-      void history.refetch()
+      refreshHistory()
     },
     onError: (caught) => setError(caught.message),
   })
@@ -357,20 +360,24 @@ export function VisualCaptureDialog({
     }
   }
 
-  const importDerivative = async (file: File) => {
+  const importDerivative = (file: File) => {
     if (file.type !== "image/png") {
       setError("Only metadata-stripped PNG derivatives can be imported.")
       return
     }
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    let binary = ""
-    for (const byte of bytes) binary += String.fromCharCode(byte)
-    await importArtifact.mutateAsync({
-      projectId,
-      chatId,
-      ...(taskId ? { taskId } : {}),
-      dataBase64: btoa(binary),
-    })
+    void file
+      .arrayBuffer()
+      .then((buffer) => {
+        let binary = ""
+        for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte)
+        importArtifact.mutate({
+          projectId,
+          chatId,
+          ...(taskId ? { taskId } : {}),
+          dataBase64: btoa(binary),
+        })
+      })
+      .catch(() => setError("Could not read the selected PNG file."))
   }
 
   const busy =
@@ -485,7 +492,7 @@ export function VisualCaptureDialog({
                   className="sr-only"
                   onChange={(event) => {
                     const file = event.target.files?.[0]
-                    if (file) void importDerivative(file)
+                    if (file) importDerivative(file)
                     event.currentTarget.value = ""
                   }}
                 />

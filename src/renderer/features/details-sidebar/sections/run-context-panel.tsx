@@ -40,7 +40,6 @@ function ContextEvidence({ chatId, runId }: { chatId: string; runId: string }) {
     { chatId, runId },
     { retry: false, refetchOnWindowFocus: false, refetchOnMount: "always" },
   )
-  // Never show a previous run's cached evidence under a newly selected identity.
   const data = query.data?.chatId === chatId && query.data.runId === runId ? query.data : undefined
   return (
     <div className="mt-3 space-y-3 break-words">

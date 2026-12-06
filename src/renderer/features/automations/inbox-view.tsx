@@ -94,8 +94,18 @@ export function InboxView() {
   }
 
   const selected = items[selectedIndex] ?? null
-  const openItem = async (item: (typeof items)[number], withoutMarkingRead = false) => {
+  const openItem = (item: (typeof items)[number], withoutMarkingRead = false) => {
     const isCurrent = beginNavigation()
+    void openInboxEvidence(item, withoutMarkingRead, isCurrent).catch(() => {
+      if (isCurrent()) setMessage("Could not open this inbox item. Try again.")
+    })
+  }
+
+  const openInboxEvidence = async (
+    item: (typeof items)[number],
+    withoutMarkingRead: boolean,
+    isCurrent: () => boolean,
+  ) => {
     setFailedRead(null)
     setMessage(null)
     if (item.unread && !withoutMarkingRead) {
@@ -113,10 +123,7 @@ export function InboxView() {
         return
       }
       applyRead(new Set([item.id]), result.changed, before)
-      // A refresh failure must not turn a successful read write into a failed write.
-      void utils.automations.inbox.invalidate().catch(() => {
-        // The inbox query retains its refresh error and Retry action.
-      })
+      void utils.automations.inbox.invalidate().catch(() => {})
     }
     try {
       if (isCurrent()) await navigate(item, isCurrent)
@@ -146,7 +153,7 @@ export function InboxView() {
       setSelectedId(items[index]?.id ?? null)
     } else if (event.key === "Enter" && selected) {
       event.preventDefault()
-      void openItem(selected)
+      openItem(selected)
     } else if (event.key === "Escape") setView("automations")
   }
 
@@ -160,9 +167,7 @@ export function InboxView() {
       if (isCurrent()) {
         setMessage(`${result.changed} inbox items marked read.`)
       }
-      void utils.automations.inbox.invalidate().catch(() => {
-        // The query exposes refresh failure without replacing a confirmed write.
-      })
+      void utils.automations.inbox.invalidate().catch(() => {})
     } catch (error) {
       if (isCurrent()) setMessage(formatAutomationError(error))
     }
@@ -233,7 +238,7 @@ export function InboxView() {
               type="button"
               variant="outline"
               size="workspace"
-              onClick={() => void openItem(failedRead)}
+              onClick={() => openItem(failedRead)}
             >
               Retry marking read
             </Button>
@@ -242,7 +247,7 @@ export function InboxView() {
               variant="outline"
               size="workspace"
               className="h-auto whitespace-normal text-left"
-              onClick={() => void openItem(failedRead, true)}
+              onClick={() => openItem(failedRead, true)}
             >
               Open evidence without marking read
             </Button>
@@ -276,7 +281,7 @@ export function InboxView() {
                   type="button"
                   aria-current={index === selectedIndex ? "true" : undefined}
                   onFocus={() => setSelectedId(item.id)}
-                  onClick={() => void openItem(item)}
+                  onClick={() => openItem(item)}
                   className={`border p-3 ${index === selectedIndex ? "border-ring/50 bg-muted/30" : "bg-card"}`}
                 >
                   <div className="flex items-start gap-3">

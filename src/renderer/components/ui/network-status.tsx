@@ -15,12 +15,11 @@ export function NetworkStatus() {
   const showOfflineFeatures = useAtomValue(showOfflineModeFeaturesAtom)
   const { data } = trpc.ollama.getStatus.useQuery(undefined, {
     refetchInterval: showOfflineFeatures ? 30000 : false,
-    enabled: showOfflineFeatures, // Only query when offline mode is enabled
+    enabled: showOfflineFeatures,
   })
 
   const online = data?.internet.online ?? true
 
-  // Don't show anything when online or when offline features are disabled
   if (online || !showOfflineFeatures) {
     return null
   }

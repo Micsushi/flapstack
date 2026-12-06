@@ -1,67 +1,39 @@
-/**
- * Platform abstraction layer types
- * Provides a unified interface for platform-specific operations
- */
-
 export interface ShellConfig {
-  /** Path to the default shell executable */
   executable: string
-  /** Arguments to pass for login shell */
   loginArgs: string[]
-  /** Arguments to pass for command execution */
   execArgs: (command: string) => string[]
 }
 
 export interface PathConfig {
-  /** PATH environment variable separator */
   separator: string
-  /** Common paths where tools are installed */
   commonPaths: string[]
-  /** User-local bin directory */
   localBin: string
-  /** Package manager paths (npm, cargo, etc.) */
   packageManagerPaths: string[]
 }
 
 export interface CliConfig {
-  /** Path where CLI command should be installed */
   installPath: string
-  /** CLI script filename */
   scriptName: string
-  /** Whether admin/elevated privileges are required */
   requiresAdmin: boolean
 }
 
 export interface EnvironmentConfig {
-  /** Home directory environment variable name */
   homeVar: string
-  /** User name environment variable name */
   userVar: string
-  /** Additional platform-specific env vars to set */
   additionalVars: Record<string, string>
 }
 
-/**
- * Platform Provider Interface
- * Implement this for each supported platform
- */
 export interface PlatformProvider {
-  /** Platform identifier */
   readonly platform: "win32" | "darwin" | "linux"
 
-  /** Display name for the platform */
   readonly displayName: string
 
-  /** Shell configuration */
   getShellConfig(): ShellConfig
 
-  /** PATH configuration */
   getPathConfig(): PathConfig
 
-  /** CLI installation configuration */
   getCliConfig(): CliConfig
 
-  /** Environment configuration */
   getEnvironmentConfig(): EnvironmentConfig
 
   /**

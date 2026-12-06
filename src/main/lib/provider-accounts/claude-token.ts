@@ -6,7 +6,6 @@ import {
   type getDatabase,
 } from "../db"
 
-/** A selected credential failure must never silently select another identity. */
 export function resolveClaudeAccountToken(
   db: ReturnType<typeof getDatabase>,
   decrypt: (ciphertext: string, migrate: (ciphertext: string) => void) => string,

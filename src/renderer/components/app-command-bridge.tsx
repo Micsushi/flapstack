@@ -51,8 +51,6 @@ export function AppCommandBridge({ onNavigate }: { onNavigate: (direction: -1 | 
   const platform = typeof window === "undefined" ? undefined : window.desktopApi?.platform
 
   useEffect(() => {
-    // Electron owns Command+Z through the native macOS Edit menu. Installing a
-    // second renderer listener there could run the same action twice.
     if (!platform || platform === "darwin") return
 
     const handleHistoryShortcut = (event: KeyboardEvent) => {

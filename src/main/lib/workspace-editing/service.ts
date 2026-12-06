@@ -86,7 +86,6 @@ function text(bytes: Buffer) {
   return bytes.toString("utf8")
 }
 
-// One authority per canonical root in this main process; external edits still require CAS.
 async function withRootLock<T>(root: string, action: () => Promise<T>): Promise<T> {
   root = realpathSync.native(root)
   const previous = locks.get(root) ?? Promise.resolve()
@@ -139,9 +138,7 @@ export class WorkspaceEditingService {
       let custom
       try {
         custom = parseCustomPermissionToggles(JSON.parse(scope.chat.customPermissions ?? "null"))
-      } catch {
-        /* Invalid policy denies writes. */
-      }
+      } catch {}
       if (!custom?.projectWrite) throw new Error("Custom permissions do not permit project writes")
     }
     return scope
@@ -269,7 +266,6 @@ export class WorkspaceEditingService {
     )
   }
 
-  /** Reconcile only metadata; reopening a draft never resumes a file write. */
   private async reconcileDraftSave(row: Draft, authority: WorkspaceEditScope) {
     if (!row.pendingSave) return row
     const pending = pendingWorkspaceDraftSaveSchema.parse(JSON.parse(row.pendingSave))
@@ -285,7 +281,6 @@ export class WorkspaceEditingService {
       )
         throw new Error("Pending draft save identity changed; buffer preserved")
       if (operation.state === "prepared") operation = await this.recover(operation, authority)
-      // Expiry no longer proves whether the original operation applied or failed.
       if (operation.state === "expired") return row
     }
     const baseSha256 =
@@ -344,7 +339,6 @@ export class WorkspaceEditingService {
         draft = await this.reconcileDraftSave(draft, value)
         return { operation: this.dto(previous), draft }
       }
-      // A recorded outcome can be acknowledged after autosave permission changes; it writes no file.
       if (
         value.intent === "autosave" &&
         parsePermissionMode(this.scope(value).chat.permissionMode) === "ask-before-edits"
@@ -398,9 +392,7 @@ export class WorkspaceEditingService {
       } catch (error) {
         try {
           await this.reconcileDraftSave(pendingDraft, value)
-        } catch {
-          /* Preserve pending recovery metadata. */
-        }
+        } catch {}
         throw error
       } finally {
         lease.saving = false
@@ -410,7 +402,6 @@ export class WorkspaceEditingService {
     })
   }
 
-  /** Called only with a main-process window identity, never a renderer-supplied id. */
   async openDraft(input: z.infer<typeof openWorkspaceDraftSchema>, owner: WorkspaceDraftOwner) {
     const { recovery, ...value } = openWorkspaceDraftSchema.parse(input)
     if (!owner.isAlive(owner.windowId)) throw new Error("An active desktop window is required")
@@ -436,9 +427,7 @@ export class WorkspaceEditingService {
           let currentIdentity = lease.fileIdentity
           try {
             currentIdentity = fileIdentity(lease.canonicalPath)
-          } catch {
-            /* Keep the original alias reserved. */
-          }
+          } catch {}
           if (
             lease.canonicalPath === canonicalPath ||
             lease.fileIdentity === before ||
@@ -520,7 +509,6 @@ export class WorkspaceEditingService {
       }
       if (!draftOwners.has(draft.id) && draftOwners.size - replacedLeases.length >= 64)
         throw new Error("Too many active editors; close an editor before opening another")
-      // A fresh token fences delayed updates/releases from an earlier pane mount.
       const token = randomUUID()
       for (const id of replacedLeases) draftOwners.delete(id)
       draftOwners.set(draft.id, {
@@ -610,7 +598,6 @@ export class WorkspaceEditingService {
       if (replacement.kind === "discard" && disk.sha256 !== replacement.reviewedDiskSha256)
         throw new WorkspaceEditConflictError(disk.sha256, true)
       if (text(Buffer.from(content)) !== content) throw new Error("Draft contains invalid Unicode")
-      // Only draft state changes; disk replacement still requires the checked Save operation.
       const draft = this.db.transaction((tx) => {
         const usage = tx
           .select({
@@ -642,7 +629,6 @@ export class WorkspaceEditingService {
   releaseDraft(input: z.infer<typeof releaseWorkspaceDraftSchema>, owner: WorkspaceDraftOwner) {
     const value = releaseWorkspaceDraftSchema.parse(input)
     const lease = draftOwners.get(value.draftId)
-    // A stale unmount cannot release a newer mount's token. No buffer is deleted.
     if (lease?.windowId === owner.windowId && lease.token === value.leaseToken) {
       if (lease.saving) lease.releaseWhenIdle = true
       else draftOwners.delete(value.draftId)
@@ -706,7 +692,6 @@ export class WorkspaceEditingService {
       )
     }
     if (this.scope(authority).identity !== row.rootIdentity) throw new Error("Editor root changed")
-    // Recovery only reconciles metadata. It never writes historical bytes over disk.
     return this.finish(
       row,
       currentHash === (row.kind === "remove" ? null : row.afterSha256)
@@ -728,7 +713,6 @@ export class WorkspaceEditingService {
       )
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return null
-      // Unreadable bytes remain unknown, distinct from a verified missing target.
       return undefined
     }
   }
@@ -887,7 +871,6 @@ export class WorkspaceEditingService {
           ...(renameFrom === null ? [] : [renameFrom]),
         ]),
       )
-    // All callers hold the canonical-root lock through lookup, recovery and commit.
     if (this.writable(input, input.intent).identity !== scope.identity)
       throw new Error("Editor root changed")
     const existing = this.db
@@ -1044,7 +1027,6 @@ export class WorkspaceEditingService {
             throw new Error("Editor root changed")
           this.finish(row, "applied")
         } catch (error) {
-          // Restore only into the still-authorized missing path, never over external bytes.
           if (this.scope(input).identity !== scope.identity) throw error
           await writeFileInsideRoot(
             scope.root.canonicalPath,
@@ -1088,8 +1070,6 @@ export class WorkspaceEditingService {
       }
       return this.dto({ ...row, state: "applied" })
     } catch (error) {
-      // If metadata is unavailable, keep the prepared record for a later retry/restart.
-      // The rooted writer already attempted safe rollback; never blindly restore here.
       try {
         const recorded = this.db
           .select()
@@ -1099,9 +1079,7 @@ export class WorkspaceEditingService {
         if (recorded && recorded.state !== "prepared") return this.dto(recorded)
         const recovered = await this.recover(recorded ?? row)
         if (recovered.state === "applied") return this.dto(recovered)
-      } catch {
-        /* Retain durable recovery bytes. */
-      }
+      } catch {}
       try {
         const current = await this.readForSave(
           { ...input, relativePath: renameFrom ?? path },

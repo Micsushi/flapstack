@@ -12,7 +12,6 @@ export function useProjectSelectionGuard(
     const previous = previousProjectId.current
     previousProjectId.current = projectId
     if (previous == null || previous === projectId || !selectedChatId) return
-    // An explicit cross-project chat selection already belongs to the new project.
     if (
       !selectedChatIsRemote &&
       localChats?.some((chat) => chat.id === selectedChatId && chat.projectId === projectId)

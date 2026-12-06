@@ -301,9 +301,7 @@ function parseSnapshotJson<T>(value: string, legacy: T | null, label: string): T
   try {
     const parsed = JSON.parse(value) as unknown
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as T
-  } catch {
-    // Fail below with a bounded diagnostic.
-  }
+  } catch {}
   if (legacy) return legacy
   throw new Error(`${label} is corrupt.`)
 }

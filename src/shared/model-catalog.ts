@@ -16,12 +16,6 @@ const CLAUDE_DEEP_EFFORTS: readonly ClaudeEffortLevel[] = ["low", "medium", "hig
 const CLAUDE_CONTEXT_WINDOW = 200_000
 const CODEX_CONTEXT_WINDOW = 258_400
 
-// Picker list: only concrete model versions, matching what Claude Code exposes
-// by default. Alias ids ("opus", "best", ...) stay in CLAUDE_MODEL_ID_MAP so
-// previously stored selections keep resolving.
-// Model IDs and effort support: https://platform.claude.com/docs/en/models/overview
-// and /docs/en/build-with-claude/effort (checked 2026-10-19).
-// Keep both provider lists newest-release first, including across model families.
 export const CLAUDE_MODELS = [
   {
     id: "claude-haiku-5-5",
@@ -123,7 +117,6 @@ const codexEffortAliases = new Map<string, string[]>([
   ["ultra", ["max", "xhigh"]],
 ])
 
-/** Prefer a model's native level. Resolve older saved values only to advertised equivalents. */
 export function resolveCodexReasoningEffort(
   requested: string,
   levels: readonly string[],
@@ -139,7 +132,6 @@ export function resolveCodexAcpModel(modelId: string, available: readonly string
   const split = /^(.*)\[(none|minimal|low|medium|high|xhigh|max|ultra)\]$/.exec(modelId)
   if (!split || available.includes(modelId)) return modelId
   const [, base, requested] = split
-  // Older ACP sessions can omit their entire model catalog. Keep their former wire levels.
   if (!available.length) {
     if (requested === "max" || requested === "ultra") return `${base}[xhigh]`
     if (requested === "none" || requested === "minimal") return `${base}[low]`
@@ -171,9 +163,6 @@ const CODEX_ULTRA_REASONING_LEVELS: readonly CodexReasoningLevel[] = [
   "ultra",
 ]
 
-// Codex choices: https://learn.chatgpt.com/docs/models (checked 2026-10-19).
-// Access still depends on the account and provider rollout; these are picker
-// options, not an assertion that a particular account can use every model.
 export const CODEX_MODELS = [
   {
     id: "gpt-6.1-sol",
@@ -257,17 +246,6 @@ export const CODEX_MODELS = [
   },
 ] as const
 
-// ---------------------------------------------------------------------------
-// Cursor (`cursor-agent` CLI) - Stage 2 Track D
-//
-// `cursor-agent --model <id>` accepts a bare model id, `auto`, or an id with
-// parameterized overrides, e.g. `claude-opus-4-8[context=1m,effort=high,fast=false]`.
-// Cursor iterates quickly and gates many named models behind paid plans, so this
-// catalog stays intentionally small and honest. `auto` is the current CLI
-// default; named ids are best-effort and validated at launch, not assumed.
-// Live ids can be enumerated with `cursor-agent models` / `--list-models`.
-// ---------------------------------------------------------------------------
-
 export type CursorEffortLevel = "low" | "medium" | "high"
 
 export const CURSOR_MODELS = [
@@ -277,7 +255,6 @@ export const CURSOR_MODELS = [
 
 export type OpencodeProviderId = "openrouter" | "nanogpt"
 
-/** Small, chat-capable defaults. Full provider catalogs stay behind Add model. */
 export const DEFAULT_OPENCODE_MODELS: Record<
   OpencodeProviderId,
   readonly { id: string; name: string }[]
@@ -292,7 +269,6 @@ export const DEFAULT_OPENCODE_MODELS: Record<
   ],
 }
 
-/** Migrate model ids that were previously shipped as defaults but are not chat-capable now. */
 export function normalizeOpencodeModelId(provider: OpencodeProviderId, modelId: string): string {
   const legacy: Record<OpencodeProviderId, Set<string>> = {
     openrouter: new Set(["openrouter/tencent/hy3:free", "openrouter/google/gemini-3-pro"]),
@@ -312,12 +288,6 @@ const CURSOR_MODEL_LABELS: Record<string, string> = Object.fromEntries(
   CURSOR_MODELS.map((model) => [model.id, model.name]),
 )
 
-/**
- * Format a Cursor model id (+ optional effort) into the `cursor-agent --model`
- * argument. `auto` and ids without an effort pass through unchanged; an effort
- * is emitted with Cursor's bracket-override syntax: `claude-opus-4-8[effort=high]`.
- * If the id already carries a bracket override it is left untouched.
- */
 export function formatCursorModelForCli(modelId: string, effort?: CursorEffortLevel): string {
   const normalized = modelId.trim()
   if (!normalized || normalized === "auto") return normalized || "auto"
@@ -335,11 +305,6 @@ const CLAUDE_ALIAS_LABELS: Record<string, string> = {
   opusplan: "Opus Plan",
 }
 
-/**
- * Human-readable label for any stored model id: alias ("opus" → "Opus"),
- * full Claude id ("claude-opus-4-8-20250514" → "Opus 4.8"), or Codex id
- * ("gpt-5.3-codex-spark" → "GPT-5.3 Codex Spark"). Unknown ids pass through.
- */
 export function formatModelDisplayName(model?: string | null): string | null {
   const raw = model?.trim()
   if (!raw) return null
@@ -367,7 +332,6 @@ export function formatModelDisplayName(model?: string | null): string | null {
       .join(" ")
   }
 
-  // Strip the effort suffix ("gpt-5.5/high", "gpt-5.5[high]") but keep [1m].
   let base = raw.split("/")[0].toLowerCase()
 
   let suffix = ""
@@ -396,11 +360,9 @@ export function formatModelDisplayName(model?: string | null): string | null {
     )
   }
 
-  // Full Claude ids, with optional trailing date: claude-opus-4-8[-YYYYMMDD]
   const withoutDate = base.replace(/-\d{8}$/, "")
   let match = withoutDate.match(/^claude-([a-z]+)-(\d+(?:-\d+)*)$/)
   if (!match) {
-    // Legacy version-first ids: claude-3-5-sonnet
     const legacy = withoutDate.match(/^claude-(\d+(?:-\d+)*)-([a-z]+)$/)
     if (legacy) match = [legacy[0], legacy[2], legacy[1]]
   }

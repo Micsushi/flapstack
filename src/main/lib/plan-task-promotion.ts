@@ -201,9 +201,6 @@ export function promotePlanCandidate(
     source.id,
     candidate.id,
   )
-  // The request key owns the first chat identity. The source-candidate unique
-  // index remains the stronger natural key, so a retry with a regenerated key
-  // still returns the original pair instead of creating another one.
   const chatId = stableId("plan-chat", taskId, input.idempotencyKey)
   const subChatId = stableId("plan-subchat", chatId)
   const messageId = stableId("msg", taskId)

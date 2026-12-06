@@ -228,7 +228,6 @@ export async function cancelMainRuntimeRunsForShutdown() {
 const TRANSLATED_RUNTIME_RELEASE_REASON =
   "Translated Runtime pack credentialed provider and package evidence is open."
 
-/** One process-wide authority for Runtime registry, dispatch, recovery, and interaction. */
 export class MainRuntimeLaunchService {
   readonly registry: AgentRuntimeRegistry<unknown>
   readonly coordinator: RuntimeLaunchCoordinator<unknown>
@@ -270,7 +269,7 @@ export class MainRuntimeLaunchService {
         ),
       appendActivity: (runId, events) => this.appendActivity(runId, events),
       onProjectionError: (context, diagnostic) =>
-        this.appendDiagnostic(context.runId, diagnostic.code, diagnostic.message),
+        this.reportDiagnostic(context.runId, diagnostic.code, diagnostic.message),
     }) as HarnessAdapterFactory<unknown>
     const codexFactory =
       options.codexFactory ??
@@ -364,8 +363,9 @@ export class MainRuntimeLaunchService {
         requestPermission: (context, request) =>
           this.requestPermissionFromProvider(context.runId, request),
         requestInput: (context, request) => this.requestInputFromProvider(context.runId, request),
-        onDiagnostic: (context, message) =>
-          context ? this.appendDiagnostic(context.runId, "codex-runtime", message) : undefined,
+        onDiagnostic: (context, message) => {
+          if (context) this.reportDiagnostic(context.runId, "codex-runtime", message)
+        },
       }) as HarnessAdapterFactory<unknown>)
     const claudeCodeFactory =
       options.claudeCodeFactory ?? (() => createClaudeCodeRuntimeAdapter(this.claudeDependencies()))
@@ -376,7 +376,6 @@ export class MainRuntimeLaunchService {
           runtime: "codex",
           harness: "codex",
           factory: codexFactory,
-          // The native probe verifies the active credential context on every call.
           cacheProbeResult: !!options.codexFactory,
           enabled: options.enableCodex ?? RUNTIME_RELEASE_POLICY.codex.enabledForNewLaunches,
           disabledReason: RUNTIME_RELEASE_POLICY.codex.reason,
@@ -473,7 +472,6 @@ export class MainRuntimeLaunchService {
         )
       }
       assertFrozenProfileToolPolicySupported(run)
-      // Give an immediate cancellation precedence over opening the project or provider.
       await Promise.resolve()
       if (this.prelaunchCancellations.has(run.runId))
         throw new RuntimeLaunchCancelledError(run.runId)
@@ -488,7 +486,6 @@ export class MainRuntimeLaunchService {
         void workspace.catch(() => {})
       }
       const persistedSession = await this.loadPersistedSession(run.runId)
-      // The built-in Codex adapter sends workspace startup instructions on thread/start only.
       const codexResume =
         this.usesBuiltInCodexAdapter &&
         resolvedLaunch.resolvedRuntime === "codex" &&
@@ -612,7 +609,6 @@ export class MainRuntimeLaunchService {
       const checkout = this.checkpointCheckouts.get(run.runId)
       checkout?.providerStopped()
       if (checkout?.finalization) {
-        // A successor must wait for both the provider cleanup and the final image.
         void checkout.finalization
           .finally(checkout.release)
           .catch((error) => console.warn("[checkpoints] Could not release checkout", error))
@@ -1273,7 +1269,6 @@ export class MainRuntimeLaunchService {
           run.resolved_runtime === "codex"
             ? session.providerThreadId
             : (session.providerSessionId ?? session.providerThreadId)
-        // Codex thread/start may return an ID before the first durable rollout exists.
         if (
           (run.resolved_runtime !== "codex" || run.harness !== "codex") &&
           run.sub_chat_id &&
@@ -1442,8 +1437,6 @@ export class MainRuntimeLaunchService {
       checkout.finalization = this.finishCheckpoint(runId, chatId, checkout, postimage)
       trackCheckpointFinalization(this.databasePath, runId, checkout.finalization)
     } else postimage?.close()
-    // Native routers may already have committed terminal state. Their transcript
-    // still needs the same post-commit refresh as direct-runtime projection.
     if (chatId && terminalStatus(lifecycle)) {
       publishLocalProductInvalidation({
         version: 1,
@@ -1525,6 +1518,12 @@ export class MainRuntimeLaunchService {
         runIds: [runId],
       })
     }
+  }
+
+  private reportDiagnostic(runId: string, code: string, message: string): void {
+    this.appendDiagnostic(runId, code, message).catch(() => {
+      console.warn("[main-run-launcher] Could not record a runtime diagnostic.")
+    })
   }
 
   private async appendDiagnostic(runId: string, code: string, message: string): Promise<void> {
@@ -1677,8 +1676,6 @@ export class MainRuntimeLaunchService {
   private cancelledFirstCodexThreadContext(runId: string, threadId: string): string | null {
     const db = this.open()
     try {
-      // Older builds could record a late thread/start after the first run was already stopped.
-      // Only that ordering can establish that the coordinator never dispatched its first turn.
       const row = db
         .prepare(
           `
@@ -1706,7 +1703,6 @@ export class MainRuntimeLaunchService {
         )
         .get(threadId, runId) as { messages: string } | undefined
       if (!row) return null
-      // Imported or otherwise materialized assistant history must always keep its provider identity.
       const messages = parseStoredChatMessages(row.messages)
       if (!messages.length || messages.some((message) => message?.role !== "user")) return null
       return prependPreSessionChatContext("", this.loadPreSessionUserMessages(runId))
@@ -2219,7 +2215,6 @@ export function resetMainRuntimeLaunchServicesForTests(): void {
   resetRuntimeLaunchAuthoritiesForTests()
 }
 
-/** Central Runtime dispatch for durable MCP, automation, retry, and worker runs. */
 export function createMainRunLauncher(options: MainRunLauncherOptions = {}): AgentRunLauncher {
   return getMainRuntimeLaunchService(options.databasePath, options).launch
 }
@@ -3081,9 +3076,7 @@ export function parseClaudeAuthenticationOutput(
     const loggedIn = (JSON.parse(String(stdout)) as { loggedIn?: unknown }).loggedIn
     if (loggedIn === true) return { status: "authenticated" }
     if (loggedIn === false) return { status: "logged-out" }
-  } catch {
-    // The caller reports this as an operational probe failure, not a verified logout.
-  }
+  } catch {}
   return null
 }
 

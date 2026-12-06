@@ -45,22 +45,16 @@ export function getToolStatus(part: any, chatStatus?: string) {
     part.state === "output-error" ||
     (part.state === "output-available" && part.output?.success === false)
   const isSuccess = part.state === "output-available" && !isError
-  // Critical: if chat stopped streaming, pending tools should show as complete
-  // Include "submitted" status - this is when request was sent but streaming hasn't started yet
   const isActivelyStreaming = chatStatus === "streaming" || chatStatus === "submitted"
   const isPending = basePending && isActivelyStreaming
-  // Tool was in progress but chat stopped streaming (user interrupted)
   const isInterrupted = basePending && !isActivelyStreaming && chatStatus !== undefined
 
   return { isPending, isError, isSuccess, isInterrupted }
 }
 
-// Utility to get clean display path (remove sandbox/worktree/absolute prefixes)
-// projectPath: optional absolute path to the project root, used to compute relative paths
 export function getDisplayPath(filePath: string, projectPath?: string): string {
   if (!filePath) return ""
 
-  // If projectPath is provided, strip it to get a project-relative path
   if (projectPath && filePath.startsWith(projectPath)) {
     const relative = filePath.slice(projectPath.length).replace(/^\//, "")
     return relative || filePath.split("/").pop() || filePath
@@ -72,12 +66,10 @@ export function getDisplayPath(filePath: string, projectPath?: string): string {
       return filePath.slice(prefix.length)
     }
   }
-  // Handle worktree paths: /.flapstack/worktrees/{chatId}/{subChatId}/relativePath
   const worktreeMatch = filePath.match(/\.flapstack\/worktrees\/[^/]+\/[^/]+\/(.+)$/)
   if (worktreeMatch) {
     return worktreeMatch[1]
   }
-  // Handle claude-sessions paths: .../claude-sessions/{sessionId}/{folder}/{file}
   const sessionMatch = filePath.match(/claude-sessions\/[^/]+\/(.+)$/)
   if (sessionMatch) {
     return sessionMatch[1]
@@ -89,7 +81,6 @@ export function getDisplayPath(filePath: string, projectPath?: string): string {
     if (rootIndex > 0) {
       return parts.slice(rootIndex).join("/")
     }
-    // For other absolute paths, show last 3 segments to keep it short
     if (parts.length > 3) {
       return parts.slice(-3).join("/")
     }
@@ -97,7 +88,6 @@ export function getDisplayPath(filePath: string, projectPath?: string): string {
   return filePath
 }
 
-// Utility to calculate diff stats
 function calculateDiffStats(oldString: string, newString: string) {
   const oldLines = oldString.split("\n")
   const newLines = newString.split("\n")
@@ -138,7 +128,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       return isPending ? `Running ${subagentType}` : `${subagentType} completed`
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const description = part.input?.description || ""
       return description.length > 50 ? description.slice(0, 47) + "..." : description
@@ -154,28 +143,22 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       if (isInputStreaming) return "Preparing search"
       if (isPending) return "Grepping"
 
-      // Handle different output modes:
-      // - "files_with_matches" mode: numFiles > 0, filenames is populated
-      // - "content" mode: numFiles = 0, but numLines > 0 and content has matches
       const mode = part.output?.mode
       const numFiles = part.output?.numFiles || 0
       const numLines = part.output?.numLines || 0
 
       if (mode === "content") {
-        // In content mode, numFiles is always 0, use numLines instead
         return numLines > 0 ? `Found ${numLines} matches` : "No matches"
       }
 
       return numFiles > 0 ? `Grepped ${numFiles} files` : "No matches"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const pattern = part.input?.pattern || ""
       const path = part.input?.path || ""
 
       if (path) {
-        // Show "pattern in path" with shortened path
         const displayPath = getDisplayPath(path)
         const combined = `${pattern} in ${displayPath}`
         return combined.length > 40 ? combined.slice(0, 37) + "..." : combined
@@ -198,13 +181,11 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       return numFiles > 0 ? `Found ${numFiles} files` : "No files found"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const pattern = part.input?.pattern || ""
       const targetDir = part.input?.target_directory || ""
 
       if (targetDir) {
-        // Show "pattern in targetDir" with shortened path
         const displayTargetDir = getDisplayPath(targetDir)
         const combined = `${pattern} in ${displayTargetDir}`
         return combined.length > 40 ? combined.slice(0, 37) + "..." : combined
@@ -224,10 +205,9 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       return isPending ? "Reading" : "Read"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const filePath = part.input?.file_path || ""
-      if (!filePath) return "" // Don't show "file" placeholder during streaming
+      if (!filePath) return ""
       return filePath.split("/").pop() || ""
     },
     tooltipContent: (part, projectPath) => {
@@ -244,11 +224,10 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       const isInputStreaming = part.state === "input-streaming"
       if (isInputStreaming) return "Preparing edit"
       const filePath = part.input?.file_path || ""
-      if (!filePath) return "Edit" // Show "Edit" if no file path yet during streaming
+      if (!filePath) return "Edit"
       return filePath.split("/").pop() || "Edit"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const isPending = part.state !== "output-available" && part.state !== "output-error"
       if (isPending) return ""
@@ -260,7 +239,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
         return ""
       }
 
-      // Always show actual line counts if there are any changes (copied from canvas)
       if (oldString !== newString) {
         const { addedLines, removedLines } = calculateDiffStats(oldString, newString)
         return `<span style="font-size: 11px; color: light-dark(#587C0B, #A3BE8C)">+${addedLines}</span> <span style="font-size: 11px; color: light-dark(#AD0807, #AE5A62)">-${removedLines}</span>`
@@ -292,14 +270,12 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "simple",
   },
 
-  // Cloning indicator - shown while sandbox is being created
   "tool-cloning": {
     icon: GitBranch,
     title: () => "Cloning repo",
     variant: "simple",
   },
 
-  // Planning indicator - shown when streaming starts but no content yet
   "tool-planning": {
     icon: PlanningIcon,
     title: () =>
@@ -319,10 +295,9 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       return "Create"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const filePath = part.input?.file_path || ""
-      if (!filePath) return "" // Don't show "file" placeholder during streaming
+      if (!filePath) return ""
       return filePath.split("/").pop() || ""
     },
     variant: "simple",
@@ -351,7 +326,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       return isPending ? "Fetching" : "Fetched"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const url = part.input?.url || ""
       try {
@@ -372,7 +346,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
       return isPending ? "Searching web" : "Searched web"
     },
     subtitle: (part) => {
-      // Don't show subtitle while input is still streaming
       if (part.state === "input-streaming") return ""
       const query = part.input?.query || ""
       return query.length > 40 ? query.slice(0, 37) + "..." : query
@@ -380,7 +353,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "collapsible",
   },
 
-  // Planning tools
   "tool-TodoWrite": {
     icon: ListTodo,
     title: (part) => {
@@ -399,7 +371,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "simple",
   },
 
-  // Task management tools
   "tool-TaskCreate": {
     icon: Plus,
     title: (part) => {
@@ -416,7 +387,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
   "tool-TaskUpdate": {
     icon: RefreshCw,
     title: (part) => {
-      // Status comes from INPUT (output is just confirmation string)
       const status = part.input?.status
       const isPending = part.state !== "output-available" && part.state !== "output-error"
       if (isPending) {
@@ -510,7 +480,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "simple",
   },
 
-  // Notebook tools
   "tool-NotebookEdit": {
     icon: FileCode2,
     title: (part) => {
@@ -525,7 +494,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "simple",
   },
 
-  // Shell management tools
   "tool-BashOutput": {
     icon: Terminal,
     title: (part) => {
@@ -552,10 +520,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "simple",
   },
 
-  // Note: ListMcpResources, ReadMcpResource and their "Tool"-suffixed variants
-  // are handled by AgentMcpToolCall via parseMcpToolType() for richer output display
-
-  // System tools
   "tool-Compact": {
     icon: Minimize2,
     title: (part) => {
@@ -568,7 +532,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "simple",
   },
 
-  // Reasoning output
   "tool-ReasoningOutput": {
     icon: SparklesIcon,
     title: (part) => {
@@ -577,12 +540,10 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     },
     subtitle: (part) => {
       const text = part.input?.text || ""
-      // Show first 50 chars as preview
       return text.length > 50 ? text.slice(0, 47) + "..." : text
     },
     variant: "collapsible",
   },
-  // Legacy persisted part name. New output uses tool-ReasoningOutput.
   "tool-Thinking": {
     icon: SparklesIcon,
     title: () => "Reasoning output",
@@ -593,10 +554,6 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
     variant: "collapsible",
   },
 }
-
-// ============================================================================
-// MCP TOOL PARSING
-// ============================================================================
 
 const MCP_TOOL_PREFIX = "tool-mcp__"
 
@@ -610,7 +567,6 @@ export interface McpToolInfo {
   category: McpToolCategory
 }
 
-// Built-in MCP tools (not prefixed with mcp__<server>__)
 const BUILTIN_MCP_TOOLS: Record<string, McpToolInfo> = {
   "tool-ListMcpResources": {
     serverName: "mcp",
@@ -639,7 +595,6 @@ const BUILTIN_MCP_TOOLS: Record<string, McpToolInfo> = {
 }
 
 export function parseMcpToolType(partType: string): McpToolInfo | null {
-  // Check built-in MCP tools first
   const builtin = BUILTIN_MCP_TOOLS[partType]
   if (builtin) return builtin
 

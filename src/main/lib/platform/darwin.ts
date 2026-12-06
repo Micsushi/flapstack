@@ -1,7 +1,3 @@
-/**
- * macOS Platform Provider
- */
-
 import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, readlinkSync } from "node:fs"
 import * as path from "node:path"
@@ -96,18 +92,14 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
     return {
       separator: ":",
       commonPaths: [
-        // Homebrew (Apple Silicon)
         "/opt/homebrew/bin",
         "/opt/homebrew/sbin",
-        // Homebrew (Intel)
         "/usr/local/bin",
         "/usr/local/sbin",
-        // System
         "/usr/bin",
         "/bin",
         "/usr/sbin",
         "/sbin",
-        // MacPorts
         "/opt/local/bin",
         "/opt/local/sbin",
       ],
@@ -116,7 +108,6 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
         path.join(home, ".bun", "bin"),
         path.join(home, ".cargo", "bin"),
         path.join(home, ".deno", "bin"),
-        // NVM managed Node.js (common pattern)
         path.join(home, ".nvm", "versions", "node", "*", "bin"),
       ],
     }
@@ -126,7 +117,7 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
     return {
       installPath: "/usr/local/bin/flapstack",
       scriptName: "flapstack",
-      requiresAdmin: true, // /usr/local/bin requires admin on macOS
+      requiresAdmin: true,
     }
   }
 
@@ -159,12 +150,10 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
   }
 
   override async detectShell(): Promise<string> {
-    // Try SHELL env var first (most reliable)
     if (process.env.SHELL) {
       return process.env.SHELL
     }
 
-    // Try to get from Directory Services
     try {
       const { stdout } = await this.execCommand("sh", [
         "-c",
@@ -174,15 +163,12 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
       if (match?.[1]) {
         return match[1].trim()
       }
-    } catch {
-      // Ignore errors
-    }
+    } catch {}
 
     return "/bin/zsh"
   }
 
   override async detectLocale(): Promise<string> {
-    // Check environment first
     if (process.env.LANG?.includes("UTF-8")) {
       return process.env.LANG
     }
@@ -190,7 +176,6 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
       return process.env.LC_ALL
     }
 
-    // Try to get from locale command
     try {
       const { stdout } = await this.execCommand("sh", [
         "-c",
@@ -200,9 +185,7 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
       if (trimmed?.includes("UTF-8")) {
         return trimmed
       }
-    } catch {
-      // Ignore errors
-    }
+    } catch {}
 
     return "en_US.UTF-8"
   }

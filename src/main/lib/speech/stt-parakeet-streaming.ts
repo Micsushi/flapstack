@@ -120,8 +120,6 @@ export function ensureParakeetModel() {
 }
 
 export function replaceDownloadedModel(temporary: string, destination: string) {
-  // Windows rename cannot replace an existing file. The existing model has
-  // already failed size/hash validation, so removing it remains retryable.
   rmSync(destination, { force: true })
   renameSync(temporary, destination)
 }

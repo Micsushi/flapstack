@@ -287,7 +287,6 @@ export function CopyPatchIcon(props: IconProps) {
   )
 }
 
-// Plan badges icons
 export function PlanFreeIcon(props: IconProps) {
   return (
     <svg
@@ -565,7 +564,6 @@ export function UnarchiveIcon(props: IconProps) {
   )
 }
 
-// Text alignment icons (5 options)
 export function IconTextUndo(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -626,7 +624,6 @@ export function IconTextJustifyNew(props: IconProps) {
   )
 }
 
-// Decoration icons (5 options)
 export function IconItalicNew(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -724,7 +721,6 @@ export function IconExpandBorder(props: IconProps) {
   )
 }
 
-// Margin icons for individual sides
 export function IconMarginTop(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -757,7 +753,6 @@ export function IconMarginRight(props: IconProps) {
   )
 }
 
-// Spacing X/Y icons for grouped controls
 export function IconSpacingX(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -774,7 +769,6 @@ export function IconSpacingY(props: IconProps) {
   )
 }
 
-// Padding icons for individual sides
 export function IconPaddingTop(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -819,7 +813,6 @@ export function IconExpandAll(props: IconProps) {
   )
 }
 
-// Border width icons for individual sides
 export function IconBorderWidthTop(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -1042,7 +1035,6 @@ export function IconSpinner(props: IconProps & { color?: string; size?: "default
         className={className}
         style={{
           animation: "icon-spinner-rotate 1s linear infinite",
-          // GPU acceleration to keep spinning even when main thread is busy
           willChange: "transform",
           transform: "translateZ(0)",
           ...style,
@@ -1071,8 +1063,6 @@ export function IconSpinner(props: IconProps & { color?: string; size?: "default
   )
 }
 
-// Loading indicator that transitions from spinner to dot
-// Shows spinner when loading, animates to blue dot when done
 export function LoadingDot({
   isLoading,
   className,
@@ -1090,7 +1080,6 @@ export function LoadingDot({
           to { transform: rotate(360deg); }
         }
       `}</style>
-      {/* Spinner - visible when loading */}
       <svg
         viewBox="0 0 24 24"
         fill="none"
@@ -1119,7 +1108,6 @@ export function LoadingDot({
           fill="none"
         />
       </svg>
-      {/* Dot - appears when not loading */}
       <div
         className={`absolute inset-0 m-auto w-[80%] h-[80%] rounded-full transition-[opacity,transform] duration-200 ease-out ${dotClassName} ${
           isLoading ? "opacity-0 scale-50" : "opacity-100 scale-100"
@@ -2999,7 +2987,6 @@ export const StrongMagicIcon = (props: IconProps) => (
         strokeWidth="1.5"
       />
 
-      {/* clean rhombus (top-left) */}
       <path
         d="M4.5 2.5L6.5 4.5L4.5 6.5L2.5 4.5Z"
         fill="none"
@@ -3279,7 +3266,6 @@ export const ThreeSparklesIcon = (props: IconProps) => (
   </svg>
 )
 
-// Filled versions for settings dialog
 export const PromptCopyIconFilled = (props: IconProps) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -3405,7 +3391,6 @@ export const RemixIcon = (props: IconProps) => (
   </svg>
 )
 
-// Small circular info icon used in Code/Info tabs
 export const InfoCircleSmallIcon = (props: IconProps) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -3867,7 +3852,6 @@ export function QuestionIcon({ className }: { className?: string }) {
   )
 }
 
-// Small 12x12 icons for badge in shapes list
 export function AgentIconSmall({ className }: { className?: string }) {
   return (
     <svg
@@ -3935,7 +3919,6 @@ export function PlanIconSmall({ className }: { className?: string }) {
   )
 }
 
-// Small 12x12 version of the new Prototype icon (matches ExploreIcon in mode-toggle-button)
 export function PrototypeIconSmall({ className }: { className?: string }) {
   return (
     <svg
@@ -4775,7 +4758,6 @@ export function AgentIcon(props: IconProps) {
   )
 }
 
-// Circle filter icon - circle with horizontal filter lines
 export function CircleFilterIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4811,7 +4793,6 @@ export function CircleFilterIcon(props: IconProps) {
   )
 }
 
-// Custom agent icon - robot outline
 export function CustomAgentIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4826,7 +4807,6 @@ export function CustomAgentIcon(props: IconProps) {
   )
 }
 
-// Custom agent icon filled - robot filled
 export function CustomAgentIconFilled(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4840,7 +4820,6 @@ export function CustomAgentIconFilled(props: IconProps) {
   )
 }
 
-// Expand icon (arrows pointing outward) - used for expandable tool outputs
 export function ExpandIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4855,7 +4834,6 @@ export function ExpandIcon(props: IconProps) {
   )
 }
 
-// Collapse icon (arrows pointing inward) - used for collapsible tool outputs
 export function CollapseIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4870,7 +4848,6 @@ export function CollapseIcon(props: IconProps) {
   )
 }
 
-// Roadmap icon - used for roadmap links
 export function RoadmapIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4885,7 +4862,6 @@ export function RoadmapIcon(props: IconProps) {
   )
 }
 
-// Claude Code Logo icon
 export const ClaudeCodeLogoIcon = (props: LucideProps) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -4902,14 +4878,12 @@ export const ClaudeCodeLogoIcon = (props: LucideProps) => (
   </svg>
 )
 
-// OpenAI Codex icon
 export const CodexIcon = (props: IconProps) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
     <path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08-4.778 2.758a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z" />
   </svg>
 )
 
-// GitHub icon
 export const GitHubIcon = (props: LucideProps) => (
   <svg viewBox="0 0 438.549 438.549" {...props}>
     <path
@@ -4919,7 +4893,6 @@ export const GitHubIcon = (props: LucideProps) => (
   </svg>
 )
 
-// Laptop icon for local mode
 export function LaptopIcon(props: IconProps) {
   return (
     <svg
@@ -4948,7 +4921,6 @@ export function LaptopIcon(props: IconProps) {
   )
 }
 
-// Skill icon - toolbox with tools
 export function SkillIcon(props: IconProps) {
   return (
     <svg
@@ -4991,7 +4963,6 @@ export function SkillIcon(props: IconProps) {
   )
 }
 
-// Brain icon filled - for Models tab
 export function BrainFilledIcon(props: IconProps) {
   return (
     <svg
@@ -5014,7 +4985,6 @@ export function BrainFilledIcon(props: IconProps) {
   )
 }
 
-// Flask icon filled - for Beta tab
 export function FlaskFilledIcon(props: IconProps) {
   return (
     <svg
@@ -5043,7 +5013,6 @@ export function FlaskFilledIcon(props: IconProps) {
   )
 }
 
-// Bug icon filled - for Debug tab
 export function BugFilledIcon(props: IconProps) {
   return (
     <svg
@@ -5064,7 +5033,6 @@ export function BugFilledIcon(props: IconProps) {
   )
 }
 
-// Skill icon filled - toolbox with tools (filled version)
 export function SkillIconFilled(props: IconProps) {
   return (
     <svg
@@ -5085,7 +5053,6 @@ export function SkillIconFilled(props: IconProps) {
   )
 }
 
-// Review icon - checklist with checkmarks and magnifying glass
 export function IconReview(props: IconProps) {
   return (
     <svg
@@ -5145,7 +5112,6 @@ export function SettingsFilledIcon(props: IconProps) {
   )
 }
 
-// Diff view display mode icons
 export function IconSidePeek(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24" {...props}>
@@ -5354,7 +5320,6 @@ export function CloudIcon(props: IconProps) {
   )
 }
 
-// Plugin icon filled - puzzle piece for Plugins tab
 export function PluginFilledIcon(props: IconProps) {
   return (
     <svg

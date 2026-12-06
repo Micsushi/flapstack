@@ -34,7 +34,6 @@ export function readTerminalOutput(
   }
 }
 
-/** Atomic, bounded output snapshots. No separate input log or process identity. */
 export function retainTerminalOutput(
   workspaceId: string,
   paneId: string,
@@ -63,9 +62,7 @@ export function retainTerminalOutput(
     if (temporary) {
       try {
         fs.unlinkSync(temporary)
-      } catch {
-        /* Preserve the previous snapshot. */
-      }
+      } catch {}
     }
   }
 }

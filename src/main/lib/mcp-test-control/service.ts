@@ -505,9 +505,7 @@ export function cleanupAllTestRendererCaptures() {
       const belongsToThisInstance = entry.name.startsWith(RENDERER_CAPTURE_PREFIX)
       const isExpired = Date.now() - statSync(path).mtimeMs >= RENDERER_CAPTURE_TTL_MS
       if (belongsToThisInstance || isExpired) rmSync(path, { recursive: true, force: true })
-    } catch {
-      // A concurrent cleanup can remove the directory between listing and inspection.
-    }
+    } catch {}
   }
 }
 
@@ -628,22 +626,9 @@ export function injectAgentInputRequest(input: {
     expiresAt: createdAt + timeoutMs,
   }
 
-  void agentInputLifecycle.create(request, { timeoutMs }).then((resolution) => {
-    notifyAgentInput({
-      type: "agent-input-status",
-      event: {
-        requestId,
-        chatId: request.chatId,
-        runId,
-        status: resolution.status,
-        at: Date.now(),
-        ...(resolution.status === "answered"
-          ? { response: resolution.response }
-          : { message: resolution.message }),
-      },
-    })
+  agentInputLifecycle.create(request, { timeoutMs, onChunk: notifyAgentInput }).catch(() => {
+    console.warn("[dev-mcp] Could not complete a test input request.")
   })
-  notifyAgentInput({ type: "agent-input-request", request })
   return request
 }
 
@@ -1000,8 +985,6 @@ export function createTestOrchestration(
     }
   }
   const service = createAgentOrchestrationService(getDatabasePath())
-  // deferScheduling persists paused in the same transaction as task creation.
-  // The independent scheduler can never observe this fixture as launchable.
   const created = service.create(input, undefined, options)
   notifyTestOrchestrationChanged(created.orchestration.taskId)
   if (!options.stage4FixtureHandle) return created
@@ -1508,28 +1491,29 @@ export function startProductMcpTestCall(
     sessionKey: session.key,
   }
   productMcpTestCalls.set(id, call)
-  void (async () => {
-    try {
-      await session.connected
-      const response = await session.client.callTool({
-        name: input.toolName,
-        arguments: input.arguments ?? {},
-      })
-      if (call.status !== "cancelled") {
-        call.status = response.isError ? "failed" : "completed"
-        call.response = response.structuredContent ?? { isError: response.isError === true }
-        call.finishedAt = new Date().toISOString()
-      }
-    } catch (error) {
-      if (call.status !== "cancelled") {
-        call.status = "failed"
-        call.error = redactSecretLikeText(
-          error instanceof Error ? error.message : "Product MCP test call failed.",
-        )
-        call.finishedAt = new Date().toISOString()
-      }
+  const invoke = async () => {
+    await session.connected
+    const response = await session.client.callTool({
+      name: input.toolName,
+      arguments: input.arguments ?? {},
+    })
+    if (call.status !== "cancelled") {
+      call.status = response.isError ? "failed" : "completed"
+      call.response = response.structuredContent ?? { isError: response.isError === true }
+      call.finishedAt = new Date().toISOString()
     }
-  })()
+  }
+  invoke().catch((error) => {
+    if (call.status === "cancelled") return
+    call.status = "failed"
+    call.error = "Product MCP test call failed."
+    try {
+      if (error instanceof Error) call.error = redactSecretLikeText(error.message)
+    } catch {
+      console.warn("[dev-mcp] Could not summarize a test call failure.")
+    }
+    call.finishedAt = new Date().toISOString()
+  })
   return productMcpTestCallDto(call)
 }
 
@@ -1553,7 +1537,11 @@ function getOrCreateProductMcpTestSession(
   const release = registerActiveProductMcpSession({
     chatId,
     runId,
-    revoke: () => closeProductMcpTestSession(session, "Product MCP exposure was disabled."),
+    revoke: () => {
+      closeProductMcpTestSession(session, "Product MCP exposure was disabled.").catch(() => {
+        console.warn("[dev-mcp] Could not close a revoked test session.")
+      })
+    },
   })
   session = {
     key,
@@ -1585,14 +1573,16 @@ function closeProductMcpTestSession(session: ProductMcpTestSession, reason?: str
     }
   }
   session.release()
-  session.closePromise = session.client
+  const closePromise = session.client
     .close()
     .catch(() => session.transport.close().catch(() => undefined))
-  productMcpTestClosingSessions.add(session.closePromise)
-  void session.closePromise.finally(() =>
-    productMcpTestClosingSessions.delete(session.closePromise!),
-  )
-  return session.closePromise
+  session.closePromise = closePromise
+  productMcpTestClosingSessions.add(closePromise)
+  const forget = () => {
+    productMcpTestClosingSessions.delete(closePromise)
+  }
+  closePromise.then(forget, forget)
+  return closePromise
 }
 
 export function getProductMcpTestCall(input: { callId: string }) {
@@ -1904,7 +1894,7 @@ export async function resetProductMcpTestCallsForTests() {
   const sessions = [...productMcpTestSessions.values()]
   productMcpTestCalls.clear()
   productMcpTestSessions.clear()
-  for (const session of sessions) closeProductMcpTestSession(session)
+  for (const session of sessions) closeProductMcpTestSession(session).catch(() => undefined)
   await Promise.all([...productMcpTestClosingSessions])
 }
 
@@ -2130,9 +2120,6 @@ function compactRun(run: typeof agentRuns.$inferSelect) {
 
 function compactTimestamp(value: Date | null) {
   if (!value) return null
-  // Some established raw-SQL launch paths store epoch milliseconds while
-  // Drizzle's timestamp mapper expects seconds. Normalize the mapped 1000x
-  // value for truthful dev-control evidence without rewriting durable data.
   const normalized = value.getUTCFullYear() > 9999 ? new Date(value.getTime() / 1000) : value
   return normalized.toISOString()
 }
@@ -2250,9 +2237,7 @@ export function getOpencodeLogs(input?: { sessionId?: string; maxLines?: number 
           .slice(-maxLines)
           .map((line) => redactSecretLikeText(line).slice(0, 8_000)),
       })
-    } catch {
-      // A sidecar may remove its isolated directory while logs are being read.
-    }
+    } catch {}
   }
   return {
     entries: entries
@@ -2859,7 +2844,6 @@ export async function runProjectCheck(input: { repoPath?: string; timeoutMs?: nu
 
 export async function openspecValidate(input: { repoPath?: string; timeoutMs?: number }) {
   const repoPath = input.repoPath ?? process.cwd()
-  // This development check validates Flapstack's frozen contract, not a user's live plan.
   const fixturePath = join(repoPath, "tests", "fixtures", "verification-contracts")
   const result = await runShellCommand(
     "npx",

@@ -41,7 +41,6 @@ export function CollapsedCommitBar({
 
   return (
     <div className="flex flex-col border-t border-border/50 bg-background flex-shrink-0">
-      {/* Header trigger row - click to expand/collapse */}
       <button
         type="button"
         onClick={onToggle}
@@ -58,7 +57,6 @@ export function CollapsedCommitBar({
         </span>
       </button>
 
-      {/* Full-width Commit button */}
       <div className="px-2 pb-2">
         <Tooltip>
           <TooltipTrigger asChild>

@@ -235,7 +235,6 @@ export function AgentsProviderExtensionsTab({
   const listRefs = useRef(new Map<string, HTMLButtonElement>())
   const searchRef = useRef<HTMLInputElement>(null)
   const restoreInventoryFocus = useCallback(() => {
-    // Preserve focus if the user moved elsewhere while a refresh was pending.
     if (
       document.activeElement !== document.body &&
       !detailRef.current?.contains(document.activeElement)
@@ -321,6 +320,10 @@ export function AgentsProviderExtensionsTab({
       requestAnimationFrame(() => searchRef.current?.focus())
     }
   }, [capabilities, hooks, scopedResolvedState, selectedProject, tasks, userResolvedState])
+
+  const refreshInventory = () => {
+    void refresh().catch(() => toast.error("Extension inventory refresh failed"))
+  }
 
   useEffect(() => {
     dispatch({ type: "filter", key: "kind", value: initialKind })
@@ -740,6 +743,16 @@ export function AgentsProviderExtensionsTab({
     verifiedProject?.path,
   ])
 
+  const requestPreview = useCallback(() => {
+    const pendingPreview = preparePreview()
+    const request = previewRequest.current
+    void pendingPreview.catch(() => {
+      if (request !== previewRequest.current) return
+      setPreviewError("Could not prepare the extension preview")
+      setPreviewPending(false)
+    })
+  }, [preparePreview])
+
   useEffect(() => {
     if (
       (state.flow === "policy" || state.flow === "delete" || state.flow?.startsWith("hook-")) &&
@@ -747,9 +760,9 @@ export function AgentsProviderExtensionsTab({
       !previewPending &&
       !previewError
     ) {
-      void preparePreview()
+      requestPreview()
     }
-  }, [preparePreview, preview, previewPending, previewError, state.flow])
+  }, [requestPreview, preview, previewPending, previewError, state.flow])
 
   const confirmPreview = useCallback(async () => {
     if (!preview || !state.previewConfirmed || pending) return
@@ -869,6 +882,28 @@ export function AgentsProviderExtensionsTab({
     verifiedProject?.path,
   ])
 
+  const applyPreview = () => {
+    const request = previewRequest.current
+    void confirmPreview().catch(() => {
+      if (request === previewRequest.current) setApplyError("Could not finish the extension change")
+    })
+  }
+
+  const retryTasks = () => {
+    const refetchTasks = async () => {
+      const focused = document.activeElement
+      await tasks.refetch()
+      if (focused && !focused.isConnected && document.activeElement === document.body) {
+        requestAnimationFrame(() =>
+          detailRef.current
+            ?.querySelector<HTMLButtonElement>('[aria-label="Task filter"]')
+            ?.focus(),
+        )
+      }
+    }
+    void refetchTasks().catch(() => toast.error("Could not refresh tasks"))
+  }
+
   const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
     event.preventDefault()
@@ -910,7 +945,7 @@ export function AgentsProviderExtensionsTab({
             <Button
               variant="ghost"
               size="icon"
-              onClick={refresh}
+              onClick={refreshInventory}
               disabled={inventoryStatus === "loading" || inventoryStatus === "refreshing"}
               aria-label="Refresh provider extensions"
             >
@@ -987,7 +1022,7 @@ export function AgentsProviderExtensionsTab({
           ) : inventoryStatus === "error" ? (
             <div role="alert" className="space-y-2 p-3 text-xs text-red-700 dark:text-red-400">
               <p>Extension inventory could not be loaded: {errorMessage(inventoryError)}</p>
-              <Button variant="outline" size="sm" onClick={() => void refresh()}>
+              <Button variant="outline" size="sm" onClick={refreshInventory}>
                 Retry inventory
               </Button>
             </div>
@@ -1129,7 +1164,7 @@ export function AgentsProviderExtensionsTab({
               dispatch({ type: "cancel" })
               restoreInventoryFocus()
             }}
-            onApply={confirmPreview}
+            onApply={applyPreview}
           />
         ) : state.flow === "create" || state.flow === "edit" || state.flow === "copy" ? (
           <EditorPanel
@@ -1142,7 +1177,7 @@ export function AgentsProviderExtensionsTab({
               dispatch({ type: "cancel" })
               restoreInventoryFocus()
             }}
-            onPreview={preparePreview}
+            onPreview={requestPreview}
             previewPending={previewPending}
             previewError={previewError}
           />
@@ -1163,7 +1198,7 @@ export function AgentsProviderExtensionsTab({
               </p>
             )}
             {previewError && (
-              <Button variant="outline" onClick={() => void preparePreview()}>
+              <Button variant="outline" onClick={requestPreview}>
                 Retry preview
               </Button>
             )}
@@ -1184,17 +1219,7 @@ export function AgentsProviderExtensionsTab({
             taskId={taskId}
             tasks={tasks.data ?? []}
             tasksError={tasks.error}
-            onRetryTasks={async () => {
-              const focused = document.activeElement
-              await tasks.refetch()
-              if (focused && !focused.isConnected && document.activeElement === document.body) {
-                requestAnimationFrame(() =>
-                  detailRef.current
-                    ?.querySelector<HTMLButtonElement>('[aria-label="Task filter"]')
-                    ?.focus(),
-                )
-              }
-            }}
+            onRetryTasks={retryTasks}
             hasProject={Boolean(verifiedProject)}
             policySupported={policySupported}
             onPolicyScope={setPolicyScope}

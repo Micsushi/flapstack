@@ -51,7 +51,6 @@ export async function proposePlanCandidate(
     (item) => item.path === input.destinationPath && item.projectId === input.projectId,
   )
   if (!destination) throw new Error("Select an existing Records project and task destination.")
-  // One immutable source/destination pair has one proposal, even across windows.
   const key = createHash("sha256")
     .update(
       JSON.stringify([
@@ -88,7 +87,6 @@ export async function proposePlanCandidate(
       body: candidate.body,
     },
   })
-  // Reopen a durable proposal; never update owner corrections or approval.
   try {
     return await client.saveYapProposal({
       proposalId,

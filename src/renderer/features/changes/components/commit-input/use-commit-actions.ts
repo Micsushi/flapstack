@@ -27,7 +27,6 @@ export function useCommitActions({
   onCommitSuccess,
   onMessageGenerated,
 }: UseCommitActionsOptions) {
-  // A commit may be waiting for its message when the workspace becomes read-only.
   const writable = useRef(false)
   const generation = useRef(0)
   useLayoutEffect(() => {
@@ -42,7 +41,9 @@ export function useCommitActions({
   const selectedOllamaModel = useAtomValue(selectedOllamaModelAtom)
 
   const handleSuccess = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: [["changes", "getStatus"]] })
+    void queryClient.invalidateQueries({ queryKey: [["changes", "getStatus"]] }).catch(() => {
+      console.warn("Could not refresh Git status after commit.")
+    })
     onRefresh?.()
     onCommitSuccess?.()
   }, [queryClient, onRefresh, onCommitSuccess])
@@ -51,13 +52,10 @@ export function useCommitActions({
     toast.error(`Commit failed: ${error.message ?? "Unknown error"}`)
   }, [])
 
-  // AI commit message generation
   const generateCommitMutation = trpc.chats.generateCommitMessage.useMutation()
 
-  // Use atomic commit when we have selected files (safer, single operation)
   const atomicCommitMutation = trpc.changes.atomicCommit.useMutation()
 
-  // Fallback to regular commit for staged changes
   const commitMutation = trpc.changes.commit.useMutation()
 
   const commit = useCallback(

@@ -1,4 +1,3 @@
-/** Keep the activated disclosure in the same place while its virtual row is remeasured. */
 export function preserveDisclosurePosition(
   viewport: HTMLElement,
   disclosure: HTMLElement,

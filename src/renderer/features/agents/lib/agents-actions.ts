@@ -1,27 +1,16 @@
-/**
- * Centralized action system for Agents
- * Actions can be triggered via hotkeys or UI buttons
- */
-
 import type { SettingsTab } from "../../../lib/atoms"
 import type { DesktopView } from "../atoms"
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 export type AgentActionSource = "hotkey" | "ui_button" | "context-menu"
 
 export type AgentActionCategory = "general" | "navigation" | "chat" | "view"
 
 export interface AgentActionContext {
-  // Navigation
   setSelectedChatId?: (id: string | null) => void
   setSelectedDraftId?: (id: string | null) => void
   setShowNewChatForm?: (show: boolean) => void
   setDesktopView?: (view: DesktopView) => void
 
-  // UI states
   setSidebarOpen?: (open: boolean | ((prev: boolean) => boolean)) => void
   setSettingsActiveTab?: (tab: SettingsTab) => void
   setFileSearchDialogOpen?: (open: boolean) => void
@@ -29,7 +18,6 @@ export interface AgentActionContext {
   desktopView?: DesktopView
   hasSelectedProject?: boolean
 
-  // Data
   selectedChatId?: string | null
 }
 
@@ -53,10 +41,6 @@ export interface AgentActionDefinition {
   isAvailable?: (context: AgentActionContext) => boolean
 }
 
-// ============================================================================
-// ACTION HANDLERS
-// ============================================================================
-
 const openShortcutsAction: AgentActionDefinition = {
   id: "open-shortcuts",
   label: "Keyboard shortcuts",
@@ -64,7 +48,6 @@ const openShortcutsAction: AgentActionDefinition = {
   category: "general",
   hotkey: "?",
   handler: async (context) => {
-    // Open settings page on Keyboard tab
     context.setSettingsActiveTab?.("keyboard")
     context.setDesktopView?.("settings")
     context.setSidebarOpen?.(true)
@@ -80,13 +63,9 @@ const createNewAgentAction: AgentActionDefinition = {
   hotkey: "cmd+n",
   handler: async (context) => {
     console.log("[Action] create-new-agent handler called")
-    // Clear selected chat
     context.setSelectedChatId?.(null)
-    // Clear selected draft so form starts empty
     context.setSelectedDraftId?.(null)
-    // Explicitly show new chat form
     context.setShowNewChatForm?.(true)
-    // Clear automations/inbox view
     context.setDesktopView?.(null)
     return { success: true }
   },
@@ -171,10 +150,6 @@ const fileSearchAction: AgentActionDefinition = {
     return { success: true }
   },
 }
-
-// ============================================================================
-// ACTION REGISTRY
-// ============================================================================
 
 export const AGENT_ACTIONS: Record<string, AgentActionDefinition> = {
   "open-shortcuts": openShortcutsAction,

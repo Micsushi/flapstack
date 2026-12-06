@@ -7,9 +7,7 @@ interface FileListGroupedProps {
   files: ChangedFile[]
   selectedFile: ChangedFile | null
   selectedCommitHash: string | null
-  /** Single click - opens in preview mode */
   onFileSelect: (file: ChangedFile) => void
-  /** Double click - opens pinned (permanent) */
   onFileDoubleClick?: (file: ChangedFile) => void
   showStats?: boolean
   showCheckbox?: boolean

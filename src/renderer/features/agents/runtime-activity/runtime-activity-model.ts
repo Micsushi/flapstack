@@ -13,7 +13,7 @@ import type {
 import {
   projectLegacyActivity,
   type LegacyActivityProjection,
-} from "../../../../main/lib/agent-runtime/legacy-activity-projection"
+} from "../../../../shared/legacy-activity-projection"
 
 type LocalRunProjection = Omit<LegacyActivityProjection, "provenance"> & {
   provenance: "persisted-run-projection"
@@ -191,7 +191,6 @@ export function compareRuntimeActivity(a: RuntimeActivitySource, b: RuntimeActiv
   return isPersisted(a) ? 1 : -1
 }
 
-/** Merge forward/backward pages and replay batches without reordering or duplicate rows. */
 export function mergeRuntimeActivityPages(
   existing: RuntimeActivitySource[],
   incoming: RuntimeActivitySource[],
@@ -201,10 +200,6 @@ export function mergeRuntimeActivityPages(
   return [...byKey.values()].sort(compareRuntimeActivity)
 }
 
-/**
- * Preserve pre-activity transcript rows while avoiding exact content duplicated
- * by the durable Runtime stream. Legacy rows always precede durable events.
- */
 export function selectRuntimeActivitySource(
   events: AgentActivityEvent[],
   legacyMessages: unknown,
@@ -483,7 +478,6 @@ function mergeIdentity(source: RuntimeActivitySource): string | null {
   ].join(":")
 }
 
-/** Collapse native delta/update events while preserving the first stable timeline position. */
 export function projectRuntimeActivityRows(sources: RuntimeActivitySource[]): RuntimeActivityRow[] {
   const rows: RuntimeActivityRow[] = []
   const mergeTargets = new Map<string, number>()

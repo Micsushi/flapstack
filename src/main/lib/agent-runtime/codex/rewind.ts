@@ -357,8 +357,6 @@ export async function rewindCodexToUserMessage(
         delete metadata.shouldForkResume
         return { ...message, metadata }
       })
-      // Renderer completion messages can arrive after the history change, including
-      // assistant copies with a different message ID but the same native run.
       const oldRuns = db
         .prepare("SELECT id,prompt_message_id FROM agent_runs WHERE sub_chat_id=?")
         .all(subChatId) as { id: string; prompt_message_id: string | null }[]

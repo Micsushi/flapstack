@@ -179,7 +179,6 @@ if (!process.versions.electron) {
         await read(a, `return root.querySelector('[data-record-id="T-0"] .reference-input').value`),
         "newer unsaved text",
       )
-      // A stale window may not silently overwrite an already-saved reference.
       await editReference(b, "T-0", "OTHER")
       await waitFor(
         b,

@@ -25,9 +25,7 @@ export function createAgentChatSubscriptionObserver(
       if (output === null) return
       try {
         controller.enqueue(output)
-      } catch {
-        // Stream already closed.
-      }
+      } catch {}
       if (chunk.type === "finish") finish()
     },
     onError(error: unknown) {
@@ -66,7 +64,5 @@ export function extractChatMessageText(message: UIMessage | undefined): string {
 function closeStream(controller: ReadableStreamDefaultController<UIMessageChunk>): void {
   try {
     controller.close()
-  } catch {
-    // Stream already closed.
-  }
+  } catch {}
 }

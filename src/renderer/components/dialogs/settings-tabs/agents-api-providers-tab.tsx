@@ -1,12 +1,3 @@
-/**
- * API Providers settings tab (Track E - E7).
- *
- * OpenRouter + NanoGPT run through Flapstack's provider runtime. This tab
- * manages provider API keys, shows connection + runtime status, and previews how
- * the sidecar resolves. Runs are available when the runtime and provider key are
- * configured.
- */
-
 import { useEffect, useRef, useState } from "react"
 import { useAtom, useSetAtom } from "jotai"
 import { toast } from "sonner"

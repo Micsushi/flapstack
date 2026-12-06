@@ -16,7 +16,6 @@ export function useToggleFocusOnCmdEsc(
     if (!enabled) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Only handle Cmd+Esc (or Ctrl+Esc on Windows/Linux)
       if (e.key !== "Escape" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) {
         return
       }
@@ -27,7 +26,6 @@ export function useToggleFocusOnCmdEsc(
       const editor = editorRef.current
       if (!editor) return
 
-      // Check if any input/contenteditable is currently focused
       const activeElement = document.activeElement
       const isInputFocused =
         activeElement instanceof HTMLInputElement ||
@@ -37,10 +35,8 @@ export function useToggleFocusOnCmdEsc(
           activeElement.getAttribute("contenteditable") !== "false")
 
       if (isInputFocused) {
-        // Blur if any input is focused
         editor.blur()
       } else {
-        // Focus if no input is focused
         editor.focus()
       }
     }

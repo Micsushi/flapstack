@@ -186,7 +186,6 @@ export function CopyPatchIcon(props: IconProps) {
   )
 }
 
-// Plan badges icons
 export function PlanFreeIcon(props: IconProps) {
   return (
     <svg
@@ -442,7 +441,6 @@ export function IconAlignEnd(props: IconProps) {
   )
 }
 
-// Text alignment icons (5 options)
 export function IconTextUndo(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -503,7 +501,6 @@ export function IconTextJustifyNew(props: IconProps) {
   )
 }
 
-// Decoration icons (5 options)
 export function IconItalicNew(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -601,7 +598,6 @@ export function IconExpandBorder(props: IconProps) {
   )
 }
 
-// Margin icons for individual sides
 export function IconMarginTop(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -634,7 +630,6 @@ export function IconMarginRight(props: IconProps) {
   )
 }
 
-// Spacing X/Y icons for grouped controls
 export function IconSpacingX(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -651,7 +646,6 @@ export function IconSpacingY(props: IconProps) {
   )
 }
 
-// Padding icons for individual sides
 export function IconPaddingTop(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -696,7 +690,6 @@ export function IconExpandAll(props: IconProps) {
   )
 }
 
-// Border width icons for individual sides
 export function IconBorderWidthTop(props: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" {...props}>
@@ -2772,7 +2765,6 @@ export const StrongMagicIcon = (props: IconProps) => (
         strokeWidth="1.5"
       />
 
-      {/* clean rhombus (top-left) */}
       <path
         d="M4.5 2.5L6.5 4.5L4.5 6.5L2.5 4.5Z"
         fill="none"
@@ -3052,7 +3044,6 @@ export const ThreeSparklesIcon = (props: IconProps) => (
   </svg>
 )
 
-// Filled versions for settings dialog
 export const PromptCopyIconFilled = (props: IconProps) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -3178,7 +3169,6 @@ export const RemixIcon = (props: IconProps) => (
   </svg>
 )
 
-// Small circular info icon used in Code/Info tabs
 export const InfoCircleSmallIcon = (props: IconProps) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -3640,7 +3630,6 @@ export function QuestionIcon({ className }: { className?: string }) {
   )
 }
 
-// Small 12x12 icons for badge in shapes list
 export function AgentIconSmall({ className }: { className?: string }) {
   return (
     <svg
@@ -3708,7 +3697,6 @@ export function PlanIconSmall({ className }: { className?: string }) {
   )
 }
 
-// Small 12x12 version of the new Prototype icon (matches ExploreIcon in mode-toggle-button)
 export function PrototypeIconSmall({ className }: { className?: string }) {
   return (
     <svg
@@ -4513,7 +4501,6 @@ export function AgentIcon(props: IconProps) {
   )
 }
 
-// Expand icon (arrows pointing outward) - used for expandable tool outputs
 export function ExpandIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4528,7 +4515,6 @@ export function ExpandIcon(props: IconProps) {
   )
 }
 
-// Collapse icon (arrows pointing inward) - used for collapsible tool outputs
 export function CollapseIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
@@ -4543,7 +4529,6 @@ export function CollapseIcon(props: IconProps) {
   )
 }
 
-// Roadmap icon - used for roadmap links
 export function RoadmapIcon(props: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>

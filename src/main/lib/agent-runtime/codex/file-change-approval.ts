@@ -8,7 +8,6 @@ function identity(thread: unknown, turn: unknown, item: unknown): string | null 
 }
 
 function pathLabel(value: string) {
-  // Keep names on a single display line, including paths containing control or bidi characters.
   const text = value.replace(
     /[\p{Cc}\p{Cf}]/gu,
     (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`,
@@ -55,7 +54,6 @@ export function codexFileChangeQuestion(params: Record<string, unknown>, scope: 
     .join("\n\n")
 }
 
-// Approval RPCs and item notifications are dispatched independently by the app server.
 export class CodexFileChangeApprovals {
   private readonly details = new Map<string, string>()
   private readonly available = new EventEmitter()

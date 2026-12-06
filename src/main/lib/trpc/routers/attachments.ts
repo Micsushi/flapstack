@@ -271,7 +271,6 @@ export const attachmentsRouter = router({
           if (!(error instanceof PathValidationError) || error.code !== "UNREGISTERED_WORKTREE") {
             throw error
           }
-          // The promoted task row is the authority for this app-managed root.
           registeredRoot = bindFilesystemRootIdentity(input.worktreePath)
         }
       } else {
@@ -417,8 +416,6 @@ export const attachmentsRouter = router({
         await removeFileInsideRoot(quarantine.rootPath, quarantine.quarantineRelativePath, {
           removeEmptyParent: true,
         }).catch((error) => {
-          // The row is already committed deleted. Leave the uniquely named
-          // quarantine for bounded startup reconciliation.
           console.warn("[Attachments] Quarantine cleanup deferred:", error)
         })
       }
@@ -430,7 +427,6 @@ async function storedAttachmentTarget(storedPath: string) {
   const rootPath = resolve(attachmentRoot())
   let relativePath = relativeStoredAttachmentPath(rootPath, storedPath)
   if (!relativePath) {
-    // Rooted writes return the canonical path, including Windows redirected profiles.
     const canonicalRoot = await realpath(rootPath).catch((error) => {
       if (error?.code === "ENOENT") return rootPath
       throw error

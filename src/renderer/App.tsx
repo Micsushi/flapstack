@@ -42,11 +42,9 @@ import {
   migrateLegacyCredentials,
   recordCredentialMigrationStatus,
 } from "./lib/credential-migration"
+import type { DevTestControlViewPayload } from "../shared/dev-test-control"
 import { resolveFeatureVisibilityProfileKind } from "../shared/feature-visibility"
 
-/**
- * Custom Toaster that adapts to theme
- */
 function ThemedToaster() {
   const { resolvedTheme } = useTheme()
 
@@ -59,9 +57,6 @@ function ThemedToaster() {
   )
 }
 
-/**
- * Main content router - decides which page to show based on onboarding state
- */
 function AppContent() {
   const initialWindowParams = useMemo(() => getInitialWindowParams(), [])
   const billingMethod = useAtomValue(billingMethodAtom)
@@ -121,7 +116,9 @@ function AppContent() {
   useEffect(
     () =>
       window.desktopApi.onFeatureVisibilityChanged(() => {
-        void trpcUtils.featureVisibility.get.invalidate()
+        trpcUtils.featureVisibility.get.invalidate().catch(() => {
+          console.warn("[App] Could not refresh feature visibility.")
+        })
       }),
     [trpcUtils.featureVisibility.get],
   )
@@ -169,8 +166,6 @@ function AppContent() {
 
     return window.desktopApi.onNotificationClicked(({ chatId, subChatId }) => {
       if (!chatId) return
-      // Only `chat.project` is read here, so use the metadata query rather than
-      // chats.get, which pulls every sub-chat transcript into the renderer.
       void trpcUtils.chats.getMetadata
         .fetch({ id: chatId })
         .then((chat) => {
@@ -210,144 +205,13 @@ function AppContent() {
     trpcUtils.chats.getMetadata,
   ])
 
-  useEffect(
-    () =>
-      window.desktopApi.onDevMcpViewChanged(async (payload) => {
-        if (payload.action === "project-created") {
-          await trpcUtils.projects.list.invalidate()
-          const refreshedProjects = await trpcUtils.projects.list.fetch()
-          const project = refreshedProjects.find((item) => item.id === payload.projectId)
-          if (project) {
-            setSelectedProject({
-              id: project.id,
-              name: project.name,
-              path: project.path,
-              gitRemoteUrl: project.gitRemoteUrl,
-              gitProvider: project.gitProvider as "github" | "gitlab" | "bitbucket" | null,
-              gitOwner: project.gitOwner,
-              gitRepo: project.gitRepo,
-            })
-          }
-          return
-        }
-        if (payload.action === "project-archived") {
-          await Promise.all([
-            trpcUtils.projects.list.invalidate(),
-            trpcUtils.projects.listArchived.invalidate(),
-          ])
-          if (selectedProject?.id === payload.projectId) setSelectedProject(null)
-          return
-        }
-        if (payload.action === "chat-opened") {
-          await Promise.all([
-            trpcUtils.chats.list.invalidate(),
-            trpcUtils.chats.get.invalidate({ id: payload.chatId }),
-          ])
-          setSelectedChatIsRemote(false)
-          setSelectedDraftId(null)
-          setShowNewChatForm(false)
-          setSelectedChatId(payload.chatId)
-          setChatId(payload.chatId)
-          if (payload.subChatId) {
-            addToOpenSubChats(payload.subChatId)
-            setActiveSubChat(payload.subChatId)
-          }
-          return
-        }
-        if (payload.action === "orchestration-changed") {
-          await Promise.all([
-            trpcUtils.tasks.list.invalidate(),
-            trpcUtils.chats.list.invalidate(),
-            ...payload.chatIds.map((chatId) => trpcUtils.chats.get.invalidate({ id: chatId })),
-            trpcUtils.spawnedAgents.getTaskOverview.invalidate({ taskId: payload.taskId }),
-            trpcUtils.spawnedAgents.getLineage.invalidate({ taskId: payload.taskId }),
-            trpcUtils.savedWorkspaces.getOperation.invalidate(),
-            ...payload.chatIds.map((chatId) =>
-              trpcUtils.spawnedAgents.previewLineage.invalidate({ chatId }),
-            ),
-          ])
-          return
-        }
-        await Promise.all([
-          trpcUtils.chats.list.invalidate(),
-          trpcUtils.chats.listArchived.invalidate(),
-        ])
-      }),
-    [
-      addToOpenSubChats,
-      selectedProject?.id,
-      setActiveSubChat,
-      setChatId,
-      setSelectedChatId,
-      setSelectedChatIsRemote,
-      setSelectedDraftId,
-      setSelectedProject,
-      setShowNewChatForm,
-      trpcUtils.chats.list,
-      trpcUtils.chats.listArchived,
-      trpcUtils.projects.list,
-      trpcUtils.projects.listArchived,
-      trpcUtils.savedWorkspaces.getOperation,
-      trpcUtils.spawnedAgents.getLineage,
-      trpcUtils.spawnedAgents.getTaskOverview,
-      trpcUtils.spawnedAgents.previewLineage,
-      trpcUtils.tasks.list,
-    ],
-  )
-
   useEffect(() => {
-    if (!window.desktopApi?.onDevMcpSettingsChanged) return
-    return window.desktopApi.onDevMcpSettingsChanged(({ domains }) => {
-      if (domains.includes("credentials")) {
-        void Promise.all([
-          trpcUtils.credentials.listStatuses.invalidate(),
-          trpcUtils.codex.getIntegration.invalidate(),
-          trpcUtils.voice.hasOpenAIKey.invalidate(),
-        ])
-      }
-      if (domains.includes("provider-extensions")) {
-        void trpcUtils.providerExtensions.list.invalidate()
-      }
-      if (domains.includes("permissions")) {
-        void Promise.all([
-          trpcUtils.permissions.getPreferences.invalidate(),
-          trpcUtils.permissions.getGlobalDefault.invalidate(),
-          trpcUtils.permissions.listChatModes.invalidate(),
-          trpcUtils.permissions.resolveForChat.invalidate(),
-        ])
-      }
-    })
-  }, [trpcUtils])
-
-  useEffect(() => {
-    void migrateLegacyCredentials(localStorage, trpcClient).then(async (report) => {
-      recordCredentialMigrationStatus(sessionStorage, report)
-      window.dispatchEvent(new Event(CREDENTIAL_MIGRATION_STATUS_EVENT))
-      if (report.migrated.length > 0) {
-        await Promise.all([
-          trpcUtils.credentials.listStatuses.invalidate(),
-          trpcUtils.codex.getIntegration.invalidate(),
-          trpcUtils.voice.hasOpenAIKey.invalidate(),
-        ])
-      }
-      for (const retained of report.retained) {
-        console.warn(`[Credentials] Legacy migration retained ${retained.key}: ${retained.reason}`)
-      }
-    })
-  }, [trpcUtils])
-
-  // Apply initial window params (chatId/subChatId) when opening via "Open in new window"
-  useEffect(() => {
-    const params = initialWindowParams
-    if (!claimInitialWindowParamsApplication(params)) return
-    if (params.workspaceId) {
-      setShowNewChatForm(false)
-      setDesktopView("saved-workspaces")
-      setSelectedProject(null)
-      if (params.projectId) {
-        void trpcUtils.projects.list.fetch().then((projects) => {
-          const project = projects.find((item) => item.id === params.projectId)
-          if (!project) return
+    const refreshView = async (payload: DevTestControlViewPayload) => {
+      if (payload.action === "project-created") {
+        await trpcUtils.projects.list.invalidate()
+        const refreshedProjects = await trpcUtils.projects.list.fetch()
+        const project = refreshedProjects.find((item) => item.id === payload.projectId)
+        if (project) {
           setSelectedProject({
             id: project.id,
             name: project.name,
@@ -357,7 +221,157 @@ function AppContent() {
             gitOwner: project.gitOwner,
             gitRepo: project.gitRepo,
           })
+        }
+        return
+      }
+      if (payload.action === "project-archived") {
+        await Promise.all([
+          trpcUtils.projects.list.invalidate(),
+          trpcUtils.projects.listArchived.invalidate(),
+        ])
+        if (selectedProject?.id === payload.projectId) setSelectedProject(null)
+        return
+      }
+      if (payload.action === "chat-opened") {
+        await Promise.all([
+          trpcUtils.chats.list.invalidate(),
+          trpcUtils.chats.get.invalidate({ id: payload.chatId }),
+        ])
+        setSelectedChatIsRemote(false)
+        setSelectedDraftId(null)
+        setShowNewChatForm(false)
+        setSelectedChatId(payload.chatId)
+        setChatId(payload.chatId)
+        if (payload.subChatId) {
+          addToOpenSubChats(payload.subChatId)
+          setActiveSubChat(payload.subChatId)
+        }
+        return
+      }
+      if (payload.action === "orchestration-changed") {
+        await Promise.all([
+          trpcUtils.tasks.list.invalidate(),
+          trpcUtils.chats.list.invalidate(),
+          ...payload.chatIds.map((chatId) => trpcUtils.chats.get.invalidate({ id: chatId })),
+          trpcUtils.spawnedAgents.getTaskOverview.invalidate({ taskId: payload.taskId }),
+          trpcUtils.spawnedAgents.getLineage.invalidate({ taskId: payload.taskId }),
+          trpcUtils.savedWorkspaces.getOperation.invalidate(),
+          ...payload.chatIds.map((chatId) =>
+            trpcUtils.spawnedAgents.previewLineage.invalidate({ chatId }),
+          ),
+        ])
+        return
+      }
+      await Promise.all([
+        trpcUtils.chats.list.invalidate(),
+        trpcUtils.chats.listArchived.invalidate(),
+      ])
+    }
+    return window.desktopApi.onDevMcpViewChanged((payload) => {
+      refreshView(payload).catch(() => {
+        console.warn("[App] Could not refresh the development view.")
+      })
+    })
+  }, [
+    addToOpenSubChats,
+    selectedProject?.id,
+    setActiveSubChat,
+    setChatId,
+    setSelectedChatId,
+    setSelectedChatIsRemote,
+    setSelectedDraftId,
+    setSelectedProject,
+    setShowNewChatForm,
+    trpcUtils.chats.list,
+    trpcUtils.chats.listArchived,
+    trpcUtils.projects.list,
+    trpcUtils.projects.listArchived,
+    trpcUtils.savedWorkspaces.getOperation,
+    trpcUtils.spawnedAgents.getLineage,
+    trpcUtils.spawnedAgents.getTaskOverview,
+    trpcUtils.spawnedAgents.previewLineage,
+    trpcUtils.tasks.list,
+  ])
+
+  useEffect(() => {
+    if (!window.desktopApi?.onDevMcpSettingsChanged) return
+    return window.desktopApi.onDevMcpSettingsChanged(({ domains }) => {
+      if (domains.includes("credentials")) {
+        Promise.all([
+          trpcUtils.credentials.listStatuses.invalidate(),
+          trpcUtils.codex.getIntegration.invalidate(),
+          trpcUtils.voice.hasOpenAIKey.invalidate(),
+        ]).catch(() => {
+          console.warn("[Credentials] Could not refresh credential status.")
         })
+      }
+      if (domains.includes("provider-extensions")) {
+        trpcUtils.providerExtensions.list.invalidate().catch(() => {
+          console.warn("[App] Could not refresh provider extensions.")
+        })
+      }
+      if (domains.includes("permissions")) {
+        Promise.all([
+          trpcUtils.permissions.getPreferences.invalidate(),
+          trpcUtils.permissions.getGlobalDefault.invalidate(),
+          trpcUtils.permissions.listChatModes.invalidate(),
+          trpcUtils.permissions.resolveForChat.invalidate(),
+        ]).catch(() => {
+          console.warn("[App] Could not refresh permissions.")
+        })
+      }
+    })
+  }, [trpcUtils])
+
+  useEffect(() => {
+    migrateLegacyCredentials(localStorage, trpcClient)
+      .then(async (report) => {
+        recordCredentialMigrationStatus(sessionStorage, report)
+        window.dispatchEvent(new Event(CREDENTIAL_MIGRATION_STATUS_EVENT))
+        if (report.migrated.length > 0) {
+          await Promise.all([
+            trpcUtils.credentials.listStatuses.invalidate(),
+            trpcUtils.codex.getIntegration.invalidate(),
+            trpcUtils.voice.hasOpenAIKey.invalidate(),
+          ])
+        }
+        if (report.retained.length > 0) {
+          console.warn(
+            "[Credentials] Legacy credentials were retained. Review Settings for details.",
+          )
+        }
+      })
+      .catch(() => {
+        console.warn("[Credentials] Could not finish checking legacy credentials.")
+      })
+  }, [trpcUtils])
+
+  useEffect(() => {
+    const params = initialWindowParams
+    if (!claimInitialWindowParamsApplication(params)) return
+    if (params.workspaceId) {
+      setShowNewChatForm(false)
+      setDesktopView("saved-workspaces")
+      setSelectedProject(null)
+      if (params.projectId) {
+        trpcUtils.projects.list
+          .fetch()
+          .then((projects) => {
+            const project = projects.find((item) => item.id === params.projectId)
+            if (!project) return
+            setSelectedProject({
+              id: project.id,
+              name: project.name,
+              path: project.path,
+              gitRemoteUrl: project.gitRemoteUrl,
+              gitProvider: project.gitProvider as "github" | "gitlab" | "bitbucket" | null,
+              gitOwner: project.gitOwner,
+              gitRepo: project.gitRepo,
+            })
+          })
+          .catch(() => {
+            console.warn("[App] Could not load the startup project.")
+          })
       }
     }
     if (params.chatId) {
@@ -381,10 +395,6 @@ function AppContent() {
     trpcUtils.projects.list,
   ])
 
-  // Claim the initially selected chat to prevent duplicate windows.
-  // For new windows opened via "Open in new window", the chat is pre-claimed by main process.
-  // For restored windows (persisted localStorage), we need to claim here.
-  // Read atom directly from store to avoid stale closure with empty deps.
   useEffect(() => {
     if (!window.desktopApi?.claimChat) return
     const currentChatId = appStore.get(selectedAgentChatIdAtom)
@@ -393,18 +403,31 @@ function AppContent() {
       setSelectedChatId(null)
       return
     }
-    window.desktopApi.claimChat(currentChatId).then((result) => {
-      if (!result.ok) {
-        // Another window already has this chat - clear our selection
-        setSelectedChatId(null)
-      }
-    })
-    // Only run on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let selectionChanged = false
+    const markSelectionChanged = () => {
+      selectionChanged = true
+    }
+    const unsubscribeChat = appStore.sub(selectedAgentChatIdAtom, markSelectionChanged)
+    const unsubscribeSource = appStore.sub(selectedChatIsRemoteAtom, markSelectionChanged)
+    let pending = true
+    const stopWatching = () => {
+      if (!pending) return
+      pending = false
+      unsubscribeChat()
+      unsubscribeSource()
+    }
+    window.desktopApi
+      .claimChat(currentChatId)
+      .then((result) => {
+        if (pending && !selectionChanged && !result.ok) setSelectedChatId(null)
+      })
+      .finally(stopWatching)
+      .catch(() => {
+        console.warn("[App] Could not claim the startup chat.")
+      })
+    return stopWatching
   }, [])
 
-  // Check if user has existing CLI config (API key or proxy)
-  // Based on PR #29 by @sa4hnd
   const claudeIntegration = trpc.claudeCode.getIntegration.useQuery(undefined, { retry: 1 })
   const customClaudeCredential = trpc.credentials.status.useQuery(
     { id: "claude.custom-api-token" },
@@ -419,17 +442,12 @@ function AppContent() {
       customClaudeBaseUrl === "https://api.anthropic.com" ||
       customClaudeBaseUrl === "https://api.anthropic.com/")
 
-  // Migration: If user already completed Anthropic onboarding but has no billing method set,
-  // automatically set it to "claude-subscription" (legacy users before billing method was added)
   useEffect(() => {
     if (migrateLegacyClaudeSetup) {
       setBillingMethod("claude-subscription")
     }
   }, [migrateLegacyClaudeSetup, setBillingMethod])
 
-  // Completion flags are navigation hints only. Keep them aligned with actual
-  // local credentials so a removed or unreadable credential cannot masquerade
-  // as a live provider connection.
   useEffect(() => {
     if (!billingMethod || !claudeIntegration.data) return
     setAnthropicOnboardingCompleted(claudeIntegration.data.isConnected)
@@ -575,22 +593,20 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    const initializeConsentedAnalytics = async () => {
-      try {
-        await initAnalytics()
-      } catch (error) {
-        console.warn("[Analytics] Failed to initialize consented analytics:", error)
-      }
-    }
-    void initializeConsentedAnalytics()
+    initAnalytics().catch(() => {
+      console.warn("[Analytics] Could not initialize consented analytics.")
+    })
     const removeConsentListener = window.desktopApi?.onAnalyticsConsentChanged((consentGranted) => {
-      void syncAnalyticsConsent(consentGranted)
+      syncAnalyticsConsent(consentGranted).catch(() => {
+        console.warn("[Analytics] Could not sync consent.")
+      })
     })
 
-    // Cleanup on unmount
     return () => {
       removeConsentListener?.()
-      void shutdown()
+      shutdown().catch(() => {
+        console.warn("[Analytics] Could not shut down analytics.")
+      })
     }
   }, [])
 

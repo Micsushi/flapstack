@@ -133,7 +133,6 @@ describe("external owner credentials", () => {
     const audit = drizzle(otherConnection, { schema })
     try {
       await client.connect(transport)
-      // Another client has begun a request and is still producing its response.
       appendMcpAuditRecord(audit, {
         invocationId: "active-describe",
         status: "dispatch-started",

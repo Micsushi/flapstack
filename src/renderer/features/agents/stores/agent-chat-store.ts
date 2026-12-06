@@ -1,14 +1,9 @@
 import type { Chat } from "@ai-sdk/react"
 
-/**
- * Simple module-level storage for Chat objects.
- * Lives outside React lifecycle so chats persist across component mount/unmount.
- */
-
 const chats = new Map<string, Chat<any>>()
 const streamIds = new Map<string, string | null>()
-const parentChatIds = new Map<string, string>() // subChatId → parentChatId (stored at creation time)
-const manuallyAborted = new Map<string, boolean>() // Track if chat was manually stopped
+const parentChatIds = new Map<string, string>()
+const manuallyAborted = new Map<string, boolean>()
 
 export const agentChatStore = {
   get: (id: string) => chats.get(id),
@@ -31,7 +26,6 @@ export const agentChatStore = {
     manuallyAborted.delete(id)
   },
 
-  // Get the ORIGINAL parentChatId that was set when the Chat was created
   getParentChatId: (subChatId: string) => parentChatIds.get(subChatId),
 
   getStreamId: (id: string) => streamIds.get(id),
@@ -39,7 +33,6 @@ export const agentChatStore = {
     streamIds.set(id, streamId)
   },
 
-  // Track manual abort to prevent completion sound
   setManuallyAborted: (id: string, aborted: boolean) => {
     manuallyAborted.set(id, aborted)
   },

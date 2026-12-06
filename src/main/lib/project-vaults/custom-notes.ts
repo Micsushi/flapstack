@@ -152,10 +152,7 @@ export class ProjectVaultCustomNotes {
              WHERE project_id = ? AND stable_id = ? AND trash_id = ? AND deleted_at IS NULL`,
           )
           .run(now(), projectId, stableId, metadata.trashId)
-      } catch {
-        // The restored note is authoritative. Keep the durable trash identity so
-        // a later read can retry cleanup without hiding or deleting the note.
-      }
+      } catch {}
     }
     if (metadata.relativePath !== relativePath) {
       this.sqlite
@@ -883,10 +880,7 @@ export class ProjectVaultCustomNotes {
                AND deleted_at IS NULL`,
           )
           .run(now(), input.projectId, identity!.id, nextVersion, trashId)
-      } catch {
-        // Keep trash_id on the restored active row. read() retries the cleanup
-        // without making the restored note unavailable.
-      }
+      } catch {}
       return noteResult(relativePath, content, nextVersion, false)
     })
   }
@@ -928,9 +922,6 @@ export class ProjectVaultCustomNotes {
       })
       if (!trashBytes || sha256(trashBytes) !== input.contentHash) return undefined
 
-      // Re-read the original source after every awaited check and while holding
-      // the project mutation lock. The metadata CAS below is synchronous, so a
-      // completed concurrent delete cannot be resurrected without its source.
       const sourceBytes = await readFileInsideRoot(input.root, input.relativePath, {
         maxBytes: MAX_NOTE_BYTES,
       }).catch((error: unknown) => {

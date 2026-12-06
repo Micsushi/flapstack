@@ -192,6 +192,11 @@ function ReviewEditor({
       setBusy(false)
     }
   }
+  const requestSave = (remove?: boolean) => {
+    void save(remove).catch(() => {
+      setError("Could not finish updating the review. Refresh to check its status.")
+    })
+  }
   return (
     <div className="space-y-3">
       <div className="space-y-1 break-words">
@@ -229,7 +234,7 @@ function ReviewEditor({
               size="sm"
               variant="outline"
               disabled={busy}
-              onClick={() => void save(true)}
+              onClick={() => requestSave(true)}
             >
               Remove saved verdict
             </Button>
@@ -240,7 +245,7 @@ function ReviewEditor({
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault()
-          void save()
+          requestSave()
         }}
       >
         <label className="grid gap-1">

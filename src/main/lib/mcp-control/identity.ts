@@ -39,7 +39,6 @@ export function signLaunchedExternalMcpProof(payload: string) {
   return signDesktopRequest(payload)
 }
 
-/** Returns a resolver which rechecks the original grant, including after an approval wait. */
 export function readMcpLaunch(
   args: string[],
   environment: NodeJS.ProcessEnv = process.env,
@@ -160,10 +159,6 @@ export function resolveTrustedMcpCaller(
   }
 }
 
-/**
- * Opens a fresh read-only view for each caller check. The stdio child must not
- * trust the immutable launch environment after the chat or run has changed.
- */
 export function createSqliteMcpCallerStore(
   databasePath = process.env.FLAPSTACK_DB_PATH,
   activeDatabase?: () => Database.Database,

@@ -73,7 +73,7 @@ export function beginAntigravityLogin(id: string) {
   child.on("error", () => {
     if (isActive(current)) current.state = "error"
   })
-  child.once("close", async (code) => {
+  child.once("close", (code) => {
     clearTimeout(timeout)
     void rmdir(cwd).catch(() => undefined)
     if (login !== current || !isActive(current)) return
@@ -82,8 +82,14 @@ export function beginAntigravityLogin(id: string) {
       return
     }
     current.state = "verifying"
-    current.state =
-      (await antigravityIntegration()).state === "connected" ? "connected" : "unconfirmed"
+    const finishVerification = (state: "connected" | "unconfirmed") => {
+      if (login === current && current.state === "verifying") current.state = state
+    }
+    antigravityIntegration()
+      .then((integration) =>
+        finishVerification(integration.state === "connected" ? "connected" : "unconfirmed"),
+      )
+      .catch(() => finishVerification("unconfirmed"))
   })
   return publicStatus(current)
 }

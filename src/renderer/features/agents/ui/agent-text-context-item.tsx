@@ -3,7 +3,6 @@
 import { useState } from "react"
 import { X } from "lucide-react"
 
-// Text selection icon - "A" with text cursor
 function TextSelectIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
@@ -36,7 +35,6 @@ export function AgentTextContextItem({
 }: AgentTextContextItemProps) {
   const [isHovered, setIsHovered] = useState(false)
 
-  // Get a short title from the preview (first line or first ~15 chars)
   const title = preview.split("\n")[0]?.slice(0, 20) || preview.slice(0, 20)
   const displayTitle = title.length < preview.length ? `${title}...` : title
 
@@ -67,18 +65,15 @@ export function AgentTextContextItem({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Icon container */}
       <div className="flex items-center justify-center w-8 self-stretch rounded-md bg-muted shrink-0">
         <TextSelectIcon className="size-4 text-muted-foreground" />
       </div>
 
-      {/* Text content */}
       <div className="flex flex-col min-w-0">
         <span className="text-sm font-medium text-foreground truncate">{displayTitle}</span>
         <span className="text-xs text-muted-foreground">Selected Text</span>
       </div>
 
-      {/* Remove button */}
       {onRemove && (
         <button
           onClick={(e) => {

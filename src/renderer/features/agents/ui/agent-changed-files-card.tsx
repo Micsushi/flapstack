@@ -55,15 +55,18 @@ export function AgentChangedFilesCard({ runId }: AgentChangedFilesCardProps) {
           utils.runs.undoneForSubChat.setData({ subChatId }, (ids) => [
             ...new Set([...(ids ?? []), variables.runId]),
           ])
-          void utils.runs.undoneForSubChat.invalidate({ subChatId })
+          utils.runs.undoneForSubChat.invalidate({ subChatId }).catch(() => {
+            console.warn("Could not refresh the sub-chat undo status")
+          })
         }
-        void utils.chats.getFileStats.invalidate()
+        utils.chats.getFileStats.invalidate().catch(() => {
+          console.warn("Could not refresh changed file totals")
+        })
         toast.success(
           result.alreadyUndone
             ? "These changes were already undone"
             : `Undid changes to ${result.files.length} file${result.files.length === 1 ? "" : "s"}`,
         )
-        // The files are already restored; a failed refresh cannot undo that success.
         void utils.runs.getChangeSet.invalidate({ runId: variables.runId }).catch(() => undefined)
         return
       }

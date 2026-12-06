@@ -9,15 +9,11 @@ interface CacheEntry<T> {
 }
 
 interface CacheConfig {
-  maxAge: number // TTL in ms
+  maxAge: number
   maxEntries: number
   maxSizeBytes?: number
 }
 
-/**
- * LRU Cache with TTL and optional size limits.
- * Supports hash-based invalidation for efficient updates.
- */
 class LRUCache<T> {
   private cache: Map<string, CacheEntry<T>> = new Map()
   private config: CacheConfig
@@ -27,38 +23,28 @@ class LRUCache<T> {
     this.config = config
   }
 
-  /**
-   * Get an entry from the cache if it exists and is not expired.
-   */
   get(key: string): T | null {
     const entry = this.cache.get(key)
     if (!entry) return null
 
-    // Check TTL
     if (Date.now() - entry.timestamp > this.config.maxAge) {
       this.delete(key)
       return null
     }
 
-    // Update access count for LRU
     entry.accessCount++
     return entry.data
   }
 
-  /**
-   * Get entry only if hash matches (for conditional updates).
-   */
   getIfHashMatches(key: string, hash: string): T | null {
     const entry = this.cache.get(key)
     if (!entry) return null
 
-    // Check TTL
     if (Date.now() - entry.timestamp > this.config.maxAge) {
       this.delete(key)
       return null
     }
 
-    // Check hash
     if (entry.hash !== hash) {
       return null
     }
@@ -67,14 +53,9 @@ class LRUCache<T> {
     return entry.data
   }
 
-  /**
-   * Set an entry in the cache.
-   */
   set(key: string, data: T, hash: string, sizeBytes = 0): void {
-    // Evict if necessary
     this.evictIfNeeded(sizeBytes)
 
-    // Delete existing entry first to update size tracking
     if (this.cache.has(key)) {
       this.delete(key)
     }
@@ -91,9 +72,6 @@ class LRUCache<T> {
     this.currentSizeBytes += sizeBytes
   }
 
-  /**
-   * Delete an entry from the cache.
-   */
   delete(key: string): boolean {
     const entry = this.cache.get(key)
     if (entry) {
@@ -103,9 +81,6 @@ class LRUCache<T> {
     return false
   }
 
-  /**
-   * Invalidate all entries for a given worktree path.
-   */
   invalidateByPrefix(prefix: string): number {
     let count = 0
     const keys = Array.from(this.cache.keys())
@@ -118,17 +93,11 @@ class LRUCache<T> {
     return count
   }
 
-  /**
-   * Clear all entries.
-   */
   clear(): void {
     this.cache.clear()
     this.currentSizeBytes = 0
   }
 
-  /**
-   * Get cache statistics.
-   */
   getStats(): {
     entries: number
     sizeBytes: number
@@ -144,12 +113,10 @@ class LRUCache<T> {
   }
 
   private evictIfNeeded(incomingSizeBytes: number): void {
-    // Evict by entry count
     while (this.cache.size >= this.config.maxEntries) {
       this.evictLRU()
     }
 
-    // Evict by size if configured
     if (this.config.maxSizeBytes) {
       while (
         this.currentSizeBytes + incomingSizeBytes > this.config.maxSizeBytes &&
@@ -167,7 +134,6 @@ class LRUCache<T> {
 
     const entries = Array.from(this.cache.entries())
     for (const [key, entry] of entries) {
-      // Prioritize by access count, then by timestamp
       if (
         entry.accessCount < lruAccessCount ||
         (entry.accessCount === lruAccessCount && entry.timestamp < lruTimestamp)
@@ -184,19 +150,13 @@ class LRUCache<T> {
   }
 }
 
-/**
- * Compute content hash for cache invalidation.
- */
 export function computeContentHash(content: string): string {
   return createHash("sha256").update(content).digest("hex").slice(0, 16)
 }
 
-/**
- * Estimate byte size of a JavaScript value.
- */
 export function estimateSizeBytes(value: unknown): number {
   if (typeof value === "string") {
-    return value.length * 2 // UTF-16
+    return value.length * 2
   }
   if (typeof value === "number") {
     return 8
@@ -219,31 +179,23 @@ export function estimateSizeBytes(value: unknown): number {
   return 0
 }
 
-// Cache configuration
 const CACHE_CONFIGS = {
-  // Git status - short lived, frequently invalidated
   status: {
-    maxAge: 5000, // 5 seconds
+    maxAge: 5000,
     maxEntries: 20,
   },
-  // Parsed diff - longer lived, hash-based invalidation
   parsedDiff: {
-    maxAge: 60000, // 1 minute
+    maxAge: 60000,
     maxEntries: 100,
-    maxSizeBytes: 50 * 1024 * 1024, // 50MB
+    maxSizeBytes: 50 * 1024 * 1024,
   },
-  // File contents - content-addressed, longer TTL
   fileContents: {
-    maxAge: 300000, // 5 minutes
+    maxAge: 300000,
     maxEntries: 500,
-    maxSizeBytes: 100 * 1024 * 1024, // 100MB
+    maxSizeBytes: 100 * 1024 * 1024,
   },
 } as const
 
-/**
- * GitCache provides caching for git operations.
- * Uses different caching strategies for different data types.
- */
 class GitCache {
   private statusCache: LRUCache<unknown>
   private parsedDiffCache: LRUCache<unknown>
@@ -255,7 +207,6 @@ class GitCache {
     this.fileContentsCache = new LRUCache(CACHE_CONFIGS.fileContents)
   }
 
-  // Status cache methods
   getStatus<T>(worktreePath: string): T | null {
     return this.statusCache.get(worktreePath) as T | null
   }
@@ -269,7 +220,6 @@ class GitCache {
     this.statusCache.delete(worktreePath)
   }
 
-  // Parsed diff cache methods
   getParsedDiff<T>(worktreePath: string, diffHash: string): T | null {
     const key = `${worktreePath}:${diffHash}`
     return this.parsedDiffCache.getIfHashMatches(key, diffHash) as T | null
@@ -285,7 +235,6 @@ class GitCache {
     return this.parsedDiffCache.invalidateByPrefix(worktreePath)
   }
 
-  // File contents cache methods
   getFileContent(worktreePath: string, filePath: string): string | null {
     const key = `${worktreePath}:${filePath}`
     return this.fileContentsCache.get(key)
@@ -315,14 +264,12 @@ class GitCache {
     return this.fileContentsCache.invalidateByPrefix(worktreePath)
   }
 
-  // Invalidate all caches for a worktree
   invalidateWorktree(worktreePath: string): void {
     this.statusCache.delete(worktreePath)
     this.parsedDiffCache.invalidateByPrefix(worktreePath)
     this.fileContentsCache.invalidateByPrefix(worktreePath)
   }
 
-  // Get statistics for monitoring
   getStats(): {
     status: ReturnType<LRUCache<unknown>["getStats"]>
     parsedDiff: ReturnType<LRUCache<unknown>["getStats"]>
@@ -335,7 +282,6 @@ class GitCache {
     }
   }
 
-  // Clear all caches
   clearAll(): void {
     this.statusCache.clear()
     this.parsedDiffCache.clear()
@@ -343,5 +289,4 @@ class GitCache {
   }
 }
 
-// Singleton instance
 export const gitCache = new GitCache()

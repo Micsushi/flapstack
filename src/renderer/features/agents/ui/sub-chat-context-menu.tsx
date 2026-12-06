@@ -51,19 +51,12 @@ interface SubChatContextMenuProps {
   visualIndex?: number
   hasTabsToRight?: boolean
   canCloseOtherTabs?: boolean
-  /** Parent chat ID for export functionality */
   chatId?: string | null
-  /** Open this sub-chat in split view */
   onOpenInSplit?: (subChatId: string) => void
-  /** Close the current split view */
   onCloseSplit?: () => void
-  /** Whether this tab is currently selected for command/input focus */
   isActiveTab?: boolean
-  /** Whether this tab is already in split panes */
   isSplitTab?: boolean
-  /** Remove this specific pane from split */
   onRemoveFromSplit?: (subChatId: string) => void
-  /** Number of panes currently in split */
   splitPaneCount?: number
 }
 
@@ -96,7 +89,9 @@ export function SubChatContextMenu({
   const handleExport = useCallback(
     (format: ExportFormat) => {
       if (!chatId) return
-      exportChat({ chatId, subChatId: subChat.id, format })
+      void exportChat({ chatId, subChatId: subChat.id, format }).catch(() =>
+        toast.error("Could not export this chat"),
+      )
     },
     [chatId, subChat.id],
   )
@@ -104,7 +99,9 @@ export function SubChatContextMenu({
   const handleCopy = useCallback(
     (format: ExportFormat) => {
       if (!chatId) return
-      copyChat({ chatId, subChatId: subChat.id, format })
+      void copyChat({ chatId, subChatId: subChat.id, format }).catch(() =>
+        toast.error("Could not copy this chat"),
+      )
     },
     [chatId, subChat.id],
   )
@@ -134,7 +131,13 @@ export function SubChatContextMenu({
         </ContextMenuSub>
       )}
       {isDesktopApp() && chatId && (
-        <ContextMenuItem onClick={() => openInNewWindow(chatId, subChat.id)}>
+        <ContextMenuItem
+          onClick={() => {
+            void openInNewWindow(chatId, subChat.id).catch(() =>
+              toast.error("Could not open this chat in a new window"),
+            )
+          }}
+        >
           Open in new window
         </ContextMenuItem>
       )}

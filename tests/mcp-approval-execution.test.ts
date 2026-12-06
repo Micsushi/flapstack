@@ -13,8 +13,6 @@ afterEach(() => {
 })
 
 function makeImplemented(): void {
-  // Mutation handlers land in S3-F2-T5. This exercises the shared invoker
-  // without introducing any mutation business logic early.
   tool.status = "implemented"
 }
 

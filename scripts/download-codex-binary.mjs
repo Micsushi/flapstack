@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Downloads Codex CLI native binaries for bundling with the Electron app.
- *
- * Usage:
- *   node scripts/download-codex-binary.mjs              # Download for current platform
- *   node scripts/download-codex-binary.mjs --all        # Download all platforms
- *   node scripts/download-codex-binary.mjs --version=0.172.0
- */
 
 import fs from "node:fs"
 import path from "node:path"
@@ -75,8 +67,6 @@ function getRequestHeaders({ api = false, url } = {}) {
     "User-Agent": USER_AGENT,
     Accept: api ? "application/vnd.github+json" : "application/octet-stream",
   }
-  // Authenticate API metadata requests without forwarding repository
-  // credentials to signed release-asset redirects on another host.
   const token = process.env.GITHUB_TOKEN
   if (api && token && url && new URL(url).origin === GITHUB_API_ORIGIN) {
     headers.Authorization = `Bearer ${token}`
@@ -263,16 +253,13 @@ export async function downloadPlatform(version, platformKey, release, options = 
       console.log("  Already downloaded and verified")
       return true
     }
-  } catch {
-    // A missing or incomplete cache is repaired from the pinned release.
-  }
+  } catch {}
 
   const stagingDirectory = fs.mkdtempSync(path.join(targetDir, ".codex-download-"))
   try {
     for (const asset of assets) {
       const downloadPath = path.join(stagingDirectory, asset.assetName)
       const candidate = path.join(stagingDirectory, asset.outputBinaryName)
-      // The Windows release publishes raw PE digests, so a prior prepared binary can be reverified directly.
       const cachedBinary = path.join(
         ROOT_DIR,
         "resources",
@@ -288,9 +275,7 @@ export async function downloadPlatform(version, platformKey, release, options = 
             fs.copyFileSync(cachedBinary, downloadPath)
             reused = true
           }
-        } catch {
-          /* Fall back to the pinned release. */
-        }
+        } catch {}
       }
       if (!reused) {
         await (options.downloadFile ?? downloadFileWithRetry)(asset.url, downloadPath, {
@@ -316,7 +301,6 @@ export async function downloadPlatform(version, platformKey, release, options = 
       assertBundledBinary(candidate, platformKey)
       asset.binaryHash = asset.extractedBinaryName ? await sha256File(candidate) : asset.digest
     }
-    // Validate every helper before replacing the old CLI. Publish the release marker last.
     for (const asset of assets.reverse()) {
       replaceFileAtomically(path.join(stagingDirectory, asset.outputBinaryName), asset.target)
       fs.writeFileSync(asset.marker, `${asset.binaryHash}\n`)
@@ -347,8 +331,6 @@ async function main() {
   console.log(`Version: ${version}`)
 
   const releaseUrl = `https://api.github.com/repos/${RELEASE_REPO}/releases/tags/${RELEASE_TAG_PREFIX}${version}`
-  // Codex release metadata is part of the binary trust root. Never let an
-  // ignored, mutable local cache supply both an asset digest and its URL.
   const release = await fetchJson(releaseUrl)
 
   let platformsToDownload

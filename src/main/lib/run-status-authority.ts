@@ -5,11 +5,6 @@ import type * as schema from "./db/schema"
 
 type AppDatabase = BetterSQLite3Database<typeof schema>
 
-/**
- * A terminal run may update the conversation status only when no other queued
- * or running run owns that conversation. This keeps stale completions from
- * overwriting the state of a newer authoritative run.
- */
 export function updateSubChatRunStatusIfAuthoritative(
   db: AppDatabase,
   input: { runId: string; subChatId: string; status: string; updatedAt?: Date },

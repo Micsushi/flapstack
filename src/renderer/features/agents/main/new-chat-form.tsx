@@ -58,7 +58,6 @@ import {
 import { defaultAgentModeAtom } from "../../../lib/atoms"
 import { ProjectSelector } from "../components/project-selector"
 import { WorkModeSelector } from "../components/work-mode-selector"
-// import { selectedTeamIdAtom } from "@/lib/atoms/team"
 import { atom } from "jotai"
 const selectedTeamIdAtom = atom<string | null>(null)
 import {
@@ -69,7 +68,6 @@ import {
   chatSourceModeAtom,
   chatTitleGenerationEnabledAtom,
 } from "../../../lib/atoms"
-// Desktop uses real tRPC
 import { toast } from "sonner"
 import { appStore } from "../../../lib/jotai-store"
 import { trpc } from "../../../lib/trpc"
@@ -106,7 +104,6 @@ import { AgentImageItem } from "../ui/agent-image-item"
 import { AgentPastedTextItem } from "../ui/agent-pasted-text-item"
 import { AgentsHeaderControls } from "../ui/agents-header-controls"
 import { VoiceWaveIndicator } from "../ui/voice-wave-indicator"
-// import { CreateBranchDialog } from "@/app/(alpha)/agents/{components}/create-branch-dialog"
 import {
   PromptInput,
   PromptInputActions,
@@ -156,7 +153,6 @@ import {
   type NewChatAgentProfileSelectionState,
 } from "../../agent-profiles/new-chat-agent-profile-selector"
 import { useFeatureVisibility } from "../../settings/use-feature-visibility"
-// import type { PlanType } from "@/lib/config/subscription-plans"
 type PlanType = string
 type ChatScope = "global" | "project" | "task"
 type NewChatPermissionMode = Exclude<RunPermissionMode, "custom">
@@ -168,7 +164,6 @@ function parseRunPermissionMode(value: unknown): RunPermissionMode {
     : "ask-before-edits"
 }
 
-// Agent providers
 const agents: Array<{
   id: AgentProviderId
   name: string
@@ -196,7 +191,6 @@ export function NewChatForm({
   onDraftIdChange,
 }: NewChatFormProps = {}) {
   const betaFeatures = useBetaFeatures()
-  // UNCONTROLLED: just track if editor has content for send button
   const [hasContent, setHasContent] = useState(false)
   const [selectedTeamId] = useAtom(selectedTeamIdAtom)
   const [selectedChatId, setSelectedChatId] = useAtom(selectedAgentChatIdAtom)
@@ -205,7 +199,6 @@ export function NewChatForm({
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
 
-  // Current draft ID being edited (generated when user starts typing in empty form)
   const currentDraftIdRef = useRef<string | null>(null)
   const ensureCurrentDraftId = useCallback(() => {
     const draftId = currentDraftIdRef.current ?? generateDraftId()
@@ -215,12 +208,10 @@ export function NewChatForm({
   }, [onDraftIdChange])
   const unseenChanges = useAtomValue(agentsUnseenChangesAtom)
 
-  // Check if any chat has unseen changes
   const hasAnyUnseenChanges = unseenChanges.size > 0
   const [lastSelectedRepo, setLastSelectedRepo] = useAtom(lastSelectedRepoAtom)
   const [selectedProject, setSelectedProject] = useAtom(selectedProjectAtom)
 
-  // Fetch projects to validate selectedProject exists
   const { data: projectsList, isLoading: isLoadingProjects } = trpc.projects.list.useQuery()
   const [chatScope, setChatScope] = useState<ChatScope>(() => {
     const requestedScope = localStorage.getItem("flapstack:new-chat-scope")
@@ -233,13 +224,9 @@ export function NewChatForm({
     localStorage.getItem("flapstack:new-chat-task-id"),
   )
 
-  // Validate selected project exists in DB
-  // While loading, trust the stored value to prevent flicker
   const validatedProject = useMemo(() => {
     if (!selectedProject) return null
-    // While loading, trust localStorage value to prevent flicker
     if (isLoadingProjects) return selectedProject
-    // After loading, validate against DB
     if (!projectsList) return null
     const current = projectsList.find((p) => p.id === selectedProject.id)
     return current ? { ...selectedProject, name: current.name } : null
@@ -257,7 +244,6 @@ export function NewChatForm({
     }
   }, [validatedProject?.id])
 
-  // Clear invalid project from storage
   useEffect(() => {
     if (selectedProject && projectsList && !validatedProject) {
       setSelectedProject(null)
@@ -303,8 +289,6 @@ export function NewChatForm({
   }, [chatScope, projectTasks, selectedTaskId])
   const [lastSelectedAgentId, setLastSelectedAgentId] = useAtom(lastSelectedAgentIdAtom)
   const [lastSelectedModelId, setLastSelectedModelId] = useAtom(lastSelectedModelIdAtom)
-  // Mode for new chat - uses user's default preference directly
-  // Note: defaultAgentMode is initialized synchronously via atomWithStorage with getOnInit: true
   const defaultAgentMode = useAtomValue(defaultAgentModeAtom)
   const chatTitleGenerationEnabled = useAtomValue(chatTitleGenerationEnabledAtom)
   const [agentMode, setAgentMode] = useState<AgentMode>(() => defaultAgentMode)
@@ -324,7 +308,6 @@ export function NewChatForm({
   const effectivePermissionMode = resolveChatModePermission(agentMode, selectedPermissionMode)
   const [agentProfileSelection, setAgentProfileSelection] =
     useState<NewChatAgentProfileSelectionState>(null)
-  // Toggle mode helper
   const toggleMode = useCallback(() => {
     setAgentMode(getNextMode)
   }, [])
@@ -334,7 +317,6 @@ export function NewChatForm({
     id: "claude.custom-api-token",
   })
   const hasCustomClaudeConfig = customClaudeCredentialStatus?.configured === true
-  // Connection status for providers
   const { data: claudeCodeIntegration } = trpc.claudeCode.getIntegration.useQuery()
   const { data: cursorIntegration } = trpc.cursor.getIntegration.useQuery(undefined, {
     refetchInterval: (query) => (query.state.data?.isConnected ? false : 2_000),
@@ -360,7 +342,6 @@ export function NewChatForm({
   const [repoSearchQuery, setRepoSearchQuery] = useState("")
   const [createBranchDialogOpen, setCreateBranchDialogOpen] = useState(false)
 
-  // Worktree config banner state
   const [worktreeBannerDismissed, setWorktreeBannerDismissed] = useState(() => {
     try {
       return localStorage.getItem("worktree-banner-dismissed") === "true"
@@ -369,7 +350,6 @@ export function NewChatForm({
     }
   })
 
-  // Check if project has worktree config
   const { data: worktreeConfigData } = trpc.worktreeConfig.get.useQuery(
     { projectId: validatedProject?.id ?? "" },
     { enabled: !!validatedProject?.id && workMode === "worktree" && !worktreeBannerDismissed },
@@ -390,11 +370,9 @@ export function NewChatForm({
   }
 
   const handleConfigureWorktree = () => {
-    // Open the projects settings tab
     setSettingsActiveTab("projects")
     setSettingsDialogOpen(true)
   }
-  // Parse owner/repo from GitHub URL
   const parseGitHubUrl = (url: string) => {
     const match = url.match(/(?:github\.com\/)?([^\/]+)\/([^\/\s#?]+)/)
     if (!match) return null
@@ -420,7 +398,6 @@ export function NewChatForm({
     () => getSelectableRunPermissionModes(selectedAgent.id).filter((mode) => mode !== "custom"),
     [selectedAgent.id],
   )
-  // Get available models (with offline support)
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false)
   const profile =
     agentProfileSelection && !("invalid" in agentProfileSelection) ? agentProfileSelection : null
@@ -533,7 +510,6 @@ export function NewChatForm({
     savedCodexModel,
     lastSelectedCodexModelId,
   )
-  // An existing choice stays explicit, even when the provider withdraws it.
   useEffect(() => {
     if (
       newChatHarness === "claude-code" &&
@@ -624,7 +600,6 @@ export function NewChatForm({
     lastSelectedModelId,
   ])
 
-  // Determine current Ollama model (selected or recommended)
   const currentOllamaModel =
     selectedOllamaModel || availableModels.recommendedModel || availableModels.ollamaModels[0]
   const claudeAgent = enabledAgents.find((agent) => agent.id === "claude-code") || fallbackAgent
@@ -688,7 +663,6 @@ export function NewChatForm({
     undefined,
   )
 
-  // Get/set selected branch for current project (persisted per project)
   const selectedBranch = validatedProject?.id
     ? lastSelectedBranches[validatedProject.id]?.name || ""
     : ""
@@ -708,7 +682,6 @@ export function NewChatForm({
   const editorRef = useRef<AgentsMentionsEditorHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Restore selectedBranchType from persisted storage when project changes
   useEffect(() => {
     if (validatedProject?.id) {
       const stored = lastSelectedBranches[validatedProject.id]
@@ -722,7 +695,6 @@ export function NewChatForm({
     }
   }, [validatedProject?.id, lastSelectedBranches])
 
-  // File upload hook
   const {
     images,
     files,
@@ -734,33 +706,33 @@ export function NewChatForm({
     isUploading,
   } = useAgentsFileUpload()
 
-  // Pasted text files - use a stable temp ID for new chat
+  const attachDraftFiles = useCallback(
+    (newFiles: File[]) => {
+      handleAddAttachments(newFiles).catch(() => toast.error("Could not add the attachments."))
+    },
+    [handleAddAttachments],
+  )
+
   const tempPastedIdRef = useRef(`new-chat-${Date.now()}`)
   const { pastedTexts, addPastedText, removePastedText, clearPastedTexts } = usePastedTextFiles(
     tempPastedIdRef.current,
   )
 
-  // File contents cache - stores content for file mentions (keyed by mentionId)
-  // This content gets added to the prompt when sending, without showing a separate card
   const fileContentsRef = useRef<Map<string, string>>(new Map())
 
-  // Mention dropdown state
   const [showMentionDropdown, setShowMentionDropdown] = useState(false)
   const [mentionSearchText, setMentionSearchText] = useState("")
   const [mentionPosition, setMentionPosition] = useState({ top: 0, left: 0 })
 
-  // Mention subpage navigation state
   const [showingFilesList, setShowingFilesList] = useState(false)
   const [showingSkillsList, setShowingSkillsList] = useState(false)
   const [showingAgentsList, setShowingAgentsList] = useState(false)
   const [showingToolsList, setShowingToolsList] = useState(false)
 
-  // Slash command dropdown state
   const [showSlashDropdown, setShowSlashDropdown] = useState(false)
   const [slashSearchText, setSlashSearchText] = useState("")
   const [slashPosition, setSlashPosition] = useState({ top: 0, left: 0 })
 
-  // Voice input state
   const dictation = useDictationSession()
   const currentDictationKey = currentDraftIdRef.current
     ? `new-chat:${currentDraftIdRef.current}`
@@ -815,7 +787,6 @@ export function NewChatForm({
     })
   }, [chatScope, ensureCurrentDraftId, setSelectedDraftId, validatedProject])
 
-  // Voice input handlers
   const handleVoiceMouseDown = useCallback(async () => {
     if (isUploading || isTranscribing || isVoiceStarting || isVoiceRecording) return
     if (!isVoiceReady) {
@@ -870,25 +841,27 @@ export function NewChatForm({
     if (ownsDictation) await dictation.stop()
   }, [dictation, ownsDictation])
 
+  const startVoiceFromInput = useCallback(() => {
+    handleVoiceMouseDown().catch(() => toast.error("Could not start dictation."))
+  }, [handleVoiceMouseDown])
+
+  const stopVoiceFromInput = useCallback(() => {
+    handleVoiceMouseUp().catch(() => toast.error("Could not stop dictation."))
+  }, [handleVoiceMouseUp])
+
   useVoiceInputHotkey({
     isRecording: isVoiceRecording,
     isStarting: isVoiceStarting,
     isTranscribing,
     ownsDictation,
-    onStart: handleVoiceMouseDown,
-    onStop: handleVoiceMouseUp,
+    onStart: startVoiceFromInput,
+    onStop: stopVoiceFromInput,
   })
 
-  // Shift+Tab handler for mode switching (now handled inside input component via onShiftTab prop)
-
-  // Keyboard shortcut: Enter to focus input when not already focused
   useFocusInputOnEnter(editorRef)
 
-  // Keyboard shortcut: Cmd+Esc to toggle focus/blur
   useToggleFocusOnCmdEsc(editorRef)
 
-  // Fetch repos from team
-  // Desktop: no remote repos, we use local projects
   const reposData: {
     repositories: Array<{
       id: string
@@ -900,8 +873,6 @@ export function NewChatForm({
   } = { repositories: [] }
   const isLoadingRepos = false
 
-  // Memoize repos arrays to prevent useEffect from running on every keystroke
-  // Apply debug mode simulations
   const repos = useMemo(() => {
     if (debugMode.enabled && debugMode.simulateNoRepos) {
       return []
@@ -918,14 +889,10 @@ export function NewChatForm({
 
   const notReadyRepos = useMemo(() => repos.filter((r) => r.sandbox_status !== "ready"), [repos])
 
-  // Use state to avoid hydration mismatch
   const [resolvedRepo, setResolvedRepo] = useState<(typeof repos)[0] | null>(null)
 
-  // Derive selected repo from saved or first available (client-side only)
-  // Now includes all repos, not just ready ones
   useEffect(() => {
     if (lastSelectedRepo) {
-      // For public imports, use lastSelectedRepo directly (it won't be in repos list)
       if (lastSelectedRepo.isPublicImport) {
         setResolvedRepo({
           id: lastSelectedRepo.id,
@@ -936,8 +903,6 @@ export function NewChatForm({
         return
       }
 
-      // Look in all repos by id or full_name
-      // Only compare IDs when lastSelectedRepo.id is non-empty (old localStorage data might have empty id)
       const stillExists = repos.find(
         (r) =>
           (lastSelectedRepo.id && r.id === lastSelectedRepo.id) ||
@@ -954,7 +919,6 @@ export function NewChatForm({
       return
     }
 
-    // Auto-save first repo if none saved (prefer ready repos, then any)
     if (!lastSelectedRepo && repos.length > 0) {
       const firstRepo = readyRepos[0] || repos[0]
       setLastSelectedRepo({
@@ -968,25 +932,25 @@ export function NewChatForm({
     setResolvedRepo(readyRepos[0] || repos[0] || null)
   }, [lastSelectedRepo, repos, readyRepos, setLastSelectedRepo])
 
-  // Desktop: fetch branches from local git repository
   const branchesQuery = trpc.changes.getBranches.useQuery(
     { worktreePath: validatedProject?.path || "" },
     {
       enabled: !!validatedProject?.path,
-      staleTime: 30_000, // Cache for 30 seconds
+      staleTime: 30_000,
     },
   )
 
   const fetchRemoteMutation = trpc.changes.fetchRemote.useMutation()
 
-  // Manual refresh branches
   const handleRefreshBranches = useCallback(() => {
     if (validatedProject?.path) {
       fetchRemoteMutation.mutate(
         { worktreePath: validatedProject.path },
         {
           onSuccess: () => {
-            branchesQuery.refetch()
+            branchesQuery
+              .refetch({ throwOnError: true })
+              .catch(() => toast.warning("Could not refresh branches."))
           },
           onError: (error) => {
             console.error("Failed to fetch remote branches:", error)
@@ -996,11 +960,9 @@ export function NewChatForm({
     }
   }, [validatedProject?.path, fetchRemoteMutation, branchesQuery])
 
-  // Stable ref for handleRefreshBranches to avoid re-running effects on every render
   const handleRefreshBranchesRef = useRef(handleRefreshBranches)
   handleRefreshBranchesRef.current = handleRefreshBranches
 
-  // Transform branch data to match web app format
   const branches = useMemo(() => {
     if (!branchesQuery.data) return []
 
@@ -1014,7 +976,6 @@ export function NewChatForm({
       authorName: null
     }> = []
 
-    // Add local branches
     for (const { branch, lastCommitDate } of local) {
       result.push({
         name: branch,
@@ -1026,7 +987,6 @@ export function NewChatForm({
       })
     }
 
-    // Add remote branches
     for (const name of remote) {
       result.push({
         name: name,
@@ -1038,7 +998,6 @@ export function NewChatForm({
       })
     }
 
-    // Sort: default first, then local, then remote, alphabetically
     return result.sort((a, b) => {
       if (a.isDefault && !b.isDefault) return -1
       if (!a.isDefault && b.isDefault) return 1
@@ -1047,26 +1006,22 @@ export function NewChatForm({
     })
   }, [branchesQuery.data])
 
-  // Filter branches based on search
   const filteredBranches = useMemo(() => {
     if (!branchSearch.trim()) return branches
     const search = branchSearch.toLowerCase()
     return branches.filter((b) => b.name.toLowerCase().includes(search))
   }, [branches, branchSearch])
 
-  // Virtualizer for branch list - only active when popover is open
   const branchVirtualizer = useVirtualizer({
     count: filteredBranches.length,
     getScrollElement: () => branchListRef.current,
-    estimateSize: () => 28, // Each item is h-7 (28px)
+    estimateSize: () => 28,
     overscan: 5,
-    enabled: branchPopoverOpen, // Only virtualize when popover is open
+    enabled: branchPopoverOpen,
   })
 
-  // Force virtualizer to re-measure when popover opens
   useEffect(() => {
     if (branchPopoverOpen) {
-      // Small delay to ensure ref is attached
       const timer = setTimeout(() => {
         branchVirtualizer.measure()
       }, 0)
@@ -1074,17 +1029,13 @@ export function NewChatForm({
     }
   }, [branchPopoverOpen])
 
-  // Format relative time for branches (reuse shared utility)
   const formatRelativeTime = (dateString: string | null): string => {
     if (!dateString) return ""
     return formatTimeAgo(dateString)
   }
 
-  // Set default branch when project/branches change (only if no saved branch for this project)
   useEffect(() => {
     if (branchesQuery.data?.defaultBranch && validatedProject?.id && !selectedBranch) {
-      // Find the default branch in the branches list to get its type
-      // Prefer local over remote if both exist
       const defaultBranchObj =
         branches.find(
           (b) => b.name === branchesQuery.data.defaultBranch && b.isDefault && b.type === "local",
@@ -1092,7 +1043,6 @@ export function NewChatForm({
         branches.find(
           (b) => b.name === branchesQuery.data.defaultBranch && b.isDefault && b.type === "remote",
         )
-      // Fallback to "local" if branch not found in list (shouldn't happen but prevents empty selector)
       const branchType = defaultBranchObj?.type || "local"
       setSelectedBranch(branchesQuery.data.defaultBranch, branchType)
     }
@@ -1104,14 +1054,10 @@ export function NewChatForm({
     branches,
   ])
 
-  // Track last saved text to avoid unnecessary updates
   const lastSavedTextRef = useRef<string>("")
 
-  // Track previous draft ID to detect when switching away from a draft
   const prevSelectedDraftIdRef = useRef<string | null>(null)
 
-  // Restore draft when a specific draft is selected from sidebar
-  // Or clear editor when "New Workspace" is clicked (selectedDraftId becomes null)
   useEffect(() => {
     const restoreAction = getNewChatDraftRestoreAction(
       prevSelectedDraftIdRef.current,
@@ -1122,8 +1068,6 @@ export function NewChatForm({
     prevSelectedDraftIdRef.current = selectedDraftId
 
     if (!selectedDraftId) {
-      // No draft selected - only clear if we had a draft before (user clicked "New Workspace")
-      // Don't clear if user is currently typing (currentDraftIdRef has a value)
       if (restoreAction === "clear") {
         currentDraftIdRef.current = null
         onDraftIdChange?.(null)
@@ -1133,7 +1077,6 @@ export function NewChatForm({
           setHasContent(false)
         }
 
-        // Fetch remote branches in background when starting new workspace
         if (validatedProject?.path) {
           handleRefreshBranchesRef.current()
         }
@@ -1171,14 +1114,12 @@ export function NewChatForm({
 
       currentDraftIdRef.current = selectedDraftId
       onDraftIdChange?.(selectedDraftId)
-      lastSavedTextRef.current = draft.text // Initialize to prevent immediate re-save
+      lastSavedTextRef.current = draft.text
 
-      // Try to set value immediately if editor is ready
       if (editorRef.current) {
         editorRef.current.setValue(draft.text)
         setHasContent(true)
       } else {
-        // Fallback: wait for editor to initialize (rare case)
         const timeoutId = setTimeout(() => {
           editorRef.current?.setValue(draft.text)
           setHasContent(true)
@@ -1193,7 +1134,6 @@ export function NewChatForm({
     const element = editor?.element
     if (!element?.isConnected || !element.isContentEditable) return
 
-    // Restore the draft before focusing, and avoid opening the keyboard on mobile.
     if (!isMobileFullscreen) editor?.focus()
     if (startupTraceEnabled && element.checkVisibility({ visibilityProperty: true })) {
       markNewChatPhase("composer-editable", { focused: document.activeElement === element })
@@ -1221,18 +1161,14 @@ export function NewChatForm({
     )
   }, [])
 
-  // Mark draft as visible when component unmounts (user navigates away)
-  // This ensures the draft only appears in the sidebar after leaving the form
   useEffect(() => {
     return () => {
-      // On unmount, mark current draft as visible so it appears in sidebar
       if (currentDraftIdRef.current) {
         markDraftVisible(currentDraftIdRef.current)
       }
     }
   }, [])
 
-  // Filter all repos by search (combined list) and sort by preview status
   const filteredRepos = repos
     .filter(
       (repo) =>
@@ -1240,19 +1176,16 @@ export function NewChatForm({
         repo.full_name.toLowerCase().includes(repoSearchQuery.toLowerCase()),
     )
     .sort((a, b) => {
-      // 1. Repos with preview (sandbox_status === "ready") come first
       const aHasPreview = a.sandbox_status === "ready"
       const bHasPreview = b.sandbox_status === "ready"
       if (aHasPreview && !bHasPreview) return -1
       if (!aHasPreview && bHasPreview) return 1
 
-      // 2. Sort by last commit date (pushed_at) - most recent first
       const aDate = a.pushed_at ? new Date(a.pushed_at).getTime() : 0
       const bDate = b.pushed_at ? new Date(b.pushed_at).getTime() : 0
       return bDate - aDate
     })
 
-  // Create chat mutation (real tRPC)
   const utils = trpc.useUtils()
   const createChatMutation = trpc.chats.create.useMutation({
     onMutate: () => ({
@@ -1267,14 +1200,12 @@ export function NewChatForm({
         lastMessagedProjectIdAtom,
         chatScope === "global" ? null : (validatedProject?.id ?? null),
       )
-      // Clear editor, images, files, pasted texts, and file contents cache only on success
       editorRef.current?.clear()
       clearImages()
       clearFiles()
       clearPastedTexts()
       fileContentsRef.current.clear()
       clearCurrentDraft()
-      // Track this chat and its first subchat as just created for typewriter effect
       const ids = [data.id]
       if (data.subChats?.[0]?.id) {
         const firstSubChatId = data.subChats[0].id
@@ -1310,13 +1241,10 @@ export function NewChatForm({
           },
         )
       }
-      // Prime both caches before selecting the Chat. Selecting first can render
-      // an empty workbench until navigating away forces the queries to refetch.
       utils.chats.getMetadata.setData(
         { id: data.id },
         {
           ...data,
-          // This first user message is already submitted for automatic dispatch.
           hasProviderIntent: true,
           subChats: data.subChats.map(({ messages: _messages, ...subChat }) => subChat),
         },
@@ -1324,33 +1252,28 @@ export function NewChatForm({
       utils.chats.list.setData({}, (current) => upsertChatInSidebarOrder(current, data))
       setJustCreatedIds((prev) => new Set([...prev, ...ids]))
       setSelectedChatId(data.id)
-      // New chats are always local
       setSelectedChatIsRemote(false)
       setChatSourceMode("local")
-      void utils.chats.list.invalidate()
+      utils.chats.list.invalidate(undefined, undefined, { throwOnError: true }).catch(() => {
+        toast.warning("Could not refresh the chat list.")
+      })
     },
     onError: (error) => {
       toast.error(error.message)
     },
   })
 
-  // Open folder mutation for selecting a project
   const openFolder = trpc.projects.openFolder.useMutation({
     onSuccess: (project) => {
       if (project) {
-        // Optimistically update the projects list cache to prevent "Select repo" flash
-        // This ensures validatedProject can find the new project immediately
         utils.projects.list.setData(undefined, (oldData) => {
           if (!oldData) return [project]
-          // Check if project already exists (reopened existing project)
           const exists = oldData.some((p) => p.id === project.id)
           if (exists) {
-            // Update existing project's timestamp
             return oldData.map((p) =>
               p.id === project.id ? { ...p, updatedAt: project.updatedAt } : p,
             )
           }
-          // Add new project at the beginning
           return [project, ...oldData]
         })
 
@@ -1417,10 +1340,8 @@ export function NewChatForm({
       setSettingsDialogOpen(true)
       return
     }
-    // Get value from uncontrolled editor
     let message = editorRef.current?.getValue() || ""
 
-    // Allow send if there's text, images, files, or pasted text files
     const hasText = message.trim().length > 0
     const hasImages = images.filter((img) => !img.isLoading && img.url).length > 0
     const hasFiles = files.filter((f) => !f.isLoading).length > 0
@@ -1437,16 +1358,12 @@ export function NewChatForm({
       return
     }
 
-    // Check if message is a slash command with arguments (e.g. "/hello world")
-    // Note: 's' flag makes '.' match newlines, so multi-line arguments are captured
     const slashMatch = message.match(/^\/(\S+)\s*(.*)$/s)
     if (slashMatch) {
       const [, commandName, args] = slashMatch
 
-      // Check if it's a builtin command - if so, don't process as custom command
       const builtinNames = new Set(BUILTIN_SLASH_COMMANDS.map((cmd) => cmd.name))
       if (!builtinNames.has(commandName)) {
-        // This is a custom command - load content and replace $ARGUMENTS
         try {
           const commands = await trpcUtils.commands.list.fetch({
             projectPath: validatedProject?.path,
@@ -1457,17 +1374,14 @@ export function NewChatForm({
             const { content } = await trpcUtils.commands.getContent.fetch({
               path: cmd.path,
             })
-            // Replace $ARGUMENTS with the provided args
             message = content.replace(/\$ARGUMENTS/g, args.trim())
           }
         } catch (error) {
           console.error("Failed to process custom command:", error)
-          // Fall through with original message
         }
       }
     }
 
-    // Build message parts array (images first, then text, then hidden file contents)
     type MessagePart =
       | { type: "text"; text: string }
       | {
@@ -1497,13 +1411,10 @@ export function NewChatForm({
         },
       }))
 
-    // Add pasted text as pasted mentions (format: pasted:size:preview|filepath)
-    // Using | as separator since filepath can contain colons
     let finalMessage = message.trim()
     if (pastedTexts.length > 0) {
       const pastedMentions = pastedTexts
         .map((pt) => {
-          // Sanitize preview to remove special characters that break mention parsing
           const sanitizedPreview = pt.preview.replace(/[:\[\]|]/g, "")
           const prefix =
             pt.kind === "chatHistory" ? MENTION_PREFIXES.CHAT_HISTORY : MENTION_PREFIXES.PASTED
@@ -1517,11 +1428,8 @@ export function NewChatForm({
       parts.push({ type: "text" as const, text: finalMessage })
     }
 
-    // Add cached file contents as hidden parts (sent to agent but not displayed in UI)
-    // These are from dropped text files - content is embedded so agent sees it immediately
     if (fileContentsRef.current.size > 0) {
       for (const [mentionId, content] of fileContentsRef.current.entries()) {
-        // Extract file path from mentionId (file:local:path or file:external:path)
         const filePath = mentionId.replace(/^file:(local|external):/, "")
         parts.push({
           type: "file-content" as const,
@@ -1531,7 +1439,6 @@ export function NewChatForm({
       }
     }
 
-    // Create chat with selected scope, branch, and initial message
     markNewChatPhase("create-requested")
     createChatMutation.mutate({
       projectId: chatScope === "global" ? undefined : validatedProject?.id,
@@ -1557,7 +1464,6 @@ export function NewChatForm({
       useWorktree: chatScope === "task" || (chatScope === "project" && workMode === "worktree"),
       mode: agentMode,
     })
-    // Editor, images, files, and pasted texts are cleared in onSuccess callback
   }, [
     chatScope,
     validatedProject?.id,
@@ -1597,8 +1503,11 @@ export function NewChatForm({
     setSettingsDialogOpen,
   ])
 
+  const submitNewChat = useCallback(() => {
+    handleSend().catch(() => toast.error("Could not start this chat. Try again."))
+  }, [handleSend])
+
   const handleMentionSelect = useCallback((mention: FileMentionOption) => {
-    // Category navigation - enter subpage instead of inserting mention
     if (mention.type === "category") {
       if (mention.id === "files") {
         setShowingFilesList(true)
@@ -1618,30 +1527,25 @@ export function NewChatForm({
       }
     }
 
-    // Otherwise: insert mention as normal
     editorRef.current?.insertMention(mention)
     setShowMentionDropdown(false)
-    // Reset subpage state
     setShowingFilesList(false)
     setShowingSkillsList(false)
     setShowingAgentsList(false)
     setShowingToolsList(false)
   }, [])
 
-  // Save draft to localStorage when content changes
   const handleContentChange = useCallback(
     (hasContent: boolean) => {
       setHasContent(hasContent)
       const text = editorRef.current?.getValue() || ""
 
-      // Skip if text hasn't changed
       if (text === lastSavedTextRef.current) {
         return
       }
       lastSavedTextRef.current = text
 
       if (text.trim()) {
-        // If no current draft ID, create a new one
         const draftId = ensureCurrentDraftId()
 
         updateNewChatDraftText(
@@ -1659,7 +1563,6 @@ export function NewChatForm({
             : undefined,
         )
       } else if (currentDraftIdRef.current) {
-        // Text is empty - delete the current draft
         deleteNewChatDraft(currentDraftIdRef.current)
         currentDraftIdRef.current = null
         onDraftIdChange?.(null)
@@ -1668,7 +1571,6 @@ export function NewChatForm({
     [chatScope, ensureCurrentDraftId, onDraftIdChange, validatedProject],
   )
 
-  // Clear current draft when chat is created
   const clearCurrentDraft = useCallback(() => {
     if (!currentDraftIdRef.current) return
 
@@ -1678,13 +1580,11 @@ export function NewChatForm({
     setSelectedDraftId(null)
   }, [onDraftIdChange, setSelectedDraftId])
 
-  // Memoized callbacks to prevent re-renders
   const handleMentionTrigger = useCallback(
     ({ searchText, rect }: { searchText: string; rect: DOMRect }) => {
       if (validatedProject) {
         setMentionSearchText(searchText)
         setMentionPosition({ top: rect.top, left: rect.left })
-        // Reset subpage state when opening dropdown
         setShowingFilesList(false)
         setShowingSkillsList(false)
         setShowingAgentsList(false)
@@ -1697,14 +1597,12 @@ export function NewChatForm({
 
   const handleCloseTrigger = useCallback(() => {
     setShowMentionDropdown(false)
-    // Reset subpage state when closing
     setShowingFilesList(false)
     setShowingSkillsList(false)
     setShowingAgentsList(false)
     setShowingToolsList(false)
   }, [])
 
-  // Slash command handlers
   const handleSlashTrigger = useCallback(
     ({ searchText, rect }: { searchText: string; rect: DOMRect }) => {
       setSlashSearchText(searchText)
@@ -1720,11 +1618,9 @@ export function NewChatForm({
 
   const handleSlashSelect = useCallback(
     (command: SlashCommandOption) => {
-      // Clear the slash command text from editor
       editorRef.current?.clearSlashCommand()
       setShowSlashDropdown(false)
 
-      // Handle builtin commands that change app state (no text input needed)
       if (command.category === "builtin") {
         switch (command.name) {
           case "clear":
@@ -1744,23 +1640,18 @@ export function NewChatForm({
         }
       }
 
-      // For all other commands (builtin prompts and custom):
-      // insert the command and let user add arguments or press Enter to send
       editorRef.current?.setValue(`/${command.name} `)
     },
     [agentMode],
   )
 
-  // Paste handler for images, plain text, and large text (saved as files)
   const handlePaste = useCallback(
-    (e: React.ClipboardEvent) => handlePasteEvent(e, handleAddAttachments, addPastedText),
-    [handleAddAttachments, addPastedText],
+    (e: React.ClipboardEvent) => handlePasteEvent(e, attachDraftFiles, addPastedText),
+    [attachDraftFiles, addPastedText],
   )
 
-  // Drag and drop handlers
   const [isDragOver, setIsDragOver] = useState(false)
 
-  // Focus state for ring
   const [isFocused, setIsFocused] = useState(false)
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -1773,9 +1664,7 @@ export function NewChatForm({
     setIsDragOver(false)
   }, [])
 
-  // Text file extensions that should have content read and attached
   const TEXT_FILE_EXTENSIONS = new Set([
-    // Code
     ".ts",
     ".tsx",
     ".js",
@@ -1812,7 +1701,6 @@ export function NewChatForm({
     ".v",
     ".vhdl",
     ".zig",
-    // Config/Data
     ".json",
     ".yaml",
     ".yml",
@@ -1824,7 +1712,6 @@ export function NewChatForm({
     ".cfg",
     ".properties",
     ".plist",
-    // Web
     ".html",
     ".htm",
     ".css",
@@ -1834,15 +1721,12 @@ export function NewChatForm({
     ".vue",
     ".svelte",
     ".astro",
-    // Documentation
     ".md",
     ".mdx",
     ".rst",
     ".txt",
     ".text",
-    // Graphics (text-based)
     ".svg",
-    // Shell/Scripts
     ".sh",
     ".bash",
     ".zsh",
@@ -1850,7 +1734,6 @@ export function NewChatForm({
     ".ps1",
     ".bat",
     ".cmd",
-    // Other
     ".sql",
     ".graphql",
     ".gql",
@@ -1864,18 +1747,16 @@ export function NewChatForm({
     ".prettierrc",
   ])
 
-  const MAX_FILE_SIZE_FOR_CONTENT = 100 * 1024 // 100KB - files larger than this only get path mention
+  const MAX_FILE_SIZE_FOR_CONTENT = 100 * 1024
 
-  // Image extensions that should be handled as attachments (base64)
   const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"])
 
-  const handleDrop = useCallback(
+  const processDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault()
       setIsDragOver(false)
       const droppedFiles = Array.from(e.dataTransfer.files)
 
-      // Separate images from other files
       const imageFiles: File[] = []
       const otherFiles: File[] = []
 
@@ -1888,47 +1769,36 @@ export function NewChatForm({
         }
       }
 
-      // Handle images via existing attachment system (base64)
       if (imageFiles.length > 0) {
-        handleAddAttachments(imageFiles)
+        attachDraftFiles(imageFiles)
       }
 
-      // Process other files - for text files, read content and add as file mention
       for (const file of otherFiles) {
-        // Get file path using Electron's webUtils API (more reliable than file.path)
         const filePath: string | undefined =
           window.webUtils?.getPathForFile?.(file) || (file as File & { path?: string }).path
 
         let mentionId: string
         let mentionPath: string
 
-        // Check if file is inside the project
         if (validatedProject?.path && filePath && filePath.startsWith(validatedProject.path)) {
-          // Project file: use relative path with file:local: prefix
           const relativePath = filePath.slice(validatedProject.path.length).replace(/^\//, "")
           mentionId = `file:local:${relativePath}`
           mentionPath = relativePath
         } else if (filePath) {
-          // External file: use absolute path with file:external: prefix
           mentionId = `file:external:${filePath}`
           mentionPath = filePath
         } else {
-          // Fallback: use filename only
           mentionId = `file:external:${file.name}`
           mentionPath = file.name
         }
 
         const fileName = file.name
         const ext = fileName.includes(".") ? "." + fileName.split(".").pop()?.toLowerCase() : ""
-        // Files without extension are likely directories or special files - skip content reading
         const hasExtension = ext !== ""
         const isTextFile = hasExtension && TEXT_FILE_EXTENSIONS.has(ext)
         const isSmallEnough = file.size <= MAX_FILE_SIZE_FOR_CONTENT
 
-        // For text files that are small enough, read content and store it
-        // Show file chip, content will be added to prompt on send
         if (isTextFile && isSmallEnough && filePath) {
-          // Add file chip for visual representation
           editorRef.current?.insertMention({
             id: mentionId,
             label: fileName,
@@ -1937,17 +1807,13 @@ export function NewChatForm({
             type: "file",
           })
 
-          // Read and cache content (will be added to prompt on send)
           try {
             const content = await file.text()
             fileContentsRef.current.set(mentionId, content)
           } catch (err) {
-            // If reading fails, chip is still there - agent can try to read via path
             console.error(`[handleDrop] Failed to read file content ${filePath}:`, err)
           }
         } else {
-          // For binary files, large files - add as mention only
-          // mentionPath contains full absolute path for external files
           editorRef.current?.insertMention({
             id: mentionId,
             label: fileName,
@@ -1958,22 +1824,26 @@ export function NewChatForm({
         }
       }
 
-      // Focus after state update - use double rAF to wait for React render
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           editorRef.current?.focus()
         })
       })
     },
-    [validatedProject?.path, handleAddAttachments, trpcUtils],
+    [validatedProject?.path, attachDraftFiles, trpcUtils],
   )
 
-  // Context items for images, files, and pasted text files
+  const handleDrop = useCallback(
+    (event: React.DragEvent) => {
+      processDrop(event).catch(() => toast.error("Could not add the dropped files."))
+    },
+    [processDrop],
+  )
+
   const contextItems =
     images.length > 0 || files.length > 0 || pastedTexts.length > 0 ? (
       <div className="flex flex-wrap items-center gap-[6px]">
         {(() => {
-          // Build allImages array for gallery navigation
           const allImages = images
             .filter((img) => img.url && !img.isLoading)
             .map((img) => ({
@@ -1990,7 +1860,7 @@ export function NewChatForm({
               url={img.url}
               isLoading={img.isLoading}
               onRemove={() => removeImage(img.id)}
-              onAttachMarked={(file) => void handleAddAttachments([file])}
+              onAttachMarked={(file) => attachDraftFiles([file])}
               allImages={allImages}
               imageIndex={idx}
             />
@@ -2020,7 +1890,6 @@ export function NewChatForm({
       </div>
     ) : null
 
-  // Handle container click to focus editor
   const handleContainerClick = useCallback((e: React.MouseEvent) => {
     if (
       e.target === e.currentTarget ||
@@ -2032,11 +1901,9 @@ export function NewChatForm({
 
   return (
     <div className="flex h-full flex-col relative">
-      {/* Header - Simple burger on mobile, AgentsHeaderControls on desktop */}
       <div className="flex-shrink-0 flex items-center justify-between bg-background p-1.5">
         <div className="flex-1 min-w-0 flex items-center gap-2">
           {isMobileFullscreen ? (
-            // Simple burger button for mobile - just opens chats list
             <Button
               variant="ghost"
               size="icon"
@@ -2089,7 +1956,6 @@ export function NewChatForm({
             )}
           </div>
 
-          {/* Input Area */}
           <div
             className="relative w-full"
             onDragOver={handleDragOver}
@@ -2101,7 +1967,6 @@ export function NewChatForm({
               data-tour="prompt"
               onClick={handleContainerClick}
             >
-              {/* Target selectors - directly above input */}
               <div className="mb-2 ml-[5px] flex flex-wrap items-center gap-2" data-tour="scope">
                 <div className="flex items-center gap-1 rounded-md bg-muted/40 p-0.5">
                   {(["global", "project", "task"] as const).map((scope) => {
@@ -2163,7 +2028,6 @@ export function NewChatForm({
                   </DropdownMenu>
                 )}
 
-                {/* Work mode selector - between project and branch */}
                 {validatedProject && chatScope === "project" && (
                   <WorkModeSelector
                     value={workMode}
@@ -2172,13 +2036,12 @@ export function NewChatForm({
                   />
                 )}
 
-                {/* Branch selector - only visible when worktree mode is selected */}
                 {validatedProject && chatScope === "project" && workMode === "worktree" && (
                   <Popover
                     open={branchPopoverOpen}
                     onOpenChange={(open) => {
                       if (!open) {
-                        setBranchSearch("") // Clear search on close
+                        setBranchSearch("")
                       }
                       setBranchPopoverOpen(open)
                     }}
@@ -2196,7 +2059,6 @@ export function NewChatForm({
                       </button>
                     </PopoverTrigger>
                     <PopoverContent className="w-80 p-0" align="start">
-                      {/* Search input with Create button */}
                       <div className="flex items-center gap-1.5 h-7 px-1.5 mx-1 my-1 rounded-md bg-muted/50">
                         <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <input
@@ -2223,7 +2085,6 @@ export function NewChatForm({
                         </Button>
                       </div>
 
-                      {/* Virtualized branch list */}
                       {filteredBranches.length === 0 ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">
                           No branches found.
@@ -2301,7 +2162,6 @@ export function NewChatForm({
                   </Popover>
                 )}
 
-                {/* Create Branch Dialog */}
                 {validatedProject && (
                   <CreateBranchDialog
                     open={createBranchDialogOpen}
@@ -2334,7 +2194,7 @@ export function NewChatForm({
                     "border-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.18)]",
                 )}
                 maxHeight={240}
-                onSubmit={handleSend}
+                onSubmit={submitNewChat}
                 contextItems={contextItems}
               >
                 <PromptInputContextItems />
@@ -2346,7 +2206,7 @@ export function NewChatForm({
                     onSlashTrigger={handleSlashTrigger}
                     onCloseSlashTrigger={handleCloseSlashTrigger}
                     onContentChange={handleContentChange}
-                    onSubmit={handleSend}
+                    onSubmit={submitNewChat}
                     onShiftTab={toggleMode}
                     placeholder="Plan, @ for context, / for commands"
                     className={cn(
@@ -2505,7 +2365,6 @@ export function NewChatForm({
                   </div>
 
                   <div className="flex items-center gap-0.5 ml-auto flex-shrink-0">
-                    {/* Hidden file input */}
                     <input
                       type="file"
                       ref={fileInputRef}
@@ -2513,11 +2372,10 @@ export function NewChatForm({
                       multiple
                       onChange={(e) => {
                         const inputFiles = Array.from(e.target.files || [])
-                        handleAddAttachments(inputFiles)
-                        e.target.value = "" // Reset to allow same file selection
+                        attachDraftFiles(inputFiles)
+                        e.target.value = ""
                       }}
                     />
-                    {/* Voice wave indicator or Attachment button */}
                     {isVoiceRecording ? (
                       <VoiceWaveIndicator
                         isRecording={isVoiceRecording}
@@ -2543,8 +2401,8 @@ export function NewChatForm({
                         voiceInputReady={isVoiceReady}
                         voiceStatusLabel={voiceStatusLabel}
                         onUnavailableClick={showVoiceSetup}
-                        onStart={() => void handleVoiceMouseDown()}
-                        onStop={() => void handleVoiceMouseUp()}
+                        onStart={startVoiceFromInput}
+                        onStop={stopVoiceFromInput}
                       />
                     )}
                     <div className="ml-0.5">
@@ -2560,7 +2418,7 @@ export function NewChatForm({
                           modelBlockedReason ||
                           runtimeBlockedReason,
                         )}
-                        onClick={handleSend}
+                        onClick={submitNewChat}
                         mode={agentMode}
                         hasContent={hasContent}
                       />
@@ -2577,8 +2435,11 @@ export function NewChatForm({
                     className="underline"
                     onClick={() => {
                       if (newChatHarness === "claude-code") availableModels.retry()
-                      else if (newChatHarness === "codex") void codexCatalog.refetch()
-                      else antigravity.retry()
+                      else if (newChatHarness === "codex") {
+                        codexCatalog
+                          .refetch({ throwOnError: true })
+                          .catch(() => toast.warning("Could not refresh Codex models."))
+                      } else antigravity.retry()
                     }}
                   >
                     Refresh models
@@ -2613,15 +2474,10 @@ export function NewChatForm({
                 />
               </div>
 
-              {/* Worktree config banner - moved to corner banner below */}
-
-              {/* File mention dropdown */}
-              {/* Desktop: use projectPath for local file search */}
               <AgentsFileMention
                 isOpen={showMentionDropdown && !!validatedProject}
                 onClose={() => {
                   setShowMentionDropdown(false)
-                  // Reset subpage state when dropdown closes
                   setShowingFilesList(false)
                   setShowingSkillsList(false)
                   setShowingAgentsList(false)
@@ -2645,7 +2501,6 @@ export function NewChatForm({
                 showingToolsList={showingToolsList}
               />
 
-              {/* Slash command dropdown */}
               <AgentsSlashCommand
                 isOpen={showSlashDropdown}
                 onClose={handleCloseSlashTrigger}
@@ -2661,7 +2516,6 @@ export function NewChatForm({
         </div>
       </div>
 
-      {/* Worktree config banner - fixed bottom-right corner */}
       {showWorktreeBanner && chatScope === "project" && (
         <div className="absolute bottom-4 right-4 max-w-sm p-3 pb-4 bg-muted/50 backdrop-blur-sm rounded-lg border border-border space-y-3 shadow-lg z-50">
           <p className="text-sm text-muted-foreground">

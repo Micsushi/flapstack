@@ -124,7 +124,6 @@ export function handoffByteBudget(budget: HandoffBudget = {}): number {
     budget.maxBytes ?? Number(process.env.FLAPSTACK_HANDOFF_BYTE_CAP),
     HARD_HANDOFF_BYTE_CAP,
   )
-  // Provider-independent token estimate. The separate UTF-8 wire cap is exact.
   return Math.min(HARD_HANDOFF_BYTE_CAP, bytes, tokens * 4)
 }
 

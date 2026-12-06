@@ -13,29 +13,16 @@ import { planContentCacheAtomFamily } from "../atoms"
 import type { AgentMode } from "../../agents/atoms"
 
 interface PlanWidgetProps {
-  /** Chat ID for cache */
   chatId: string
-  /** Active sub-chat ID for plan fetching */
   activeSubChatId?: string | null
   worktreePath: string | null
-  /** Path to the plan file */
   planPath: string | null
-  /** Plan refetch trigger */
   refetchTrigger?: number
-  /** Current chat mode. */
   mode?: AgentMode
-  /** Callback when "Approve" is clicked */
   onApprovePlan?: () => void
-  /** Callback when "View plan" is clicked - opens plan sidebar */
   onExpandPlan?: () => void
 }
 
-/**
- * Plan Widget for Details Sidebar
- * Shows plan content with expand/collapse functionality
- * Keeps original header buttons (View plan, Approve) and adds expand/collapse icon
- * Memoized to prevent re-renders when parent updates
- */
 export const PlanWidget = memo(function PlanWidget({
   chatId,
   activeSubChatId,
@@ -46,24 +33,19 @@ export const PlanWidget = memo(function PlanWidget({
   onApprovePlan,
   onExpandPlan,
 }: PlanWidgetProps) {
-  // Use activeSubChatId for fetching if available
   const effectiveChatId = activeSubChatId || chatId
 
-  // Expanded/collapsed state
   const [isExpanded, setIsExpanded] = useState(false)
 
-  // Refs for scroll gradients
   const contentRef = useRef<HTMLDivElement>(null)
   const bottomGradientRef = useRef<HTMLDivElement>(null)
 
-  // Plan content cache to avoid flashing loading state
   const [planCache, setPlanCache] = useAtom(planContentCacheAtomFamily(effectiveChatId))
   const fileTarget = useMemo(
     () => toDurablePlanFileTarget(worktreePath, effectiveChatId, planPath),
     [worktreePath, effectiveChatId, planPath],
   )
 
-  // Fetch plan file content using tRPC
   const {
     data: planContent,
     isLoading,
@@ -74,7 +56,6 @@ export const PlanWidget = memo(function PlanWidget({
     { enabled: !!fileTarget },
   )
 
-  // Update cache when content loads successfully
   useEffect(() => {
     if (planContent !== undefined && planPath) {
       setPlanCache({
@@ -85,14 +66,12 @@ export const PlanWidget = memo(function PlanWidget({
     }
   }, [planContent, planPath, setPlanCache])
 
-  // Refetch when trigger changes
   useEffect(() => {
-    if (refetchTrigger && planPath) {
-      refetch()
+    if (refetchTrigger && fileTarget) {
+      refetch().catch(() => console.warn("Could not refresh the plan"))
     }
-  }, [refetchTrigger, planPath, refetch])
+  }, [refetchTrigger, fileTarget, refetch])
 
-  // Use cached content while loading new content to prevent flashing
   const displayContent = useMemo(() => {
     if (planContent !== undefined) return planContent
     if (planCache?.isReady && planCache.planPath === planPath) {
@@ -101,19 +80,15 @@ export const PlanWidget = memo(function PlanWidget({
     return null
   }, [planContent, planCache, planPath])
 
-  // Only show loading if we have no content to display
   const showLoading = isLoading && displayContent === null
 
-  // Only show error if we have no content to display
   const showError = error && displayContent === null
 
-  // Toggle expand state
   const handleToggleExpand = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
     setIsExpanded((prev) => !prev)
   }, [])
 
-  // Update scroll gradient via DOM (no state, no re-renders)
   const updateScrollGradient = useCallback(() => {
     const content = contentRef.current
     const bottomGradient = bottomGradientRef.current
@@ -126,7 +101,6 @@ export const PlanWidget = memo(function PlanWidget({
     bottomGradient.style.opacity = isScrollable && !isAtBottom ? "1" : "0"
   }, [])
 
-  // Update gradient on scroll and content changes
   useEffect(() => {
     const content = contentRef.current
     if (!content) return
@@ -141,7 +115,6 @@ export const PlanWidget = memo(function PlanWidget({
     updateScrollGradient()
   }, [displayContent, updateScrollGradient])
 
-  // No plan path - don't render anything
   if (!planPath) {
     return null
   }
@@ -149,12 +122,10 @@ export const PlanWidget = memo(function PlanWidget({
   return (
     <div className="mx-2 mb-2">
       <div className="rounded-lg border border-border/50 overflow-hidden">
-        {/* Header - same as original WidgetCard but with expand button added */}
         <div className="flex items-center gap-2 px-2 h-8 select-none group bg-muted/30">
           <PlanIcon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
           <span className="text-xs font-medium text-foreground flex-1">Plan</span>
 
-          {/* Original buttons: View plan + Approve */}
           <div className="flex items-center">
             <Button
               variant="ghost"
@@ -181,7 +152,6 @@ export const PlanWidget = memo(function PlanWidget({
               </Button>
             )}
 
-            {/* Expand/Collapse button */}
             <Button
               variant="ghost"
               size="icon"
@@ -207,7 +177,6 @@ export const PlanWidget = memo(function PlanWidget({
           </div>
         </div>
 
-        {/* Content */}
         <div>
           {showLoading ? (
             <div className="flex items-center justify-center py-8">
@@ -233,7 +202,6 @@ export const PlanWidget = memo(function PlanWidget({
                 <ChatMarkdownRenderer content={displayContent} size="sm" />
               </div>
 
-              {/* Bottom scroll gradient */}
               <div
                 ref={bottomGradientRef}
                 className="absolute bottom-0 left-0 right-0 h-6 pointer-events-none z-10 transition-opacity duration-150"

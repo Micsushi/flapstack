@@ -86,9 +86,6 @@ import {
   Zap,
   Trees,
 } from "lucide-react"
-// import { useRouter } from "next/navigation" // Desktop doesn't use next/navigation
-// Desktop: archive is handled inline, not via hook
-// import { DiscordIcon } from "@/components/icons"
 import { DiscordIcon } from "../../icons"
 import { AgentsRenameSubChatDialog } from "../agents/components/agents-rename-subchat-dialog"
 import { RenameDialog } from "../../components/rename-dialog"
@@ -246,7 +243,6 @@ import {
   PROJECT_COLOR_PRESETS,
 } from "./project-colors"
 
-// GitHub avatar with loading placeholder
 const GitHubAvatar = React.memo(function GitHubAvatar({
   gitOwner,
   className = "h-4 w-4",
@@ -266,7 +262,7 @@ const GitHubAvatar = React.memo(function GitHubAvatar({
 
   return (
     <div className={cn(className, "relative flex-shrink-0")}>
-      {/* Placeholder background while loading */}
+      {}
       {!isLoaded && <div className="absolute inset-0 rounded-sm bg-muted" />}
       <img
         src={`https://github.com/${gitOwner}.png?size=64`}
@@ -292,8 +288,6 @@ const SidebarChip = React.memo(function SidebarChip({
   title?: string
   children: React.ReactNode
 }) {
-  // Ellipsis must live on an inner block element: text-overflow does not
-  // render on the flex container itself, so `truncate` here would hard-clip.
   return (
     <span
       title={title}
@@ -595,12 +589,6 @@ function useSidebarPointerDragSource({
 
 function DropSeparator({
   className,
-  // Vertical nudge (applied to the outer wrapper) to center the line in the gap
-  // between the two items. It must live here, not on the inner line: the line is
-  // a framer-motion element whose animated `transform` overrides any Tailwind
-  // translate class. A chat item's visible content is inset ~13px inside its
-  // box, so the line sits ~5px below the visual center of the gap without a
-  // nudge; callers pass the offset that recenters their context.
   offsetClassName = "-translate-y-[2px]",
   onDragEnter,
   onDragOver,
@@ -704,7 +692,6 @@ function SidebarCollapsibleContent({
   )
 }
 
-// Chat icon and multi-select checkbox
 const ChatIcon = React.memo(function ChatIcon({
   isSelected,
   isMultiSelectMode = false,
@@ -729,15 +716,13 @@ const ChatIcon = React.memo(function ChatIcon({
     )
   }
 
-  // When icon is hidden and not in multi-select mode, render nothing
-  // The loader/status will be rendered inline by the parent component
   if (!showIcon && !isMultiSelectMode) {
     return null
   }
 
   return (
     <div className="relative flex-shrink-0 w-4 h-4">
-      {/* Checkbox slides in from left, icon slides out */}
+      {}
       <div
         className={cn(
           "absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-150 ease-out",
@@ -751,7 +736,7 @@ const ChatIcon = React.memo(function ChatIcon({
           tabIndex={isMultiSelectMode ? 0 : -1}
         />
       </div>
-      {/* Main icon fades out when multi-select is active or when showIcon is false */}
+      {}
       <div
         className={cn(
           "transition-[opacity,transform] duration-150 ease-out",
@@ -766,7 +751,6 @@ const ChatIcon = React.memo(function ChatIcon({
   )
 })
 
-// Memoized Draft Item component to prevent re-renders on hover
 const DraftItem = React.memo(function DraftItem({
   draftId,
   draftText,
@@ -844,7 +828,7 @@ const DraftItem = React.memo(function DraftItem({
               {draftText.slice(0, 50)}
               {draftText.length > 50 ? "..." : ""}
             </span>
-            {/* Delete button - shown on hover */}
+            {}
             {!isMultiSelectMode && !isMobileFullscreen && (
               <button
                 onClick={(e) => {
@@ -874,7 +858,6 @@ const DraftItem = React.memo(function DraftItem({
   )
 })
 
-// Memoized Agent Chat Item component to prevent re-renders on hover
 const AgentChatItem = React.memo(function AgentChatItem({
   chatId,
   chatName,
@@ -1089,6 +1072,35 @@ const AgentChatItem = React.memo(function AgentChatItem({
         }
       : undefined
 
+  const transferChat = (action: "copy" | "download", format: ExportFormat) => {
+    const transfer = action === "copy" ? copyChat : exportChat
+    transfer({
+      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
+      format,
+      isRemote,
+    }).catch(() =>
+      toast.error(action === "copy" ? "Could not copy this chat" : "Could not export this chat"),
+    )
+  }
+
+  const openInNewWindow = () => {
+    window.desktopApi
+      ?.newWindow({ chatId })
+      .then((result) => {
+        if (!result?.blocked) return
+        const failure = asWorkbenchWindowCreationFailure(result)
+        if (failure) {
+          showWorkbenchWindowCreationFeedback(failure)
+        } else if (result.reason === "already-open") {
+          toast.info("This chat is already open in another window", {
+            description: "Switching to the existing window.",
+            duration: 3000,
+          })
+        }
+      })
+      .catch(() => toast.error("Could not open this chat in a new window"))
+  }
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -1119,9 +1131,7 @@ const AgentChatItem = React.memo(function AgentChatItem({
             event.dataTransfer.setData(CHAT_WORKBENCH_DRAG_MIME, serialized)
             try {
               localStorage.setItem(CHAT_WORKBENCH_DRAG_SESSION_KEY, serialized)
-            } catch {
-              // Native dataTransfer remains the primary in-window path.
-            }
+            } catch {}
             window.dispatchEvent(
               new CustomEvent(CHAT_WORKBENCH_SIDEBAR_DRAG_START_EVENT, {
                 detail: { source, screenX: event.screenX, screenY: event.screenY },
@@ -1131,9 +1141,7 @@ const AgentChatItem = React.memo(function AgentChatItem({
           onDragEnd={(event) => {
             try {
               localStorage.removeItem(CHAT_WORKBENCH_DRAG_SESSION_KEY)
-            } catch {
-              // Ignore unavailable storage in restricted renderer contexts.
-            }
+            } catch {}
             window.dispatchEvent(
               new CustomEvent(CHAT_WORKBENCH_SIDEBAR_DRAG_END_EVENT, {
                 detail: {
@@ -1150,13 +1158,10 @@ const AgentChatItem = React.memo(function AgentChatItem({
               suppressClickRef.current = false
               return
             }
-            // On real mobile (touch devices), onTouchEnd handles the click
-            // In desktop app with narrow window, we still use mouse clicks
             if (isMobileFullscreen && !isDesktop) return
             onChatClick(chatId, e, globalIndex)
           }}
           onTouchEnd={(e) => {
-            // On real mobile touch devices, use touchEnd directly to bypass ContextMenu's click delay
             if (isMobileFullscreen && !isDesktop) {
               e.preventDefault()
               onChatClick(chatId, undefined, globalIndex)
@@ -1178,15 +1183,13 @@ const AgentChatItem = React.memo(function AgentChatItem({
             "transition-[background-color,border-color,box-shadow,opacity,transform] duration-150 ease-out",
             "border border-transparent text-foreground",
             "outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70",
-            // In multi-select: px-3 compensates for removed container px-2, keeping text aligned
             isMultiSelectMode ? "px-3" : normalizedTint ? "pl-4 pr-1.5" : "pl-2 pr-1.5",
             !isMultiSelectMode && "rounded-md",
             isSelected
               ? "bg-violet-500/[0.055]"
               : isFocused
                 ? "bg-foreground/5"
-                : // On mobile, no hover effect to prevent double-tap issue
-                  isMobileFullscreen
+                : isMobileFullscreen
                   ? ""
                   : "hover:bg-foreground/5",
             isChecked &&
@@ -1215,7 +1218,7 @@ const AgentChatItem = React.memo(function AgentChatItem({
             />
           )}
           <div className="flex items-start gap-2">
-            {/* Icon container - only render if showIcon or in multi-select mode */}
+            {}
             {(showIcon || isMultiSelectMode) && (
               <div className="pt-[2px]">
                 <ChatIcon
@@ -1266,7 +1269,7 @@ const AgentChatItem = React.memo(function AgentChatItem({
                     showPlaceholder={true}
                   />
                 </span>
-                {/* Hover actions */}
+                {}
                 {!isMultiSelectMode && !isMobileFullscreen && (
                   <div
                     className={cn(
@@ -1352,34 +1355,11 @@ const AgentChatItem = React.memo(function AgentChatItem({
                             Copy branch name
                           </DropdownMenuItem>
                         )}
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            copyChat({
-                              chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                              format: "handoff",
-                              isRemote,
-                            })
-                          }
-                        >
+                        <DropdownMenuItem onSelect={() => transferChat("copy", "handoff")}>
                           Copy full chat history
                         </DropdownMenuItem>
                         {isDesktop && (
-                          <DropdownMenuItem
-                            onSelect={async () => {
-                              const result = await window.desktopApi?.newWindow({ chatId })
-                              if (result?.blocked) {
-                                const creationFailure = asWorkbenchWindowCreationFailure(result)
-                                if (creationFailure) {
-                                  showWorkbenchWindowCreationFeedback(creationFailure)
-                                } else if (result.reason === "already-open") {
-                                  toast.info("This chat is already open in another window", {
-                                    description: "Switching to the existing window.",
-                                    duration: 3000,
-                                  })
-                                }
-                              }
-                            }}
-                          >
+                          <DropdownMenuItem onSelect={openInNewWindow}>
                             Open in new window
                           </DropdownMenuItem>
                         )}
@@ -1430,71 +1410,23 @@ const AgentChatItem = React.memo(function AgentChatItem({
                         <DropdownMenuSub>
                           <DropdownMenuSubTrigger>Export chat</DropdownMenuSubTrigger>
                           <DropdownMenuSubContent sideOffset={6} alignOffset={-4}>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                exportChat({
-                                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                                  format: "markdown",
-                                  isRemote,
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => transferChat("download", "markdown")}>
                               Download as Markdown
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                exportChat({
-                                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                                  format: "json",
-                                  isRemote,
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => transferChat("download", "json")}>
                               Download as JSON
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                exportChat({
-                                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                                  format: "text",
-                                  isRemote,
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => transferChat("download", "text")}>
                               Download as Text
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                copyChat({
-                                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                                  format: "markdown",
-                                  isRemote,
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => transferChat("copy", "markdown")}>
                               Copy as Markdown
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                copyChat({
-                                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                                  format: "json",
-                                  isRemote,
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => transferChat("copy", "json")}>
                               Copy as JSON
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() =>
-                                copyChat({
-                                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                                  format: "text",
-                                  isRemote,
-                                })
-                              }
-                            >
+                            <DropdownMenuItem onSelect={() => transferChat("copy", "text")}>
                               Copy as Text
                             </DropdownMenuItem>
                           </DropdownMenuSubContent>
@@ -1567,7 +1499,7 @@ const AgentChatItem = React.memo(function AgentChatItem({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-48">
-        {/* Multi-select context menu */}
+        {}
         {isMultiSelectMode && isChecked ? (
           <>
             {canShowPinOption && (
@@ -1619,35 +1551,12 @@ const AgentChatItem = React.memo(function AgentChatItem({
             <ContextMenuItem
               data-dev-chat-copy-source="sidebar-menu"
               data-chat-id={chatId}
-              onClick={() =>
-                copyChat({
-                  chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                  format: "handoff",
-                  isRemote,
-                })
-              }
+              onClick={() => transferChat("copy", "handoff")}
             >
               Copy full chat history
             </ContextMenuItem>
             {isDesktop && (
-              <ContextMenuItem
-                onClick={async () => {
-                  const result = await window.desktopApi?.newWindow({ chatId })
-                  if (result?.blocked) {
-                    const creationFailure = asWorkbenchWindowCreationFailure(result)
-                    if (creationFailure) {
-                      showWorkbenchWindowCreationFeedback(creationFailure)
-                    } else if (result.reason === "already-open") {
-                      toast.info("This chat is already open in another window", {
-                        description: "Switching to the existing window.",
-                        duration: 3000,
-                      })
-                    }
-                  }
-                }}
-              >
-                Open in new window
-              </ContextMenuItem>
+              <ContextMenuItem onClick={openInNewWindow}>Open in new window</ContextMenuItem>
             )}
             <ContextMenuSeparator />
             {!isRemote && (
@@ -1693,71 +1602,23 @@ const AgentChatItem = React.memo(function AgentChatItem({
             <ContextMenuSub>
               <ContextMenuSubTrigger>Export chat</ContextMenuSubTrigger>
               <ContextMenuSubContent sideOffset={6} alignOffset={-4}>
-                <ContextMenuItem
-                  onClick={() =>
-                    exportChat({
-                      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                      format: "markdown",
-                      isRemote,
-                    })
-                  }
-                >
+                <ContextMenuItem onClick={() => transferChat("download", "markdown")}>
                   Download as Markdown
                 </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() =>
-                    exportChat({
-                      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                      format: "json",
-                      isRemote,
-                    })
-                  }
-                >
+                <ContextMenuItem onClick={() => transferChat("download", "json")}>
                   Download as JSON
                 </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() =>
-                    exportChat({
-                      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                      format: "text",
-                      isRemote,
-                    })
-                  }
-                >
+                <ContextMenuItem onClick={() => transferChat("download", "text")}>
                   Download as Text
                 </ContextMenuItem>
                 <ContextMenuSeparator />
-                <ContextMenuItem
-                  onClick={() =>
-                    copyChat({
-                      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                      format: "markdown",
-                      isRemote,
-                    })
-                  }
-                >
+                <ContextMenuItem onClick={() => transferChat("copy", "markdown")}>
                   Copy as Markdown
                 </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() =>
-                    copyChat({
-                      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                      format: "json",
-                      isRemote,
-                    })
-                  }
-                >
+                <ContextMenuItem onClick={() => transferChat("copy", "json")}>
                   Copy as JSON
                 </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() =>
-                    copyChat({
-                      chatId: isRemote ? chatId.replace(/^remote_/, "") : chatId,
-                      format: "text",
-                      isRemote,
-                    })
-                  }
-                >
+                <ContextMenuItem onClick={() => transferChat("copy", "text")}>
                   Copy as Text
                 </ContextMenuItem>
               </ContextMenuSubContent>
@@ -1769,14 +1630,10 @@ const AgentChatItem = React.memo(function AgentChatItem({
   )
 })
 
-// Custom comparator for ChatListSection to handle Set/Map props correctly
-// Sets and Maps from Jotai atoms are stable by reference when unchanged,
-// but we add explicit size checks for extra safety
 function chatListSectionPropsAreEqual(
   prevProps: ChatListSectionProps,
   nextProps: ChatListSectionProps,
 ): boolean {
-  // Quick checks for primitive props that change often
   if (prevProps.selectedChatId !== nextProps.selectedChatId) return false
   if (prevProps.selectedChatIsRemote !== nextProps.selectedChatIsRemote) return false
   if (prevProps.focusedChatIndex !== nextProps.focusedChatIndex) return false
@@ -1820,12 +1677,10 @@ function chatListSectionPropsAreEqual(
   if (prevProps.showIcon !== nextProps.showIcon) return false
   if (prevProps.movePending !== nextProps.movePending) return false
 
-  // Check arrays by reference (they're stable from useMemo in parent)
   if (prevProps.chats !== nextProps.chats) return false
   if (prevProps.filteredChats !== nextProps.filteredChats) return false
   if (prevProps.moveDestinations !== nextProps.moveDestinations) return false
 
-  // Check Sets by reference - Jotai atoms return same reference if unchanged
   if (prevProps.loadingChatIds !== nextProps.loadingChatIds) return false
   if (prevProps.workspacePendingPlans !== nextProps.workspacePendingPlans) return false
   if (prevProps.workspacePendingQuestions !== nextProps.workspacePendingQuestions) return false
@@ -1835,12 +1690,8 @@ function chatListSectionPropsAreEqual(
   if (prevProps.groupedChatIds !== nextProps.groupedChatIds) return false
   if (prevProps.justCreatedIds !== nextProps.justCreatedIds) return false
 
-  // Check Maps by reference
   if (prevProps.projectsMap !== nextProps.projectsMap) return false
   if (prevProps.workspaceFileStats !== nextProps.workspaceFileStats) return false
-
-  // Callback functions are stable from useCallback in parent
-  // No need to compare them - they only change when their deps change
 
   return true
 }
@@ -1969,7 +1820,6 @@ interface ChatListSectionProps {
   starredChatIds: Set<string>
 }
 
-// Memoized Chat List Section component
 const ChatListSection = React.memo(function ChatListSection({
   title,
   kind = "global",
@@ -2124,7 +1974,6 @@ const ChatListSection = React.memo(function ChatListSection({
         }
       : undefined
 
-  // Pre-compute global indices map to avoid O(n²) findIndex in map()
   const globalIndexMap = useMemo(() => {
     const map = new Map<string, number>()
     filteredChats.forEach((c, i) => map.set(c.id, i))
@@ -2152,8 +2001,6 @@ const ChatListSection = React.memo(function ChatListSection({
     <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
   )
 
-  if (chats.length === 0 && !lifecycleTarget && !showWhenEmpty) return null
-
   const showBeforeSectionDrop =
     isDragOverSection && !isMoveIntoSection && dragOverSectionPosition === "before"
   const showAfterSectionDrop =
@@ -2161,10 +2008,6 @@ const ChatListSection = React.memo(function ChatListSection({
   const highlightWholeTaskEdgeDrop =
     isTaskSection && (isSectionBoundaryHighlighted || showBeforeSectionDrop || showAfterSectionDrop)
   const isTaskScopedDrag = draggingKind === "task-chat"
-  // During any drag, the cursor passing over a header still fires CSS :hover,
-  // which reveals the header's "+" (add chat) and "⋯" buttons. That looks like
-  // "adding a chat to this task" and is misleading mid-drag, so hide them while
-  // a drag is active.
   const isAnyDragActive = Boolean(draggingKind)
   const sectionDropSeparatorClass =
     isTaskSection && isTaskScopedDrag ? (isMultiSelectMode ? "ml-6 mr-3" : "ml-6") : ""
@@ -2260,6 +2103,8 @@ const ChatListSection = React.memo(function ChatListSection({
     },
     [onDropItem],
   )
+
+  if (chats.length === 0 && !lifecycleTarget && !showWhenEmpty) return null
 
   const dropdownLifecycleMenu = lifecycleTarget ? (
     <>
@@ -2657,7 +2502,6 @@ const ChatListSection = React.memo(function ChatListSection({
                       if (isGlobalSection) {
                         onCreateGlobalChat?.()
                       } else if (lifecycleTarget?.type === "project") {
-                        // Ctrl/Cmd+click creates a task instead of a chat
                         if (event.ctrlKey || event.metaKey) {
                           onCreateProjectTask?.(lifecycleTarget.id)
                         } else {
@@ -2668,7 +2512,6 @@ const ChatListSection = React.memo(function ChatListSection({
                       }
                     }}
                     onContextMenu={(event) => {
-                      // macOS turns Ctrl+click into a contextmenu event instead of a click
                       if (lifecycleTarget?.type === "project" && event.ctrlKey) {
                         event.preventDefault()
                         event.stopPropagation()
@@ -2775,8 +2618,6 @@ const ChatListSection = React.memo(function ChatListSection({
                       ]
                     : chatTint
                 const isLoading = loadingChatIds.has(chat.id)
-                // For remote chats, compare without prefix; for local, compare directly
-                // Remote chat IDs in list have "remote_" prefix, but selectedChatId is the original ID
                 const chatOriginalId = chat.isRemote ? chat.id.replace(/^remote_/, "") : chat.id
                 const isSelected =
                   selectedChatId === chatOriginalId && selectedChatIsRemote === chat.isRemote
@@ -2784,7 +2625,6 @@ const ChatListSection = React.memo(function ChatListSection({
                 const globalIndex = globalIndexMap.get(chat.id) ?? -1
                 const isFocused = focusedChatIndex === globalIndex && focusedChatIndex >= 0
 
-                // For remote chats, get repo info from meta; for local, from projectsMap
                 const project = chat.projectId ? projectsMap.get(chat.projectId) : null
                 const repoName = chat.isRemote
                   ? chat.meta?.repository
@@ -2792,9 +2632,6 @@ const ChatListSection = React.memo(function ChatListSection({
                 const displayText = chat.isRemote ? chat.meta?.repository || "Remote project" : ""
 
                 const isChecked = selectedChatIds.has(chat.id)
-                // Local-first: only cheap local workspace stats are shown. Remote
-                // chats intentionally have no stats (remote stat computation was
-                // removed - it caused 50s+ sidebar loads).
                 const stats = chat.isRemote ? null : workspaceFileStats.get(chat.id)
                 const hasPendingPlan = workspacePendingPlans.has(chat.id)
                 const hasPendingQuestion = workspacePendingQuestions.has(chat.id)
@@ -2957,14 +2794,11 @@ const ChatListSection = React.memo(function ChatListSection({
 interface AgentsSidebarProps {
   userId?: string | null | undefined
   clerkUser?: any
-  desktopUser?: { id: string; email: string; name?: string } | null
-  onSignOut?: () => void
   onToggleSidebar?: () => void
   isMobileFullscreen?: boolean
   onChatSelect?: () => void
 }
 
-// Isolated macOS sidebar header for native traffic lights
 interface SidebarHeaderProps {
   isDesktop: boolean
   isFullscreen: boolean | null
@@ -2973,26 +2807,25 @@ interface SidebarHeaderProps {
 const SidebarHeader = memo(function SidebarHeader({ isDesktop, isFullscreen }: SidebarHeaderProps) {
   return (
     <div className="relative flex-shrink-0">
-      {/* Draggable area for window movement - background layer (hidden in fullscreen) */}
+      {}
       {isDesktop && !isFullscreen && (
         <div
           className="absolute inset-x-0 top-0 h-[32px] z-0"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "drag",
           }}
           data-sidebar-content
         />
       )}
 
-      {/* No-drag zone over native traffic lights */}
+      {}
       <TrafficLights
         isFullscreen={isFullscreen}
         isDesktop={isDesktop}
         className="absolute left-[15px] top-[12px] z-20"
       />
 
-      {/* Spacer for macOS traffic lights */}
+      {}
       <TrafficLightSpacer isFullscreen={isFullscreen} isDesktop={isDesktop} />
     </div>
   )
@@ -3054,8 +2887,6 @@ const SidebarGroupHeader = memo(function SidebarGroupHeader({
   )
 })
 
-// Isolated Help Section - subscribes to agentsHelpPopoverOpenAtom internally
-// to prevent sidebar re-renders when popover opens/closes
 interface HelpSectionProps {
   isMobile: boolean
 }
@@ -3066,7 +2897,6 @@ const HelpSection = memo(function HelpSection({ isMobile }: HelpSectionProps) {
   const prevHelpPopoverOpen = useRef(false)
   const helpButtonRef = useRef<HTMLButtonElement>(null)
 
-  // Handle tooltip blocking when popover closes
   useEffect(() => {
     if (prevHelpPopoverOpen.current && !helpPopoverOpen) {
       helpButtonRef.current?.blur()
@@ -3168,8 +2998,8 @@ function AgentsSidebarInner({
   const [selectedArchivedChatIds, setSelectedArchivedChatIds] = useState<Set<string>>(new Set())
   const selectedArchivedChatIdsRef = useRef(selectedArchivedChatIds)
   selectedArchivedChatIdsRef.current = selectedArchivedChatIds
-  const [focusedChatIndex, setFocusedChatIndex] = useState<number>(-1) // -1 means no focus
-  const hoveredChatIndexRef = useRef<number>(-1) // Track hovered chat for X hotkey - ref to avoid re-renders
+  const [focusedChatIndex, setFocusedChatIndex] = useState<number>(-1)
+  const hoveredChatIndexRef = useRef<number>(-1)
 
   useEffect(() => {
     const handleNavigationChange = (event: Event) => {
@@ -3181,11 +3011,9 @@ function AgentsSidebarInner({
       window.removeEventListener(CHAT_WORKBENCH_NAVIGATION_CHANGE_EVENT, handleNavigationChange)
   }, [])
 
-  // Global desktop/fullscreen state from atoms (initialized in AgentsLayout)
   const isDesktop = useAtomValue(isDesktopAtom)
   const isFullscreen = useAtomValue(isFullscreenAtom)
 
-  // Multi-select state
   const [selectedChatIds, setSelectedChatIds] = useAtom(selectedAgentChatIdsAtom)
   const isMultiSelectMode = useAtomValue(isAgentMultiSelectModeAtom)
   const selectedChatsCount = useAtomValue(selectedAgentChatsCountAtom)
@@ -3193,12 +3021,10 @@ function AgentsSidebarInner({
   const selectAllChats = useSetAtom(selectAllAgentChatsAtom)
   const clearChatSelection = useSetAtom(clearAgentChatSelectionAtom)
 
-  // Scroll gradient refs - use DOM manipulation to avoid re-renders
   const topGradientRef = useRef<HTMLDivElement>(null)
   const bottomGradientRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
-  // Multiple drafts state - uses event-based sync instead of polling
   const drafts = useNewChatDrafts()
   const remindAboutProjectDrafts = useCallback(
     (project: { id: string; name: string }) => {
@@ -3221,14 +3047,11 @@ function AgentsSidebarInner({
 
   const justCreatedIds = useAtomValue(justCreatedIdsAtom)
 
-  // Haptic feedback
   const { trigger: triggerHaptic } = useHaptic()
 
-  // Resolved hotkeys for tooltips
   const { primary: newWorkspaceHotkey } = useResolvedHotkeyDisplayWithAlt("new-workspace")
   const settingsHotkey = useResolvedHotkeyDisplay("open-settings")
 
-  // Rename dialog state
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [renamingChat, setRenamingChat] = useState<{
     id: string
@@ -3251,19 +3074,15 @@ function AgentsSidebarInner({
     { mode: "create" } | { mode: "rename"; sectionId: string } | null
   >(null)
 
-  // Confirm archive dialog state
   const [confirmArchiveDialogOpen, setConfirmArchiveDialogOpen] = useState(false)
   const [archivingChatId, setArchivingChatId] = useState<string | null>(null)
   const [activeProcessCount, setActiveProcessCount] = useState(0)
 
-  // Import sandbox dialog state
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const [importingChatId, setImportingChatId] = useState<string | null>(null)
 
-  // Track initial mount to skip footer animation on load
   const hasFooterAnimated = useRef(false)
 
-  // Remote pinned chats stay local because sandbox chats are not backed by the local DB.
   const [remotePinnedChatIds, setRemotePinnedChatIds] = useState<Set<string>>(new Set())
   const [starredChatIds, setStarredChatIds] = useState<Set<string>>(new Set())
   const [starredProjectIds, setStarredProjectIds] = useState<Set<string>>(new Set())
@@ -3350,10 +3169,6 @@ function AgentsSidebarInner({
   })
   const crossScopeMoveEnabled = useAtomValue(crossScopeMoveEnabledAtom)
   const [draggingItem, setDraggingItem] = useState<{ kind: string; id: string } | null>(null)
-  // True while the mouse is pressed in the sidebar (but not on a header action
-  // button). Used to hide the section header "+"/"⋯" buttons the instant a drag
-  // gesture begins, before dragstart fires - otherwise the header's hover "+"
-  // flashes as the pointer crosses it at the start of a drag.
   const [isSidebarPressed, setIsSidebarPressed] = useState(false)
   const [dragOverItem, setDragOverItem] = useState<{
     kind: string
@@ -3368,7 +3183,6 @@ function AgentsSidebarInner({
   } | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // Agent name tooltip refs (for truncated names) - using DOM manipulation to avoid re-renders
   const agentTooltipRef = useRef<HTMLDivElement>(null)
   const nameRefs = useRef<Map<string, HTMLSpanElement>>(new Map())
   const agentTooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -3376,7 +3190,6 @@ function AgentsSidebarInner({
   const setSettingsActiveTab = useSetAtom(agentsSettingsDialogActiveTabAtom)
   const setDesktopViewForSettings = useSetAtom(desktopViewAtom)
   const setSidebarOpenForSettings = useSetAtom(agentsSidebarOpenAtom)
-  // Navigate to settings page instead of opening a dialog
   const setSettingsDialogOpen = useCallback(
     (open: boolean) => {
       if (open) {
@@ -3390,22 +3203,16 @@ function AgentsSidebarInner({
   )
   const setCreateTeamDialogOpen = useSetAtom(createTeamDialogOpenAtom)
 
-  // Debug mode for testing first-time user experience
   const debugMode = useAtomValue(agentsDebugModeAtom)
 
-  // Sidebar appearance settings
   const showWorkspaceIcon = useAtomValue(showWorkspaceIconAtom)
 
-  // Desktop: use selectedProject instead of teams
   const [selectedProject, setSelectedProject] = useAtom(selectedProjectAtom)
   const [selectedChatScope, setSelectedChatScope] = useAtom(selectedChatScopeAtom)
 
-  // Keep chatSourceModeAtom for backwards compatibility (used in other places)
   const [chatSourceMode, setChatSourceMode] = useAtom(chatSourceModeAtom)
   const teamId = useAtomValue(selectedTeamIdAtom)
 
-  // Sync chatSourceMode with selectedChatIsRemote on startup
-  // This fixes the race condition where atoms load independently from localStorage
   const hasRunStartupSync = useRef(false)
   useEffect(() => {
     if (hasRunStartupSync.current) return
@@ -3417,7 +3224,6 @@ function AgentsSidebarInner({
     }
   }, [])
 
-  // Fetch all local chats (no project filter)
   const {
     data: localChats,
     isLoading: isLocalChatsLoading,
@@ -3461,18 +3267,14 @@ function AgentsSidebarInner({
     { refetchInterval: 5_000, enabled: betaFeatures.automations },
   )
 
-  // Fetch user's teams (same as web) - always enabled to allow merged list
   const { data: teams, isLoading: isTeamsLoading, isError: isTeamsError } = useUserTeams(true)
 
-  // Fetch remote sandbox chats (same as web) - requires teamId
   const { data: remoteChats } = useRemoteChats()
 
-  // Prefetch individual chat data on hover
   const prefetchRemoteChat = usePrefetchRemoteChat()
   const prefetchLocalChat = usePrefetchLocalChat()
   const ENABLE_CHAT_HOVER_PREFETCH = false
 
-  // Merge local and remote chats into unified list
   const agentChats = useMemo(() => {
     const unified: Array<{
       id: string
@@ -3501,7 +3303,6 @@ function AgentsSidebarInner({
       agentWait?: AgentChatWaitView
     }> = []
 
-    // Add local chats
     if (localChats) {
       for (const chat of localChats) {
         unified.push({
@@ -3531,7 +3332,6 @@ function AgentsSidebarInner({
       }
     }
 
-    // Add remote chats with prefixed IDs to avoid collisions
     if (remoteChats) {
       for (const chat of remoteChats) {
         unified.push({
@@ -3561,7 +3361,6 @@ function AgentsSidebarInner({
       }
     }
 
-    // Sort by updatedAt descending (newest first)
     unified.sort((a, b) => {
       const aTime = a.updatedAt?.getTime() ?? 0
       const bTime = b.updatedAt?.getTime() ?? 0
@@ -3599,7 +3398,6 @@ function AgentsSidebarInner({
     return () => window.removeEventListener(OPEN_SUB_CHATS_CHANGE_EVENT, handleChange)
   }, [])
 
-  // File changes stats from DB - only for open sub-chats
   const { data: fileStatsData } = trpc.chats.getFileStats.useQuery(
     { openSubChatIds: allOpenSubChatIds },
     {
@@ -3609,7 +3407,6 @@ function AgentsSidebarInner({
     },
   )
 
-  // Pending plan approvals from DB - only for open sub-chats
   const { data: pendingPlanApprovalsData } = trpc.chats.getPendingPlanApprovals.useQuery(
     { openSubChatIds: allOpenSubChatIds },
     {
@@ -3619,7 +3416,6 @@ function AgentsSidebarInner({
     },
   )
 
-  // Fetch all projects for git info
   const {
     data: projects,
     isLoading: isProjectsLoading,
@@ -3653,19 +3449,20 @@ function AgentsSidebarInner({
     [projects, tasks],
   )
 
-  // Auto-import hook for "Open Locally" functionality
   const { getMatchingProjects, autoImport, isImporting } = useAutoImport()
 
-  // Create map for quick project lookup by id
   const projectsMap = useMemo(() => {
     if (!projects) return new Map()
     return new Map(projects.map((p) => [p.id, p]))
   }, [projects])
 
-  // Fetch all archived chats (to get count)
   const { data: archivedChats } = trpc.chats.listArchived.useQuery({}, { enabled: isArchiveOpen })
-  // Get utils outside of callbacks - hooks must be called at top level
   const utils = trpc.useUtils()
+  const refreshSidebar = (...requests: Promise<unknown>[]) => {
+    Promise.all(requests).catch(() => {
+      toast.warning("Some sidebar lists could not refresh. Reopen the affected view to retry.")
+    })
+  }
   const dismissAgentWaitMutation = trpc.chats.dismissAgentWait.useMutation({
     onSuccess: () => utils.chats.listAgentMetadata.invalidate(),
     onError: () => toast.error("Failed to dismiss agent wait"),
@@ -3675,40 +3472,43 @@ function AgentsSidebarInner({
     [dismissAgentWaitMutation],
   )
 
-  // Unified undo stack for workspaces and sub-chats (Jotai atom)
   const [undoStack, setUndoStack] = useAtom(undoStackAtom)
   const replayingActionHistoryRef = useRef(false)
 
-  // Restore chat mutation (for undo)
   const restoreChatMutation = trpc.chats.restore.useMutation({
     onError: (error) => toast.error(error.message || "Failed to restore chat"),
     onSuccess: (_, variables) => {
-      utils.chats.list.invalidate()
-      utils.chats.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
-      // Select the restored chat
+      refreshSidebar(
+        utils.chats.list.invalidate(),
+        utils.chats.listArchived.invalidate(),
+        utils.chats.archiveSummary.invalidate(),
+      )
       setSelectedChatId(variables.id)
     },
   })
 
   const restoreProjectMutation = trpc.projects.restore.useMutation({
     onSuccess: () => {
-      utils.projects.list.invalidate()
-      utils.projects.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
-      utils.chats.list.invalidate()
-      utils.tasks.list.invalidate()
-      utils.tasks.listArchived.invalidate()
+      refreshSidebar(
+        utils.projects.list.invalidate(),
+        utils.projects.listArchived.invalidate(),
+        utils.chats.archiveSummary.invalidate(),
+        utils.chats.list.invalidate(),
+        utils.tasks.list.invalidate(),
+        utils.tasks.listArchived.invalidate(),
+      )
     },
     onError: () => toast.error("Failed to restore project"),
   })
 
   const deleteArchivedChatsMutation = trpc.chats.deleteArchived.useMutation({
     onSuccess: ({ deletedCount, failedChatIds }, variables) => {
-      utils.chats.list.invalidate()
-      utils.chats.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
-      utils.chats.getFileStats.invalidate()
+      refreshSidebar(
+        utils.chats.list.invalidate(),
+        utils.chats.listArchived.invalidate(),
+        utils.chats.archiveSummary.invalidate(),
+        utils.chats.getFileStats.invalidate(),
+      )
       const requestedIds = new Set(variables?.ids ?? [])
       const failedIds = new Set(failedChatIds)
       const remaining = new Set(
@@ -3734,7 +3534,7 @@ function AgentsSidebarInner({
   const openProjectMutation = trpc.projects.openFolder.useMutation({
     onSuccess: (project) => {
       if (!project) return
-      utils.projects.list.invalidate()
+      refreshSidebar(utils.projects.list.invalidate())
       setSelectedProject({
         id: project.id,
         name: project.name,
@@ -3751,7 +3551,7 @@ function AgentsSidebarInner({
   const cloneProjectMutation = trpc.projects.cloneFromGitHub.useMutation({
     onSuccess: (project) => {
       if (!project) return
-      utils.projects.list.invalidate()
+      refreshSidebar(utils.projects.list.invalidate())
       setSelectedProject({
         id: project.id,
         name: project.name,
@@ -3766,7 +3566,6 @@ function AgentsSidebarInner({
     onError: (error) => toast.error(error.message || "Failed to clone project"),
   })
 
-  // Remove workspace item from stack by chatId
   const removeWorkspaceFromStack = useCallback(
     (chatId: string) => {
       setUndoStack((prev) => {
@@ -3781,7 +3580,6 @@ function AgentsSidebarInner({
     [setUndoStack],
   )
 
-  // Remote archive mutations (for sandbox mode)
   const archiveRemoteChatMutation = useArchiveRemoteChat()
   const archiveRemoteChatsBatchMutation = useArchiveRemoteChatsBatch()
   const restoreRemoteChatMutation = useRestoreRemoteChat()
@@ -3789,11 +3587,9 @@ function AgentsSidebarInner({
 
   const replayArchiveChatRef = useRef<((input: { id: string }) => Promise<unknown>) | null>(null)
 
-  // Archive chat mutation
   const archiveChatMutation = trpc.chats.archive.useMutation({
     onError: (error) => toast.error(error.message || "Failed to archive chat. Retry the archive."),
     onSuccess: (_, variables) => {
-      // Hide tooltip if visible (element may be removed from DOM before mouseLeave fires)
       if (agentTooltipTimerRef.current) {
         clearTimeout(agentTooltipTimerRef.current)
         agentTooltipTimerRef.current = null
@@ -3802,25 +3598,23 @@ function AgentsSidebarInner({
         agentTooltipRef.current.style.display = "none"
       }
 
-      utils.chats.list.invalidate()
-      utils.chats.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
+      refreshSidebar(
+        utils.chats.list.invalidate(),
+        utils.chats.listArchived.invalidate(),
+        utils.chats.archiveSummary.invalidate(),
+      )
 
-      // If archiving the currently selected chat, navigate based on auto-advance setting
       if (selectedChatId === variables.id) {
         const currentIndex = agentChats?.findIndex((c) => c.id === variables.id) ?? -1
 
         if (autoAdvanceTarget === "next") {
-          // Find next workspace in list (after current index)
           const nextChat = agentChats?.find((c, i) => i > currentIndex && c.id !== variables.id)
           if (nextChat) {
             setSelectedChatId(nextChat.id)
           } else {
-            // No next workspace, go to new workspace view
             setSelectedChatId(null)
           }
         } else if (autoAdvanceTarget === "previous") {
-          // Go to previously selected workspace
           const isPreviousAvailable =
             previousChatId &&
             agentChats?.some((c) => c.id === previousChatId && c.id !== variables.id)
@@ -3830,7 +3624,6 @@ function AgentsSidebarInner({
             setSelectedChatId(null)
           }
         } else {
-          // Close: go to new workspace view
           setSelectedChatId(null)
         }
       }
@@ -3860,12 +3653,10 @@ function AgentsSidebarInner({
   })
   replayArchiveChatRef.current = archiveChatMutation.mutateAsync
 
-  // Cmd+Z to undo archive (supports multiple undos for workspaces AND sub-chats)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "z" && undoStack.length > 0) {
         e.preventDefault()
-        // Get the most recent item
         const lastItem = undoStack[undoStack.length - 1]
         if (!lastItem) return
 
@@ -3874,14 +3665,11 @@ function AgentsSidebarInner({
           return
         }
 
-        // Clear timeout and remove from stack
         clearTimeout(lastItem.timeoutId)
         setUndoStack((prev) => prev.slice(0, -1))
 
         if (lastItem.type === "workspace") {
-          // Restore workspace from archive
           if (lastItem.isRemote) {
-            // Strip remote_ prefix before calling API (stored with prefix for undo stack identification)
             const originalId = lastItem.chatId.replace(/^remote_/, "")
             restoreRemoteChatMutation.mutate(originalId, {
               onSuccess: () => {
@@ -3909,7 +3697,6 @@ function AgentsSidebarInner({
             )
           }
         } else if (lastItem.type === "subchat") {
-          // Restore sub-chat tab (re-add to open tabs)
           const store = useAgentSubChatStore.getState()
           store.addToOpenSubChats(lastItem.subChatId)
           store.setActiveSubChat(lastItem.subChatId)
@@ -3935,11 +3722,9 @@ function AgentsSidebarInner({
     ((input: { chatIds: string[] }) => Promise<unknown>) | null
   >(null)
 
-  // Batch archive mutation
   const archiveChatsBatchMutation = trpc.chats.archiveBatch.useMutation({
     onError: (error) => toast.error(error.message || "Failed to archive chats. Retry the archive."),
     onSuccess: (_, variables) => {
-      // Hide tooltip if visible (element may be removed from DOM before mouseLeave fires)
       if (agentTooltipTimerRef.current) {
         clearTimeout(agentTooltipTimerRef.current)
         agentTooltipTimerRef.current = null
@@ -3948,9 +3733,11 @@ function AgentsSidebarInner({
         agentTooltipRef.current.style.display = "none"
       }
 
-      utils.chats.list.invalidate()
-      utils.chats.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
+      refreshSidebar(
+        utils.chats.list.invalidate(),
+        utils.chats.listArchived.invalidate(),
+        utils.chats.archiveSummary.invalidate(),
+      )
 
       if (!replayingActionHistoryRef.current) {
         recordAppAction({
@@ -3987,7 +3774,6 @@ function AgentsSidebarInner({
     () => setSelectedChatId(null),
   )
 
-  // Load remote pinned IDs from localStorage. Local chat pins come from chats.pinnedAt.
   useEffect(() => {
     try {
       const stored = localStorage.getItem("agent-pinned-remote-chats")
@@ -4024,10 +3810,8 @@ function AgentsSidebarInner({
     }
   }, [])
 
-  // Save remote pinned IDs to localStorage when they change
   const prevRemotePinnedRef = useRef<Set<string>>(new Set())
   useEffect(() => {
-    // Only save if remotePinnedChatIds actually changed (avoid saving on load)
     if (
       (remotePinnedChatIds !== prevRemotePinnedRef.current && remotePinnedChatIds.size > 0) ||
       prevRemotePinnedRef.current.size > 0
@@ -4094,11 +3878,12 @@ function AgentsSidebarInner({
     )
   }, [manualProjectColorIds])
 
-  // Rename mutation
   const renameChatMutation = trpc.chats.rename.useMutation({
     onSuccess: (_, variables) => {
-      utils.chats.list.invalidate()
-      utils.chats.get.invalidate({ id: variables.id })
+      refreshSidebar(
+        utils.chats.list.invalidate(),
+        utils.chats.get.invalidate({ id: variables.id }),
+      )
       const subChatStore = useAgentSubChatStore.getState()
       if (subChatStore.chatId === variables.id && subChatStore.allSubChats[0]) {
         subChatStore.updateSubChatName(subChatStore.allSubChats[0].id, variables.name)
@@ -4111,14 +3896,14 @@ function AgentsSidebarInner({
 
   const pinChatMutation = trpc.chats.pin.useMutation({
     onSuccess: () => {
-      utils.chats.list.invalidate()
+      refreshSidebar(utils.chats.list.invalidate())
     },
     onError: () => toast.error("Failed to pin chat"),
   })
 
   const unpinChatMutation = trpc.chats.unpin.useMutation({
     onSuccess: () => {
-      utils.chats.list.invalidate()
+      refreshSidebar(utils.chats.list.invalidate())
     },
     onError: () => toast.error("Failed to unpin chat"),
   })
@@ -4263,14 +4048,14 @@ function AgentsSidebarInner({
 
   const pinProjectMutation = trpc.projects.pin.useMutation({
     onSuccess: () => {
-      utils.projects.list.invalidate()
+      refreshSidebar(utils.projects.list.invalidate())
     },
     onError: () => toast.error("Failed to pin project"),
   })
 
   const unpinProjectMutation = trpc.projects.unpin.useMutation({
     onSuccess: () => {
-      utils.projects.list.invalidate()
+      refreshSidebar(utils.projects.list.invalidate())
     },
     onError: () => toast.error("Failed to unpin project"),
   })
@@ -4278,12 +4063,14 @@ function AgentsSidebarInner({
   const replayArchiveProjectRef = useRef<((input: { id: string }) => Promise<unknown>) | null>(null)
   const archiveProjectMutation = trpc.projects.archive.useMutation({
     onSuccess: (_, variables) => {
-      utils.projects.list.invalidate()
-      utils.projects.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
-      utils.tasks.list.invalidate()
-      utils.tasks.listArchived.invalidate()
-      utils.chats.list.invalidate()
+      refreshSidebar(
+        utils.projects.list.invalidate(),
+        utils.projects.listArchived.invalidate(),
+        utils.chats.archiveSummary.invalidate(),
+        utils.tasks.list.invalidate(),
+        utils.tasks.listArchived.invalidate(),
+        utils.chats.list.invalidate(),
+      )
 
       const selectedChat = selectedChatId
         ? agentChats.find((chat) => chat.id === selectedChatId && !chat.isRemote)
@@ -4474,13 +4261,11 @@ function AgentsSidebarInner({
 
     try {
       if (isRemote) {
-        // Remote chat rename
         await renameRemoteChatMutation.mutateAsync({
           chatId,
           name: newName,
         })
       } else {
-        // Local chat rename - optimistically update the query cache
         utils.chats.list.setData({}, (old) => {
           if (!old) return old
           return old.map((c) => (c.id === chatId ? { ...c, name: newName } : c))
@@ -4503,7 +4288,6 @@ function AgentsSidebarInner({
             name: newName,
           })
         } catch {
-          // Rollback on error
           utils.chats.list.setData({}, (old) => {
             if (!old) return old
             return old.map((c) => (c.id === chatId ? { ...c, name: oldName } : c))
@@ -4532,22 +4316,18 @@ function AgentsSidebarInner({
     }
   }
 
-  // Check if all selected chats are pinned
   const areAllSelectedPinned = useMemo(() => {
     if (selectedChatIds.size === 0) return false
     return Array.from(selectedChatIds).every((id) => pinnedChatIds.has(id))
   }, [selectedChatIds, pinnedChatIds])
 
-  // Check if all selected chats are unpinned
   const areAllSelectedUnpinned = useMemo(() => {
     if (selectedChatIds.size === 0) return false
     return Array.from(selectedChatIds).every((id) => !pinnedChatIds.has(id))
   }, [selectedChatIds, pinnedChatIds])
 
-  // Show pin option only if all selected have same pin state
   const canShowPinOption = areAllSelectedPinned || areAllSelectedUnpinned
 
-  // Handle bulk pin of selected chats
   const handleBulkPin = useCallback(() => {
     const chatIdsToPin = Array.from(selectedChatIds)
     if (chatIdsToPin.length > 0) {
@@ -4572,7 +4352,6 @@ function AgentsSidebarInner({
     }
   }, [selectedChatIds, agentChats, pinnedChatIds, pinChatMutation, clearChatSelection])
 
-  // Handle bulk unpin of selected chats
   const handleBulkUnpin = useCallback(() => {
     const chatIdsToUnpin = Array.from(selectedChatIds)
     if (chatIdsToUnpin.length > 0) {
@@ -4597,10 +4376,8 @@ function AgentsSidebarInner({
     }
   }, [selectedChatIds, agentChats, pinnedChatIds, unpinChatMutation, clearChatSelection])
 
-  // Get clerk username
   const clerkUsername = clerkUser?.username
 
-  // Filter and group chats. Pinned chats stay in their parent, then appear again in the reference group.
   const {
     pinnedAgents,
     starredAgents,
@@ -5629,8 +5406,6 @@ function AgentsSidebarInner({
     }
   }, [draggingItem, hasValidDropTarget, isTaskInsertionTarget, showsCrossScopeAddIndicator])
 
-  // Clear sidebar drag/press state on releases and app focus changes. Native
-  // drag events can miss the source node when a drag ends over another window.
   useEffect(() => {
     if (!isSidebarPressed) return
     document.addEventListener("mouseup", clearPressedState, true)
@@ -5681,8 +5456,6 @@ function AgentsSidebarInner({
 
   const handleSidebarMouseDownCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
-    // Don't hide when the press is on an action button itself - that would break
-    // clicking "+" / "⋯".
     if ((e.target as HTMLElement).closest("[data-section-action]")) return
     setIsSidebarPressed(true)
   }, [])
@@ -5811,30 +5584,25 @@ function AgentsSidebarInner({
     [restoreChatMutation, restoreProjectMutation],
   )
 
-  // Handle bulk archive of selected chats
   const handleBulkArchive = useCallback(() => {
     const chatIdsToArchive = Array.from(selectedChatIds)
     if (chatIdsToArchive.length === 0) return
 
-    // Separate remote and local chats
     const remoteIds: string[] = []
     const localIds: string[] = []
     for (const chatId of chatIdsToArchive) {
       const chat = agentChats?.find((c) => c.id === chatId)
       if (chat?.isRemote) {
-        // Extract original ID from prefixed remote ID
         remoteIds.push(chatId.replace(/^remote_/, ""))
       } else {
         localIds.push(chatId)
       }
     }
 
-    // If active chat is being archived, navigate to previous or new workspace
     const isArchivingActiveChat = selectedChatId && chatIdsToArchive.includes(selectedChatId)
 
     const onSuccessCallback = () => {
       if (isArchivingActiveChat) {
-        // Check if previous chat is available (exists and not being archived)
         const remainingChats = filteredChats.filter((c) => !chatIdsToArchive.includes(c.id))
         const isPreviousAvailable =
           previousChatId && remainingChats.some((c) => c.id === previousChatId)
@@ -5848,12 +5616,10 @@ function AgentsSidebarInner({
       clearChatSelection()
     }
 
-    // Track completions for combined callback
     let completedCount = 0
     const expectedCount = (remoteIds.length > 0 ? 1 : 0) + (localIds.length > 0 ? 1 : 0)
 
     const handlePartialSuccess = (archivedIds: string[], isRemote: boolean) => {
-      // Add remote chats to undo stack
       if (isRemote) {
         const newItems: UndoItem[] = archivedIds.map((id) => {
           const timeoutId = setTimeout(() => removeWorkspaceFromStack(`remote_${id}`), 10000)
@@ -5868,14 +5634,12 @@ function AgentsSidebarInner({
       }
     }
 
-    // Archive remote chats
     if (remoteIds.length > 0) {
       archiveRemoteChatsBatchMutation.mutate(remoteIds, {
         onSuccess: () => handlePartialSuccess(remoteIds, true),
       })
     }
 
-    // Archive local chats
     if (localIds.length > 0) {
       archiveChatsBatchMutation.mutate(
         { chatIds: localIds },
@@ -5905,7 +5669,6 @@ function AgentsSidebarInner({
 
       const chatsBelow = filteredChats.slice(currentIndex + 1)
 
-      // Separate remote and local chats
       const remoteIds: string[] = []
       const localIds: string[] = []
       for (const chat of chatsBelow) {
@@ -5916,7 +5679,6 @@ function AgentsSidebarInner({
         }
       }
 
-      // Archive remote chats
       if (remoteIds.length > 0) {
         archiveRemoteChatsBatchMutation.mutate(remoteIds, {
           onSuccess: () => {
@@ -5934,7 +5696,6 @@ function AgentsSidebarInner({
         })
       }
 
-      // Archive local chats
       if (localIds.length > 0) {
         archiveChatsBatchMutation.mutate({ chatIds: localIds })
       }
@@ -5952,7 +5713,6 @@ function AgentsSidebarInner({
     (chatId: string) => {
       const otherChats = filteredChats.filter((c) => c.id !== chatId)
 
-      // Separate remote and local chats
       const remoteIds: string[] = []
       const localIds: string[] = []
       for (const chat of otherChats) {
@@ -5963,7 +5723,6 @@ function AgentsSidebarInner({
         }
       }
 
-      // Archive remote chats
       if (remoteIds.length > 0) {
         archiveRemoteChatsBatchMutation.mutate(remoteIds, {
           onSuccess: () => {
@@ -5981,7 +5740,6 @@ function AgentsSidebarInner({
         })
       }
 
-      // Archive local chats
       if (localIds.length > 0) {
         archiveChatsBatchMutation.mutate({ chatIds: localIds })
       }
@@ -5995,11 +5753,9 @@ function AgentsSidebarInner({
     ],
   )
 
-  // Delete a draft from localStorage
   const handleDeleteDraft = useCallback(
     (draftId: string) => {
       deleteNewChatDraft(draftId)
-      // If the deleted draft was selected, clear selection
       if (selectedDraftId === draftId) {
         setSelectedDraftId(null)
       }
@@ -6007,14 +5763,12 @@ function AgentsSidebarInner({
     [selectedDraftId, setSelectedDraftId],
   )
 
-  // Select a draft for editing
   const handleDraftSelect = useCallback(
     (draftId: string) => {
-      // Navigate to NewChatForm with this draft selected
       openNewChatDraft(draftId)
       setSelectedChatId(null)
       setSelectedDraftId(draftId)
-      setShowNewChatForm(false) // Clear explicit new chat state when selecting a draft
+      setShowNewChatForm(false)
       if (isMobileFullscreen && onChatSelect) {
         onChatSelect()
       }
@@ -6022,12 +5776,10 @@ function AgentsSidebarInner({
     [setSelectedChatId, setSelectedDraftId, setShowNewChatForm, isMobileFullscreen, onChatSelect],
   )
 
-  // Reset focused index when search query changes
   useEffect(() => {
     setFocusedChatIndex(-1)
   }, [searchQuery, filteredChats.length])
 
-  // Scroll focused item into view
   useEffect(() => {
     if (focusedChatIndex >= 0 && filteredChats.length > 0) {
       const focusedElement = scrollContainerRef.current?.querySelector(
@@ -6042,15 +5794,11 @@ function AgentsSidebarInner({
     }
   }, [focusedChatIndex, filteredChats.length])
 
-  // Derive which chats have loading sub-chats
   const loadingChatIds = useMemo(() => new Set([...loadingSubChats.values()]), [loadingSubChats])
 
-  // Convert file stats to a Map for easy lookup (local chats only; remote chats
-  // have no sidebar stats in local-first mode).
   const workspaceFileStats = useMemo(() => {
     const statsMap = new Map<string, { fileCount: number; additions: number; deletions: number }>()
 
-    // For local mode, use stats from DB query
     if (fileStatsData) {
       for (const stat of fileStatsData) {
         statsMap.set(stat.chatId, {
@@ -6064,7 +5812,6 @@ function AgentsSidebarInner({
     return statsMap
   }, [fileStatsData])
 
-  // Aggregate pending plan approvals by workspace (chatId) from DB
   const workspacePendingPlans = useMemo(() => {
     const chatIdsWithPendingPlans = new Set<string>()
     if (pendingPlanApprovalsData) {
@@ -6075,7 +5822,6 @@ function AgentsSidebarInner({
     return chatIdsWithPendingPlans
   }, [pendingPlanApprovalsData])
 
-  // Get workspace IDs that have pending user questions
   const workspacePendingQuestions = useMemo(() => {
     const chatIds = new Set<string>()
     for (const question of pendingQuestions.values()) {
@@ -6277,7 +6023,6 @@ function AgentsSidebarInner({
   )
 
   const openWorkBoard = useCallback(() => {
-    // Local task/project IDs are not canonical Records locators.
     if (!betaFeatures.planning) {
       setSettingsActiveTab("beta")
       setDesktopView("settings")
@@ -6315,7 +6060,6 @@ function AgentsSidebarInner({
       globalIndex?: number,
       searchTarget?: { subChatId?: string | null; messageId?: string | null; query: string },
     ) => {
-      // Shift+click for range selection (works in both normal and multi-select mode)
       if (e?.shiftKey) {
         e.preventDefault()
 
@@ -6323,17 +6067,13 @@ function AgentsSidebarInner({
 
         if (clickedIndex === -1) return
 
-        // Find the anchor: use active chat or last selected item
         let anchorIndex = -1
 
-        // First try: use currently active/selected chat as anchor
         if (selectedChatId) {
           anchorIndex = filteredChats.findIndex((c) => c.id === selectedChatId)
         }
 
-        // If no active chat, try to use the last item in selection
         if (anchorIndex === -1 && selectedChatIds.size > 0) {
-          // Find the first selected item in the list as anchor
           for (let i = 0; i < filteredChats.length; i++) {
             if (selectedChatIds.has(filteredChats[i]!.id)) {
               anchorIndex = i
@@ -6342,7 +6082,6 @@ function AgentsSidebarInner({
           }
         }
 
-        // If still no anchor, just select the clicked item
         if (anchorIndex === -1) {
           if (!selectedChatIds.has(chatId)) {
             toggleChatSelection(chatId)
@@ -6350,11 +6089,9 @@ function AgentsSidebarInner({
           return
         }
 
-        // Select range from anchor to clicked item
         const startIndex = Math.min(anchorIndex, clickedIndex)
         const endIndex = Math.max(anchorIndex, clickedIndex)
 
-        // Build new selection set with the range
         const newSelection = new Set(selectedChatIds)
         for (let i = startIndex; i <= endIndex; i++) {
           const chat = filteredChats[i]
@@ -6366,12 +6103,7 @@ function AgentsSidebarInner({
         return
       }
 
-      // In multi-select mode, clicking on the item still navigates to the chat
-      // Only clicking on the checkbox toggles selection
-
-      // Check if this is a remote chat (has remote_ prefix)
       const isRemote = chatId.startsWith("remote_")
-      // Extract original ID for remote chats
       const originalId = isRemote ? chatId.replace(/^remote_/, "") : chatId
 
       const request = ++chatNavigationRequest.current
@@ -6393,8 +6125,6 @@ function AgentsSidebarInner({
         return
       }
 
-      // Prevent opening same chat in multiple windows.
-      // Claim new chat BEFORE releasing old one - if claim fails, we keep the current chat.
       if (window.desktopApi?.claimChat) {
         const result = await window.desktopApi.claimChat(originalId).catch(() => null)
         if (request !== chatNavigationRequest.current) return
@@ -6464,10 +6194,9 @@ function AgentsSidebarInner({
           setSelectedChatScope({ type: "global", id: "global", name: "Global chats" })
         }
       }
-      // Sync chatSourceMode for ChatView to load data from correct source
       setChatSourceMode(isRemote ? "sandbox" : "local")
-      setShowNewChatForm(false) // Clear new chat form state when selecting a workspace
-      setDesktopView(null) // Clear automations/inbox view when selecting a chat
+      setShowNewChatForm(false)
+      setDesktopView(null)
       if (searchTarget) {
         setSearchDismissed(true)
         setIsSearchFocused(false)
@@ -6476,7 +6205,6 @@ function AgentsSidebarInner({
           if (request === chatNavigationRequest.current) focusScopedSearchResult(searchTarget)
         }, 0)
       }
-      // On mobile, notify parent to switch to chat mode
       if (isMobileFullscreen && onChatSelect) {
         onChatSelect()
       }
@@ -6564,6 +6292,13 @@ function AgentsSidebarInner({
     ],
   )
 
+  const navigateChat = useCallback(
+    (...args: Parameters<typeof handleChatClick>) => {
+      handleChatClick(...args).catch(() => toast.error("Could not open this chat. Try again."))
+    },
+    [handleChatClick],
+  )
+
   const handleCheckboxClick = useCallback(
     (e: React.MouseEvent, chatId: string) => {
       e.stopPropagation()
@@ -6589,21 +6324,15 @@ function AgentsSidebarInner({
     return `${Math.floor(diffDays / 365)}y`
   }, [])
 
-  // Archive single chat - wrapped for memoized component
-  // Checks for active terminal processes and worktree, shows confirmation dialog if needed
   const handleArchiveSingle = useCallback(
     async (chatId: string) => {
-      // Check if this specific chat is remote
       const chat = agentChats?.find((c) => c.id === chatId)
       const chatIsRemote = chat?.isRemote ?? false
 
-      // For remote chats, archive directly (no local processes/worktree to check)
       if (chatIsRemote) {
-        // Extract original ID from prefixed remote ID (remove "remote_" prefix)
         const originalId = chatId.replace(/^remote_/, "")
         archiveRemoteChatMutation.mutate(originalId, {
           onSuccess: () => {
-            // Handle navigation after archive (same logic as local)
             if (selectedChatId === chatId) {
               const currentIndex = agentChats?.findIndex((c) => c.id === chatId) ?? -1
 
@@ -6620,7 +6349,6 @@ function AgentsSidebarInner({
               }
             }
 
-            // Add to undo stack for Cmd+Z
             const timeoutId = setTimeout(() => {
               removeWorkspaceFromStack(chatId)
             }, 10000)
@@ -6659,12 +6387,10 @@ function AgentsSidebarInner({
       const needsConfirmation = sessionCount > 0
 
       if (needsConfirmation) {
-        // Show confirmation dialog
         setArchivingChatId(chatId)
         setActiveProcessCount(sessionCount)
         setConfirmArchiveDialogOpen(true)
       } else {
-        // No active processes and no worktree, archive directly
         archiveChatMutation.mutate({ id: chatId })
       }
     },
@@ -6682,7 +6408,15 @@ function AgentsSidebarInner({
     ],
   )
 
-  // Confirm archive after user accepts dialog (optimistic - closes immediately)
+  const requestArchive = useCallback(
+    (chatId: string) => {
+      handleArchiveSingle(chatId).catch(() =>
+        toast.error("Could not archive this chat. Try again."),
+      )
+    },
+    [handleArchiveSingle],
+  )
+
   const handleConfirmArchive = useCallback(() => {
     if (archivingChatId) {
       archiveChatMutation.mutate({ id: archivingChatId })
@@ -6690,13 +6424,11 @@ function AgentsSidebarInner({
     }
   }, [archiveChatMutation, archivingChatId])
 
-  // Close archive confirmation dialog
   const handleCloseArchiveDialog = useCallback(() => {
     setConfirmArchiveDialogOpen(false)
     setArchivingChatId(null)
   }, [])
 
-  // Handle open locally for sandbox chats
   const handleOpenLocally = useCallback(
     (chatId: string) => {
       const originalId = chatId.replace(/^remote_/, "")
@@ -6706,10 +6438,8 @@ function AgentsSidebarInner({
       const matchingProjects = getMatchingProjects(projects ?? [], remoteChat)
 
       if (matchingProjects.length === 1) {
-        // Auto-import: single match found
         autoImport(remoteChat, matchingProjects[0]!)
       } else {
-        // Show dialog: 0 or 2+ matches
         setImportingChatId(originalId)
         setImportDialogOpen(true)
       }
@@ -6717,45 +6447,45 @@ function AgentsSidebarInner({
     [remoteChats, projects, getMatchingProjects, autoImport],
   )
 
-  // Close import sandbox dialog
   const handleCloseImportDialog = useCallback(() => {
     setImportDialogOpen(false)
     setImportingChatId(null)
   }, [])
 
-  // Get the remote chat for import dialog
   const importingRemoteChat = useMemo(() => {
     if (!importingChatId || !remoteChats) return null
     return remoteChats.find((chat) => chat.id === importingChatId) ?? null
   }, [importingChatId, remoteChats])
 
-  // Get matching projects for import dialog (only computed when dialog is open)
   const importMatchingProjects = useMemo(() => {
     if (!importingRemoteChat) return []
     return getMatchingProjects(projects ?? [], importingRemoteChat)
   }, [importingRemoteChat, projects, getMatchingProjects])
 
-  // Copy branch name to clipboard
   const handleCopyBranch = useCallback((branch: string) => {
-    navigator.clipboard.writeText(branch)
-    toast.success("Branch name copied", { description: branch })
+    const clipboard = navigator.clipboard
+    if (!clipboard) {
+      toast.error("Clipboard is unavailable")
+      return
+    }
+    clipboard
+      .writeText(branch)
+      .then(() => {
+        toast.success("Branch name copied", { description: branch })
+      })
+      .catch(() => toast.error("Could not copy the branch name"))
   }, [])
 
-  // Ref callback for name elements
   const nameRefCallback = useCallback((chatId: string, el: HTMLSpanElement | null) => {
     if (el) {
       nameRefs.current.set(chatId, el)
     }
   }, [])
 
-  // Handle agent card hover for truncated name tooltip (1s delay)
-  // Uses DOM manipulation instead of state to avoid re-renders
   const handleAgentMouseEnter = useCallback(
     (chatId: string, name: string | null, cardElement: HTMLElement, globalIndex: number) => {
-      // Update hovered index ref
       hoveredChatIndexRef.current = globalIndex
 
-      // Prefetch chat data on hover for instant load on click (currently disabled to reduce memory pressure)
       if (ENABLE_CHAT_HOVER_PREFETCH) {
         const chat = agentChats?.find((c) => c.id === chatId)
         if (chat?.isRemote) {
@@ -6766,7 +6496,6 @@ function AgentsSidebarInner({
         }
       }
 
-      // Clear any existing timer
       if (agentTooltipTimerRef.current) {
         clearTimeout(agentTooltipTimerRef.current)
       }
@@ -6774,11 +6503,9 @@ function AgentsSidebarInner({
       const nameEl = nameRefs.current.get(chatId)
       if (!nameEl) return
 
-      // Check if name is truncated
       const isTruncated = nameEl.scrollWidth > nameEl.clientWidth
       if (!isTruncated) return
 
-      // Show tooltip after 1 second delay via DOM manipulation (no state update)
       agentTooltipTimerRef.current = setTimeout(() => {
         const tooltip = agentTooltipRef.current
         if (!tooltip) return
@@ -6794,21 +6521,17 @@ function AgentsSidebarInner({
   )
 
   const handleAgentMouseLeave = useCallback(() => {
-    // Reset hovered index
     hoveredChatIndexRef.current = -1
-    // Clear timer if hovering ends before delay
     if (agentTooltipTimerRef.current) {
       clearTimeout(agentTooltipTimerRef.current)
       agentTooltipTimerRef.current = null
     }
-    // Hide tooltip via DOM manipulation (no state update)
     const tooltip = agentTooltipRef.current
     if (tooltip) {
       tooltip.style.display = "none"
     }
   }, [])
 
-  // Check if scroll is needed and show/hide gradients via DOM manipulation
   React.useEffect(() => {
     const container = scrollContainerRef.current
     if (!container) return
@@ -6825,22 +6548,18 @@ function AgentsSidebarInner({
     }
 
     checkScroll()
-    // Re-check when content might change
     const resizeObserver = new ResizeObserver(checkScroll)
     resizeObserver.observe(container)
 
     return () => resizeObserver.disconnect()
   }, [filteredChats])
 
-  // Direct listener for Cmd+K to focus search input
   useEffect(() => {
     const handleSearchHotkey = (e: KeyboardEvent) => {
-      // Check for Cmd+K or Ctrl+K (only for search functionality)
       if ((e.metaKey || e.ctrlKey) && e.code === "KeyK" && !e.shiftKey && !e.altKey) {
         e.preventDefault()
         e.stopPropagation()
 
-        // Focus search input
         setSearchDismissed(false)
         setIsSearchFocused(true)
         searchInputRef.current?.focus()
@@ -6855,14 +6574,11 @@ function AgentsSidebarInner({
     }
   }, [])
 
-  // Multi-select hotkeys
-  // X to toggle selection of hovered or focused chat
   useHotkeys(
     "x",
     () => {
       if (!filteredChats || filteredChats.length === 0) return
 
-      // Prefer hovered, then focused - do NOT fallback to 0 (would conflict with sub-chat sidebar)
       const targetIndex =
         hoveredChatIndexRef.current >= 0
           ? hoveredChatIndexRef.current
@@ -6872,14 +6588,12 @@ function AgentsSidebarInner({
 
       if (targetIndex >= 0 && targetIndex < filteredChats.length) {
         const chatId = filteredChats[targetIndex]!.id
-        // Toggle selection (both select and deselect)
         toggleChatSelection(chatId)
       }
     },
     [filteredChats, focusedChatIndex, toggleChatSelection],
   )
 
-  // Cmd+A / Ctrl+A to select all chats (only when at least one is already selected)
   useHotkeys(
     "mod+a",
     (e) => {
@@ -6891,7 +6605,6 @@ function AgentsSidebarInner({
     [filteredChats, selectAllChats, isMultiSelectMode],
   )
 
-  // Escape to clear selection
   useHotkeys(
     "escape",
     () => {
@@ -6903,21 +6616,17 @@ function AgentsSidebarInner({
     [isMultiSelectMode, clearChatSelection],
   )
 
-  // Cmd+E to archive current workspace (desktop) or Opt+Cmd+E (web)
   useEffect(() => {
     const handleArchiveHotkey = (e: KeyboardEvent) => {
       const isDesktop = isDesktopApp()
 
-      // Desktop: Cmd+E (without Alt)
       const isDesktopShortcut =
         isDesktop && e.metaKey && e.code === "KeyE" && !e.altKey && !e.shiftKey && !e.ctrlKey
-      // Web: Opt+Cmd+E (with Alt)
       const isWebShortcut = e.altKey && e.metaKey && e.code === "KeyE"
 
       if (isDesktopShortcut || isWebShortcut) {
         e.preventDefault()
 
-        // If multi-select mode, bulk archive selected chats
         if (isMultiSelectMode && selectedChatIds.size > 0) {
           const isPending =
             archiveRemoteChatsBatchMutation.isPending || archiveChatsBatchMutation.isPending
@@ -6927,10 +6636,9 @@ function AgentsSidebarInner({
           return
         }
 
-        // Otherwise archive current chat (with confirmation if has active processes)
         const isPending = archiveRemoteChatMutation.isPending || archiveChatMutation.isPending
         if (selectedChatId && !isPending) {
-          handleArchiveSingle(selectedChatId)
+          requestArchive(selectedChatId)
         }
       }
     }
@@ -6946,15 +6654,13 @@ function AgentsSidebarInner({
     archiveChatsBatchMutation,
     archiveRemoteChatsBatchMutation,
     handleBulkArchive,
-    handleArchiveSingle,
+    requestArchive,
   ])
 
-  // Clear selection when project changes
   useEffect(() => {
     clearChatSelection()
   }, [selectedProject?.id, clearChatSelection])
 
-  // Handle scroll for gradients - use DOM manipulation to avoid re-renders
   const handleAgentsScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget
     const needsScroll = scrollHeight > clientHeight
@@ -6968,7 +6674,6 @@ function AgentsSidebarInner({
     const isAtBottom = scrollTop + clientHeight >= scrollHeight - 5
     const isAtTop = scrollTop <= 5
 
-    // Update gradient visibility via DOM (no setState = no re-render)
     if (topGradientRef.current) {
       topGradientRef.current.style.opacity = isAtTop ? "0" : "1"
     }
@@ -7083,12 +6788,6 @@ function AgentsSidebarInner({
     [clearDragState, commitDropTarget],
   )
 
-  // While one of our own sidebar items is being dragged, force the "move" cursor
-  // across the WHOLE document - not just inside the sidebar element. Otherwise the
-  // moment the pointer crosses a gap, a Radix portal, the scroll edge, or leaves
-  // the sidebar, Chromium/Electron on macOS reverts to the green "copy" (+) badge
-  // stuck to the cursor. The ref guard means external drags (files into chat, etc.)
-  // are untouched.
   useEffect(() => {
     const forceMove = (event: DragEvent) => {
       if (!draggingItemRef.current) return
@@ -7125,11 +6824,11 @@ function AgentsSidebarInner({
     hasOpenChats: openChatIds.length > 0,
     moveDestinations,
     movePending: moveChatMutation.isPending,
-    onChatClick: handleChatClick,
+    onChatClick: navigateChat,
     onCheckboxClick: handleCheckboxClick,
     onMouseEnter: handleAgentMouseEnter,
     onMouseLeave: handleAgentMouseLeave,
-    onArchive: handleArchiveSingle,
+    onArchive: requestArchive,
     onDismissAgentWait: handleDismissAgentWait,
     onTogglePin: handleTogglePin,
     onToggleStar: handleToggleStar,
@@ -7374,7 +7073,6 @@ function AgentsSidebarInner({
     </>
   )
 
-  // Mobile fullscreen mode - render without ResizableSidebar wrapper
   const sidebarContent = (
     <div
       className={cn(
@@ -7416,7 +7114,7 @@ function AgentsSidebarInner({
         </div>
       )}
 
-      {/* Search follows the sidebar identity on its own full-width row. */}
+      {}
       <div
         className={cn(
           "relative flex flex-shrink-0 items-center px-2 pb-2",
@@ -7504,7 +7202,7 @@ function AgentsSidebarInner({
               (selectedChatScope?.type === "task" ? selectedChatScope.id : null)
             }
             onNavigateChat={(chatId, subChatId, messageId, query) => {
-              void handleChatClick(chatId, undefined, undefined, {
+              navigateChat(chatId, undefined, undefined, {
                 subChatId,
                 messageId,
                 query: query ?? "",
@@ -7514,7 +7212,7 @@ function AgentsSidebarInner({
         </div>
       </div>
 
-      {/* Keep work intake, workflows and runs together before supporting project tools. */}
+      {}
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
@@ -7719,7 +7417,7 @@ function AgentsSidebarInner({
 
       <div aria-hidden="true" className="h-0.5 w-full flex-shrink-0 bg-border/70" />
 
-      {/* Scrollable Agents List */}
+      {}
       <div className="flex-1 min-h-0 relative">
         <div
           ref={scrollContainerRef}
@@ -7858,7 +7556,7 @@ function AgentsSidebarInner({
                   </div>
                 ))}
 
-            {/* Drafts appear in Quick access only while saved drafts exist. */}
+            {}
             {!searchQuery && drafts.length > 0 && (
               <div className="mx-2 mb-0">
                 <div
@@ -7921,7 +7619,7 @@ function AgentsSidebarInner({
               </div>
             )}
 
-            {/* Global is the final built-in row; promoted projects always follow it. */}
+            {}
             <div className="mx-2">
               <AnimatePresence initial={false} mode="popLayout">
                 {[...visibleOtherSections, ...visibleQuickAccessProjectSections].map(
@@ -8471,21 +8169,21 @@ function AgentsSidebarInner({
           )}
         </div>
 
-        {/* Top gradient fade (appears when scrolled down) */}
-        {/* Top gradient fade (appears when scrolled down) */}
+        {}
+        {}
         <div
           ref={topGradientRef}
           className="absolute top-0 left-0 right-0 h-10 pointer-events-none bg-gradient-to-b from-tl-background via-tl-background/50 to-transparent transition-opacity duration-200 opacity-0"
         />
 
-        {/* Bottom gradient fade */}
+        {}
         <div
           ref={bottomGradientRef}
           className="absolute bottom-0 left-0 right-0 h-12 pointer-events-none bg-gradient-to-t from-tl-background via-tl-background/50 to-transparent transition-opacity duration-200 opacity-0"
         />
       </div>
 
-      {/* Footer - Multi-select toolbar or normal footer */}
+      {}
       <AnimatePresence mode="wait">
         {isMultiSelectMode ? (
           <motion.div
@@ -8499,7 +8197,7 @@ function AgentsSidebarInner({
             }}
             className="flex shrink-0 flex-col gap-2 border-t-2 border-border/70 p-2"
           >
-            {/* Selection info */}
+            {}
             <div className="flex items-center justify-between px-1">
               <span className="text-xs text-muted-foreground">{selectedChatsCount} selected</span>
               <button
@@ -8510,7 +8208,7 @@ function AgentsSidebarInner({
               </button>
             </div>
 
-            {/* Action buttons */}
+            {}
             <div className="flex items-center gap-1.5">
               <Button
                 variant="outline"
@@ -8553,7 +8251,7 @@ function AgentsSidebarInner({
     <>
       {sidebarContent}
 
-      {/* Agent name tooltip portal - always rendered, visibility controlled via ref/DOM */}
+      {}
       {typeof document !== "undefined" &&
         createPortal(
           <div
@@ -8567,7 +8265,7 @@ function AgentsSidebarInner({
           document.body,
         )}
 
-      {/* Rename Dialog */}
+      {}
       <AgentsRenameSubChatDialog
         isOpen={renameDialogOpen}
         onClose={() => {
@@ -8594,7 +8292,7 @@ function AgentsSidebarInner({
         placeholder="Section name"
       />
 
-      {/* Confirm Archive Dialog */}
+      {}
       <ConfirmArchiveDialog
         isOpen={confirmArchiveDialogOpen}
         onClose={handleCloseArchiveDialog}
@@ -8602,7 +8300,7 @@ function AgentsSidebarInner({
         activeProcessCount={activeProcessCount}
       />
 
-      {/* Open Locally Dialog */}
+      {}
       <OpenLocallyDialog
         isOpen={importDialogOpen}
         onClose={handleCloseImportDialog}

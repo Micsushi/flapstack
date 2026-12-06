@@ -492,8 +492,6 @@ export function createAgentOrchestrationService(databasePath: string) {
     ): OrchestrationFleetPageDto {
       const db = open()
       try {
-        // Deliberately read-only: fleet inspection never ticks, schedules, or
-        // reconciles an orchestration.
         db.pragma("query_only = ON")
         return queryOrchestrationFleet(
           {
@@ -744,7 +742,6 @@ export function createAgentOrchestrationService(databasePath: string) {
       }
     },
 
-    /** Reconcile run outcomes, enforce budgets, and fill durable queue slots. */
     tickAll(): number {
       const db = open()
       try {
@@ -953,7 +950,6 @@ function validateChatParentChain(db: Sqlite, startingChatId: string): void {
       )
       .get(current) as Row | undefined
     if (!row) throw new AgentOrchestrationError("stale-caller", "Chat lineage is stale.")
-    // Root Chats created directly by the desktop may predate stored lineage.
     const ancestors = parseIds(row.ancestor_chat_ids ?? (row.parent_chat_id ? null : []))
     if (new Set(ancestors).size !== ancestors.length || ancestors.includes(current)) {
       throw new AgentOrchestrationError("forbidden-loop", "Duplicate chat ancestor blocked.")
@@ -1698,8 +1694,6 @@ function stopDecision(
   if (stop.maxTotalTokens && aggregate.totalTokens >= stop.maxTotalTokens) {
     return { status: "stopped", reason: "token-budget" }
   }
-  // Only exact provider spend can stop cost. Provider-reported and estimated
-  // spend stay visible, while the required token/time fallback remains enforceable.
   if (stop.maxCostUsdMicros && aggregate.exactCostUsdMicros >= stop.maxCostUsdMicros) {
     return { status: "stopped", reason: "exact-cost-budget" }
   }
@@ -1767,8 +1761,6 @@ function stopTask(
   }
 }
 
-/** Cancel one owned run without letting an old orchestration overwrite a newer
- * pending/running owner of the same conversation. */
 function cancelRunIfActive(db: Sqlite, runId: string, now: number): boolean {
   const run = db.prepare("SELECT sub_chat_id FROM agent_runs WHERE id = ?").get(runId) as
     Row | undefined

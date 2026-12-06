@@ -1,8 +1,3 @@
-/**
- * Network connectivity detector
- * Checks if internet is available for Claude API
- */
-
 import { isOfflineSimulated } from "../trpc/routers/debug"
 
 export interface NetworkStatus {
@@ -15,14 +10,9 @@ let cachedStatus: NetworkStatus = {
   lastCheck: 0,
 }
 
-const CACHE_TTL = 10000 // 10 seconds cache
+const CACHE_TTL = 10000
 
-/**
- * Check if internet is available
- * Tries multiple endpoints for reliability
- */
 export async function checkInternetConnection(): Promise<boolean> {
-  // Check if offline mode is being simulated (for testing)
   if (isOfflineSimulated()) {
     console.log("[Network] Offline mode is being simulated (debug feature)")
     cachedStatus = { online: false, lastCheck: Date.now() }
@@ -31,17 +21,11 @@ export async function checkInternetConnection(): Promise<boolean> {
 
   const now = Date.now()
 
-  // Return cached result if fresh
   if (now - cachedStatus.lastCheck < CACHE_TTL) {
     return cachedStatus.online
   }
 
-  // Try multiple endpoints for more reliable detection
-  const endpoints = [
-    "https://api.anthropic.com",
-    "https://www.google.com",
-    "https://1.1.1.1", // Cloudflare DNS
-  ]
+  const endpoints = ["https://api.anthropic.com", "https://www.google.com", "https://1.1.1.1"]
 
   for (const endpoint of endpoints) {
     try {
@@ -55,27 +39,21 @@ export async function checkInternetConnection(): Promise<boolean> {
 
       clearTimeout(timeoutId)
 
-      // If we get any response, internet is available
       if (response.ok || response.status >= 400) {
         cachedStatus = { online: true, lastCheck: now }
         console.log(`[Network] Internet check: ONLINE (via ${endpoint})`)
         return true
       }
     } catch (error) {
-      // Try next endpoint
       continue
     }
   }
 
-  // All endpoints failed - likely offline
   cachedStatus = { online: false, lastCheck: now }
   console.log("[Network] Internet check: OFFLINE (all endpoints failed)")
   return false
 }
 
-/**
- * Clear cache to force next check
- */
 export function clearNetworkCache(): void {
   cachedStatus = { online: true, lastCheck: 0 }
 }

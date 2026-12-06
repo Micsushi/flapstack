@@ -128,7 +128,9 @@ export const localModelsRouter = router({
         const safeComplete = () => {
           if (!active) return
           active = false
-          emit.complete()
+          try {
+            emit.complete()
+          } catch {}
         }
 
         void (async () => {
@@ -265,7 +267,10 @@ export const localModelsRouter = router({
             safeNext({ type: "finish" })
             safeComplete()
           }
-        })()
+        })().catch(() => {
+          console.warn("Could not finish the local model subscription")
+          safeComplete()
+        })
 
         return () => {
           active = false

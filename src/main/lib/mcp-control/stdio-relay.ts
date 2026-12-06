@@ -35,8 +35,6 @@ export async function openDesktopMcpEndpoint() {
     if (reachable) return pointer.controlEndpoint
   }
 
-  // A failed TCP probe alone does not establish that the desktop has stopped.
-  // Signal zero checks process existence without sending a signal.
   const pid = productMcpLocalEndpointPid(pointer.invalidationEndpoint)
   if (pid !== null) {
     try {

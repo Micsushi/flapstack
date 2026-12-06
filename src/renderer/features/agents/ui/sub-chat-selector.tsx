@@ -61,7 +61,6 @@ interface DiffStats {
   hasChanges: boolean
 }
 
-// Isolated Search History Popover - prevents parent re-renders when popover opens/closes
 interface SearchHistoryPopoverProps {
   sortedSubChats: SubChatMeta[]
   loadingSubChats: Map<string, string>
@@ -91,7 +90,6 @@ const SearchHistoryPopover = memo(
   ) {
     const [isHistoryOpen, setIsHistoryOpen] = useState(false)
 
-    // Expose open function to parent
     useImperativeHandle(
       ref,
       () => ({
@@ -209,7 +207,6 @@ export function SubChatSelector({
   chatId,
 }: SubChatSelectorProps) {
   const subChatStore = useAgentSubChatStoreApi()
-  // Use shallow comparison to prevent re-renders when arrays have same content
   const {
     activeSubChatId,
     openSubChatIds,
@@ -242,27 +239,20 @@ export function SubChatSelector({
   const effectiveSubChatsSidebarMode = SUBCHATS_SIDEBAR_PANEL_ENABLED ? subChatsSidebarMode : "tabs"
   const pendingQuestionsMap = useAtomValue(pendingUserQuestionsAtom)
 
-  // Overview sidebar state - to check if widgets are visible
   const isUnifiedSidebarEnabled = useAtomValue(unifiedSidebarEnabledAtom)
   const chatSourceMode = useAtomValue(chatSourceModeAtom)
   const widgetVisibilityAtom = useMemo(() => widgetVisibilityAtomFamily(chatId || ""), [chatId])
   const widgetVisibility = useAtomValue(widgetVisibilityAtom)
 
-  // Show standalone buttons when:
-  // 1. Unified sidebar is disabled (use legacy sidebars), OR
-  // 2. Unified sidebar is enabled but the widget is hidden by user, OR
-  // 3. Sandbox mode (DetailsSidebar doesn't render without worktreePath)
   const showDiffButton =
     !isUnifiedSidebarEnabled || !widgetVisibility.includes("diff") || chatSourceMode === "sandbox"
   const showTerminalButton = !isUnifiedSidebarEnabled || !widgetVisibility.includes("terminal")
 
-  // Resolved hotkeys for tooltips
   const openDiffHotkey = useResolvedHotkeyDisplay("open-diff")
   const toggleTerminalHotkey = useResolvedHotkeyDisplay("toggle-terminal")
   const archiveAgentHotkey = useResolvedHotkeyDisplay("archive-agent")
   const newAgentHotkey = useResolvedHotkeyDisplay("new-agent")
 
-  // Pending plan approvals from DB - only for open sub-chats
   const { data: pendingPlanApprovalsData } = trpc.chats.getPendingPlanApprovals.useQuery(
     { openSubChatIds },
     { refetchInterval: 5000, enabled: openSubChatIds.length > 0, placeholderData: (prev) => prev },
@@ -280,7 +270,6 @@ export function SubChatSelector({
   const tabsContainerRef = useRef<HTMLDivElement>(null)
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const textRefs = useRef<Map<string, HTMLSpanElement>>(new Map())
-  // Using refs instead of state for gradients and truncation to avoid re-renders
   const leftGradientRef = useRef<HTMLDivElement>(null)
   const rightGradientRef = useRef<HTMLDivElement>(null)
   const truncatedTabsRef = useRef<Set<string>>(new Set())
@@ -294,12 +283,10 @@ export function SubChatSelector({
     return map
   }, [allSubChats])
 
-  // Map open IDs to metadata and sort: pinned first, then preserve user's tab order
   const openSubChats = useMemo(() => {
     const pinnedChats: SubChatMeta[] = []
     const unpinnedChats: SubChatMeta[] = []
 
-    // Separate pinned and unpinned while preserving order
     openSubChatIds.forEach((id) => {
       const chat = allSubChatsById.get(id)
       if (!chat) return
@@ -311,17 +298,14 @@ export function SubChatSelector({
       }
     })
 
-    // Sort pinned by recency (most recent first)
     pinnedChats.sort((a, b) => {
       const aT = new Date(a.updated_at || a.created_at || "0").getTime()
       const bT = new Date(b.updated_at || b.created_at || "0").getTime()
       return bT - aT
     })
 
-    // Unpinned maintain their order from openSubChatIds (user's tab order)
     const result = [...pinnedChats, ...unpinnedChats]
 
-    // Keep split tabs adjacent when split is active.
     if (splitPaneIds.length >= 2) {
       const splitIdsSet = new Set(splitPaneIds)
       const firstSplitIdx = result.findIndex((chat) => splitIdsSet.has(chat.id))
@@ -348,7 +332,6 @@ export function SubChatSelector({
       const store = subChatStore.getState()
       store.setActiveSubChat(subChatId)
 
-      // Clear unseen indicator for this sub-chat
       setSubChatUnseenChanges((prev: Set<string>) => {
         if (prev.has(subChatId)) {
           const next = new Set(prev)
@@ -386,7 +369,6 @@ export function SubChatSelector({
     (subChatId: string, visualIndex: number) => {
       const state = subChatStore.getState()
 
-      // Use visual order from sorted openSubChats, not storage order
       const idsToClose = openSubChats.slice(visualIndex + 1).map((sc) => sc.id)
       idsToClose.forEach((id) => state.removeFromOpenSubChats(id))
     },
@@ -399,11 +381,9 @@ export function SubChatSelector({
 
   const renameMutation = api.agents.renameSubChat.useMutation({
     onSuccess: (_, variables) => {
-      // Update local store
       subChatStore.getState().updateSubChatName(variables.subChatId, variables.name)
     },
     onError: (error) => {
-      // Show helpful error message (like Canvas)
       if (error.data?.code === "NOT_FOUND") {
         toast.error("Send a message first before renaming this chat")
       } else {
@@ -413,7 +393,6 @@ export function SubChatSelector({
   })
 
   const handleRenameClick = useCallback((subChat: SubChatMeta) => {
-    // Allow rename attempt, will show toast if not in DB yet (like Canvas)
     setEditingSubChatId(subChat.id)
     setEditName(subChat.name || "")
   }, [])
@@ -422,23 +401,19 @@ export function SubChatSelector({
     async (subChat: SubChatMeta) => {
       const trimmedName = editName.trim()
 
-      // If name hasn't changed, just exit editing mode
       if (trimmedName === subChat.name) {
         setEditingSubChatId(null)
         return
       }
 
       if (!trimmedName) {
-        // Reset to original name if empty
         setEditName(subChat.name || "")
         setEditingSubChatId(null)
         return
       }
 
-      // Store old name for revert on error (like Canvas)
       const oldName = subChat.name
 
-      // Optimistic update
       subChatStore.getState().updateSubChatName(subChat.id, trimmedName)
 
       setEditLoading(true)
@@ -451,7 +426,6 @@ export function SubChatSelector({
           name: trimmedName,
         })
       } catch {
-        // Revert on error (like Canvas)
         subChatStore.getState().updateSubChatName(subChat.id, oldName || "New Chat")
       } finally {
         setEditLoading(false)
@@ -472,14 +446,11 @@ export function SubChatSelector({
     [onSwitchFromHistory],
   )
 
-  // Hotkey: / to open history popover when sidebar is closed (tabs mode)
   useEffect(() => {
     const handleHistoryHotkey = (e: KeyboardEvent) => {
-      // Only in tabs mode (sidebar closed)
       if (effectiveSubChatsSidebarMode !== "tabs") return
 
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-        // Don't trigger if already focused on an input/textarea
         const activeEl = document.activeElement
         if (
           activeEl?.tagName === "INPUT" ||
@@ -499,8 +470,6 @@ export function SubChatSelector({
     return () => window.removeEventListener("keydown", handleHistoryHotkey, true)
   }, [effectiveSubChatsSidebarMode])
 
-  // Keyboard shortcut: Cmd+Shift+T / Ctrl+Shift+T for new sub-chat
-  // Scroll to active tab when it changes
   useEffect(() => {
     if (!activeSubChatId || !tabsContainerRef.current) return
 
@@ -531,7 +500,6 @@ export function SubChatSelector({
     }
   }, [activeSubChatId, openSubChats])
 
-  // Check if text is truncated for each tab - updates ref and DOM directly
   useEffect(() => {
     const checkTruncation = () => {
       const newTruncated = new Set<string>()
@@ -542,7 +510,6 @@ export function SubChatSelector({
       })
       truncatedTabsRef.current = newTruncated
 
-      // Update gradient visibility for each tab via DOM
       tabRefs.current.forEach((tabEl, subChatId) => {
         const gradientEl = tabEl.querySelector("[data-truncate-gradient]") as HTMLElement
         if (gradientEl) {
@@ -559,7 +526,6 @@ export function SubChatSelector({
     return () => resizeObserver.disconnect()
   }, [openSubChats, activeSubChatId])
 
-  // Sort sub-chats by most recent first for history
   const sortedSubChats = useMemo(
     () =>
       [...allSubChats].sort((a, b) => {
@@ -573,7 +539,6 @@ export function SubChatSelector({
   const hasNoChats = openSubChats.length === 0
   const hasSingleChat = openSubChats.length === 1
 
-  // Check scroll position for gradients - uses direct DOM manipulation
   const checkScrollPosition = useCallback(() => {
     const container = tabsContainerRef.current
     if (!container) return
@@ -592,7 +557,6 @@ export function SubChatSelector({
     }
   }, [])
 
-  // Update gradients on scroll
   useEffect(() => {
     const container = tabsContainerRef.current
     if (!container) return
@@ -603,23 +567,19 @@ export function SubChatSelector({
     return () => container.removeEventListener("scroll", checkScrollPosition)
   }, [checkScrollPosition])
 
-  // Update gradients when tabs change
   useEffect(() => {
     checkScrollPosition()
   }, [openSubChats, checkScrollPosition])
 
-  // Update gradients on window resize
   useEffect(() => {
     const handleResize = () => checkScrollPosition()
     window.addEventListener("resize", handleResize)
     return () => window.removeEventListener("resize", handleResize)
   }, [checkScrollPosition])
 
-  // Cleanup refs for closed tabs to prevent memory leaks
   useEffect(() => {
     const openIds = new Set(openSubChatIds)
 
-    // Remove refs for tabs that are no longer open
     tabRefs.current.forEach((_, id) => {
       if (!openIds.has(id)) {
         tabRefs.current.delete(id)
@@ -632,11 +592,9 @@ export function SubChatSelector({
     <div
       className="flex items-center gap-1 h-7 w-full"
       style={{
-        // @ts-expect-error - WebKit-specific property for Electron window dragging
         WebkitAppRegion: "drag",
       }}
     >
-      {/* Burger button - hidden when sub-chats sidebar is open (it moves into sidebar) */}
       {onBackToChats && effectiveSubChatsSidebarMode === "tabs" && (
         <Button
           variant="ghost"
@@ -645,7 +603,6 @@ export function SubChatSelector({
           className="h-6 w-6 p-0 hover:bg-foreground/10 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] flex-shrink-0 rounded-md"
           aria-label="Back to chats"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >
@@ -654,7 +611,6 @@ export function SubChatSelector({
         </Button>
       )}
 
-      {/* Open sidebar button - only on desktop when in tabs mode */}
       {SUBCHATS_SIDEBAR_PANEL_ENABLED && !isMobile && effectiveSubChatsSidebarMode === "tabs" && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -664,7 +620,6 @@ export function SubChatSelector({
               onClick={() => setSubChatsSidebarMode("sidebar")}
               className="h-6 w-6 p-0 hover:bg-foreground/10 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] flex-shrink-0 rounded-md flex items-center justify-center"
               style={{
-                // @ts-expect-error - WebKit-specific property
                 WebkitAppRegion: "no-drag",
               }}
             >
@@ -679,23 +634,19 @@ export function SubChatSelector({
         <div
           className="relative flex-1 min-w-0 flex items-center"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >
-          {/* Left gradient - visibility controlled via ref */}
           <div
             ref={leftGradientRef}
             className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-background to-transparent pointer-events-none z-30"
             style={{ display: "none" }}
           />
 
-          {/* Scrollable tabs container - with padding-right for plus button */}
           <div
             ref={tabsContainerRef}
             className={cn(
               "flex items-center px-1 py-1 -my-1 gap-1 flex-1 min-w-0 overflow-x-auto scrollbar-hide pr-12",
-              // Hide tabs when sidebar is open (desktop) or when only one chat exists
               effectiveSubChatsSidebarMode === "sidebar" && !isMobile && "hidden",
               hasSingleChat && "invisible",
             )}
@@ -713,11 +664,8 @@ export function SubChatSelector({
                   const hasUnseen = subChatUnseenChanges.has(subChat.id)
                   const hasTabsToRight = index < openSubChats.length - 1
                   const isPinned = pinnedSubChatIds.includes(subChat.id)
-                  // Get mode from sub-chat itself.
                   const mode = subChat.mode || "write"
-                  // Check if this chat is waiting for user answer
                   const hasPendingQuestion = pendingQuestionsMap.has(subChat.id)
-                  // Check if this chat has a pending plan approval
                   const hasPendingPlan = pendingPlanApprovals.has(subChat.id)
 
                   return (
@@ -739,7 +687,6 @@ export function SubChatSelector({
                             }
                           }}
                           onMouseDown={(e) => {
-                            // Middle-click to close tab (like Chrome)
                             if (e.button === 1 && openSubChats.length > 1) {
                               e.preventDefault()
                               e.stopPropagation()
@@ -747,7 +694,6 @@ export function SubChatSelector({
                             }
                           }}
                           onAuxClick={(e) => {
-                            // Prevent context menu on middle-click
                             if (e.button === 1) {
                               e.preventDefault()
                               e.stopPropagation()
@@ -775,24 +721,19 @@ export function SubChatSelector({
                             isInSplitPair && hasSplitNext && "rounded-r-none",
                           )}
                         >
-                          {/* Icon: question icon (priority) OR loading spinner OR mode icon with badge (hide when editing) */}
                           {editingSubChatId !== subChat.id && (
                             <div className="flex-shrink-0 w-3.5 h-3.5 flex items-center justify-center relative">
                               {hasPendingQuestion ? (
-                                // Waiting for user answer: show question icon (highest priority)
                                 <QuestionIcon className="w-3.5 h-3.5 text-blue-500" />
                               ) : isLoading ? (
-                                // Loading: show spinner
                                 <IconSpinner className="w-3.5 h-3.5 text-muted-foreground" />
                               ) : (
                                 <>
-                                  {/* Main mode icon */}
                                   {mode === "plan" ? (
                                     <PlanIcon className="w-3.5 h-3.5 text-muted-foreground" />
                                   ) : (
                                     <AgentIcon className="w-3.5 h-3.5 text-muted-foreground" />
                                   )}
-                                  {/* Badge in bottom-right corner: amber dot (plan) > unseen dot > pin icon */}
                                   {(hasPendingPlan || hasUnseen || isPinned) && (
                                     <div
                                       className={cn(
@@ -818,7 +759,11 @@ export function SubChatSelector({
                             <InlineEdit
                               value={editName}
                               onChange={setEditName}
-                              onSave={() => handleEditSave(subChat)}
+                              onSave={() => {
+                                void handleEditSave(subChat).catch(() =>
+                                  toast.error("Failed to rename chat"),
+                                )
+                              }}
                               onCancel={() => handleEditCancel(subChat)}
                               isEditing={true}
                               disabled={editLoading}
@@ -839,7 +784,6 @@ export function SubChatSelector({
                             </span>
                           )}
 
-                          {/* Gradient fade on the right when text is truncated and not editing - visibility controlled via DOM */}
                           {editingSubChatId !== subChat.id && (
                             <div
                               data-truncate-gradient
@@ -857,7 +801,6 @@ export function SubChatSelector({
                             />
                           )}
 
-                          {/* Close button - only show when hovered and multiple tabs and not editing */}
                           {openSubChats.length > 1 && editingSubChatId !== subChat.id && (
                             <div className="absolute right-0 top-0 bottom-0 flex items-center justify-end pr-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
                               <div
@@ -916,10 +859,8 @@ export function SubChatSelector({
                 })}
           </div>
 
-          {/* Plus button - absolute positioned on right with gradient cover */}
           {(isMobile || (!isMobile && effectiveSubChatsSidebarMode === "tabs")) && (
             <div className="absolute right-0 top-0 bottom-0 flex items-center z-20">
-              {/* Gradient to cover content peeking from the left */}
               <div className="w-6 h-full bg-gradient-to-r from-transparent to-background" />
               <div className="h-full flex items-center bg-background pr-1">
                 <Tooltip>
@@ -946,13 +887,11 @@ export function SubChatSelector({
 
       {singleConversation && <div className="flex-1" />}
 
-      {/* Action buttons - always visible on mobile, on desktop only in tabs mode */}
       {!singleConversation &&
         (isMobile || (!isMobile && effectiveSubChatsSidebarMode === "tabs")) && (
           <div
             className="flex items-center gap-1"
             style={{
-              // @ts-expect-error - WebKit-specific property
               WebkitAppRegion: "no-drag",
             }}
           >
@@ -969,13 +908,10 @@ export function SubChatSelector({
           </div>
         )}
 
-      {/* Diff button - visible on desktop when unified sidebar is disabled OR diff widget is hidden */}
-      {/* Only show if onOpenDiff is provided (clickable action available) */}
       {!isMobile && canOpenDiff && showDiffButton && onOpenDiff && (
         <div
           className="rounded-md bg-background/10 backdrop-blur-[10px] flex items-center justify-center"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >
@@ -999,12 +935,10 @@ export function SubChatSelector({
         </div>
       )}
 
-      {/* Terminal button - visible on desktop when unified sidebar is disabled OR terminal widget is hidden, and terminal is not already open */}
       {!isMobile && canOpenTerminal && showTerminalButton && !isTerminalOpen && (
         <div
           className="rounded-md bg-background/10 backdrop-blur-[10px] flex items-center justify-center"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >
@@ -1028,12 +962,10 @@ export function SubChatSelector({
         </div>
       )}
 
-      {/* Diff button - only on mobile when diff is available */}
       {isMobile && onOpenDiff && canOpenDiff && (
         <div
           className="rounded-md bg-background/10 backdrop-blur-[10px] flex items-center justify-center"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >
@@ -1049,12 +981,10 @@ export function SubChatSelector({
         </div>
       )}
 
-      {/* Play button - only on mobile when preview is available */}
       {isMobile && onOpenPreview && canOpenPreview && (
         <div
           className="rounded-md bg-background/10 backdrop-blur-[10px] flex items-center justify-center"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >

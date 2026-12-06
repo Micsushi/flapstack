@@ -12,19 +12,17 @@ export function McpApprovalBridge() {
   const activeChatId = useAtomValue(selectedAgentChatIdAtom)
   const setActiveChatId = useSetAtom(selectedAgentChatIdAtom)
   const setOpenChatIds = useSetAtom(openAgentChatIdsAtom)
-  // This poller is mounted for the lifetime of every window, so a hidden window
-  // would otherwise wake the main process twice a second forever.
   const isVisible = useDocumentVisible()
   const pending = trpc.appControl.listPendingApprovals.useQuery(undefined, {
     refetchInterval: isVisible ? 500 : false,
   })
   const utils = trpc.useUtils()
 
-  // Approvals block an agent, so catch up immediately on becoming visible
-  // instead of waiting for the next tick (refetchOnWindowFocus is globally off).
   const refetchPending = pending.refetch
   useEffect(() => {
-    if (isVisible) void refetchPending()
+    if (isVisible) {
+      void refetchPending().catch(() => console.warn("Could not refresh pending approvals"))
+    }
   }, [isVisible, refetchPending])
   const decide = trpc.appControl.decideApproval.useMutation()
 
@@ -47,7 +45,6 @@ export function McpApprovalBridge() {
           toast.info(
             "This request is no longer available. It may have expired or been handled elsewhere.",
           )
-        // The decision is already settled. A failed refresh must not change its outcome.
         void utils.appControl.listPendingApprovals.invalidate().catch(() => undefined)
         return result
       }}

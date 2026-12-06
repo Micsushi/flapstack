@@ -23,6 +23,7 @@ import {
 import { getAgentSubChatStore } from "../stores/sub-chat-store"
 import type { AgentMessageMetadata } from "../ui/agent-message-usage"
 import { handleAgentInputChunk } from "./agent-input-transport"
+import { copyProviderErrorDetails } from "./error-toast"
 import type { ChatMode } from "../../../../shared/chat-mode"
 import { createDirectRuntimeStream } from "./direct-runtime-chat-transport"
 import { resolveAgentHotlineEnabled } from "../../../../shared/agent-hotline"
@@ -41,22 +42,10 @@ function openClaudeLoginModal() {
   appStore.set(agentsLoginModalOpenAtom, true)
 }
 
-// Error categories and their user-friendly messages
-const ERROR_TOAST_CONFIG: Record<
-  string,
-  {
-    title: string
-    description: string
-    action?: { label: string; onClick: () => void }
-  }
-> = {
+const ERROR_TOAST_CONFIG: Record<string, { title: string; description: string }> = {
   AUTH_FAILED_SDK: {
     title: "Not logged in",
     description: "Start Claude Code authentication from Flapstack, then retry.",
-    action: {
-      label: "Connect",
-      onClick: openClaudeLoginModal,
-    },
   },
   INVALID_API_KEY_SDK: {
     title: "Invalid API key",
@@ -69,18 +58,10 @@ const ERROR_TOAST_CONFIG: Record<
   RATE_LIMIT_SDK: {
     title: "Provider rate limit",
     description: "Check the provider's retry or account-limit details before retrying.",
-    action: {
-      label: "View usage",
-      onClick: () => trpcClient.external.openExternal.mutate("https://claude.ai/settings/usage"),
-    },
   },
   RATE_LIMIT: {
     title: "Provider rate limit",
     description: "Check the provider's retry or account-limit details before retrying.",
-    action: {
-      label: "View usage",
-      onClick: () => trpcClient.external.openExternal.mutate("https://claude.ai/settings/usage"),
-    },
   },
   USAGE_LIMIT: {
     title: "Usage limit reached",
@@ -102,10 +83,6 @@ const ERROR_TOAST_CONFIG: Record<
   EXECUTABLE_NOT_FOUND: {
     title: "Claude CLI not found",
     description: "Install Claude Code CLI: npm install -g @anthropic-ai/claude-code",
-    action: {
-      label: "Copy command",
-      onClick: () => navigator.clipboard.writeText("npm install -g @anthropic-ai/claude-code"),
-    },
   },
   NETWORK_ERROR: {
     title: "Network error",
@@ -119,22 +96,20 @@ const ERROR_TOAST_CONFIG: Record<
     title: "Anthropic API hiccup",
     description: "The request was rejected by Anthropic's servers. Please try again shortly.",
   },
-  // SDK_ERROR and other unknown errors use chunk.errorText for description
 }
 
-type UIMessageChunk = any // Inferred from subscription
+type UIMessageChunk = any
 
 type IPCChatTransportConfig = {
   chatId: string
   subChatId: string
   cwd: string
-  projectPath?: string // Original project path for MCP config lookup (when using worktrees)
+  projectPath?: string
   projectId?: string
   mode: ChatMode
   model?: string
 }
 
-// Image attachment type matching the tRPC schema
 type ImageAttachment = {
   base64Data: string
   mediaType: string
@@ -149,32 +124,25 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
     abortSignal?: AbortSignal
   }): Promise<ReadableStream<UIMessageChunk>> {
     const submittedAtMs = Date.now()
-    // Extract prompt and images from last user message
     const lastUser = [...options.messages].reverse().find((m) => m.role === "user")
     const prompt = this.extractText(lastUser)
     const images = this.extractImages(lastUser)
 
-    // Get sessionId for resume (server preserves sessionId on abort so
-    // the next message can resume with full conversation context)
     const lastAssistant = [...options.messages].reverse().find((m) => m.role === "assistant")
     const metadata = lastAssistant?.metadata as AgentMessageMetadata | undefined
     const sessionId = metadata?.sessionId
 
-    // Read reasoning-output setting dynamically (so toggle applies to existing chats)
     const reasoningOutputEnabled = appStore.get(
       subChatReasoningEnabledAtomFamily(this.config.subChatId),
     )
     const historyEnabled = appStore.get(historyEnabledAtom)
     const enableTasks = appStore.get(enableTasksAtom)
 
-    // Read model selection dynamically per sub-chat (so split panes stay independent)
     const selectedModelId = appStore.get(subChatModelIdAtomFamily(this.config.subChatId))
     const modelString = claudeModelForLaunch(selectedModelId)
     const claudeEffort = appStore.get(subChatClaudeEffortAtomFamily(this.config.subChatId))
 
-    // Get selected Ollama model for offline mode
     const selectedOllamaModel = appStore.get(selectedOllamaModelAtom)
-    // Check if offline mode is enabled in settings
     const showOfflineFeatures = appStore.get(showOfflineModeFeaturesAtom)
     const autoOfflineMode = appStore.get(autoOfflineModeAtom)
     const offlineModeEnabled = showOfflineFeatures && autoOfflineMode
@@ -214,7 +182,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             for (const chunk of batch) controller.enqueue(chunk)
           },
         })
-        // Only an explicit compatibility selection can reach this path. Direct failures propagate.
         const sub = trpcClient.claude.compatibilityChat.subscribe(
           {
             submittedAtMs,
@@ -223,7 +190,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             prompt,
             ...(typeof lastUser?.id === "string" ? { promptMessageId: lastUser.id } : {}),
             cwd: this.config.cwd,
-            projectPath: this.config.projectPath, // Original project path for MCP config lookup
+            projectPath: this.config.projectPath,
             mode: currentMode,
             sessionId,
             reasoningEnabled: reasoningOutputEnabled,
@@ -243,14 +210,12 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                 subChatId: this.config.subChatId,
               })
 
-              // Handle compacting status - track in atom for UI display
               if (
                 (chunk.type === "tool-input-start" && chunk.toolName === "Compact") ||
                 (chunk.type === "tool-input-available" && chunk.toolName === "Compact")
               ) {
                 const compacting = appStore.get(compactingSubChatsAtom)
                 const newCompacting = new Set(compacting)
-                // Compacting started
                 newCompacting.add(this.config.subChatId)
                 appStore.set(compactingSubChatsAtom, newCompacting)
               }
@@ -261,12 +226,10 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
               ) {
                 const compacting = appStore.get(compactingSubChatsAtom)
                 const newCompacting = new Set(compacting)
-                // Compacting finished
                 newCompacting.delete(this.config.subChatId)
                 appStore.set(compactingSubChatsAtom, newCompacting)
               }
 
-              // Handle session init - store MCP servers, plugins, tools info
               if (chunk.type === "session-init") {
                 appStore.set(sessionInfoAtom, {
                   tools: chunk.tools,
@@ -276,7 +239,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                 })
               }
 
-              // Handle authentication errors - show Claude login modal
               if (chunk.type === "auth-error") {
                 appStore.set(pendingAuthRetryMessageAtom, {
                   subChatId: this.config.subChatId,
@@ -294,28 +256,22 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                     onClick: openClaudeLoginModal,
                   },
                 })
-                // Use controller.error() instead of controller.close() so that
-                // the SDK Chat properly resets status from "streaming" to "ready"
-                // This allows user to retry sending messages after failed auth
                 chunks.cancel()
                 controller.error(new Error("Authentication required"))
                 return
               }
 
-              // Handle retry notification - show friendly toast instead of scary error
               if (chunk.type === "retry-notification") {
                 toast.info("Retrying request", {
                   description: chunk.message || "Request was unsuccessful, trying again...",
                   duration: 4000,
                 })
-                return // don't enqueue retry-notification as a stream chunk
+                return
               }
 
-              // Handle errors - show toast to user FIRST before anything else
               if (chunk.type === "error") {
                 const category = chunk.debugInfo?.category || "UNKNOWN"
 
-                // Detailed SDK error logging for debugging
                 console.error(`[SDK ERROR] ========================================`)
                 console.error(`[SDK ERROR] Category: ${category}`)
                 console.error(`[SDK ERROR] Error text: ${chunk.errorText}`)
@@ -329,7 +285,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                 console.error(`[SDK ERROR] Full chunk:`, JSON.stringify(chunk, null, 2))
                 console.error(`[SDK ERROR] ========================================`)
 
-                // Build detailed error string for copying (available for ALL errors)
                 const errorDetails = [
                   `Error: ${chunk.errorText || "Unknown error"}`,
                   `Category: ${category}`,
@@ -345,19 +300,15 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                   .filter(Boolean)
                   .join("\n")
 
-                // Show toast based on error category
                 const config = ERROR_TOAST_CONFIG[category]
                 const title = config?.title || "Claude error"
-                // For auth/API key failures, prefer original backend error to aid debugging
                 const preferOriginalError =
                   category === "AUTH_FAILURE" ||
                   category === "INVALID_API_KEY_SDK" ||
                   category === "INVALID_API_KEY"
-                // Use config description if set, otherwise fall back to errorText
                 const rawDescription = preferOriginalError
                   ? chunk.errorText || config?.description || "An unexpected error occurred"
                   : config?.description || chunk.errorText || "An unexpected error occurred"
-                // Truncate long descriptions for toast (keep first 300 chars)
                 const description =
                   rawDescription.length > 300
                     ? rawDescription.slice(0, 300) + "..."
@@ -368,26 +319,19 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                   duration: 12000,
                   action: {
                     label: "Copy Error",
-                    onClick: () => {
-                      navigator.clipboard.writeText(errorDetails)
-                      toast.success("Error details copied to clipboard")
-                    },
+                    onClick: () => copyProviderErrorDetails(errorDetails),
                   },
                 })
               }
 
               try {
                 chunks.push(chunk)
-              } catch {
-                // Stream already closed.
-              }
+              } catch {}
 
               if (chunk.type === "finish") {
                 try {
                   controller.close()
-                } catch {
-                  // Already closed
-                }
+                } catch {}
               }
             },
             onError: (err: Error) => {
@@ -396,53 +340,39 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             },
             onComplete: () => {
               chunks.flush()
-              // Note: Don't clear pending questions here - let active-chat.tsx handle it
-              // via the stream stop detection effect. Clearing here causes race conditions
-              // where sync effect immediately restores from messages.
               try {
                 controller.close()
-              } catch {
-                // Already closed
-              }
+              } catch {}
             },
           },
         )
         clearProjectVaultGraphSelection(this.config.projectId)
 
-        // Handle abort
         options.abortSignal?.addEventListener("abort", () => {
           chunks.cancel()
           sub.unsubscribe()
-          // trpcClient.claude.cancel.mutate({ subChatId: this.config.subChatId })
           try {
             controller.close()
-          } catch {
-            // Already closed
-          }
+          } catch {}
         })
       },
     })
   }
 
   async reconnectToStream(): Promise<ReadableStream<UIMessageChunk> | null> {
-    return null // Not needed for local app
+    return null
   }
 
   private extractText(msg: UIMessage | undefined): string {
     return serializePromptParts(msg?.parts)
   }
 
-  /**
-   * Extract images from message parts
-   * Looks for parts with type "data-image" that have base64Data
-   */
   private extractImages(msg: UIMessage | undefined): ImageAttachment[] {
     if (!msg || !msg.parts) return []
 
     const images: ImageAttachment[] = []
 
     for (const part of msg.parts) {
-      // Check for data-image parts with base64 data
       if (part.type === "data-image" && (part as any).data) {
         const data = (part as any).data
         if (data.base64Data && data.mediaType) {

@@ -476,7 +476,7 @@ export class RemoteComputerClient {
             reason.toString() === "authentication-failed"
           ) {
             this.requestComposer = false
-            void this.connect(this.grant, true)
+            this.reconnectInBackground()
             return
           }
           this.fail("The host refused access. Check the pairing and workspace grant.")
@@ -946,7 +946,17 @@ export class RemoteComputerClient {
     }
     this.reconnectAttempts++
     this.reconnectTimer = setTimeout(() => {
-      void this.connect(this.grant, true)
+      this.reconnectInBackground()
     }, delay)
+  }
+
+  private reconnectInBackground() {
+    const pending = this.connect(this.grant, true)
+    const epoch = this.epoch
+    void pending.catch(() => {
+      if (epoch === this.epoch) {
+        console.warn("[mobile-client] Could not complete the background reconnect.")
+      }
+    })
   }
 }

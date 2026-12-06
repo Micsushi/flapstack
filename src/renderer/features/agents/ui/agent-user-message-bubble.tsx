@@ -22,18 +22,15 @@ interface AgentUserMessageBubbleProps {
       url?: string
     }
   }>
-  /** If true, renders only images and text - no TextMentionBlocks (they're rendered by parent) */
   skipTextMentionBlocks?: boolean
 }
 
-// Helper function to highlight text in DOM using TreeWalker
 function highlightTextInDom(
   container: HTMLElement,
   searchText: string,
   currentOffset: number | null,
   currentLength: number | null,
 ) {
-  // Remove existing highlights first
   const existingHighlights = container.querySelectorAll(".search-highlight")
   existingHighlights.forEach((el) => {
     const parent = el.parentNode
@@ -115,13 +112,11 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
   const [isExpanded, setIsExpanded] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  // Extract quote/diff mentions to display above the bubble
   const { textMentions, cleanedText } = useMemo(
     () => extractTextMentions(textContent),
     [textContent],
   )
 
-  // VS Code style overflow detection using ResizeObserver (no layout thrashing)
   const hasOverflow = useOverflowDetection(contentRef, [textContent])
   const [canExpand, setCanExpand] = useState(false)
 
@@ -139,21 +134,16 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
     return () => cancelAnimationFrame(frame)
   }, [messageId, textContent])
 
-  // Search highlight support
   const highlights = useSearchHighlight(messageId, 0, "text")
   const searchQuery = useSearchQuery()
   const currentHighlight = highlights.find((h) => h.isCurrent)
 
-  // Determine if we should scroll for search (has current highlight in this message)
   const hasCurrentSearchHighlight = currentHighlight !== undefined
 
-  // Track previous highlight state to detect when search leaves this message
   const prevHadHighlight = useRef(false)
 
-  // Scroll to current highlight within the user message bubble
   useEffect(() => {
     if (hasCurrentSearchHighlight && contentRef.current) {
-      // Wait for DOM highlighting to be applied
       requestAnimationFrame(() => {
         const highlightEl = contentRef.current?.querySelector(".search-highlight-current")
         if (highlightEl) {
@@ -162,7 +152,6 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
       })
     }
 
-    // Reset scroll position when search leaves this message
     if (prevHadHighlight.current && !hasCurrentSearchHighlight && contentRef.current) {
       contentRef.current.scrollTop = 0
     }
@@ -170,7 +159,6 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
     prevHadHighlight.current = hasCurrentSearchHighlight
   }, [hasCurrentSearchHighlight, currentHighlight?.offset])
 
-  // Apply DOM-based highlighting after render
   useEffect(() => {
     if (!contentRef.current) return
 
@@ -203,11 +191,9 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
         data-user-bubble
       >
         <div className="space-y-2 min-w-0 max-w-[85%]">
-          {/* Show attached images from stored message */}
           {imageParts.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               {(() => {
-                // Build allImages array for gallery navigation
                 const resolveImgUrl = (img: any) =>
                   img.data?.base64Data && img.data?.mediaType
                     ? `data:${img.data.mediaType};base64,${img.data.base64Data}`
@@ -234,11 +220,9 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
               <DiscussionAnnotationAction messageId={messageId} role="user" />
             </div>
           )}
-          {/* Show text mentions (quote/diff) as blocks above text bubble - only if not rendered by parent */}
           {!skipTextMentionBlocks && textMentions.length > 0 && (
             <TextMentionBlocks mentions={textMentions} />
           )}
-          {/* Text bubble with overflow detection */}
           {cleanedText ? (
             <div className="rounded-xl border bg-input-background px-3 py-2 text-sm">
               <div
@@ -247,7 +231,6 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
                 className={cn(
                   "whitespace-pre-wrap",
                   isExpanded ? "max-h-none" : "max-h-[100px]",
-                  // When searching in this message, allow scroll; otherwise hide overflow
                   hasCurrentSearchHighlight ? "overflow-y-auto" : "overflow-hidden",
                 )}
                 data-message-id={messageId}
@@ -276,17 +259,14 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
               )}
             </div>
           ) : (imageParts.length > 0 || textMentions.length > 0) && !skipTextMentionBlocks ? (
-            // Show "Using X" summary when no text but have attachments rendered inline
             <div className="bg-input-background border px-3 py-2 rounded-xl text-sm text-muted-foreground italic">
               {(() => {
                 const parts: string[] = []
 
-                // Count images
                 if (imageParts.length > 0) {
                   parts.push(imageParts.length === 1 ? "image" : `${imageParts.length} images`)
                 }
 
-                // Count text mentions by type
                 const quoteCount = textMentions.filter((m) => m.type === "quote").length
                 const pastedCount = textMentions.filter((m) => m.type === "pasted").length
                 const codeCount = textMentions.filter((m) => m.type === "diff").length

@@ -100,9 +100,6 @@ export async function getProviderJsonResponse<T>(params: {
   )
 }
 
-/** Keep the deadline active through body consumption. A server can send
- * headers and then stall forever; aborting fetch alone does not protect mocked
- * or non-standard Response implementations, so the body read is also raced. */
 export async function readProviderJson<T>(
   response: Response,
   providerId: UsageProviderId,
@@ -116,7 +113,8 @@ export async function readProviderJson<T>(
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           timedOut = true
-          void response.body?.cancel("Provider usage response body timed out").catch(() => {})
+          const body = response.body
+          if (body) void body.cancel("Provider usage response body timed out").catch(() => {})
           reject(
             new UsageProviderError(
               providerId,
@@ -136,7 +134,8 @@ export async function readProviderJson<T>(
     )
   } finally {
     if (timer) clearTimeout(timer)
-    if (timedOut) void response.body?.cancel().catch(() => {})
+    const body = response.body
+    if (timedOut && body) void body.cancel().catch(() => {})
   }
 }
 

@@ -132,6 +132,10 @@ export function EditMcpServerDialog({
     }
   }
 
+  const runServerAction = (pending: Promise<void>, failure: string) => {
+    void pending.catch(() => toast.error(failure))
+  }
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -148,7 +152,6 @@ export function EditMcpServerDialog({
           </DialogHeader>
 
           <div className="space-y-5">
-            {/* Enable/Disable */}
             <div className="flex items-center justify-between">
               <div>
                 <Label>Enabled</Label>
@@ -156,10 +159,14 @@ export function EditMcpServerDialog({
                   Disable to prevent this server from connecting
                 </p>
               </div>
-              <Switch checked={!isDisabled} onCheckedChange={handleToggleEnabled} />
+              <Switch
+                checked={!isDisabled}
+                onCheckedChange={(enabled) =>
+                  runServerAction(handleToggleEnabled(enabled), "Failed to update server")
+                }
+              />
             </div>
 
-            {/* Error */}
             {server.error && (
               <div>
                 <Label className="text-red-500">Error</Label>
@@ -169,7 +176,6 @@ export function EditMcpServerDialog({
               </div>
             )}
 
-            {/* Authentication */}
             <div className="space-y-3">
               <Label>Authentication</Label>
               <div className="space-y-2">
@@ -177,7 +183,7 @@ export function EditMcpServerDialog({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  onClick={handleStartOAuth}
+                  onClick={() => runServerAction(handleStartOAuth(), "Authentication failed")}
                   disabled={isStartingOAuth}
                 >
                   {isStartingOAuth ? "Starting OAuth..." : "Start OAuth Flow"}
@@ -207,7 +213,9 @@ export function EditMcpServerDialog({
                       variant="secondary"
                       size="sm"
                       className="h-6 px-2 text-[11px]"
-                      onClick={handleSetBearerToken}
+                      onClick={() =>
+                        runServerAction(handleSetBearerToken(), "Failed to save token")
+                      }
                       disabled={!bearerToken.trim() || isSavingToken}
                     >
                       {isSavingToken ? "..." : "Set"}
@@ -217,7 +225,6 @@ export function EditMcpServerDialog({
               </div>
             </div>
 
-            {/* Tools list */}
             {hasTools && (
               <div>
                 <Label>Tools ({server.tools.length})</Label>
@@ -237,7 +244,6 @@ export function EditMcpServerDialog({
               </div>
             )}
 
-            {/* Delete */}
             <div className="pt-2 border-t border-border">
               <Button
                 variant="ghost"
@@ -257,7 +263,7 @@ export function EditMcpServerDialog({
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
         serverName={server.name}
-        onConfirm={handleDelete}
+        onConfirm={() => runServerAction(handleDelete(), "Failed to remove server")}
         isDeleting={removeServerMutation.isPending}
       />
     </>

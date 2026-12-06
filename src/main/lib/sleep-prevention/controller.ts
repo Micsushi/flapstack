@@ -2,7 +2,6 @@ import type { SleepPreventionMode, SleepPreventionStatus } from "../../../shared
 
 type Assertion = { isStarted(): boolean; stop(): void }
 
-/** Owns only assertions it created. Never reads persisted process IDs as ownership. */
 export class SleepPreventionController {
   private assertion: Assertion | null = null
   private mode: SleepPreventionMode
@@ -70,9 +69,7 @@ export class SleepPreventionController {
     let active = false
     try {
       active = this.assertion?.isStarted() ?? false
-    } catch {
-      /* Never claim an unverified assertion. */
-    }
+    } catch {}
     return {
       mode: this.mode,
       active,

@@ -47,6 +47,18 @@ export default function CompactHandoffAction({
   )
   const snapshot = preview.data
   const problem = error || preview.error?.message || snapshot?.availability.reason
+  const continueInNewChat = async () => {
+    if (!snapshot || busy) return
+    setBusy(true)
+    try {
+      await onContinue(provider, model, { requestId, digest: snapshot.digest })
+      onCreated()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not create the chat.")
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div className="space-y-2 px-6 pb-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,17 +72,8 @@ export default function CompactHandoffAction({
             preview.isError ||
             Boolean(error)
           }
-          onClick={async () => {
-            if (!snapshot || busy) return
-            setBusy(true)
-            try {
-              await onContinue(provider, model, { requestId, digest: snapshot.digest })
-              onCreated()
-            } catch (failure) {
-              setError(failure instanceof Error ? failure.message : "Could not create the chat.")
-            } finally {
-              setBusy(false)
-            }
+          onClick={() => {
+            void continueInNewChat().catch(() => setError("Could not create the chat."))
           }}
         >
           {busy ? "Creating chat…" : "Continue in new chat"}
@@ -89,7 +92,7 @@ export default function CompactHandoffAction({
             className="underline"
             onClick={() => {
               setError("")
-              void preview.refetch()
+              void preview.refetch().catch(() => setError("Could not refresh the chat preview."))
             }}
           >
             Retry

@@ -150,7 +150,6 @@ async function stageVoiceAudio(id: string, filename: string, bytes: Buffer): Pro
   }
 }
 
-/** Repair crash windows between staged audio and its SQLite metadata. */
 export async function reconcileVoiceHistory(): Promise<{
   repairedRows: number
   removedEntries: number

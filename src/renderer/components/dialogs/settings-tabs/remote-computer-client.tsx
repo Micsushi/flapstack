@@ -10,6 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { parseMobileConnectionLink } from "../../../../shared/mobile-connection-link"
 
 type Clarification = Extract<MobileSnapshotItem, { kind: "agent-input" }>
+
+function reportRemoteRefreshFailure() {
+  console.warn("Could not refresh remote computer data")
+}
+
 export function RemoteComputerClientSection() {
   const utils = trpc.useUtils()
   const status = trpc.mobileClient.status.useQuery(undefined, {
@@ -27,7 +32,7 @@ export function RemoteComputerClientSection() {
   const operationPending = useRef(false)
   const refreshed = () => {
     operationPending.current = false
-    void utils.mobileClient.status.invalidate()
+    void utils.mobileClient.status.invalidate().catch(reportRemoteRefreshFailure)
     setError("")
   }
   const failed = (error: { message: string }) => {
@@ -37,7 +42,7 @@ export function RemoteComputerClientSection() {
   const pair = trpc.mobileClient.pair.useMutation({
     onSuccess: () => {
       refreshed()
-      void utils.mobileClient.hosts.invalidate()
+      void utils.mobileClient.hosts.invalidate().catch(reportRemoteRefreshFailure)
       setOfferText("")
       setGrant(null)
       setConfirmed(false)
@@ -61,9 +66,7 @@ export function RemoteComputerClientSection() {
   let offer: ReturnType<typeof mobilePairingOfferSchema.parse> | null = null
   try {
     offer = parseMobileConnectionLink(offerText)
-  } catch {
-    /* Incomplete pasted offer. */
-  }
+  } catch {}
   const expiresAt = offer?.expiresAt
   useEffect(() => {
     if (!expiresAt) return
@@ -332,7 +335,7 @@ function RemoteClarification({
     onSuccess: () => {
       setSent(true)
       setConfirmed(false)
-      void utils.mobileClient.status.invalidate()
+      void utils.mobileClient.status.invalidate().catch(reportRemoteRefreshFailure)
     },
     onError: () => {
       submitted.current = false

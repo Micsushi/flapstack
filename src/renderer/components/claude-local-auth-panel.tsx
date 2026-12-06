@@ -74,6 +74,19 @@ export function ClaudeLocalAuthPanel({
     }
   }, [startMutation])
 
+  const requestCancel = useCallback(() => {
+    void cancelFlow().catch(() => undefined)
+  }, [cancelFlow])
+
+  const requestStart = useCallback(() => {
+    const currentFlowId = flowIdRef.current
+    void startFlow().catch(() => {
+      if (mounted.current && flowIdRef.current === currentFlowId) {
+        setError("Failed to start Claude login")
+      }
+    })
+  }, [startFlow])
+
   useEffect(() => {
     const status = statusQuery.data
     if (!status || successHandledRef.current) return
@@ -93,14 +106,14 @@ export function ClaudeLocalAuthPanel({
   useEffect(() => {
     if (!active) {
       autoStartedRef.current = false
-      void cancelFlow()
+      requestCancel()
       return
     }
     if (autoStart && !autoStartedRef.current && !flowId && !startMutation.isPending) {
       autoStartedRef.current = true
-      void startFlow()
+      requestStart()
     }
-  }, [active, autoStart, cancelFlow, flowId, startFlow, startMutation.isPending])
+  }, [active, autoStart, flowId, requestCancel, requestStart, startMutation.isPending])
 
   useEffect(() => {
     mounted.current = true
@@ -126,6 +139,14 @@ export function ClaudeLocalAuthPanel({
     }
   }
 
+  const submitCode = () => {
+    void handleSubmitCode().catch(() => {
+      if (mounted.current && flowId && flowIdRef.current === flowId) {
+        setError("Could not submit the authorization code")
+      }
+    })
+  }
+
   const handleOpenBrowser = async () => {
     if (!flowId) return
     try {
@@ -141,7 +162,7 @@ export function ClaudeLocalAuthPanel({
         <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4">
           <p className="text-sm text-destructive">{error}</p>
         </div>
-        <Button className="w-full" onClick={() => void startFlow()}>
+        <Button className="w-full" onClick={requestStart}>
           Try again
         </Button>
       </div>
@@ -161,7 +182,7 @@ export function ClaudeLocalAuthPanel({
             </p>
           </div>
         </div>
-        <Button className="w-full" onClick={() => void startFlow()}>
+        <Button className="w-full" onClick={requestStart}>
           Connect Claude Code
         </Button>
       </div>
@@ -199,15 +220,12 @@ export function ClaudeLocalAuthPanel({
               value={code}
               onChange={(event) => setCode(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") void handleSubmitCode()
+                if (event.key === "Enter") submitCode()
               }}
               placeholder="Paste code from Claude"
               autoComplete="off"
             />
-            <Button
-              onClick={() => void handleSubmitCode()}
-              disabled={!code.trim() || submitCodeMutation.isPending}
-            >
+            <Button onClick={submitCode} disabled={!code.trim() || submitCodeMutation.isPending}>
               {submitCodeMutation.isPending ? <IconSpinner className="h-4 w-4" /> : "Submit"}
             </Button>
           </div>
@@ -229,7 +247,7 @@ export function ClaudeLocalAuthPanel({
             Open browser again
           </Button>
         )}
-        <Button variant="ghost" className="flex-1" onClick={() => void cancelFlow()}>
+        <Button variant="ghost" className="flex-1" onClick={requestCancel}>
           <X className="mr-2 h-4 w-4" />
           Cancel
         </Button>

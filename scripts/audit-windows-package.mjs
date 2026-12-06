@@ -17,19 +17,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const SECRET_SCAN_OVERLAP_BYTES = 64 * 1024
 const PACKAGE_PROVENANCE_PATH = "resources/package-provenance.json"
 const MAX_PACKAGE_PROVENANCE_BYTES = 256 * 1024
-// Exact upstream Windows release rust-v0.172.0. The read-only PE section pools
-// the public routing prefixes from login/src/auth/api_key.rs and
-// network-proxy/src/credential_broker/providers/openai.rs with adjacent literals.
-// The FedRAMP prefix match ends at the first word of a public auth error.
 const CODEX_WINDOWS_RELEASE_SHA256 =
   "3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6"
 const POOLED_CODEX_LITERAL_SHA256 = new Set([
   "8ce49d2ebe16d920ebf809db28141c08f476e7304d67b988cfe298397019889d",
   "4694c03eb59bb22b82e5024a33f4fdbc98ba19ad41327de39ae9e9bd5965149c",
 ])
-// In the previously reviewed POSIX release, Linux x64 and both Darwin toolchains pool the
-// FedRAMP routing prefixes with plain auth field names. Bind each reviewed
-// string to the full SHA256 of its independently verified upstream executable.
 const POSIX_CODEX_LITERAL_BY_BINARY = new Map([
   [
     "61e3d01014af380737cff11499d7e624595869920097dff24a395d5607b8a150",

@@ -65,20 +65,12 @@ type Journal = {
   entries: Array<{ tag: string; when: number }>
 }
 
-/**
- * Runs the current migration chain while accepting profiles that briefly ran
- * the pre-rebase, multi-file Stage 3 migration sequence.
- */
 export function migrateDatabase(
   database: Parameters<typeof migrate>[0],
   sqlite: Database.Database,
   migrationsFolder: string,
 ): void {
   normalizeLateVoiceArtifactMigration(sqlite, migrationsFolder)
-  // Drizzle wraps migrations in a transaction. SQLite ignores an in-migration
-  // `PRAGMA foreign_keys=OFF`, so generated table rebuilds would otherwise run
-  // cascading delete actions against durable child rows. Toggle before Drizzle
-  // starts, restore on every path, then prove the rebuilt graph is intact.
   const foreignKeysEnabled = Boolean(sqlite.pragma("foreign_keys", { simple: true }))
   if (foreignKeysEnabled) sqlite.pragma("foreign_keys = OFF")
   try {
@@ -101,9 +93,6 @@ export function migrateDatabase(
   }
 }
 
-// November Preview used the same timestamps for Codex thread visibility and
-// workspace draft recovery. Keep those rows and their data, and record each
-// canonical migration only after its own SQL succeeds.
 function applySkippedNovemberPreviewMigrations(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -151,16 +140,6 @@ function applySkippedNovemberPreviewMigrations(
   }
 }
 
-/**
- * A short-lived Dev migration published the eventual 0047 mobile identity SQL
- * at an earlier timestamp. Drizzle keys migration progress by timestamp, so a
- * profile from that build owns the canonical mobile schema but later attempts
- * to create it again after upgrading the intervening migrations.
- *
- * Accept only the exact canonical migration hash and schema authority. Apply
- * every still-pending canonical migration before moving that verified journal
- * row to its permanent timestamp, so the repair cannot skip intervening work.
- */
 export function normalizeRelocatedMobilePairingIdentityMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -265,13 +244,6 @@ function migrationAuthority(
     }))
 }
 
-/**
- * Stage 3 migrations 0024 and 0025 were published with timestamps later than
- * the initial Stage 4 chain. Drizzle resumes after the greatest recorded
- * timestamp, so an existing final-Stage-3 profile would otherwise skip every
- * Stage 4 migration. Remove only the verified, idempotent Stage 3 data rows;
- * Drizzle will replay and re-record them after applying the missing schemas.
- */
 function normalizePostdatedStage3DataMigrations(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -313,12 +285,6 @@ function normalizePostdatedStage3DataMigrations(
   return true
 }
 
-/**
- * Repairs supported Dev profiles that recorded an earlier in-place multi-agent migration but
- * never received the transition table later required by the pending-run
- * scheduler. Replaying only the missing canonical statements is idempotent and
- * preserves every existing orchestration row.
- */
 export function normalizeMultiAgentOperationsTransitionMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -593,12 +559,6 @@ function normalizeTableSchemaSql(sql: string): string {
   return normalizeSchemaSql(sql).replace(/[`"]([^`"]+)[`"](?=\W|$)/g, "`$1`")
 }
 
-/**
- * Stage 4 briefly shipped a different 0023 migration with a later timestamp.
- * Those profiles are already past the canonical Stage 3 0023 entry, so Drizzle
- * would skip its epoch-second repair. Apply and record the canonical migration
- * once before continuing with the stable Stage 4 0024-0030 chain.
- */
 export function normalizeStage3TimestampMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -618,12 +578,6 @@ export function normalizeStage3TimestampMigration(
   return true
 }
 
-/**
- * Migration 0010 was published after 0009 with an earlier journal timestamp.
- * Drizzle compares timestamps when upgrading an existing profile, so a
- * profile last opened on 0009 skips 0010 and later fails when 0014 alters the
- * missing voice_artifacts table. Apply and record 0010 before its dependents.
- */
 export function normalizeLateVoiceArtifactMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -655,11 +609,6 @@ export function normalizeLateVoiceArtifactMigration(
   return true
 }
 
-/**
- * Repairs profiles where the 0020 ALTER landed but its journal row did not (or
- * vice versa). SQLite can commit DDL before an interrupted wrapper records the
- * migration, so checking only Drizzle's journal is not sufficient here.
- */
 export function normalizeInitialPromptMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
@@ -690,8 +639,6 @@ export function normalizeInitialPromptMigration(
   }
   if (!runColumns.has("initial_prompt")) return false
 
-  // A partial 0020 profile still needs every preceding migration before 0020
-  // is recorded as complete.
   let normalizedThrough = latest
   for (const entry of journal.entries) {
     if (entry.tag === current.tag) break
@@ -704,12 +651,6 @@ export function normalizeInitialPromptMigration(
   return true
 }
 
-/**
- * Pre-0020 MCP queues stored prompts only as already-visible transcript rows.
- * Move those prompts into their durable run rows before routing, then remove
- * only the still-pending prompt message IDs. Both changes commit together so a
- * restart can never lose the prompt or publish it twice.
- */
 export function recoverLegacyQueuedRunPrompts(sqlite: Database.Database): number {
   if (!columns(sqlite, "agent_runs").has("initial_prompt")) return 0
 
@@ -822,9 +763,6 @@ export function normalizeLegacyStage3Migration(
     return false
   }
 
-  // Old Stage 3 branches briefly had migrations 0017-0021 before newer main
-  // migration 0016 landed. Apply any missing main-era entries first so marking
-  // the consolidated Stage 3 migration cannot skip them.
   for (const entry of journal.entries) {
     if (entry.tag === current.tag) break
     if (entry.when <= latest) continue

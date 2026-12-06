@@ -1,4 +1,3 @@
-/** Resize only one adjacent pair, scaling impossible minima to the available space. */
 export function resizeSplitPair(
   ratios: readonly number[],
   index: number,

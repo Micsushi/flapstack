@@ -51,7 +51,6 @@ function readRunCancelOptions({ chatId, subChatId }: z.infer<typeof runCancelCha
     )
     .limit(2)
     .all()
-  // The paired desktop exposes controls only when the conversation has one running run.
   if (running.length !== 1) return { state: "no-run" as const }
 
   const projector = new MobileSnapshotProjector(db)

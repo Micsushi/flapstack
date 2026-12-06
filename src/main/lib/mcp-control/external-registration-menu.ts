@@ -27,7 +27,6 @@ export async function manageExternalMcpRegistration(
   })
   if (response === 4) return
   if (response === 3) {
-    // A chooser confines revocation to one grant belonging to this profile.
     const grantsDir = externalGrantDirectory(databasePath)
     const selected = await dialog.showOpenDialog({
       title: "Select the connection ID to revoke",

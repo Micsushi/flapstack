@@ -59,10 +59,6 @@ type SessionGrant = {
 
 const DEFAULT_TIMEOUT_MS = 60_000
 
-/**
- * Main-process-only approval state. Decisions and grants deliberately never
- * touch SQLite: a process restart or caller session end fails closed.
- */
 export class McpApprovalLifecycle {
   private readonly pending = new Map<string, PendingApproval>()
   private readonly grants = new Map<string, SessionGrant>()
@@ -84,8 +80,6 @@ export class McpApprovalLifecycle {
       return { pending: snapshot(existing), decision: existing.decision }
     }
 
-    // Tier 3 requests that reach this lifecycle always need a new human
-    // decision, even when a lower-tier grant exists for the same chat and tool.
     if (request.tier !== 3 && this.hasSessionGrant(request)) {
       return settled(request.id, "approved", "session-grant")
     }
@@ -126,7 +120,6 @@ export class McpApprovalLifecycle {
     const pending = this.pending.get(id)
     if (!pending) return false
 
-    // A Tier 3 approval is still valid, but it can never create a reusable grant.
     if (options.grantSession && pending.tier !== 3) this.addSessionGrant(pending)
     return this.finish(id, "approved", "user")
   }
@@ -202,9 +195,7 @@ export class McpApprovalLifecycle {
     pending.resolve({ id, state, source })
     try {
       this.onPendingChanged?.()
-    } catch {
-      // Approval settlement must not fail because renderer notification failed.
-    }
+    } catch {}
     return true
   }
 
@@ -214,10 +205,7 @@ export class McpApprovalLifecycle {
     let decision: ReturnType<McpApprovalCoordinator["readDecision"]> = null
     try {
       decision = this.coordinator.readDecision(snapshot(pending))
-    } catch {
-      // A short SQLite lock must not crash the harness child. Retry until the
-      // request's own bounded timeout closes it safely.
-    }
+    } catch {}
     if (decision) {
       if (decision.decision === "approve") this.approve(id, { grantSession: decision.grantSession })
       else this.deny(id)

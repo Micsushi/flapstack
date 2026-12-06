@@ -1,15 +1,5 @@
 import { resolveCursorAgentBinary, runCursorCli } from "./binary"
 
-/**
- * Cursor login / integration status (Stage 2 Track D / D3).
- *
- * Primary signal is `cursor-agent status`, which prints the logged-in account
- * or "Not logged in". This is local-first (no hosted Flapstack sign-in). The
- * Cursor local-token auto-detect that Track B / U7 ports for usage overlaps
- * here and can later back a token-only fallback, but `status` is the honest,
- * documented source for connected/not-connected.
- */
-
 export type CursorIntegrationState = "connected" | "not_logged_in" | "not_installed" | "unknown"
 
 export type CursorIntegration = {
@@ -103,14 +93,11 @@ export async function listCursorModels(apiKey?: string | null): Promise<string[]
   }
 }
 
-/** Extract executable model ids from `cursor-agent models` display output. */
 export function parseCursorModels(output: string): string[] {
   const models = output
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !/^(?:available\s+)?models?:?$/i.test(line))
-    // `cursor-agent models` prints "<id> - <display name>". The CLI only
-    // accepts the id, so never return the whole display line to callers.
     .map((line) => line.split(/\s+-\s+/, 1)[0]?.trim())
     .filter((model): model is string => Boolean(model))
   return [...new Set(models)]

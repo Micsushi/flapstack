@@ -11,7 +11,6 @@ export type SkillMentionScope = {
   harness?: string
 }
 
-/** Resolve existing chats from durable identity, never the globally focused pane. */
 export async function listNativeSkillMentions(
   database: ReturnType<typeof getDatabase>,
   input: SkillMentionScope,
@@ -58,7 +57,6 @@ export async function listNativeSkillMentions(
     cwd ??= project.path
   }
   if (cwd) cwd = assertRegisteredWorktree(cwd).canonicalPath
-  // A filesystem path alone cannot establish task policy or a compatible runtime.
   if (harness !== "codex" && harness !== "claude-code") return { harness, skills: [] }
   const state = await resolveExtensionInventoryState(database, {
     ...options,
@@ -78,8 +76,6 @@ export async function listNativeSkillMentions(
   const seen = new Set<string>()
   const skills = native
     .filter(({ extension, resolved }) => {
-      // Name-only mention syntax cannot address aliases separately. Keep the preferred
-      // native entry, including its disabled state, instead of reviving a legacy alias.
       if (seen.has(extension.name)) return false
       seen.add(extension.name)
       return resolved.support === "supported" && resolved.enabled

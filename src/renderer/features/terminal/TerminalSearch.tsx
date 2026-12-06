@@ -13,7 +13,6 @@ export function TerminalSearch({ searchAddon, isOpen, onClose }: TerminalSearchP
   const [matchCount, setMatchCount] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Focus input when opened
   useEffect(() => {
     if (isOpen && inputRef.current) {
       inputRef.current.focus()
@@ -21,7 +20,6 @@ export function TerminalSearch({ searchAddon, isOpen, onClose }: TerminalSearchP
     }
   }, [isOpen])
 
-  // Handle search
   const handleSearch = useCallback(
     (direction: "next" | "prev") => {
       if (!searchAddon || !query) return
@@ -35,18 +33,15 @@ export function TerminalSearch({ searchAddon, isOpen, onClose }: TerminalSearchP
     [searchAddon, query],
   )
 
-  // Search on query change
   useEffect(() => {
     if (!searchAddon || !query) {
       setMatchCount(null)
       return
     }
 
-    // Trigger search
     searchAddon.findNext(query, { caseSensitive: false, regex: false })
   }, [searchAddon, query])
 
-  // Handle keyboard shortcuts
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -63,7 +58,6 @@ export function TerminalSearch({ searchAddon, isOpen, onClose }: TerminalSearchP
     [onClose, handleSearch],
   )
 
-  // Clear search when closed
   useEffect(() => {
     if (!isOpen && searchAddon) {
       searchAddon.clearDecorations()

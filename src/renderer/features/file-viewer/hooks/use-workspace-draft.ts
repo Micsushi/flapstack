@@ -33,7 +33,6 @@ function protectUnpersistedText(event: BeforeUnloadEvent) {
   event.returnValue = ""
 }
 
-/** Pane moves share a session; failed persistence retains its buffer for recovery. */
 export function acquireWorkspaceDraft(target: Target) {
   const key = keyFor(target)
   let entry = sessions.get(key)
@@ -98,8 +97,10 @@ export function acquireWorkspaceDraft(target: Target) {
   }
   const current = entry
   current.users++
-  void current.session.open()
-  void current.session.refreshDisk()
+  void current.session.open().catch(() => console.warn("[Workspace draft] Background open failed"))
+  void current.session.refreshDisk().catch(() => {
+    console.warn("[Workspace draft] Background refresh failed")
+  })
   let released = false
   return {
     session: current.session,
@@ -121,6 +122,7 @@ export function acquireWorkspaceDraft(target: Target) {
               window.removeEventListener("beforeunload", protectUnpersistedText)
           }
         })
+        .catch(() => console.warn("[Workspace draft] Background release failed"))
     },
   }
 }

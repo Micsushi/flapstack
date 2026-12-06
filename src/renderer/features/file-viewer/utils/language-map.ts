@@ -1,11 +1,6 @@
 import { getFileName } from "./file-utils"
 
-/**
- * Map file extensions to Monaco Editor language IDs
- */
-
 const extensionToMonacoLanguage: Record<string, string> = {
-  // JavaScript/TypeScript
   ".ts": "typescript",
   ".tsx": "typescript",
   ".js": "javascript",
@@ -15,7 +10,6 @@ const extensionToMonacoLanguage: Record<string, string> = {
   ".mts": "typescript",
   ".cts": "typescript",
 
-  // Web
   ".html": "html",
   ".htm": "html",
   ".css": "css",
@@ -24,7 +18,6 @@ const extensionToMonacoLanguage: Record<string, string> = {
   ".vue": "html",
   ".svelte": "html",
 
-  // Data formats
   ".json": "json",
   ".jsonc": "json",
   ".json5": "json",
@@ -34,37 +27,29 @@ const extensionToMonacoLanguage: Record<string, string> = {
   ".xml": "xml",
   ".svg": "xml",
 
-  // Markdown
   ".md": "markdown",
   ".mdx": "markdown",
   ".markdown": "markdown",
 
-  // Python
   ".py": "python",
   ".pyw": "python",
   ".pyi": "python",
 
-  // Ruby
   ".rb": "ruby",
   ".rake": "ruby",
   ".gemspec": "ruby",
 
-  // Go
   ".go": "go",
   ".mod": "go",
 
-  // Rust
   ".rs": "rust",
 
-  // Java/Kotlin
   ".java": "java",
   ".kt": "kotlin",
   ".kts": "kotlin",
 
-  // Swift
   ".swift": "swift",
 
-  // C/C++
   ".c": "c",
   ".h": "c",
   ".cpp": "cpp",
@@ -74,17 +59,13 @@ const extensionToMonacoLanguage: Record<string, string> = {
   ".hxx": "cpp",
   ".hh": "cpp",
 
-  // C#
   ".cs": "csharp",
 
-  // PHP
   ".php": "php",
   ".phtml": "php",
 
-  // SQL
   ".sql": "sql",
 
-  // Shell
   ".sh": "shell",
   ".bash": "shell",
   ".zsh": "shell",
@@ -92,60 +73,46 @@ const extensionToMonacoLanguage: Record<string, string> = {
   ".ps1": "powershell",
   ".psm1": "powershell",
 
-  // GraphQL
   ".graphql": "graphql",
   ".gql": "graphql",
 
-  // Docker
   ".dockerfile": "dockerfile",
 
-  // Config files
   ".ini": "ini",
   ".conf": "ini",
   ".cfg": "ini",
   ".properties": "ini",
 
-  // Lua
   ".lua": "lua",
 
-  // R
   ".r": "r",
   ".R": "r",
 
-  // Perl
   ".pl": "perl",
   ".pm": "perl",
 
-  // Clojure
   ".clj": "clojure",
   ".cljs": "clojure",
   ".cljc": "clojure",
   ".edn": "clojure",
 
-  // Elixir/Erlang
   ".ex": "elixir",
   ".exs": "elixir",
   ".erl": "erlang",
 
-  // Haskell
   ".hs": "haskell",
 
-  // Scala
   ".scala": "scala",
   ".sc": "scala",
 
-  // F#
   ".fs": "fsharp",
   ".fsx": "fsharp",
 
-  // Objective-C
   ".m": "objective-c",
   ".mm": "objective-c",
 
-  // Dart
   ".dart": "dart",
 
-  // Plain text / config
   ".txt": "plaintext",
   ".log": "plaintext",
   ".gitignore": "plaintext",
@@ -159,7 +126,6 @@ const extensionToMonacoLanguage: Record<string, string> = {
   ".eslintrc": "json",
   ".babelrc": "json",
 
-  // Diff/Patch
   ".diff": "plaintext",
   ".patch": "plaintext",
 }
@@ -189,9 +155,6 @@ const filenameToMonacoLanguage: Record<string, string> = {
   ".babelrc": "json",
 }
 
-/**
- * Get Monaco Editor language ID from file path
- */
 export function getMonacoLanguage(filePath: string): string {
   const filename = getFileName(filePath)
 
@@ -207,9 +170,6 @@ export function getMonacoLanguage(filePath: string): string {
   return "plaintext"
 }
 
-/**
- * Check if a file is a data file (should open in Data Viewer instead)
- */
 export function isDataFile(filePath: string): boolean {
   const ext = filePath.toLowerCase().match(/\.[^.]+$/)?.[0] || ""
   const dataExtensions = [
@@ -229,9 +189,6 @@ export function isDataFile(filePath: string): boolean {
   return dataExtensions.includes(ext)
 }
 
-/**
- * File viewer type - determines which viewer component to use
- */
 export type FileViewerType = "code" | "image" | "markdown" | "unsupported"
 
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".bmp"]
@@ -251,9 +208,6 @@ const UNSUPPORTED_EXTENSIONS = [
   ".rar",
 ]
 
-/**
- * Get the appropriate viewer type for a file
- */
 export function getFileViewerType(filePath: string): FileViewerType {
   const ext = filePath.toLowerCase().match(/\.[^.]+$/)?.[0] || ""
 
@@ -263,9 +217,6 @@ export function getFileViewerType(filePath: string): FileViewerType {
   return "code"
 }
 
-/**
- * Check if a file is an image
- */
 export function isImageFile(filePath: string): boolean {
   const ext = filePath.toLowerCase().match(/\.[^.]+$/)?.[0] || ""
   return IMAGE_EXTENSIONS.includes(ext)

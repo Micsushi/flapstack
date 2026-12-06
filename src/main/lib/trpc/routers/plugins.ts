@@ -21,7 +21,7 @@ export interface PluginWithComponents {
   version: string
   description?: string
   path: string
-  source: string // e.g., "ccsetup:ccsetup"
+  source: string
   marketplace: string
   category?: string
   homepage?: string
@@ -35,16 +35,10 @@ export interface PluginWithComponents {
   }
 }
 
-/**
- * Validate entry name for security (prevent path traversal)
- */
 function isValidEntryName(name: string): boolean {
   return !name.includes("..") && !name.includes("/") && !name.includes("\\")
 }
 
-/**
- * Scan commands directory and return component info
- */
 async function scanPluginCommands(dir: string): Promise<PluginComponent[]> {
   const components: PluginComponent[] = []
 
@@ -64,7 +58,6 @@ async function scanPluginCommands(dir: string): Promise<PluginComponent[]> {
       const { isDirectory, isFile } = await resolveDirentType(dir, entry)
 
       if (isDirectory) {
-        // Recursively scan nested directories for namespaced commands
         const nested = await scanPluginCommands(fullPath)
         components.push(...nested)
       } else if (isFile && entry.name.endsWith(".md")) {
@@ -76,21 +69,14 @@ async function scanPluginCommands(dir: string): Promise<PluginComponent[]> {
             name: typeof data.name === "string" ? data.name : baseName,
             description: typeof data.description === "string" ? data.description : undefined,
           })
-        } catch {
-          // Skip files that can't be read
-        }
+        } catch {}
       }
     }
-  } catch {
-    // Directory read failed
-  }
+  } catch {}
 
   return components
 }
 
-/**
- * Scan skills directory and return component info
- */
 async function scanPluginSkills(dir: string): Promise<PluginComponent[]> {
   const components: PluginComponent[] = []
 
@@ -117,20 +103,13 @@ async function scanPluginSkills(dir: string): Promise<PluginComponent[]> {
           name: typeof data.name === "string" ? data.name : entry.name,
           description: typeof data.description === "string" ? data.description : undefined,
         })
-      } catch {
-        // Skill directory doesn't have SKILL.md - skip
-      }
+      } catch {}
     }
-  } catch {
-    // Directory read failed
-  }
+  } catch {}
 
   return components
 }
 
-/**
- * Scan agents directory and return component info
- */
 async function scanPluginAgents(dir: string): Promise<PluginComponent[]> {
   const components: PluginComponent[] = []
 
@@ -158,21 +137,14 @@ async function scanPluginAgents(dir: string): Promise<PluginComponent[]> {
           name: typeof data.name === "string" ? data.name : baseName,
           description: typeof data.description === "string" ? data.description : undefined,
         })
-      } catch {
-        // Skip files that can't be read
-      }
+      } catch {}
     }
-  } catch {
-    // Directory read failed
-  }
+  } catch {}
 
   return components
 }
 
 export const pluginsRouter = router({
-  /**
-   * List all installed plugins with their components and disabled status
-   */
   list: publicProcedure.query(async (): Promise<PluginWithComponents[]> => {
     const [installedPlugins, enabledPlugins, mcpConfigs] = await Promise.all([
       discoverInstalledPlugins(),
@@ -180,13 +152,11 @@ export const pluginsRouter = router({
       discoverPluginMcpServers(),
     ])
 
-    // Build a map of plugin source -> MCP server names
     const pluginMcpMap = new Map<string, string[]>()
     for (const config of mcpConfigs) {
       pluginMcpMap.set(config.pluginSource, Object.keys(config.mcpServers))
     }
 
-    // Scan components for each plugin in parallel
     const pluginsWithComponents = await Promise.all(
       installedPlugins.map(async (plugin) => {
         const paths = getPluginComponentPaths(plugin)
@@ -221,9 +191,6 @@ export const pluginsRouter = router({
     return pluginsWithComponents
   }),
 
-  /**
-   * Clear plugin cache (forces re-scan on next list)
-   */
   clearCache: publicProcedure.mutation(async () => {
     clearPluginCache()
     return { success: true }

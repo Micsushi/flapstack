@@ -1,6 +1,7 @@
 "use client"
 
-import { useAtom } from "jotai"
+import { useAtom, useStore } from "jotai"
+import { useRef } from "react"
 import { Shield } from "lucide-react"
 import {
   AlertDialog,
@@ -14,16 +15,46 @@ import {
 import { Button } from "../ui/button"
 import { trpc } from "../../lib/trpc"
 import { toast } from "sonner"
-import { mcpApprovalDialogOpenAtom, pendingMcpApprovalsAtom } from "../../lib/atoms"
+import {
+  mcpApprovalDialogOpenAtom,
+  pendingMcpApprovalsAtom,
+  type PendingMcpApproval,
+} from "../../lib/atoms"
 
 export function McpApprovalDialog() {
   const [isOpen, setIsOpen] = useAtom(mcpApprovalDialogOpenAtom)
   const [pendingApprovals, setPendingApprovals] = useAtom(pendingMcpApprovalsAtom)
+  const store = useStore()
+  const submitting = useRef(false)
 
   const approveMutation = trpc.claudeSettings.approvePluginMcpServer.useMutation()
   const approveAllMutation = trpc.claudeSettings.approveAllPluginMcpServers.useMutation()
+  const isApproving = approveMutation.isPending || approveAllMutation.isPending
 
   const currentApproval = pendingApprovals[0]
+
+  const dismissApprovals = (requests: PendingMcpApproval[]) => {
+    const remaining = store
+      .get(pendingMcpApprovalsAtom)
+      .filter((approval) => !requests.includes(approval))
+    setPendingApprovals(remaining)
+    if (remaining.length === 0) setIsOpen(false)
+  }
+
+  const isCurrentApproval = () => store.get(pendingMcpApprovalsAtom)[0] === currentApproval
+
+  const requestApproval = (approve: () => Promise<void>) => {
+    if (!currentApproval || submitting.current || !isCurrentApproval()) return
+    submitting.current = true
+    const run = async () => {
+      try {
+        await approve()
+      } finally {
+        submitting.current = false
+      }
+    }
+    void run().catch(() => toast.error("Could not finish the MCP server approval"))
+  }
 
   const handleAllow = async () => {
     if (!currentApproval) return
@@ -40,16 +71,17 @@ export function McpApprovalDialog() {
       toast.error(message)
     }
 
-    advance()
+    dismissApprovals([currentApproval])
   }
 
   const handleAllowAll = async () => {
     if (!currentApproval) return
 
-    // Approve all pending from the same plugin
     const samePlugin = pendingApprovals.filter(
       (a) => a.pluginSource === currentApproval.pluginSource,
     )
+    const currentQueue = store.get(pendingMcpApprovalsAtom)
+    if (!samePlugin.every((approval) => currentQueue.includes(approval))) return
 
     try {
       await approveAllMutation.mutateAsync({
@@ -64,26 +96,12 @@ export function McpApprovalDialog() {
       toast.error(message)
     }
 
-    // Remove all from same plugin
-    const remaining = pendingApprovals.filter(
-      (a) => a.pluginSource !== currentApproval.pluginSource,
-    )
-    setPendingApprovals(remaining)
-    if (remaining.length === 0) {
-      setIsOpen(false)
-    }
+    dismissApprovals(samePlugin)
   }
 
   const handleDeny = () => {
-    advance()
-  }
-
-  const advance = () => {
-    const remaining = pendingApprovals.slice(1)
-    setPendingApprovals(remaining)
-    if (remaining.length === 0) {
-      setIsOpen(false)
-    }
+    if (!currentApproval || submitting.current || !isCurrentApproval()) return
+    dismissApprovals([currentApproval])
   }
 
   if (!currentApproval) return null
@@ -152,13 +170,18 @@ export function McpApprovalDialog() {
         </AlertDialogBody>
 
         <AlertDialogFooter>
-          <Button variant="ghost" size="sm" onClick={handleDeny}>
+          <Button variant="ghost" size="sm" onClick={handleDeny} disabled={isApproving}>
             Don't Allow
           </Button>
-          <Button variant="outline" size="sm" onClick={handleAllowAll}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => requestApproval(handleAllowAll)}
+            disabled={isApproving}
+          >
             Allow All
           </Button>
-          <Button size="sm" onClick={handleAllow}>
+          <Button size="sm" onClick={() => requestApproval(handleAllow)} disabled={isApproving}>
             Allow
           </Button>
         </AlertDialogFooter>

@@ -460,7 +460,6 @@ describe("direct Codex Runtime adapter", () => {
 
     const stream = async () => {
       for await (const _event of adapter.streamActivity(context, session, turn)) {
-        // Drain until the certain terminal provider failure is received.
       }
     }
     await expect(stream()).rejects.toThrow("Provider usage limit reached")

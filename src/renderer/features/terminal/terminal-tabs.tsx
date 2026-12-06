@@ -13,9 +13,6 @@ import {
 } from "@/components/ui/context-menu"
 import type { TerminalInstance } from "./types"
 
-/**
- * Get the shortened path (last folder name) from a full path
- */
 function getShortPath(fullPath: string | undefined): string | null {
   if (!fullPath) return null
   const parts = fullPath.split("/").filter(Boolean)
@@ -32,7 +29,6 @@ interface TerminalTabProps {
   isEditing: boolean
   hasTabsToRight: boolean
   canCloseOthers: boolean
-  /** Use smaller text size for widget mode */
   small?: boolean
   onSelect: (id: string) => void
   onClose: (id: string) => void
@@ -68,7 +64,6 @@ const TerminalTab = memo(
     },
     ref,
   ) {
-    // Only show path if it's different from initial cwd
     const isDifferentFromInitial = cwd && cwd !== initialCwd
     const shortPath = isDifferentFromInitial ? getShortPath(cwd) : null
 
@@ -120,18 +115,11 @@ const TerminalTab = memo(
       [handleSave, terminal.name, onEditingChange],
     )
 
-    // Track when editing starts to ignore immediate blur events
-    // caused by context menu focus restoration
     const editStartTimeRef = useRef(0)
 
     const handleBlur = useCallback(() => {
-      // Ignore blur events that happen within 200ms of editing start.
-      // When "Rename terminal" is clicked from the context menu, Radix UI
-      // restores focus to the trigger element after the menu closes,
-      // which steals focus from the input and fires an immediate blur.
       const elapsed = Date.now() - editStartTimeRef.current
       if (elapsed < 200) {
-        // Re-focus the input after the context menu focus restoration settles
         requestAnimationFrame(() => {
           if (inputRef.current) {
             inputRef.current.focus()
@@ -143,12 +131,10 @@ const TerminalTab = memo(
       handleSave()
     }, [handleSave])
 
-    // Focus input when editing starts
     useEffect(() => {
       if (isEditing && inputRef.current) {
         editStartTimeRef.current = Date.now()
         setEditValue(terminal.name)
-        // Use requestAnimationFrame to ensure DOM is ready
         requestAnimationFrame(() => {
           if (inputRef.current) {
             inputRef.current.focus()
@@ -176,12 +162,10 @@ const TerminalTab = memo(
                 : "hover:bg-muted/80 max-w-[150px]",
             )}
           >
-            {/* Terminal icon */}
             <div className="flex-shrink-0 w-3.5 h-3.5 flex items-center justify-center">
               <CustomTerminalIcon className="w-3.5 h-3.5 text-muted-foreground" />
             </div>
 
-            {/* Terminal name or input */}
             {isEditing ? (
               <input
                 ref={inputRef}
@@ -206,7 +190,6 @@ const TerminalTab = memo(
               </span>
             )}
 
-            {/* Gradient fade on the right when text is truncated */}
             {isTruncated && !isEditing && (
               <div
                 className={cn(
@@ -218,7 +201,6 @@ const TerminalTab = memo(
               />
             )}
 
-            {/* Close button - only show when hovered and multiple tabs */}
             {!isOnly && !isEditing && (
               <div className="absolute right-0 top-0 bottom-0 flex items-center justify-end pr-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
                 <div
@@ -264,11 +246,8 @@ interface TerminalTabsProps {
   activeTerminalId: string | null
   cwds: Record<string, string>
   initialCwd: string
-  /** Background color for gradients - should match terminal background */
   terminalBg?: string
-  /** Hide the plus button (when it's rendered externally) */
   hidePlusButton?: boolean
-  /** Use smaller text size for widget mode */
   small?: boolean
   onSelectTerminal: (id: string) => void
   onCloseTerminal: (id: string) => void
@@ -311,7 +290,6 @@ export const TerminalTabs = memo(function TerminalTabs({
     setEditingTerminalId(isEditing ? terminalId : null)
   }, [])
 
-  // Check scroll position for gradients
   const checkScrollPosition = useCallback(() => {
     const container = tabsContainerRef.current
     if (!container) return
@@ -323,7 +301,6 @@ export const TerminalTabs = memo(function TerminalTabs({
     setShowRightGradient(isScrollable && scrollLeft < scrollWidth - clientWidth - 1)
   }, [])
 
-  // Update gradients on scroll
   useEffect(() => {
     const container = tabsContainerRef.current
     if (!container) return
@@ -334,19 +311,16 @@ export const TerminalTabs = memo(function TerminalTabs({
     return () => container.removeEventListener("scroll", checkScrollPosition)
   }, [checkScrollPosition])
 
-  // Update gradients when tabs change
   useEffect(() => {
     checkScrollPosition()
   }, [terminals, checkScrollPosition])
 
-  // Update gradients on window resize
   useEffect(() => {
     const handleResize = () => checkScrollPosition()
     window.addEventListener("resize", handleResize)
     return () => window.removeEventListener("resize", handleResize)
   }, [checkScrollPosition])
 
-  // Scroll to active tab when it changes
   useEffect(() => {
     if (!activeTerminalId || !tabsContainerRef.current) return
 
@@ -377,7 +351,6 @@ export const TerminalTabs = memo(function TerminalTabs({
     }
   }, [activeTerminalId, terminals])
 
-  // Check if text is truncated for each tab
   useEffect(() => {
     const checkTruncation = () => {
       const newTruncated = new Set<string>()
@@ -397,7 +370,6 @@ export const TerminalTabs = memo(function TerminalTabs({
     return () => resizeObserver.disconnect()
   }, [terminals, activeTerminalId])
 
-  // Cleanup refs for closed tabs to prevent memory leaks
   useEffect(() => {
     const openIds = new Set(terminals.map((t) => t.id))
 
@@ -411,7 +383,6 @@ export const TerminalTabs = memo(function TerminalTabs({
 
   return (
     <div className="relative flex-1 min-w-0 flex items-center h-7">
-      {/* Left gradient */}
       {showLeftGradient && (
         <div
           className="absolute left-0 top-0 bottom-0 w-8 pointer-events-none z-30"
@@ -423,7 +394,6 @@ export const TerminalTabs = memo(function TerminalTabs({
         />
       )}
 
-      {/* Scrollable tabs container - with padding-right for plus button */}
       <div
         ref={tabsContainerRef}
         className={cn(
@@ -431,7 +401,6 @@ export const TerminalTabs = memo(function TerminalTabs({
           !hidePlusButton && "pr-12",
         )}
         style={{
-          // @ts-expect-error - WebKit-specific property for Electron
           WebkitAppRegion: "no-drag",
         }}
       >
@@ -478,16 +447,13 @@ export const TerminalTabs = memo(function TerminalTabs({
         })}
       </div>
 
-      {/* Plus button - absolute positioned on right with gradient cover */}
       {!hidePlusButton && (
         <div
           className="absolute right-0 top-0 bottom-0 flex items-center z-20"
           style={{
-            // @ts-expect-error - WebKit-specific property for Electron
             WebkitAppRegion: "no-drag",
           }}
         >
-          {/* Gradient to cover content peeking from the left */}
           <div
             className="w-6 h-full"
             style={{

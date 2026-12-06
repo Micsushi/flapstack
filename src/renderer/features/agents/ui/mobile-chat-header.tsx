@@ -91,7 +91,6 @@ export function MobileChatHeader({
   const allSubChats = useAgentSubChatStore((state) => state.allSubChats)
   const loadingSubChatsAtomValue = useAtomValue(loadingSubChatsAtom)
 
-  // Find active sub-chat metadata
   const activeSubChat = useMemo(() => {
     return allSubChats.find((sc) => sc.id === activeSubChatId)
   }, [allSubChats, activeSubChatId])
@@ -104,11 +103,9 @@ export function MobileChatHeader({
     <div
       className="flex h-8 w-full min-w-0 items-center gap-1.5"
       style={{
-        // @ts-expect-error - WebKit-specific property for Electron window dragging
         WebkitAppRegion: "drag",
       }}
     >
-      {/* Burger button - opens all projects */}
       {onBackToChats && (
         <Button
           variant="ghost"
@@ -117,7 +114,6 @@ export function MobileChatHeader({
           className="h-7 w-7 p-0 hover:bg-foreground/10 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] flex-shrink-0 rounded-md"
           aria-label="All projects"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "no-drag",
           }}
         >
@@ -168,10 +164,7 @@ export function MobileChatHeaderActions({
   const [historyOpen, setHistoryOpen] = useState(false)
 
   return (
-    <div
-      className="flex shrink-0 items-center gap-1"
-      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-    >
+    <div className="flex shrink-0 items-center gap-1" style={{ WebkitAppRegion: "no-drag" }}>
       {pinnedAction}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -260,7 +253,6 @@ const WorktreeAccess = lazy(() =>
   import("./mobile-worktree-access").then((module) => ({ default: module.MobileWorktreeAccess })),
 )
 
-/** The caller keys this local disclosure by chat, so an open history never follows a chat switch. */
 function MobileRunHistory({
   chatId,
   projectId,

@@ -82,27 +82,37 @@ export function AgentsPermissionsTab() {
   const preferencesUnavailable = !preferences || preferencesLoading || preferencesError
   const chatListUnavailable = !chatData || chatsLoading || chatsError
 
+  const refreshPermissionReads = (...refreshes: Promise<unknown>[]) => {
+    Promise.all(refreshes).catch(() => {
+      toast.warning("Could not refresh permission settings.")
+    })
+  }
+
   const setGlobalDefault = trpc.permissions.setGlobalDefault.useMutation({
     onSuccess: () => {
-      trpcUtils.permissions.getPreferences.invalidate()
-      trpcUtils.permissions.getGlobalDefault.invalidate()
+      refreshPermissionReads(
+        trpcUtils.permissions.getPreferences.invalidate(),
+        trpcUtils.permissions.getGlobalDefault.invalidate(),
+      )
       toast.success("Default permission updated")
     },
     onError: (error) => toast.error(`Failed to update default: ${error.message}`),
   })
   const setChangeBehavior = trpc.permissions.setChangeBehavior.useMutation({
     onSuccess: () => {
-      trpcUtils.permissions.getPreferences.invalidate()
+      refreshPermissionReads(trpcUtils.permissions.getPreferences.invalidate())
       toast.success("Permission change behavior updated")
     },
     onError: (error) => toast.error(`Failed to update behavior: ${error.message}`),
   })
   const setChatMode = trpc.permissions.setChatMode.useMutation({
     onSuccess: (_result, variables) => {
-      trpcUtils.permissions.listChatModes.invalidate()
-      trpcUtils.permissions.resolveForChat.invalidate({ chatId: variables.chatId })
-      trpcUtils.chats.list.invalidate()
-      trpcUtils.chats.listArchived.invalidate()
+      refreshPermissionReads(
+        trpcUtils.permissions.listChatModes.invalidate(),
+        trpcUtils.permissions.resolveForChat.invalidate({ chatId: variables.chatId }),
+        trpcUtils.chats.list.invalidate(),
+        trpcUtils.chats.listArchived.invalidate(),
+      )
       toast.success("Chat permission updated")
     },
     onError: (error) => toast.error(`Failed to update chat: ${error.message}`),

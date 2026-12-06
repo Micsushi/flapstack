@@ -22,10 +22,6 @@ import { useStreamingStatusStore } from "../stores/streaming-status-store"
 import { MessageJsonDisplay } from "../ui/message-json-display"
 import { AssistantMessageItem } from "./assistant-message-item"
 
-// ============================================================================
-// MESSAGE STORE - External store for fine-grained subscriptions
-// ============================================================================
-
 type Message = any
 
 interface MessageStore {
@@ -33,8 +29,8 @@ interface MessageStore {
   status: string
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => { messages: Message[]; status: string }
-  initMessages: (messages: Message[], status: string) => void // Silent init, no notifications
-  setMessages: (messages: Message[], status: string) => void // Update with notifications
+  initMessages: (messages: Message[], status: string) => void
+  setMessages: (messages: Message[], status: string) => void
 }
 
 function createMessageStore(): MessageStore {
@@ -42,21 +38,12 @@ function createMessageStore(): MessageStore {
   let status = "ready"
   let listeners = new Set<() => void>()
 
-  // Store snapshots of message state (not references!) to detect changes
-  // Since AI SDK mutates objects in place, we can't compare object references
-  //
-  // NOTE: This is a thorough change detection that checks ALL parts.
-  // Compare with message-store.ts hasMessageChanged() which only checks the
-  // LAST part for performance during high-frequency streaming updates.
-  // Both approaches are correct for their use cases:
-  // - This (messages-list): useSyncExternalStore needs accurate change detection
-  // - message-store.ts: Jotai atoms optimized for streaming (last part only)
   const messageSnapshotsMap = new Map<
     string,
     {
       partsCount: number
-      textLengths: number[] // Length of each text part
-      partStates: (string | undefined)[] // State of each part
+      textLengths: number[]
+      partStates: (string | undefined)[]
     }
   >()
 
@@ -73,24 +60,20 @@ function createMessageStore(): MessageStore {
     const existingSnapshot = messageSnapshotsMap.get(msgId)
     const newSnapshot = getMessageSnapshot(newMsg)
 
-    // No existing snapshot = new message
     if (!existingSnapshot) {
       return true
     }
 
-    // Compare parts count
     if (existingSnapshot.partsCount !== newSnapshot.partsCount) {
       return true
     }
 
-    // Compare text lengths (this detects streaming text changes!)
     for (let i = 0; i < newSnapshot.textLengths.length; i++) {
       if (existingSnapshot.textLengths[i] !== newSnapshot.textLengths[i]) {
         return true
       }
     }
 
-    // Compare part states
     for (let i = 0; i < newSnapshot.partStates.length; i++) {
       if (existingSnapshot.partStates[i] !== newSnapshot.partStates[i]) {
         return true
@@ -101,23 +84,19 @@ function createMessageStore(): MessageStore {
   }
 
   function stabilizeMessages(newMessages: Message[]): Message[] {
-    // Check if any message changed
     let anyChanged = false
 
     for (const msg of newMessages) {
       if (hasMessageChanged(msg.id, msg)) {
         anyChanged = true
-        // Update snapshot for this message
         messageSnapshotsMap.set(msg.id, getMessageSnapshot(msg))
       }
     }
 
-    // If length changed, definitely return new array
     if (newMessages.length !== messages.length) {
       anyChanged = true
     }
 
-    // Return new array reference if anything changed, so subscribers see the update
     return anyChanged ? [...newMessages] : messages
   }
 
@@ -138,7 +117,6 @@ function createMessageStore(): MessageStore {
       return { messages, status }
     },
 
-    // Silent update - doesn't notify listeners, used for initialization
     initMessages(newMessages: Message[], newStatus: string) {
       const stabilized = stabilizeMessages(newMessages)
       messages = stabilized
@@ -147,7 +125,6 @@ function createMessageStore(): MessageStore {
 
     setMessages(newMessages: Message[], newStatus: string) {
       const stabilized = stabilizeMessages(newMessages)
-      // Only notify if something actually changed
       const messagesChanged = stabilized !== messages
       const statusChanged = newStatus !== status
 
@@ -160,15 +137,10 @@ function createMessageStore(): MessageStore {
   }
 }
 
-// Context for the store
 const MessageStoreContext = createContext<MessageStore | null>(null)
 
-// Hook to sync messages to global store - NOT USED, keeping for reference
-export function useMessageStoreSync(_messages: Message[], _status: string) {
-  // Not used
-}
+export function useMessageStoreSync(_messages: Message[], _status: string) {}
 
-// Provider component
 export function MessageStoreProvider({
   children,
   messages,
@@ -178,16 +150,12 @@ export function MessageStoreProvider({
   messages: Message[]
   status: string
 }) {
-  // Create store once per provider instance, initialized with current messages
   const storeRef = useRef<MessageStore | null>(null)
   if (!storeRef.current) {
     storeRef.current = createMessageStore()
-    // Initialize with current messages SILENTLY - no subscribers yet anyway
     storeRef.current.initMessages(messages, status)
   }
 
-  // CRITICAL: Use useLayoutEffect to sync messages AFTER render, not during
-  // This avoids "Cannot update a component while rendering a different component" error
   useLayoutEffect(() => {
     storeRef.current?.setMessages(messages, status)
   }, [messages, status])
@@ -197,7 +165,6 @@ export function MessageStoreProvider({
   )
 }
 
-// Hook to get a specific message by ID - only triggers re-render when THIS message changes
 export function useMessage(messageId: string) {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useMessage must be used within MessageStoreProvider")
@@ -207,7 +174,6 @@ export function useMessage(messageId: string) {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       return store.subscribe(() => {
-        // Only notify if THIS message changed
         const currentMsg = store.messages.find((m) => m.id === messageId)
         if (currentMsg !== prevMessageRef.current) {
           prevMessageRef.current = currentMsg
@@ -227,7 +193,6 @@ export function useMessage(messageId: string) {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// Hook to get message IDs only (for list rendering)
 export function useMessageIds() {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useMessageIds must be used within MessageStoreProvider")
@@ -243,7 +208,6 @@ export function useMessageIds() {
 
   const getSnapshot = useCallback(() => {
     const newIds = store.messages.filter((m) => m.role === "assistant").map((m) => m.id)
-    // Only return new array if IDs actually changed
     if (
       newIds.length === idsRef.current.length &&
       newIds.every((id, i) => id === idsRef.current[i])
@@ -257,7 +221,6 @@ export function useMessageIds() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// Hook to get streaming status - only triggers re-render when status actually changes
 export function useStreamingStatus() {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useStreamingStatus must be used within MessageStoreProvider")
@@ -310,10 +273,6 @@ export function useStreamingStatus() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// ============================================================================
-// MESSAGE ITEM - Subscribes to its own message only
-// ============================================================================
-
 interface MessageItemWrapperProps {
   messageId: string
   subChatId: string
@@ -322,7 +281,6 @@ interface MessageItemWrapperProps {
   sandboxSetupStatus: "cloning" | "ready" | "error"
 }
 
-// Hook that only re-renders THIS component when it becomes/stops being the last message
 function useIsLastMessage(messageId: string) {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useIsLastMessage must be used within MessageStoreProvider")
@@ -336,7 +294,6 @@ function useIsLastMessage(messageId: string) {
           store.messages.length > 0 ? store.messages[store.messages.length - 1]?.id : null
         const isLast = messageId === lastMsgId
 
-        // Only notify if THIS message's "isLast" status changed
         if (prevIsLastRef.current !== isLast) {
           prevIsLastRef.current = isLast
           onStoreChange()
@@ -357,12 +314,10 @@ function useIsLastMessage(messageId: string) {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// Hook that only re-renders when streaming status changes
 function useIsStreaming() {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useIsStreaming must be used within MessageStoreProvider")
 
-  // Cache must be stable and only updated when values actually change
   const cacheRef = useRef<{ isStreaming: boolean; status: string } | null>(null)
 
   const subscribe = useCallback(
@@ -384,7 +339,6 @@ function useIsStreaming() {
 
   const getSnapshot = useCallback(() => {
     const isStreaming = store.status === "streaming" || store.status === "submitted"
-    // Return cached value if it matches current state
     if (
       cacheRef.current &&
       cacheRef.current.isStreaming === isStreaming &&
@@ -392,7 +346,6 @@ function useIsStreaming() {
     ) {
       return cacheRef.current
     }
-    // Create and cache new value
     cacheRef.current = { isStreaming, status: store.status }
     return cacheRef.current
   }, [store])
@@ -400,8 +353,6 @@ function useIsStreaming() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// For non-last messages - no streaming subscription needed
-// Subscribes to message via Jotai messageAtomFamily, passes message as prop to AssistantMessageItem
 const NonStreamingMessageItem = memo(function NonStreamingMessageItem({
   messageId,
   subChatId,
@@ -415,7 +366,6 @@ const NonStreamingMessageItem = memo(function NonStreamingMessageItem({
   isMobile: boolean
   sandboxSetupStatus: "cloning" | "ready" | "error"
 }) {
-  // Subscribe to this specific message via Jotai - only re-renders when THIS message changes
   const messageKey = getPerChatMessageKey(subChatId, messageId)
   const message = useAtomValue(messageAtomFamily(messageKey))
 
@@ -435,8 +385,6 @@ const NonStreamingMessageItem = memo(function NonStreamingMessageItem({
   )
 })
 
-// For the last message - subscribes to streaming status AND message via Jotai
-// Passes message as prop to AssistantMessageItem
 const StreamingMessageItem = memo(function StreamingMessageItem({
   messageId,
   subChatId,
@@ -450,11 +398,9 @@ const StreamingMessageItem = memo(function StreamingMessageItem({
   isMobile: boolean
   sandboxSetupStatus: "cloning" | "ready" | "error"
 }) {
-  // Subscribe to this specific message via Jotai - only re-renders when THIS message changes
   const messageKey = getPerChatMessageKey(subChatId, messageId)
   const message = useAtomValue(messageAtomFamily(messageKey))
 
-  // Subscribe to per-subchat streaming status
   const status = useStreamingStatusStore(
     useCallback((state) => state.statuses[subChatId] ?? "ready", [subChatId]),
   )
@@ -476,12 +422,10 @@ const StreamingMessageItem = memo(function StreamingMessageItem({
   )
 })
 
-// Combined hook - get message AND isLast in one subscription to avoid double re-renders
 function useMessageWithLastStatus(messageId: string) {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useMessageWithLastStatus must be used within MessageStoreProvider")
 
-  // Track what we last returned to detect changes
   const lastReturnedRef = useRef<{ message: any; isLast: boolean } | null>(null)
 
   const subscribe = useCallback(
@@ -495,8 +439,6 @@ function useMessageWithLastStatus(messageId: string) {
         const msgChanged = lastReturnedRef.current?.message !== currentMsg
         const isLastChanged = lastReturnedRef.current?.isLast !== isLast
 
-        // Only notify if message changed OR isLast changed
-        // DO NOT update lastReturnedRef here - only in getSnapshot!
         if (!lastReturnedRef.current || msgChanged || isLastChanged) {
           onStoreChange()
         }
@@ -511,7 +453,6 @@ function useMessageWithLastStatus(messageId: string) {
       store.messages.length > 0 ? store.messages[store.messages.length - 1]?.id : null
     const isLast = messageId === lastMsgId
 
-    // Return cached object if nothing changed
     if (
       lastReturnedRef.current &&
       lastReturnedRef.current.message === currentMsg &&
@@ -520,7 +461,6 @@ function useMessageWithLastStatus(messageId: string) {
       return lastReturnedRef.current
     }
 
-    // Create new object and cache it
     lastReturnedRef.current = { message: currentMsg, isLast }
     return lastReturnedRef.current
   }, [store, messageId])
@@ -535,14 +475,10 @@ export const MessageItemWrapper = memo(function MessageItemWrapper({
   isMobile,
   sandboxSetupStatus,
 }: MessageItemWrapperProps) {
-  // Only subscribe to isLast - NOT to message content!
-  // StreamingMessageItem and NonStreamingMessageItem will subscribe to message themselves
   const perChatKey = `${subChatId}:${messageId}`
   const isLast = useAtomValue(isLastMessagePerChatAtomFamily(perChatKey))
 
-  // Only the last message subscribes to streaming status
   if (isLast) {
-    // StreamingMessageItem subscribes to messageAtomFamily internally
     return (
       <StreamingMessageItem
         messageId={messageId}
@@ -554,7 +490,6 @@ export const MessageItemWrapper = memo(function MessageItemWrapper({
     )
   }
 
-  // NonStreamingMessageItem subscribes to messageAtomFamily internally
   return (
     <NonStreamingMessageItem
       messageId={messageId}
@@ -565,15 +500,6 @@ export const MessageItemWrapper = memo(function MessageItemWrapper({
     />
   )
 })
-
-// ============================================================================
-// MEMOIZED ASSISTANT MESSAGES - Only re-renders when message IDs change
-// ============================================================================
-
-// This is the KEY optimization component.
-// By wrapping the assistant messages .map() in a memoized component that
-// compares ONLY the message IDs (not the full message objects), we prevent
-// the parent's re-render from causing MessageItemWrapper to be called.
 
 interface MemoizedAssistantMessagesProps {
   assistantMsgIds: string[]
@@ -587,19 +513,16 @@ function areMemoizedAssistantMessagesEqual(
   prev: MemoizedAssistantMessagesProps,
   next: MemoizedAssistantMessagesProps,
 ): boolean {
-  // Only re-render if IDs changed (new message added/removed)
   if (prev.assistantMsgIds.length !== next.assistantMsgIds.length) {
     return false
   }
 
-  // Check if all IDs are the same
   for (let i = 0; i < prev.assistantMsgIds.length; i++) {
     if (prev.assistantMsgIds[i] !== next.assistantMsgIds[i]) {
       return false
     }
   }
 
-  // Also check static props
   if (prev.subChatId !== next.subChatId) return false
   if (prev.chatId !== next.chatId) return false
   if (prev.isMobile !== next.isMobile) return false
@@ -615,10 +538,6 @@ export const MemoizedAssistantMessages = memo(function MemoizedAssistantMessages
   isMobile,
   sandboxSetupStatus,
 }: MemoizedAssistantMessagesProps) {
-  // This component only re-renders when assistantMsgIds changes
-  // During streaming, IDs stay the same, so this doesn't re-render
-  // Therefore, MessageItemWrapper is never called, and the store
-  // subscription handles updates directly
   return (
     <>
       {assistantMsgIds.map((id) => (
@@ -635,11 +554,6 @@ export const MemoizedAssistantMessages = memo(function MemoizedAssistantMessages
   )
 }, areMemoizedAssistantMessagesEqual)
 
-// ============================================================================
-// HOOKS FOR ISOLATED RENDERING
-// ============================================================================
-
-// Hook to get ALL messages (user + assistant) with stable references
 export function useAllMessages() {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useAllMessages must be used within MessageStoreProvider")
@@ -654,7 +568,6 @@ export function useAllMessages() {
   )
 
   const getSnapshot = useCallback(() => {
-    // Return cached array if messages haven't changed
     if (cacheRef.current === store.messages) {
       return cacheRef.current
     }
@@ -665,8 +578,6 @@ export function useAllMessages() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// Hook to get message groups - computed from store, only updates when messages change
-// Returns stable references for groups that haven't changed
 interface MessageGroup {
   userMsg: Message
   assistantMsgIds: string[]
@@ -677,7 +588,6 @@ export function useMessageGroups() {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useMessageGroups must be used within MessageStoreProvider")
 
-  // Cache for stable group references
   const groupsCacheRef = useRef<MessageGroup[]>([])
   const assistantIdsCacheRef = useRef<Map<string, string[]>>(new Map())
 
@@ -691,7 +601,6 @@ export function useMessageGroups() {
   const getSnapshot = useCallback(() => {
     const messages = store.messages
 
-    // Compute groups
     const groups: MessageGroup[] = []
     let currentGroup: MessageGroup | null = null
 
@@ -714,16 +623,12 @@ export function useMessageGroups() {
       groups.push(currentGroup)
     }
 
-    // Stabilize group references - only create new objects if content changed
-    // Check if groups count changed
     if (groups.length !== groupsCacheRef.current.length) {
-      // Stabilize individual groups
       for (let i = 0; i < groups.length; i++) {
         const newGroup = groups[i]
         const cachedGroup = groupsCacheRef.current[i]
         const cachedIds = assistantIdsCacheRef.current.get(newGroup.userMsg.id)
 
-        // Stabilize assistantMsgIds array
         if (
           cachedIds &&
           cachedIds.length === newGroup.assistantMsgIds.length &&
@@ -734,7 +639,6 @@ export function useMessageGroups() {
           assistantIdsCacheRef.current.set(newGroup.userMsg.id, newGroup.assistantMsgIds)
         }
 
-        // Reuse cached group object if nothing changed
         if (
           cachedGroup &&
           cachedGroup.userMsg === newGroup.userMsg &&
@@ -748,14 +652,12 @@ export function useMessageGroups() {
       return groups
     }
 
-    // Same length - check each group for changes
     let anyChanged = false
     for (let i = 0; i < groups.length; i++) {
       const newGroup = groups[i]
       const cachedGroup = groupsCacheRef.current[i]
       const cachedIds = assistantIdsCacheRef.current.get(newGroup.userMsg.id)
 
-      // Stabilize assistantMsgIds array
       if (
         cachedIds &&
         cachedIds.length === newGroup.assistantMsgIds.length &&
@@ -767,7 +669,6 @@ export function useMessageGroups() {
         anyChanged = true
       }
 
-      // Check if group itself changed
       if (
         !cachedGroup ||
         cachedGroup.userMsg !== newGroup.userMsg ||
@@ -776,7 +677,6 @@ export function useMessageGroups() {
       ) {
         anyChanged = true
       } else {
-        // Reuse cached group
         groups[i] = cachedGroup
       }
     }
@@ -791,10 +691,6 @@ export function useMessageGroups() {
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
-
-// ============================================================================
-// MESSAGES LIST - Only re-renders when message IDs change (add/remove)
-// ============================================================================
 
 interface MessagesListProps {
   subChatId: string
@@ -827,10 +723,6 @@ export const MessagesList = memo(function MessagesList({
   )
 })
 
-// ============================================================================
-// HOOK: useUserMessageIds - Only returns user message IDs (for groups)
-// ============================================================================
-
 export function useUserMessageIds() {
   const store = useContext(MessageStoreContext)
   if (!store) throw new Error("useUserMessageIds must be used within MessageStoreProvider")
@@ -846,7 +738,6 @@ export function useUserMessageIds() {
 
   const getSnapshot = useCallback(() => {
     const newIds = store.messages.filter((m) => m.role === "user").map((m) => m.id)
-    // Only return new array if IDs actually changed
     if (
       newIds.length === idsRef.current.length &&
       newIds.every((id, i) => id === idsRef.current[i])
@@ -860,16 +751,11 @@ export function useUserMessageIds() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// ============================================================================
-// HOOK: useUserMessageWithAssistants - Get user message and its assistant IDs
-// ============================================================================
-
 export function useUserMessageWithAssistants(userMsgId: string) {
   const store = useContext(MessageStoreContext)
   if (!store)
     throw new Error("useUserMessageWithAssistants must be used within MessageStoreProvider")
 
-  // Cache for stable return value
   const cacheRef = useRef<{
     userMsg: Message | undefined
     assistantMsgIds: string[]
@@ -879,7 +765,6 @@ export function useUserMessageWithAssistants(userMsgId: string) {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       return store.subscribe(() => {
-        // Get user message
         const userMsg = store.messages.find((m) => m.id === userMsgId)
         if (!userMsg) {
           if (cacheRef.current?.userMsg !== undefined) {
@@ -888,22 +773,19 @@ export function useUserMessageWithAssistants(userMsgId: string) {
           return
         }
 
-        // Find assistant messages that follow this user message
         const userIndex = store.messages.findIndex((m) => m.id === userMsgId)
         const assistantMsgIds: string[] = []
         for (let i = userIndex + 1; i < store.messages.length; i++) {
           const msg = store.messages[i]
-          if (msg.role === "user") break // Next user message = end of group
+          if (msg.role === "user") break
           if (msg.role === "assistant") {
             assistantMsgIds.push(msg.id)
           }
         }
 
-        // Check if this is the last group
         const userMsgIds = store.messages.filter((m) => m.role === "user").map((m) => m.id)
         const isLastGroup = userMsgIds[userMsgIds.length - 1] === userMsgId
 
-        // Check if anything changed
         if (cacheRef.current) {
           const idsChanged =
             assistantMsgIds.length !== cacheRef.current.assistantMsgIds.length ||
@@ -912,7 +794,7 @@ export function useUserMessageWithAssistants(userMsgId: string) {
           const userMsgChanged = userMsg !== cacheRef.current.userMsg
 
           if (!idsChanged && !isLastChanged && !userMsgChanged) {
-            return // Nothing changed, don't notify
+            return
           }
         }
 
@@ -931,7 +813,6 @@ export function useUserMessageWithAssistants(userMsgId: string) {
       return cacheRef.current
     }
 
-    // Find assistant messages
     const userIndex = store.messages.findIndex((m) => m.id === userMsgId)
     const assistantMsgIds: string[] = []
     for (let i = userIndex + 1; i < store.messages.length; i++) {
@@ -942,11 +823,9 @@ export function useUserMessageWithAssistants(userMsgId: string) {
       }
     }
 
-    // Check if this is the last group
     const userMsgIds = store.messages.filter((m) => m.role === "user").map((m) => m.id)
     const isLastGroup = userMsgIds[userMsgIds.length - 1] === userMsgId
 
-    // Return cached value if nothing changed
     if (cacheRef.current) {
       const idsMatch =
         assistantMsgIds.length === cacheRef.current.assistantMsgIds.length &&
@@ -960,11 +839,10 @@ export function useUserMessageWithAssistants(userMsgId: string) {
         return cacheRef.current
       }
 
-      // Stabilize assistantMsgIds if they match
       if (idsMatch) {
         cacheRef.current = {
           userMsg,
-          assistantMsgIds: cacheRef.current.assistantMsgIds, // Reuse stable reference
+          assistantMsgIds: cacheRef.current.assistantMsgIds,
           isLastGroup,
         }
         return cacheRef.current
@@ -978,15 +856,6 @@ export function useUserMessageWithAssistants(userMsgId: string) {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// ============================================================================
-// ISOLATED MESSAGE GROUP - Renders a single user message + its assistants
-// ============================================================================
-// This component subscribes to ONE user message and its assistant IDs.
-// It only re-renders when:
-// - The user message content changes
-// - New assistant messages are added to this group
-// - This becomes/stops being the last group
-
 interface SimpleIsolatedGroupProps {
   userMsgId: string
   subChatId: string
@@ -996,7 +865,6 @@ interface SimpleIsolatedGroupProps {
   stickyTopClass: string
   sandboxSetupError?: string
   onRetrySetup?: () => void
-  // Components passed from parent - must be stable references
   UserBubbleComponent: React.ComponentType<{
     messageId: string
     textContent: string
@@ -1046,40 +914,35 @@ export const SimpleIsolatedGroup = memo(function SimpleIsolatedGroup({
   MessageGroupComponent,
   toolRegistry,
 }: SimpleIsolatedGroupProps) {
-  // Subscribe to this specific user message and its assistant IDs
   const { userMsg, assistantMsgIds, isLastGroup } = useUserMessageWithAssistants(userMsgId)
   const { isStreaming } = useStreamingStatus()
   const showMessageJson = useAtomValue(showMessageJsonAtom)
   const isDev = import.meta.env.DEV
 
-  if (!userMsg) return null
-
-  // User message data
   const rawTextContent =
-    userMsg.parts
+    userMsg?.parts
       ?.filter((p: any) => p.type === "text")
       .map((p: any) => p.text)
       .join("\n") || ""
 
-  const imageParts = userMsg.parts?.filter((p: any) => p.type === "data-image") || []
-
-  // Extract text mentions (quote/diff) to render separately above sticky block
   const { textMentions, cleanedText: textContent } = useMemo(
     () => extractTextMentions(rawTextContent),
     [rawTextContent],
   )
 
-  // Show cloning when sandbox is being set up
+  if (!userMsg) return null
+
+  const imageParts = userMsg.parts?.filter((p: any) => p.type === "data-image") || []
+
   const shouldShowCloning =
     sandboxSetupStatus === "cloning" && isLastGroup && assistantMsgIds.length === 0
 
-  // Show setup error if sandbox setup failed
   const shouldShowSetupError =
     sandboxSetupStatus === "error" && isLastGroup && assistantMsgIds.length === 0
 
   return (
     <MessageGroupComponent>
-      {/* Attachments - NOT sticky */}
+      {}
       {imageParts.length > 0 && (
         <div className="mb-2 pointer-events-auto">
           <UserBubbleComponent
@@ -1091,19 +954,19 @@ export const SimpleIsolatedGroup = memo(function SimpleIsolatedGroup({
         </div>
       )}
 
-      {/* Text mentions (quote/diff/pasted) - NOT sticky */}
+      {}
       {textMentions.length > 0 && (
         <div className="mb-2 pointer-events-auto">
           <TextMentionBlocks mentions={textMentions} />
         </div>
       )}
 
-      {/* User message text - sticky */}
+      {}
       <div
         data-user-message-id={userMsg.id}
         className={`[&>div]:!mb-4 pointer-events-auto sticky z-10 ${stickyTopClass}`}
       >
-        {/* Show "Using X" summary when no text but have attachments */}
+        {}
         {!textContent.trim() && (imageParts.length > 0 || textMentions.length > 0) ? (
           <div
             className="flex justify-end drop-shadow-[0_10px_20px_hsl(var(--background))]"
@@ -1142,7 +1005,7 @@ export const SimpleIsolatedGroup = memo(function SimpleIsolatedGroup({
           />
         )}
 
-        {/* Cloning indicator */}
+        {}
         {shouldShowCloning && (
           <div className="mt-4">
             <ToolCallComponent
@@ -1154,7 +1017,7 @@ export const SimpleIsolatedGroup = memo(function SimpleIsolatedGroup({
           </div>
         )}
 
-        {/* Setup error with retry */}
+        {}
         {shouldShowSetupError && (
           <div className="mt-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
             <div className="flex items-center gap-2 text-destructive text-sm">
@@ -1175,14 +1038,14 @@ export const SimpleIsolatedGroup = memo(function SimpleIsolatedGroup({
         )}
       </div>
 
-      {/* User message JSON display (dev only) */}
+      {}
       {isDev && showMessageJson && (
         <div className="pointer-events-auto mt-1 mb-2">
           <MessageJsonDisplay message={userMsg} label="User" />
         </div>
       )}
 
-      {/* Assistant messages */}
+      {}
       {assistantMsgIds.length > 0 && (
         <MemoizedAssistantMessages
           assistantMsgIds={assistantMsgIds}
@@ -1194,10 +1057,6 @@ export const SimpleIsolatedGroup = memo(function SimpleIsolatedGroup({
     </MessageGroupComponent>
   )
 }, areSimpleGroupPropsEqual)
-
-// ============================================================================
-// SIMPLE ISOLATED MESSAGES LIST - Renders all message groups
-// ============================================================================
 
 interface SimpleIsolatedListProps {
   subChatId: string
@@ -1245,7 +1104,6 @@ export const SimpleIsolatedMessagesList = memo(function SimpleIsolatedMessagesLi
   MessageGroupComponent,
   toolRegistry,
 }: SimpleIsolatedListProps) {
-  // Subscribe to user message IDs only
   const userMsgIds = useUserMessageIds()
 
   return (

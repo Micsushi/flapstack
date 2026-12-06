@@ -19,7 +19,6 @@ type ActiveSpeech = {
 let activeSpeech: ActiveSpeech | null = null
 let stopStream: (() => void) | undefined
 
-/** Own the audio output between streamed sentences as well as during playback. */
 export function claimSpeechStream(stop: () => void) {
   stopManagedSpeech()
   stopStream = stop
@@ -66,7 +65,6 @@ function notifyManagedSpeechChanged() {
   for (const listener of listeners) listener()
 }
 
-/** One active spoken utterance per renderer window. New playback preempts old playback. */
 export async function playManagedSpeech(
   result: SpeechAudioResult,
   options: {
@@ -107,7 +105,6 @@ export async function playManagedSpeech(
   if ((options.startTime ?? 0) > 0) audio.currentTime = options.startTime!
   try {
     await audio.play()
-    // Some Chromium paths reset playbackRate while starting a new source.
     audio.playbackRate = options.rate ?? 1
   } catch (error) {
     finish(options.onError)
@@ -140,8 +137,6 @@ export function getSpeechCursor(text: string, currentTime: number, duration: num
   const ratio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0
   if (ratio <= 0) return { current: "", context: "", count: 0, wordProgress: 0 }
 
-  // Letters take time to speak and punctuation adds audible pauses. Weighting
-  // by both tracks generated speech much more closely than equal time per word.
   const weights = words.map((word) => {
     const spokenLength = word.replace(/[^\p{L}\p{N}]/gu, "").length || 1
     const pause = /[.!?]["')\]]*$/.test(word) ? 5 : /[,;:]["')\]]*$/.test(word) ? 2 : 0

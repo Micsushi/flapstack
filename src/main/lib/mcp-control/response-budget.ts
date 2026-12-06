@@ -1,7 +1,6 @@
 import type { McpControlResponse } from "./types"
 
 export const MCP_RESPONSE_BYTES = 64 * 1024
-// Allow for the JSON-RPC envelope and a request ID of at most 128 characters.
 const RESULT_BYTES = MCP_RESPONSE_BYTES - 1024
 
 function resultFor(response: McpControlResponse) {
@@ -25,7 +24,6 @@ export function boundedMcpResult(response: McpControlResponse) {
   })
 }
 
-/** The caller retains its existing cursor semantics, including newest-first reads. */
 export function budgetMcpPage<T>(items: T[], makePage: (kept: T[], truncated: boolean) => unknown) {
   for (let count = items.length; count >= 0; count--) {
     const page = makePage(items.slice(0, count), count < items.length)
@@ -35,7 +33,6 @@ export function budgetMcpPage<T>(items: T[], makePage: (kept: T[], truncated: bo
 }
 
 export function budgetMcpDiff(text: string, offset: number, limit: number, diffHash: string) {
-  // Keep the existing UTF-16 offsets. New continuation offsets never split a surrogate pair.
   const pageAt = (count: number) => {
     let end = Math.min(text.length, offset + count)
     if (end > offset && text.charCodeAt(end) >= 0xdc00 && text.charCodeAt(end) <= 0xdfff)

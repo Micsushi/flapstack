@@ -33,7 +33,6 @@ export type AbortAndWaitOptions = ShutdownWaitOptions & {
   abort(): void
 }
 
-/** Bound shutdown waits so a stuck provider cannot prevent the process from exiting forever. */
 export async function waitForShutdownIdle(options: ShutdownWaitOptions): Promise<boolean> {
   const now = options.now ?? Date.now
   const sleep =
@@ -51,13 +50,11 @@ export async function waitForShutdownIdle(options: ShutdownWaitOptions): Promise
   return true
 }
 
-/** Send aborts before spending the shared shutdown deadline waiting for finalizers. */
 export async function abortAndWaitForShutdownIdle(options: AbortAndWaitOptions): Promise<boolean> {
   options.abort()
   return waitForShutdownIdle(options)
 }
 
-/** Run every cleanup step in order. SQLite is always attempted last. */
 export async function runAppShutdown(steps: AppShutdownSteps): Promise<void> {
   const errors: unknown[] = []
   const run = async (step: () => void | Promise<void>) => {
@@ -83,11 +80,6 @@ export async function runAppShutdown(steps: AppShutdownSteps): Promise<void> {
   if (errors.length > 0) throw new AggregateError(errors, "Application shutdown was incomplete")
 }
 
-/**
- * Electron does not await async before-quit listeners. Hold the first and all
- * duplicate quit requests, run one shutdown promise, then exit directly so the
- * before-quit handler cannot loop.
- */
 export function installBeforeQuitShutdown(input: {
   app: QuitApp
   shutdown: () => Promise<void>

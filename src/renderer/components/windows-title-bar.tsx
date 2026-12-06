@@ -12,12 +12,6 @@ import {
 
 const APPLICATION_MENUS = ["File", "Edit", "View", "Help"] as const
 
-/**
- * Windows title bar component for frameless windows
- * Provides native editing and application-menu controls in the custom frame
- *
- * Only shown on Windows when using frameless window (useNativeFrame = false)
- */
 export function WindowsTitleBar({
   canGoBack = false,
   canGoForward = false,
@@ -41,20 +35,23 @@ export function WindowsTitleBar({
 
   const isWindows = typeof window !== "undefined" && window.desktopApi?.platform === "win32"
 
-  // Check actual window frame state
   useEffect(() => {
     if (!isWindows || !window.desktopApi?.getWindowFrameState) return
+    let current = true
 
     const checkFrameState = async () => {
       try {
         const hasFrame = await window.desktopApi.getWindowFrameState()
-        setHasNativeFrame(hasFrame)
+        if (current) setHasNativeFrame(hasFrame)
       } catch {
-        setHasNativeFrame(false)
+        if (current) setHasNativeFrame(false)
       }
     }
 
-    checkFrameState()
+    void checkFrameState().catch(() => console.warn("Could not load the window frame state"))
+    return () => {
+      current = false
+    }
   }, [isWindows])
 
   const showsAppControls = isWindows && !hasNativeFrame
@@ -102,21 +99,18 @@ export function WindowsTitleBar({
     if (menusVisible) menuRow.current?.querySelector("button")?.focus()
   }, [menusVisible])
 
-  // Don't render on non-Windows or when using native frame
   if (!showsAppControls) return null
 
   return (
     <div
       className="h-8 flex-shrink-0 flex items-center bg-background border-b border-border/50"
       style={{
-        // @ts-expect-error - WebKit-specific property for Electron window dragging
         WebkitAppRegion: "drag",
       }}
     >
       <div
         className="flex h-full items-center gap-0.5 px-1.5"
         style={{
-          // @ts-expect-error - WebKit-specific property for Electron window dragging
           WebkitAppRegion: "no-drag",
         }}
       >

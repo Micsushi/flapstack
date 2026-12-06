@@ -7,7 +7,6 @@ import { useAtomValue } from "jotai"
 import { agentsUnseenChangesAtom, lastChatModesAtom } from "../atoms"
 import type { ChatMode } from "../../../../shared/chat-mode"
 
-// GitHub avatar with loading placeholder
 function GitHubAvatar({
   gitOwner,
   className = "h-4 w-4",
@@ -27,7 +26,6 @@ function GitHubAvatar({
 
   return (
     <div className={cn(className, "relative flex-shrink-0")}>
-      {/* Placeholder background while loading */}
       {!isLoaded && <div className="absolute inset-0 rounded-sm bg-muted" />}
       <img
         src={`https://github.com/${gitOwner}.png?size=64`}
@@ -57,13 +55,11 @@ interface AgentChatCardProps {
   onClick?: () => void
   onMouseEnter?: () => void
   variant?: "sidebar" | "quick-switch"
-  // Git info from project (passed from parent)
   gitOwner?: string | null
   gitProvider?: string | null
   repoName?: string | null
 }
 
-// Chat icon with status badge
 function ChatIconWithBadge({
   isLoading,
   hasUnseenChanges,
@@ -79,7 +75,6 @@ function ChatIconWithBadge({
   gitOwner?: string | null
   gitProvider?: string | null
 }) {
-  // Show GitHub avatar if available, otherwise blank project icon
   const renderMainIcon = () => {
     if (gitOwner && gitProvider === "github") {
       return <GitHubAvatar gitOwner={gitOwner} />
@@ -91,7 +86,6 @@ function ChatIconWithBadge({
   return (
     <div className="relative flex-shrink-0 h-4 w-4">
       {renderMainIcon()}
-      {/* Badge in bottom-right corner */}
       <div
         className={cn(
           "absolute -bottom-1 -right-1 w-3 h-3 rounded-full flex items-center justify-center",
@@ -138,17 +132,14 @@ export function AgentChatCard({
   gitProvider,
   repoName,
 }: AgentChatCardProps) {
-  // Get status atoms
   const unseenChanges = useAtomValue(agentsUnseenChangesAtom)
   const lastChatModes = useAtomValue(lastChatModesAtom)
 
   const hasUnseenChanges = unseenChanges.has(chat.id)
   const lastMode = lastChatModes.get(chat.id) || "write"
-  // isLoading is already derived from loadingSubChatsAtom (local tracking)
   const actualIsLoading = isLoading
 
   if (variant === "quick-switch") {
-    // Desktop: use branch from chat and repo name from project
     const branch = chat.branch
     const displayRepoName = repoName || "Local project"
     const displayText = branch ? `${displayRepoName} • ${branch}` : displayRepoName
@@ -174,7 +165,6 @@ export function AgentChatCard({
             />
           </div>
           <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-            {/* Chat name */}
             <span
               className={cn(
                 "truncate block text-sm leading-tight",
@@ -183,7 +173,6 @@ export function AgentChatCard({
             >
               {chat.name || "Untitled Chat"}
             </span>
-            {/* Branch/Repository info */}
             <span
               className={cn(
                 "text-[11px] truncate",
@@ -198,7 +187,6 @@ export function AgentChatCard({
     )
   }
 
-  // Sidebar variant (default)
   return (
     <div
       onClick={onClick}

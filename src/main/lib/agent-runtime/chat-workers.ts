@@ -275,7 +275,6 @@ export function listChildWorkers(
         break
       origin = prior
     }
-    // Older repeated delegations have no prior attempt ID. Match their saved task and parent.
     const key =
       origin.delegationId && origin.originalAssignment
         ? JSON.stringify([

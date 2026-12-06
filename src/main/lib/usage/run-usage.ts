@@ -1,9 +1,3 @@
-// Stage 2 Track B - E6 usage handoff for OpenCode-backed provider runs.
-//
-// Track E calls this after a completed OpenRouter or NanoGPT run. It records
-// provider-reported or sidecar-estimated cost when supplied, otherwise it loads
-// persisted model pricing and derives an explicitly labeled estimate.
-
 import { insertSamples, type UsageDb } from "./store"
 import { runAlerts } from "./alert-runner"
 import { hydrateCachedProviderPricing } from "../harness/opencode-sidecar/models"
@@ -24,7 +18,6 @@ export type OpenCodeUsageCapture = {
   costQuality?: Extract<CostQuality, "provider-reported" | "estimated" | "unknown">
   generationId?: string
   observationId?: string
-  /** Sanitized provider/sidecar payload for drift debugging. */
   rawPayload?: unknown
 }
 
@@ -45,8 +38,6 @@ export type LocalModelUsageCapture = {
   capturedAt?: Date
 }
 
-/** Ollama has no cloud bill. Record exact zero provider billing while keeping
- * absent token/resource telemetry explicitly unknown in provenance. */
 export async function captureLocalModelRunUsage(
   db: UsageDb,
   usage: LocalModelUsageCapture,
@@ -81,8 +72,6 @@ export async function captureLocalModelRunUsage(
   ])
 }
 
-/** Persist one completed OpenCode-backed run. Token usage remains useful when
- * cost is unknown, so missing pricing never causes the whole sample to vanish. */
 export async function captureOpenCodeRunUsage(
   db: UsageDb,
   usage: OpenCodeUsageCapture,
@@ -91,8 +80,6 @@ export async function captureOpenCodeRunUsage(
   return captureOpenCodeRunUsageBatch(db, [usage], options)
 }
 
-/** Persist provider steps independently so every OpenRouter generation id can
- * reconcile. Alert thresholds evaluate the aggregate run exactly once. */
 export async function captureOpenCodeRunUsageBatch(
   db: UsageDb,
   observations: OpenCodeUsageCapture[],
@@ -140,8 +127,6 @@ function buildOpenCodeUsageSample(usage: OpenCodeUsageCapture): UsageSampleInput
       dedupeKey,
     }
   } else {
-    // A completed run can arrive before the renderer lists models. Hydrate the
-    // persisted catalog here so estimates do not depend on an unrelated UI query.
     hydrateCachedProviderPricing(usage.providerId)
   }
 

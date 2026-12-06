@@ -24,7 +24,6 @@ const targetFields = [
 
 function checkedWorkspaceTarget(root: string, target: string) {
   if (!target.trim() || target.includes("\0") || target.split(/[\\/]/).includes("..")) return false
-  // Win32 device namespaces and alternate data streams are not ACP file targets.
   if (
     process.platform === "win32" &&
     (/^\\\\[?.]\\/.test(target) || target.replace(/^[a-z]:[\\/]/i, "").includes(":"))
@@ -44,7 +43,6 @@ function checkedWorkspaceTarget(root: string, target: string) {
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false
       }
-      // A dangling link is an existing name and must not inherit its parent's permission.
       try {
         lstatSync(current)
         return false
@@ -129,7 +127,6 @@ export function antigravityPermissionDecision(
     const value = input[key]
     return typeof value === "string" ? [value] : []
   })
-  // A move must identify both endpoints, even if the provider repeats one path in its arguments.
   if (toolCall.kind === "move") {
     const source = input.SourcePath ?? input.OldPath
     const destination = input.DestinationPath ?? input.NewPath

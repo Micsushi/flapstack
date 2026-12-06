@@ -26,11 +26,8 @@ const COMPARE_AND_SWAP_ATTEMPTS = 8
 const lstatSync = (path: string) => nativeLstatSync(path, { bigint: true })
 
 export type ProjectVaultGitExclusionHooks = {
-  /** Test seam for proving a user edit between read and atomic replace is retained. */
   beforeCompareAndSwap?: () => void
-  /** Test seam for proving a user edit in the final comparison/replace window is recovered. */
   afterCompareBeforeCommit?: () => void
-  /** Test seam for proving a failed post-write verification restores only our mutation. */
   beforeVerify?: () => void
 }
 

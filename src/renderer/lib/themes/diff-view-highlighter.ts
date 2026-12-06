@@ -1,15 +1,7 @@
-/**
- * Custom Diff View Highlighter Integration
- *
- * Creates a custom DiffHighlighter that uses our shiki theme mapping
- * instead of the hardcoded github-dark/github-light themes
- */
-
 import { getHighlighter } from "./shiki-theme-loader"
 import type { BundledTheme, Highlighter } from "shiki"
 import type { Root } from "hast"
 
-// Shiki themes we load
 const SHIKI_THEMES: BundledTheme[] = [
   "github-dark",
   "github-light",
@@ -20,9 +12,6 @@ const SHIKI_THEMES: BundledTheme[] = [
   "vesper",
 ]
 
-/**
- * Map our custom theme IDs to Shiki bundled themes
- */
 const THEME_TO_SHIKI_MAP: Record<string, BundledTheme> = {
   "flapstack-dark": "github-dark",
   "flapstack-light": "github-light",
@@ -35,9 +24,6 @@ const THEME_TO_SHIKI_MAP: Record<string, BundledTheme> = {
   "min-light": "min-light",
 }
 
-/**
- * Get the Shiki bundled theme for a given theme ID
- */
 export function getShikiTheme(themeId: string, isDark: boolean): BundledTheme {
   if (themeId in THEME_TO_SHIKI_MAP) {
     return THEME_TO_SHIKI_MAP[themeId]
@@ -45,7 +31,6 @@ export function getShikiTheme(themeId: string, isDark: boolean): BundledTheme {
   return isDark ? "github-dark" : "github-light"
 }
 
-// Type for syntax line
 type SyntaxNode = {
   type: string
   value: string
@@ -69,7 +54,6 @@ type SyntaxLine = {
   }[]
 }
 
-// DiffHighlighter type matching @git-diff-view/react expectations
 export type DiffHighlighter = {
   name: string
   type: "class" | "style" | string
@@ -91,19 +75,12 @@ export type DiffHighlighter = {
   getHighlighterEngine: () => Highlighter | null
 }
 
-// Current theme state - updated by the component
 let currentThemeId: string = "flapstack-dark"
 
-/**
- * Set the current theme ID for highlighting
- */
 export function setDiffViewTheme(themeId: string): void {
   currentThemeId = themeId
 }
 
-/**
- * Process AST into syntax lines for diff view
- */
 function processAST(ast: Root): {
   syntaxFileObject: Record<number, SyntaxLine>
   syntaxFileLineNumber: number
@@ -180,31 +157,20 @@ function processAST(ast: Root): {
   return { syntaxFileObject: syntaxObj, syntaxFileLineNumber: lineNumber }
 }
 
-// Cached highlighter instance
 let cachedHighlighter: Highlighter | null = null
 
-// Configuration
-// Set very high limit (100k lines) to effectively enable syntax highlighting for all files
-// Only extremely large files will skip highlighting for performance
 let maxLineToIgnoreSyntax = 100000
 const ignoreSyntaxHighlightList: (string | RegExp)[] = []
 
-/**
- * Create a custom DiffHighlighter that uses our theme mapping
- */
 export async function createCustomDiffHighlighter(): Promise<DiffHighlighter> {
-  // Get our shared shiki highlighter
   const highlighter = await getHighlighter()
 
-  // Load additional themes if not already loaded
   const loadedThemes = highlighter.getLoadedThemes()
   for (const theme of SHIKI_THEMES) {
     if (!loadedThemes.includes(theme)) {
       try {
         await highlighter.loadTheme(theme)
-      } catch {
-        // Theme might already be loaded or not available
-      }
+      } catch {}
     }
   }
 
@@ -237,7 +203,6 @@ export async function createCustomDiffHighlighter(): Promise<DiffHighlighter> {
       lang?: string,
       theme?: "light" | "dark",
     ): Root | undefined {
-      // Check if file should be ignored
       if (
         fileName &&
         ignoreSyntaxHighlightList.some((item) =>
@@ -281,12 +246,8 @@ export async function createCustomDiffHighlighter(): Promise<DiffHighlighter> {
   return diffHighlighter
 }
 
-// Cached promise
 let highlighterPromise: Promise<DiffHighlighter> | null = null
 
-/**
- * Get or create the custom diff highlighter
- */
 export async function getDiffHighlighter(): Promise<DiffHighlighter> {
   if (!highlighterPromise) {
     highlighterPromise = createCustomDiffHighlighter()
@@ -294,12 +255,7 @@ export async function getDiffHighlighter(): Promise<DiffHighlighter> {
   return highlighterPromise
 }
 
-/**
- * Preload the diff highlighter on app start
- * This prevents the delay when opening the diff view for the first time
- */
 export function preloadDiffHighlighter(): void {
-  // Start loading in background, don't block
   getDiffHighlighter().catch((err) => {
     console.warn("[preloadDiffHighlighter] Failed to preload:", err)
   })

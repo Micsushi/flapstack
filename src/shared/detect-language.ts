@@ -1,6 +1,3 @@
-/**
- * Detect programming language from file extension
- */
 const extensionMap: Record<string, string> = {
   ".ts": "typescript",
   ".tsx": "typescript",

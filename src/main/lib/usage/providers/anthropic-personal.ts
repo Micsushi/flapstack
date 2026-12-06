@@ -156,8 +156,6 @@ function parseCredentials(raw: string): AnthropicPersonalCredentials | null {
     if (!accessToken) return null
     return {
       accessToken,
-      // Refresh tokens outlive access-token rotation, keeping history under one
-      // opaque account tag without persisting either secret.
       identity: parsed.claudeAiOauth?.refreshToken?.trim() || accessToken,
     }
   } catch {

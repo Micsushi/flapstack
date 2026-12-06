@@ -7,17 +7,13 @@ import type { SpeechAdapterAvailability, TtsAdapter, TtsInput, TtsResult, TtsVoi
 
 const require = createRequire(import.meta.url)
 
-// Offline Kokoro neural TTS. System voices are a separate, explicit selection.
 // Ported from agent-hotline's native-kokoro-tts. kokoro-js downloads the ONNX
-// model on first use via @huggingface/transformers and caches it in the app
-// speech dir, so no API key and no bundled model in the installer.
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX"
 const DEFAULT_KOKORO_VOICE = "af_heart"
 const DEFAULT_SAMPLE_RATE = 24000
 const MAX_CHARS_PER_CHUNK = 300
 const KOKORO_CHUNK_GAP_SEC = 0.08
 
-// kokoro-js has no Node type surface here; keep the shape we rely on local.
 export type KokoroModel = {
   voices?: Record<string, unknown>
   generate(
@@ -52,7 +48,6 @@ export const kokoroTtsAdapter: TtsAdapter = {
         reason: "Kokoro runtime is not installed. Repair the app installation to use Kokoro.",
       }
     }
-    // The model downloads on first synthesis, then runs locally.
     return { available: true, status: "available" }
   },
 
@@ -96,19 +91,13 @@ export const kokoroTtsAdapter: TtsAdapter = {
     }
   },
 
-  async stop() {
-    // Kokoro synthesis is a single awaited call per utterance with no separate
-    // playback process to kill; the renderer stops the <audio> element. Nothing
-    // to cancel here.
-  },
+  async stop() {},
 }
 
 function assertRequestActive(input: Pick<TtsInput, "shouldContinue">): void {
   if (input.shouldContinue?.() === false) throw new Error("Speech request was cancelled.")
 }
 
-// Only one inference uses the model at a time. Playback gets the next sentence
-// ahead of background reply preparation, including when it joins an existing job.
 const waiting: { interactive?: () => boolean; run: () => void }[] = []
 let synthesizing = false
 function scheduleKokoroSentence<T>(
@@ -145,7 +134,6 @@ type KokoroAudio = Awaited<ReturnType<KokoroModel["generate"]>>
 let opening: { text: string; voice: string; audio: Promise<KokoroAudio> } | undefined
 let preparingOpening = false
 
-/** Keep only the latest first sentence in memory. Never play it or create a history entry. */
 export async function prepareKokoroOpening(text: string, requestedVoice: string | null) {
   const chunk = getKokoroChunks(text.replace(/\s+/g, " ").trim())[0]
   if (!chunk || !/[.!?]$/.test(chunk) || preparingOpening) return
@@ -267,7 +255,6 @@ async function startSynthesisProcess(cachedOnly: boolean): Promise<KokoroModel> 
     if (message.result) request.resolve(message.result)
     else request.reject(new Error(message.error || "Kokoro synthesis failed."))
   })
-  // The existing sentence scheduler issues one inference at a time across all replies.
   const request = (payload: Record<string, unknown>) =>
     new Promise<Reply>((resolve, reject) => {
       if (exited || waiting) return reject(new Error("The Kokoro speech process is unavailable."))

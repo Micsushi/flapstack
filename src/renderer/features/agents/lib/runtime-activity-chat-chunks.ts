@@ -26,8 +26,6 @@ export class RuntimeActivityChatChunkMapper {
   }
 
   private mapEvent(event: AgentActivityEvent): UIMessageChunk[] {
-    // Cumulative turn diffs describe observed changes, not another tool execution.
-    // They remain in Runtime activity and the historical change review.
     if (
       event.kind === "patch" &&
       event.provider === "codex-app-server" &&
@@ -104,7 +102,6 @@ export class RuntimeActivityChatChunkMapper {
     const outputText = toolOutputText(event)
     if (outputText) {
       if (isTerminal(event)) {
-        // Provider terminal events contain the authoritative aggregate snapshot.
         this.toolOutputs.set(toolCallId, [outputText])
       } else {
         const chunks = this.toolOutputs.get(toolCallId) ?? []

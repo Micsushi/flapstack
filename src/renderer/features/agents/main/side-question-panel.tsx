@@ -472,7 +472,6 @@ export function SideQuestionPanel({
   }, [])
   const saveDraft = useCallback(
     (next: SideQuestionDraft) => {
-      // Save before changing the composer so a storage error cannot discard a draft.
       try {
         localStorage.setItem(key, JSON.stringify(next))
         draftRef.current = next
@@ -569,7 +568,6 @@ export function SideQuestionPanel({
           question: request.question,
         })
       } else await trpcClient.sideQuestions.ask.mutate(request)
-      // A delayed acknowledgement must not erase newer typing or a reopened panel's draft.
       const stored = readDraft(key)
       if (stored.text === current.text && stored.request?.requestId === request.requestId) {
         localStorage.setItem(key, JSON.stringify({ text: "" }))
@@ -579,6 +577,9 @@ export function SideQuestionPanel({
         }
       }
     })
+  const requestSend = () => {
+    void send().catch(() => setError("Could not send this question. Try again."))
+  }
   const openChat = async (id: string) => {
     if (remote) {
       const result = await trpcClient.mobileClient.sideQuestion.mutate({
@@ -661,7 +662,7 @@ export function SideQuestionPanel({
                   ],
                   before: page.before,
                 }))
-              })
+              }).catch(() => setError("Could not load earlier questions. Try again."))
             }}
           >
             Earlier questions
@@ -733,7 +734,7 @@ export function SideQuestionPanel({
           className="shrink-0 space-y-2 border-t border-border p-3"
           onSubmit={(event) => {
             event.preventDefault()
-            void send()
+            requestSend()
           }}
         >
           {error && (
@@ -776,7 +777,7 @@ export function SideQuestionPanel({
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault()
-                void send()
+                requestSend()
               }
             }}
             className="max-h-40 resize-y"

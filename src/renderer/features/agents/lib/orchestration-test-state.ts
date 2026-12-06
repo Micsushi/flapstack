@@ -15,7 +15,6 @@ function boundedText(value: string | null | undefined, max = 8_000): string {
   return (value ?? "").replace(/\s+/g, " ").trim().slice(0, max)
 }
 
-/** Reads only bounded, user-visible orchestration semantics from the rendered task card. */
 export function readRendererOrchestrationCard(
   root: ParentNode,
   taskId: string,

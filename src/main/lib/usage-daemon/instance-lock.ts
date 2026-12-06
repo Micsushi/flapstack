@@ -44,9 +44,6 @@ function processIsAlive(pid: number): boolean {
   }
 }
 
-/** Acquire one daemon owner per isolated config directory. A crash can leave
- * the file behind; a new process removes it only after proving the recorded
- * process is gone. */
 export function acquireDaemonInstanceLock(
   configDir = process.env.FLAPSTACK_CONFIG_DIR,
   now = Date.now,

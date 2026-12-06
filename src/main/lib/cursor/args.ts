@@ -1,6 +1,5 @@
 import { mapCursorPermissionFlags, type PermissionMode } from "../permissions"
 
-/** Build a non-interactive cursor-agent invocation for one Flapstack run. */
 export function buildCursorArgs(params: {
   model: string
   cwd: string
@@ -18,9 +17,6 @@ export function buildCursorArgs(params: {
     params.model,
     "--workspace",
     params.cwd,
-    // Headless cursor-agent otherwise waits for an interactive workspace-trust
-    // prompt that this child process cannot answer. This only trusts the
-    // selected workspace; permission mode still controls plan/sandbox/approval.
     "--trust",
   ]
 

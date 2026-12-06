@@ -1,8 +1,4 @@
 /**
- * Utilities for managing command buffer and extracting tab titles.
- */
-
-/**
  * Sanitize a command string for use as a tab title.
  * Removes control characters, trims whitespace, and limits length.
  *
@@ -12,14 +8,10 @@
 export function sanitizeForTitle(command: string): string {
   if (!command) return ""
 
-  // Remove ANSI escape sequences
   let cleaned = command.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
 
-  // Remove other control characters
   cleaned = cleaned.replace(/[\x00-\x1f\x7f]/g, "")
 
-  // Terminal titles are persisted. Remove credential-bearing forms before
-  // truncation so a useful-looking prefix cannot durably retain a secret.
   cleaned = cleaned
     .replace(
       /(\b[A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s]+)/gi,
@@ -35,7 +27,6 @@ export function sanitizeForTitle(command: string): string {
       "[redacted]",
     )
 
-  // Trim and limit length
   cleaned = cleaned.trim()
 
   if (cleaned.length > 50) {

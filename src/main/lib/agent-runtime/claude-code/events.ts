@@ -275,8 +275,6 @@ export class ClaudeRuntimeEventMapper {
     blocks.forEach((rawBlock, index) => {
       const block = record(rawBlock)
       const type = string(block.type) || "unknown"
-      // The SDK also emits one-block snapshots just before the matching stream block stops.
-      // Their compact array starts at zero even when the stream block follows thinking or tools.
       let contentIndex = index
       const stream = this.streams.get(parentId)
       if (
@@ -798,7 +796,6 @@ function activity<K extends AgentActivityAppend["kind"]>(
 ): Extract<AgentActivityAppend, { kind: K }> {
   return {
     ...boundBase(base),
-    // Native text is public assistant prose. A later tool block can still follow it.
     ...(kind === "agent-text" ? { sectionBoundary: "assistant_text" } : {}),
     kind,
     phase,

@@ -11,33 +11,33 @@ export function useTerminalClose(scopeKey: string) {
   const pending = useRef(new Set<string>())
 
   return useCallback(
-    async (ids: string[]) => {
+    (ids: string[]) => {
       const terminalsAtom = terminalsForScopeAtomFamily(scopeKey)
       const activeAtom = activeTerminalForScopeAtomFamily(scopeKey)
       const targets = store.get(terminalsAtom).filter((terminal) => ids.includes(terminal.id))
-      await Promise.all(
-        targets.map(async (terminal) => {
-          if (pending.current.has(terminal.paneId)) return
-          pending.current.add(terminal.paneId)
-          try {
-            await kill({ paneId: terminal.paneId })
-            // Keep newer tabs and selection, including when the view has changed scopes.
-            const remaining = store
-              .get(terminalsAtom)
-              .filter((item) => item.paneId !== terminal.paneId)
-            store.set(terminalsAtom, remaining)
-            if (store.get(activeAtom) === terminal.id) {
-              store.set(activeAtom, remaining[remaining.length - 1]?.id ?? null)
-            }
-          } catch (error) {
+      for (const terminal of targets) {
+        if (pending.current.has(terminal.paneId)) continue
+        pending.current.add(terminal.paneId)
+
+        const closePane = async () => {
+          await kill({ paneId: terminal.paneId })
+          const remaining = store
+            .get(terminalsAtom)
+            .filter((item) => item.paneId !== terminal.paneId)
+          store.set(terminalsAtom, remaining)
+          if (store.get(activeAtom) === terminal.id) {
+            store.set(activeAtom, remaining[remaining.length - 1]?.id ?? null)
+          }
+        }
+
+        void closePane()
+          .finally(() => pending.current.delete(terminal.paneId))
+          .catch((error: unknown) => {
             toast.error(`Could not close ${terminal.name}. Try closing it again.`, {
               description: error instanceof Error ? error.message : "The stop request failed",
             })
-          } finally {
-            pending.current.delete(terminal.paneId)
-          }
-        }),
-      )
+          })
+      }
     },
     [scopeKey, store, kill],
   )

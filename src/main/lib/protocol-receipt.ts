@@ -32,9 +32,7 @@ export function recordProtocolReceipt(
   let parsed: URL | null = null
   try {
     parsed = new URL(value)
-  } catch {
-    // Invalid inputs remain observable by fingerprint only.
-  }
+  } catch {}
   const receipt: ProtocolReceipt = {
     sequence: (sequence += 1),
     receivedAt: now().toISOString(),

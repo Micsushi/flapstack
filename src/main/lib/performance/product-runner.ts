@@ -43,12 +43,6 @@ export function localProductPerformanceSupport(input: {
   return { supported: true }
 }
 
-/**
- * Non-interactive product benchmark call site. It captures the executing
- * worktree, hardware, and power profile internally, then re-verifies that
- * observation before and after adapter execution. Because this headless runner
- * executes no Electron binary, it deliberately omits build and Electron labels.
- */
 export async function runLocalProductPerformancePlan(
   input: LocalProductPerformanceRunInput,
 ): Promise<LocalProductPerformanceRunOutcome> {

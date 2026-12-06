@@ -26,9 +26,7 @@ interface AgentImageItemProps {
   isLoading?: boolean
   onRemove?: () => void
   onAttachMarked?: (file: File) => void
-  /** All images in the group for gallery navigation */
   allImages?: ImageData[]
-  /** Index of this image in the group */
   imageIndex?: number
 }
 
@@ -51,7 +49,6 @@ export function AgentImageItem({
   const fullImage = useRef<HTMLImageElement>(null)
   const drawButton = useRef<HTMLButtonElement>(null)
 
-  // Use allImages if provided, otherwise create single-image array
   const images = allImages || [{ id, filename, url }]
   const hasMultipleImages = images.length > 1
   const currentImage = images[currentIndex] || images[0]
@@ -92,8 +89,8 @@ export function AgentImageItem({
     [images.length],
   )
 
-  const handleCopyImage = useCallback(async () => {
-    try {
+  const handleCopyImage = useCallback(() => {
+    const copyImage = async () => {
       const imgUrl = (images[currentIndex] || images[0])?.url
       if (!imgUrl) return
 
@@ -118,17 +115,18 @@ export function AgentImageItem({
         )
       })
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
-    } catch (err) {
-      console.error("[AgentImageItem] Failed to copy image:", err)
     }
+
+    copyImage().catch((err) => {
+      console.error("[AgentImageItem] Failed to copy image:", err)
+    })
   }, [images, currentIndex])
 
-  const handleSaveImage = useCallback(async () => {
-    try {
+  const handleSaveImage = useCallback(() => {
+    const saveImage = async () => {
       const image = images[currentIndex] || images[0]
       if (!image?.url) return
 
-      // Use canvas to extract image data (avoids CSP issues with blob: URLs)
       const img = new Image()
       img.crossOrigin = "anonymous"
       await new Promise<void>((resolve, reject) => {
@@ -155,12 +153,13 @@ export function AgentImageItem({
           { name: "All Files", extensions: ["*"] },
         ],
       })
-    } catch (err) {
-      console.error("[AgentImageItem] Failed to save image:", err)
     }
+
+    saveImage().catch((err) => {
+      console.error("[AgentImageItem] Failed to save image:", err)
+    })
   }, [images, currentIndex])
 
-  // Handle keyboard navigation
   useEffect(() => {
     if (!isFullscreen) return
 
@@ -181,7 +180,6 @@ export function AgentImageItem({
       }
     }
 
-    // Use capture phase to intercept before other handlers
     window.addEventListener("keydown", handleKeyDown, true)
     return () => window.removeEventListener("keydown", handleKeyDown, true)
   }, [
@@ -250,7 +248,6 @@ export function AgentImageItem({
         )}
       </div>
 
-      {/* Fullscreen overlay with gallery navigation - rendered via portal to escape stacking context */}
       {isFullscreen &&
         currentImage?.url &&
         createPortal(
@@ -263,7 +260,6 @@ export function AgentImageItem({
               if (!isContextMenuOpen && !isMarking) closeFullscreen()
             }}
           >
-            {/* Close button */}
             <button
               onClick={closeFullscreen}
               className="absolute top-4 right-4 p-2 rounded-full bg-black/50 hover:bg-black/70 transition-colors text-white z-10"
@@ -289,7 +285,6 @@ export function AgentImageItem({
               </Button>
             )}
 
-            {/* Previous button */}
             {hasMultipleImages && !isMarking && (
               <button
                 onClick={goToPrevious}
@@ -301,7 +296,6 @@ export function AgentImageItem({
               </button>
             )}
 
-            {/* Image with context menu */}
             <div className="relative" onClick={(event) => event.stopPropagation()}>
               <ContextMenu onOpenChange={setIsContextMenuOpen}>
                 <ContextMenuTrigger asChild>
@@ -340,7 +334,6 @@ export function AgentImageItem({
               )}
             </div>
 
-            {/* Next button */}
             {hasMultipleImages && !isMarking && (
               <button
                 onClick={goToNext}
@@ -352,10 +345,8 @@ export function AgentImageItem({
               </button>
             )}
 
-            {/* Image counter and dots */}
             {hasMultipleImages && !isMarking && (
               <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3">
-                {/* Dots indicator */}
                 <div className="flex gap-2">
                   {images.map((_, idx) => (
                     <button
@@ -374,7 +365,6 @@ export function AgentImageItem({
                     />
                   ))}
                 </div>
-                {/* Counter text */}
                 <span className="text-white/70 text-sm">
                   {currentIndex + 1} / {images.length}
                 </span>

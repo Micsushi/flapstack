@@ -1,18 +1,3 @@
-// Stage 2 Track B - U9: NanoGPT usage provider.
-//
-// Blocked on harness-engine E4 for run-usage capture. Docs:
-//   chat completion: https://docs.nano-gpt.com/api-reference/endpoint/chat-completion
-//   models:          https://docs.nano-gpt.com/api-reference/endpoint/models
-//
-// Implementation-time research must verify whether NanoGPT exposes account-wide
-// historical usage or balance APIs. If not, Stage 2 labels NanoGPT as
-// "run-usage only" plus estimates. Reasoning tokens can materially change output
-// cost, so they are preserved and priced separately. Do NOT implement NanoGPT
-// x402/accountless payment or image/video usage in Stage 2.
-//
-// The model endpoint refreshes live pricing. NanoGPT does not document an
-// account-wide usage/balance endpoint, so E6 records completed run usage here.
-
 import { estimateCostWithProvenance } from "../pricing"
 import { getProviderJson } from "./http"
 import { upsertModelPricing } from "../pricing"
@@ -25,8 +10,6 @@ import {
 
 const SECRET_KEY = "nanogpt.api_key"
 
-/** Build an estimated NanoGPT run sample from tokens when exact cost is missing.
- * Returns null when pricing is unknown. Called by the E6 run-usage hook. */
 export function buildEstimatedNanoGptSample(params: {
   model: string
   inputTokens?: number
@@ -69,7 +52,6 @@ export function createNanoGptProvider(): UsageProvider {
           : "Add a NanoGPT API key.",
         configured,
         supportsDaemon: true,
-        // Unknown until API research; scaffold assumes no history.
         supportsHistorical: false,
       }
     },
@@ -95,7 +77,6 @@ export function createNanoGptProvider(): UsageProvider {
               pricePerMillion(model.pricing?.internal_reasoning, model.pricing?.unit) ?? undefined,
           })
       }
-      // NanoGPT documents no account-wide usage/balance surface. This request only refreshes pricing.
       return []
     },
 

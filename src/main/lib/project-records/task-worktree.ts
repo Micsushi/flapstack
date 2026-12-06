@@ -30,7 +30,6 @@ type Link = {
   base_branch: string | null
   claim_id: string
 }
-// Git rejects colons in ref names, so this cannot collide with a real branch.
 const DETACHED_BASE_BRANCH = ":detached"
 const exec = promisify(execFile)
 const git = async (cwd: string, args: string[]) =>
@@ -47,11 +46,8 @@ const samePath = (a: string, b: string) =>
   process.platform === "win32"
     ? resolve(a).toLowerCase() === resolve(b).toLowerCase()
     : resolve(a) === resolve(b)
-// ponytail: one desktop-process queue; the DB uniqueness and Git branch lock also
-// reject competing app processes without opening an unisolated fallback chat.
 let queue = Promise.resolve()
 
-// Snapshot handoff only: no generation, credential, claim mutation or authority transfer.
 function taskContext(input: Input, endpoint: string, record: ProjectRecord): string {
   const snapshot = {
     endpoint,
@@ -196,7 +192,6 @@ export class RecordTaskWorktreeService {
       )
     const exists = Boolean(link)
     if (!link) {
-      // Resolve before any mutation: unborn repositories must not be bootstrapped.
       const base = await git(repo, ["rev-parse", "--verify", "HEAD^{commit}"])
       const baseBranch = (await git(repo, ["branch", "--show-current"])) || DETACHED_BASE_BRANCH
       const id = createHash("sha256")
@@ -284,8 +279,6 @@ export class RecordTaskWorktreeService {
         .where(eq(schema.filesystemRootRegistrations.path, link.worktree_path))
         .get()
       if (!registered && !link.chat_id) {
-        // A crash between Git add and filesystem registration is recoverable
-        // only for the exact reserved, untouched branch in this repository.
         const root = await git(link.worktree_path, ["rev-parse", "--show-toplevel"])
         const common = await realpath(
           resolve(
@@ -331,8 +324,6 @@ export class RecordTaskWorktreeService {
       if (!exists) reserve()
       await this.createWorktree(repo, link.branch, link.worktree_path, link.base_commit)
     }
-    // If Records changed during Git, keep the reserved worktree for recovery, but
-    // do not start a conversation under stale ownership.
     await this.validate(input)
     if (link.chat_id) {
       const chat = db.select().from(chats).where(eq(chats.id, link.chat_id)).get()

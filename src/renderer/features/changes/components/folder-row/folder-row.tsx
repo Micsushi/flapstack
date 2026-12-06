@@ -7,11 +7,8 @@ interface FolderRowProps {
   isExpanded: boolean
   onToggle: (expanded: boolean) => void
   children: ReactNode
-  /** Number of level indentations (for tree view) */
   level?: number
-  /** Show file count badge */
   fileCount?: number
-  /** Use compact styling (grouped view) or full styling (tree view) */
   variant?: "tree" | "grouped"
 }
 

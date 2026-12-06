@@ -1,4 +1,3 @@
-/** Desktop authority. Claim-bound Records workers use PROJECT_RECORDS_GRANT_FILE. */
 export function isProtectedChildCredentialName(name) {
   return (
     typeof name === "string" &&
@@ -8,7 +7,6 @@ export function isProtectedChildCredentialName(name) {
   )
 }
 
-/** External registrations belong to the owner's harness, never to an app-launched agent. */
 export function isOwnerRegistration(name, config) {
   if (name.toLowerCase() === "flapstack-app-control") return true
   if (!config || typeof config !== "object") return false
@@ -30,7 +28,6 @@ export function isOwnerRegistration(name, config) {
   )
 }
 
-// Codex merges nested configuration tables. Omitting a server leaves it inherited.
 export function disabledCodexMcpServers(native, overrides = {}, disableAll = false) {
   if (!Array.isArray(native?.layers))
     throw new Error("Codex did not expose its configuration layers.")
@@ -41,8 +38,6 @@ export function disabledCodexMcpServers(native, overrides = {}, disableAll = fal
     }
   }
   for (const layer of native.layers) {
-    // The ACP adapter can grant workspace trust while constructing its session.
-    // Inspect inactive layers for owner registrations even before trust changes.
     if (!disableAll || !layer?.disabledReason) inspect(layer?.config?.mcp_servers)
   }
   inspect(native.config?.mcp_servers)

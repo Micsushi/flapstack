@@ -16,10 +16,6 @@ import { fileSearchPathKey, joinFileSearchPath, recentFileSearchItems } from "./
 import { useBetaFeatures } from "../../settings/use-beta-features"
 import { useStreamedFileSearch } from "./use-streamed-file-search"
 
-// ============================================================================
-// Highlight helper - splits text into segments with matching parts marked
-// ============================================================================
-
 function highlightMatches(
   text: string,
   query: string,
@@ -86,7 +82,6 @@ export const FileSearchDialog = memo(function FileSearchDialog({
   const itemRefs = useRef<(HTMLDivElement | null)[]>([])
   const [recentlyOpenedFiles, setRecentlyOpenedFiles] = useAtom(recentlyOpenedFilesAtom)
 
-  // Debounce the query
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(query)
@@ -94,7 +89,6 @@ export const FileSearchDialog = memo(function FileSearchDialog({
     return () => clearTimeout(timer)
   }, [query])
 
-  // Reset state when dialog opens/closes
   useEffect(() => {
     if (open) {
       setQuery("")
@@ -120,13 +114,12 @@ export const FileSearchDialog = memo(function FileSearchDialog({
     debouncedQuery,
     streamed && open && !!projectPath && includeFiles && query === debouncedQuery,
   )
-  const { data: results, error, refetch } = streamed ? streamedSearch : legacySearch
+  const { data: results, error } = streamed ? streamedSearch : legacySearch
   const isFetching =
     includeFiles &&
     Boolean(projectPath) &&
     ((streamed ? streamedSearch.isFetching : legacySearch.isFetching) || query !== debouncedQuery)
 
-  // Build recent file items directly from atom (independent of search results)
   const recentItems = useMemo(
     () =>
       includeFiles && projectPath
@@ -140,14 +133,12 @@ export const FileSearchDialog = memo(function FileSearchDialog({
     [recentItems, projectPath],
   )
 
-  // Search results excluding recently opened files
   const otherFiles = useMemo(() => {
     if (!includeFiles || !projectPath || query !== debouncedQuery) return []
     const allFiles = (results ?? []).filter((item) => item.type === "file")
     return allFiles.filter((file) => !recentPathsSet.has(fileSearchPathKey(projectPath, file.path)))
   }, [results, recentPathsSet, projectPath, query, debouncedQuery, includeFiles])
 
-  // Flat list for keyboard navigation: recent first, then rest
   const navigationItems = useMemo(
     () =>
       (getNavigationItems?.(query) ?? []).filter((item) => scope === "All" || item.kind === scope),
@@ -175,19 +166,15 @@ export const FileSearchDialog = memo(function FileSearchDialog({
       : -1
   const selectedIndex = Math.max(0, matchingIndex)
 
-  // A streamed batch may reorder rows. Keep explicit keyboard choice by identity.
-  // If it leaves the capped results, fall back to the first row without reviving it later.
   useEffect(() => {
     if (selection && matchingIndex < 0) setSelection(null)
   }, [selection, matchingIndex])
 
-  // Reset selection when results change
   useEffect(() => {
     setSelection(null)
     itemRefs.current = []
   }, [debouncedQuery])
 
-  // Scroll selected item into view
   useEffect(() => {
     const el = itemRefs.current[selectedIndex]
     if (el) {
@@ -329,7 +316,6 @@ export const FileSearchDialog = memo(function FileSearchDialog({
           <DialogPrimitive.Title className="sr-only">
             {unified ? "Quick Open" : "Go to file"}
           </DialogPrimitive.Title>
-          {/* Search */}
           <div className="mx-1 my-1">
             <div className="relative flex items-center gap-1.5 h-7 px-1.5 rounded-md bg-muted/50">
               <SearchIcon className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -370,13 +356,18 @@ export const FileSearchDialog = memo(function FileSearchDialog({
               ))}
             </NativeSelect>
           )}
-          {/* File List */}
           <div className="flex-1 overflow-y-auto py-1 max-h-[min(400px,calc(100dvh-150px))] border-t scrollbar-hide">
             <FileSearchFeedback
               error={includeFiles ? error?.message : undefined}
               busy={isFetching}
               onRetry={() => {
-                void refetch()
+                if (streamed) {
+                  streamedSearch.refetch()
+                } else {
+                  void legacySearch
+                    .refetch()
+                    .catch(() => toast.error("Could not retry file search."))
+                }
               }}
             />
             {navigationBusy && (

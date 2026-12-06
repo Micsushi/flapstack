@@ -56,7 +56,6 @@ export function observeFirstVisibleNewChatText(container: HTMLElement, chatId: s
       return
     }
     lastVisibleText = visibleText ?? null
-    // Let a frame pass while the text is visible before recording it.
     if (visibleText) schedule()
   }
   const schedule = () => {
@@ -76,7 +75,6 @@ export function observeFirstVisibleNewChatText(container: HTMLElement, chatId: s
     characterData: true,
     attributes: true,
   })
-  // Layout or ancestor visibility can change independently of the transcript.
   layoutRetry = window.setInterval(schedule, 100)
   schedule()
   return stop

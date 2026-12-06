@@ -1,9 +1,3 @@
-/**
- * Disabled compatibility layer for the inherited hosted sandbox API.
- * Flapstack is local-first, so these methods do not call a web backend.
- */
-
-// Re-export types for convenience
 export type Team = {
   id: string
   name: string
@@ -16,7 +10,7 @@ export type RemoteChat = {
   sandbox_id: string | null
   meta: {
     repository?: string
-    github_repo?: string // Automation-created chats use this field
+    github_repo?: string
     branch?: string | null
     originalSandboxId?: string | null
     isQuickSetup?: boolean

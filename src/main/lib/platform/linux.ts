@@ -1,7 +1,3 @@
-/**
- * Linux Platform Provider
- */
-
 import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs"
 import * as path from "node:path"
 import { BasePlatformProvider } from "./base"
@@ -60,16 +56,13 @@ export class LinuxPlatformProvider extends BasePlatformProvider {
     return {
       separator: ":",
       commonPaths: [
-        // System paths
         "/usr/local/bin",
         "/usr/local/sbin",
         "/usr/bin",
         "/bin",
         "/usr/sbin",
         "/sbin",
-        // Snap packages
         "/snap/bin",
-        // Flatpak exports
         "/var/lib/flatpak/exports/bin",
         path.join(home, ".local", "share", "flatpak", "exports", "bin"),
       ],
@@ -78,11 +71,8 @@ export class LinuxPlatformProvider extends BasePlatformProvider {
         path.join(home, ".bun", "bin"),
         path.join(home, ".cargo", "bin"),
         path.join(home, ".deno", "bin"),
-        // NVM managed Node.js
         path.join(home, ".nvm", "versions", "node", "*", "bin"),
-        // ASDF version manager
         path.join(home, ".asdf", "shims"),
-        // Linuxbrew
         path.join(home, ".linuxbrew", "bin"),
         "/home/linuxbrew/.linuxbrew/bin",
       ],
@@ -118,31 +108,25 @@ export class LinuxPlatformProvider extends BasePlatformProvider {
   }
 
   override async detectShell(): Promise<string> {
-    // Try SHELL env var first
     if (process.env.SHELL) {
       return process.env.SHELL
     }
 
-    // Try to get from /etc/passwd via getent
     try {
       const uid = process.getuid?.()
       if (uid !== undefined) {
         const { stdout } = await this.execCommand("sh", ["-c", `getent passwd ${uid} 2>/dev/null`])
-        // getent format: user:x:uid:gid:name:home:shell
         const match = stdout.match(/:([^:]+)$/)
         if (match?.[1]) {
           return match[1].trim()
         }
       }
-    } catch {
-      // Ignore errors
-    }
+    } catch {}
 
     return "/bin/bash"
   }
 
   override async detectLocale(): Promise<string> {
-    // Check environment first
     if (process.env.LANG?.includes("UTF-8")) {
       return process.env.LANG
     }
@@ -150,7 +134,6 @@ export class LinuxPlatformProvider extends BasePlatformProvider {
       return process.env.LC_ALL
     }
 
-    // Try to get from locale command
     try {
       const { stdout } = await this.execCommand("sh", [
         "-c",
@@ -160,9 +143,7 @@ export class LinuxPlatformProvider extends BasePlatformProvider {
       if (trimmed?.includes("UTF-8")) {
         return trimmed
       }
-    } catch {
-      // Ignore errors
-    }
+    } catch {}
 
     return "en_US.UTF-8"
   }

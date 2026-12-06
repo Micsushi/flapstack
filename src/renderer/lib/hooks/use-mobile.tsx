@@ -1,11 +1,9 @@
 import * as React from "react"
 
-// Breakpoint for narrow/mobile layout in desktop app
 const NARROW_BREAKPOINT = 600
 
 export function useIsMobile() {
   const [isMobile, setIsMobile] = React.useState<boolean>(() => {
-    // Initialize immediately in Electron (no SSR concerns)
     return typeof window !== "undefined" && window.innerWidth < NARROW_BREAKPOINT
   })
 

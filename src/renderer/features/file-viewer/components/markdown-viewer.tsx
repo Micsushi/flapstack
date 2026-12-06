@@ -207,7 +207,6 @@ function Header({
 
   return (
     <div className="@container flex items-center justify-between px-2 h-10 border-b border-border/50 bg-background flex-shrink-0">
-      {/* Left side: Close + mode switcher + file info */}
       <div className="flex items-center gap-1 min-w-0 flex-1">
         <Button
           variant="ghost"
@@ -221,7 +220,6 @@ function Header({
             <X className="size-4 text-muted-foreground" />
           )}
         </Button>
-        {/* Display mode switcher */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -257,9 +255,7 @@ function Header({
           <span className="text-sm font-medium truncate">{fileName}</span>
         </div>
       </div>
-      {/* Right side: Actions */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        {/* Open in editor */}
         <Tooltip delayDuration={500}>
           <TooltipTrigger asChild>
             <button
@@ -286,7 +282,6 @@ function Header({
           </TooltipContent>
         </Tooltip>
 
-        {/* View mode toggle */}
         {content && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -319,7 +314,6 @@ function Header({
           </Tooltip>
         )}
 
-        {/* Copy button */}
         {content && (
           <Tooltip>
             <TooltipTrigger asChild>

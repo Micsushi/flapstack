@@ -17,12 +17,10 @@ import {
 
 interface WidgetSettingsPopupProps {
   workspaceId: string
-  /** Whether this is a remote sandbox chat (hides terminal widget) */
   isRemoteChat?: boolean
   orchestrationEnabled?: boolean
 }
 
-// Get the correct icon for each widget (matching details-sidebar.tsx)
 function getWidgetIcon(widgetId: WidgetId) {
   switch (widgetId) {
     case "info":
@@ -54,7 +52,6 @@ export function WidgetSettingsPopup({
   const [visibleWidgets, setVisibleWidgets] = useAtom(visibilityAtom)
   const [widgetOrder, setWidgetOrder] = useAtom(orderAtom)
 
-  // Drag state
   const [draggedWidget, setDraggedWidget] = useState<WidgetId | null>(null)
   const [dragOverWidget, setDragOverWidget] = useState<WidgetId | null>(null)
   const [draggableWidget, setDraggableWidget] = useState<WidgetId | null>(null)
@@ -64,9 +61,7 @@ export function WidgetSettingsPopup({
       if (visibleWidgets.includes(widgetId)) {
         setVisibleWidgets(visibleWidgets.filter((id) => id !== widgetId))
       } else {
-        // Add widget - preserve current order
         const newVisibleWidgets = [...visibleWidgets, widgetId]
-        // Sort by widgetOrder
         newVisibleWidgets.sort((a, b) => widgetOrder.indexOf(a) - widgetOrder.indexOf(b))
         setVisibleWidgets(newVisibleWidgets)
       }
@@ -74,7 +69,6 @@ export function WidgetSettingsPopup({
     [visibleWidgets, setVisibleWidgets, widgetOrder],
   )
 
-  // Drag handlers
   const handleDragStart = useCallback((e: React.DragEvent, widgetId: WidgetId) => {
     setDraggedWidget(widgetId)
     e.dataTransfer.effectAllowed = "move"
@@ -105,19 +99,15 @@ export function WidgetSettingsPopup({
         return
       }
 
-      // Reorder widgets
       const newOrder = [...widgetOrder]
       const draggedIndex = newOrder.indexOf(draggedWidget)
       const targetIndex = newOrder.indexOf(targetWidgetId)
 
       if (draggedIndex !== -1 && targetIndex !== -1) {
-        // Remove dragged widget from its position
         newOrder.splice(draggedIndex, 1)
-        // Insert at target position
         newOrder.splice(targetIndex, 0, draggedWidget)
         setWidgetOrder(newOrder)
 
-        // Also update visible widgets order
         const newVisibleWidgets = visibleWidgets
           .slice()
           .sort((a, b) => newOrder.indexOf(a) - newOrder.indexOf(b))
@@ -135,7 +125,6 @@ export function WidgetSettingsPopup({
     setDragOverWidget(null)
   }, [])
 
-  // Get widgets in current order, filtering out terminal for remote chats
   const orderedWidgets = useMemo(() => {
     const widgets = WIDGET_REGISTRY.filter(
       (widget) =>

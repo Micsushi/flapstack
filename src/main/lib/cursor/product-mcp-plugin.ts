@@ -8,7 +8,6 @@ export type CursorProductMcpPlugin = {
   cleanup(): void
 }
 
-/** Build one isolated Cursor plugin so product MCP identity never touches user config. */
 export function writeCursorProductMcpPlugin(
   registration: McpStdioRegistration,
 ): CursorProductMcpPlugin {

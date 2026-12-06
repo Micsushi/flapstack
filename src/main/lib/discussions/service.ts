@@ -22,7 +22,6 @@ import {
 } from "../../../shared/discussions"
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex")
-// Local origin identity, not an authentication credential or a claim of remote access.
 export const discussionHostId = () => `local-${hash(hostname()).slice(0, 32)}`
 export class DiscussionError extends Error {
   constructor(
@@ -82,7 +81,6 @@ function sourceMessage(raw: unknown) {
     )
       return [{ partIndex, imageIdentity: hash(p) }]
     if (p.type === "text" && "text" in p && typeof p.text === "string") {
-      // Ordinary inline Markdown images; identity never authorizes fetching their URL.
       return Array.from(
         (p.text as string).matchAll(/!\[[^\]\n]*\]\((?:<[^>\n]+>|[^\s)]+)(?:\s+"[^"]*")?\)/g),
         (match) => ({
@@ -132,7 +130,6 @@ export class DiscussionService {
         title: input.title ?? input.body.trim().slice(0, 120),
         capture: { body: input.body, kind: "note" },
       })
-      // Preserve the exact original once; derived captures point back to this source and range.
       topic.captures[0]!.body = input.body
       topic.captureBatch = {
         state: "unsorted",
@@ -443,7 +440,6 @@ export class DiscussionService {
 
   private save(topic: DiscussionTopic, expectedRevision?: number) {
     const body = JSON.stringify(topic)
-    // ponytail: bounded aggregate keeps updates atomic; normalize if real topics exceed 2 MiB.
     if (Buffer.byteLength(body) > 2 * 1024 * 1024)
       throw new DiscussionError(
         "BAD_REQUEST",
@@ -475,7 +471,6 @@ export class DiscussionService {
     this.db
       .prepare("INSERT INTO discussion_revisions (topic_id, revision, body) VALUES (?, ?, ?)")
       .run(topic.id, topic.revision, body)
-    // Keep bounded undo snapshots plus the initial promotion snapshots used for safe reversal.
     this.db
       .prepare(
         "DELETE FROM discussion_revisions WHERE topic_id = ? AND revision > 2 AND revision <= ?",
@@ -516,7 +511,6 @@ export class DiscussionService {
       .prepare("SELECT body FROM discussion_revisions WHERE topic_id = ? AND revision = ?")
       .get(topic.id, revision) as Row | undefined
     if (!row) return false
-    // Undo creates a new revision even when it restores the exact earlier content.
     const content = (value: DiscussionTopic) => ({ ...value, revision: 0, updatedAt: 0 })
     return JSON.stringify(content(topic)) === JSON.stringify(content(JSON.parse(row.body)))
   }
@@ -613,7 +607,6 @@ export class DiscussionService {
           if (!annotation) throw new DiscussionError("NOT_FOUND", "Annotation was not found")
           if (annotation.promotedTopicId)
             throw new DiscussionError("CONFLICT", "Annotation already has a discussion")
-          // Preserve the original source even when the message has since changed.
           const promoted = this.create({
             scope: topic.scope,
             title: change.title,

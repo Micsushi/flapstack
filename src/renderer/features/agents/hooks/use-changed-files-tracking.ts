@@ -3,8 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { subChatFilesAtom, subChatToChatMapAtom, type SubChatFileChange } from "../atoms"
 import { trpc } from "../../../lib/trpc"
 import { runtimePatchStats } from "../utils/runtime-patch-stats"
-// import { REPO_ROOT_PATH } from "@/lib/codesandbox-constants"
-const REPO_ROOT_PATH = "/workspace" // Desktop mock
+const REPO_ROOT_PATH = "/workspace"
 
 interface MessagePart {
   type: string
@@ -25,11 +24,6 @@ interface Message {
   parts?: MessagePart[]
 }
 
-/**
- * Custom hook to track changed files from Edit/Write tool calls in a sub-chat
- * Extracts file paths and calculates diff stats from message history
- * Only recalculates after streaming ends (not during streaming)
- */
 export function useChangedFilesTracking(
   messages: Message[],
   subChatId: string,
@@ -55,18 +49,15 @@ export function useChangedFilesTracking(
   const undoneIds = useMemo(() => new Set(undone.data), [undone.data])
   const previousUndone = useRef(undoneIds)
 
-  // Helper to get display path (removes sandbox prefixes and worktree paths)
   const getDisplayPath = useCallback(
     (filePath: string): string => {
       if (!filePath) return ""
 
-      // Strip project path prefix first (most reliable for desktop)
       if (projectPath && filePath.startsWith(projectPath)) {
         const relative = filePath.slice(projectPath.length)
         return relative.startsWith("/") ? relative.slice(1) : relative
       }
 
-      // Use constant from codesandbox-constants
       const prefixes = [`${REPO_ROOT_PATH}/`, "/project/sandbox/", "/project/"]
 
       for (const prefix of prefixes) {
@@ -75,14 +66,11 @@ export function useChangedFilesTracking(
         }
       }
 
-      // Handle worktree paths: /Users/.../.flapstack/worktrees/{chatId}/{subChatId}/relativePath
-      // Extract everything after the subChatId directory
       const worktreeMatch = filePath.match(/\.flapstack\/worktrees\/[^/]+\/[^/]+\/(.+)$/)
       if (worktreeMatch) {
         return worktreeMatch[1]
       }
 
-      // Heuristic: find common root directories
       if (filePath.startsWith("/")) {
         const parts = filePath.split("/")
         const rootIndicators = ["apps", "packages", "src", "lib", "components"]
@@ -97,9 +85,6 @@ export function useChangedFilesTracking(
     [projectPath],
   )
 
-  // Calculate diff stats from old_string and new_string
-  // For Edit: old_string lines are deletions, new_string lines are additions
-  // For Write: counts lines in new content as additions
   const calculateDiffStats = useCallback(
     (oldStr: string, newStr: string): { additions: number; deletions: number } => {
       if (oldStr === newStr) return { additions: 0, deletions: 0 }
@@ -107,12 +92,10 @@ export function useChangedFilesTracking(
       const oldLines = oldStr ? oldStr.split("\n").length : 0
       const newLines = newStr ? newStr.split("\n").length : 0
 
-      // Simple heuristic: if old is empty, it's a new file (Write)
       if (!oldStr) {
         return { additions: newLines, deletions: 0 }
       }
 
-      // For edits: old lines are removed, new lines are added
       return {
         additions: newLines,
         deletions: oldLines,
@@ -121,28 +104,22 @@ export function useChangedFilesTracking(
     [],
   )
 
-  // State to hold the calculated changed files (only updated when streaming ends)
   const [changedFiles, setChangedFiles] = useState<SubChatFileChange[]>([])
   const wasStreamingRef = useRef(false)
   const isInitializedRef = useRef(false)
 
-  // Check if a file path is a session/plan file that should be excluded
   const isSessionFile = useCallback((filePath: string): boolean => {
-    // Exclude files in claude-sessions (plan files stored in app's local storage)
     if (filePath.includes("claude-sessions")) return true
-    // Exclude files in Application Support directory
     if (filePath.includes("Application Support")) return true
     return false
   }, [])
 
-  // Calculate changed files from messages
   const calculateChangedFiles = useCallback(
     (inputMessages: Message[] = messages) => {
-      // Track file states: originalContent (first old_string) and currentContent (latest new_string)
       const fileStates = new Map<
         string,
         {
-          originalContent: string | null // null means file didn't exist before
+          originalContent: string | null
           currentContent: string
           displayPath: string
         }
@@ -184,7 +161,6 @@ export function useChangedFilesTracking(
             const filePath = part.input?.file_path
             if (!filePath) continue
 
-            // Skip session/plan files stored in local app storage
             if (isSessionFile(filePath)) continue
 
             const oldString = part.input?.old_string || ""
@@ -192,12 +168,9 @@ export function useChangedFilesTracking(
 
             const existing = fileStates.get(filePath)
             if (existing) {
-              // Update current content only (preserve original)
               existing.currentContent = newString
             } else {
-              // First time seeing this file - record original state
               fileStates.set(filePath, {
-                // For Write (new file), original is null; for Edit, it's the old_string
                 originalContent: part.type === "tool-Write" ? null : oldString,
                 currentContent: newString,
                 displayPath: getDisplayPath(filePath),
@@ -207,12 +180,10 @@ export function useChangedFilesTracking(
         }
       }
 
-      // Calculate NET diff from original to current state
       const result: SubChatFileChange[] = []
       for (const [filePath, state] of fileStates) {
         const originalContent = state.originalContent || ""
 
-        // Skip if file returned to original state (net change = 0)
         if (originalContent === state.currentContent) {
           continue
         }
@@ -249,17 +220,12 @@ export function useChangedFilesTracking(
     [calculateChangedFiles, messages],
   )
 
-  // Only recalculate when streaming ends (transition from true to false)
-  // Also calculate on initial mount if not streaming
   useEffect(() => {
-    // Detect streaming end: was streaming, now not streaming
     if ((!isStreaming && wasStreamingRef.current) || previousUndone.current !== undoneIds) {
       const newChangedFiles = calculateChangedFiles()
       setChangedFiles(newChangedFiles)
       isInitializedRef.current = true
-    }
-    // Initialize on mount if we have messages and not streaming
-    else if (!isInitializedRef.current && !isStreaming && messages.length > 0) {
+    } else if (!isInitializedRef.current && !isStreaming && messages.length > 0) {
       const newChangedFiles = calculateChangedFiles()
       setChangedFiles(newChangedFiles)
       isInitializedRef.current = true
@@ -269,7 +235,6 @@ export function useChangedFilesTracking(
     wasStreamingRef.current = isStreaming
   }, [isStreaming, calculateChangedFiles, messages.length, undoneIds])
 
-  // Update atom when changed files change
   useEffect(() => {
     setSubChatFiles((prev) => {
       const next = new Map(prev)
@@ -278,7 +243,6 @@ export function useChangedFilesTracking(
     })
   }, [subChatId, changedFiles, setSubChatFiles])
 
-  // Update subChatId -> chatId mapping for aggregation in workspace sidebar
   useEffect(() => {
     if (chatId) {
       setSubChatToChatMap((prev) => {

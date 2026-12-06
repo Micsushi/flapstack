@@ -28,16 +28,13 @@ import {
   type McpStdioRegistration,
 } from "../../mcp-control/registration"
 
-/** App attribution headers so provider dashboards can identify Flapstack runs. */
 export const FLAPSTACK_ATTRIBUTION_HEADERS: Record<string, string> = {
   "HTTP-Referer": "https://flapstack.local",
   "X-Title": "Flapstack",
 }
 
 export type GeneratedOpencodeConfig = {
-  /** JSON written to `<configDir>/opencode.json`. */
   config: Record<string, unknown>
-  /** Env vars set on the sidecar process (keys live here, not in the file). */
   env: Record<string, string>
   reasoningResolution: ReasoningControlResolution
 }
@@ -58,13 +55,6 @@ export default async function flapstackToolEnvironmentGuard() {
 `
 }
 
-/**
- * Build the OpenCode config + env for one provider. The provider block follows
- * OpenCode's OpenAI-compatible provider shape (`npm: @ai-sdk/openai-compatible`)
- * with the base URL and attribution headers; the API key is supplied via env so
- * it never lands in the on-disk config file. Permissions are sent with each
- * session request because that is the OpenCode HTTP API's enforcement boundary.
- */
 export function buildOpencodeConfig(
   provider: OpencodeProviderId,
   selectedModelId?: string,
@@ -100,9 +90,6 @@ export function buildOpencodeConfig(
           apiKey: `{env:${envKey}}`,
           headers: FLAPSTACK_ATTRIBUTION_HEADERS,
         },
-        // OpenCode only exposes custom-provider models declared in this map.
-        // Declare the exact selected model for this isolated run instead of
-        // copying an unbounded remote catalog into a config file.
         ...(selectedModelId
           ? {
               models: {
@@ -147,10 +134,6 @@ export function buildOpencodeConfig(
   }
 }
 
-/**
- * Write the generated config to a fresh isolated dir and return its path plus
- * the env to pass to the child process. Caller is responsible for cleanup.
- */
 export function writeIsolatedConfig(
   provider: OpencodeProviderId,
   selectedModelId?: string,
@@ -192,7 +175,6 @@ export function writeIsolatedConfig(
   }
   return {
     configDir,
-    // OpenCode reads config from XDG_CONFIG_HOME/opencode or OPENCODE_CONFIG.
     env: {
       ...env,
       OPENCODE_CONFIG: join(configDir, "opencode.json"),

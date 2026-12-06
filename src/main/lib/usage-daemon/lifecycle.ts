@@ -1,13 +1,6 @@
-// Stage 2 Track B - U3: daemon lifecycle helpers used by the app side.
-//
-// The app uses these to detect whether the background daemon is running / stale /
-// missing and to render daemon status. Health is derived from the heartbeat row
-// the daemon writes to the shared DB (usage_daemon_status).
-
 import type { UsageDb } from "../usage/store"
 import { getDaemonStatus } from "../usage/store"
 
-/** How long without a heartbeat before we consider the daemon stale. */
 export const HEARTBEAT_STALE_MS = 3 * 60_000
 
 export type DaemonHealth = "running" | "stale" | "stopped" | "disabled" | "unknown"

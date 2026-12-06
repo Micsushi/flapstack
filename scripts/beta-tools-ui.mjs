@@ -1,4 +1,3 @@
-// Actual UI with synthetic transport/session data. Never connects to a live profile.
 import { spawn } from "node:child_process"
 import { createRequire } from "node:module"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"

@@ -259,7 +259,6 @@ export async function main() {
     report.status = "passed"
   } catch (error) {
     report.status = "failed"
-    // Do not serialize RPC payloads, credentials, or profile paths into evidence.
     report.failure =
       error instanceof assert.AssertionError
         ? error.message

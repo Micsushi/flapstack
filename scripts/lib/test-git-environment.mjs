@@ -14,9 +14,7 @@ export function createIsolatedTestGitEnvironment(options = {}) {
       if (!testEnv[key]) continue
       try {
         testEnv[key] = realpath(testEnv[key])
-      } catch {
-        // Keep the original path so the child command can report an invalid temp directory.
-      }
+      } catch {}
     }
   }
   const runner = options.spawn ?? spawnSync
@@ -55,7 +53,6 @@ export function createIsolatedTestGitEnvironment(options = {}) {
   runGit(["config", "--file", configPath, "user.email", email])
 
   return {
-    // simple-git filters GIT_* overrides; HOME keeps its children isolated too.
     env: { ...testEnv, HOME: directory, XDG_CONFIG_HOME: directory, GIT_CONFIG_GLOBAL: configPath },
     cleanup: () => (options.remove ?? rmSync)(directory, { recursive: true, force: true }),
   }

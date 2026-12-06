@@ -71,7 +71,6 @@ export function snapshotMessages(
         : ""
     if (text) messages.set(message.id, { id: message.id, role: message.role, text })
   }
-  // UI snapshots include the latest streaming text, which may not yet have been saved.
   for (const message of visible) messages.set(message.id, message)
   let remaining = MAX_CONTEXT
   let truncated = false
@@ -351,15 +350,16 @@ export class SideQuestionService {
                 : "Could not answer with the selected provider. Check its connection and retry.",
               updatedAt: Date.now(),
             })
-        } catch {
-          /* Source chat may have been deleted while the provider was working. */
-        }
+        } catch {}
       } finally {
         clearTimeout(timer)
-        release()
-        if (this.running.get(entry.id) === controller) this.running.delete(entry.id)
+        try {
+          release()
+        } finally {
+          if (this.running.get(entry.id) === controller) this.running.delete(entry.id)
+        }
       }
-    })()
+    })().catch(() => console.warn("Could not finish side question cleanup"))
   }
   promote(subChatId: string, id: string): { chatId: string; subChatId: string } {
     const source = this.source(subChatId)

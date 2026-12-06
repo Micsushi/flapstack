@@ -1,5 +1,6 @@
 import { findDevVisibleTranscript } from "./dev-test-visible-transcript"
 import { useEffect } from "react"
+import type { DevRendererControlRequest } from "../../../shared/dev-renderer-control"
 import {
   agentsSettingsDialogActiveTabAtom,
   agentsSettingsDialogOpenAtom,
@@ -149,13 +150,12 @@ function readVoiceUiState(document: Document, historyId?: string) {
   }
 }
 
-/** Always-mounted renderer half of the authenticated development test-control bridge. */
 export function DevTestControlBridge() {
   const trpcUtils = trpc.useUtils()
 
   useEffect(() => {
     if (!window.desktopApi?.onDevRendererControlRequest) return
-    return window.desktopApi.onDevRendererControlRequest(async (request) => {
+    const handleRequest = async (request: DevRendererControlRequest) => {
       const desktopView = appStore.get(desktopViewAtom)
       const settingsActiveTab = appStore.get(agentsSettingsDialogActiveTabAtom)
       const settingsSearchQuery = appStore.get(settingsSearchQueryAtom)
@@ -867,6 +867,11 @@ export function DevTestControlBridge() {
         state: buildShortcutState(mutation.config, platform),
       })
       if (mutation.ok) appStore.set(customHotkeysAtom, mutation.config)
+    }
+    return window.desktopApi.onDevRendererControlRequest((request) => {
+      handleRequest(request).catch(() => {
+        console.warn("[dev-test-control] Could not complete a renderer request.")
+      })
     })
   }, [trpcUtils])
 

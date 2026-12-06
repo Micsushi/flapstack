@@ -20,11 +20,6 @@ export type AgentProfileSpeedCompatibility =
       repair: string
     }
 
-/**
- * Resolves the provider-facing service tier without coupling it to reasoning
- * effort. The static list is deliberately fail-closed: unknown provider/model
- * combinations must be revalidated before a stored fast request can launch.
- */
 export function agentProfileSpeedCompatibility(
   capability: SpeedCapability,
   runtime: RuntimeIdentity,

@@ -23,7 +23,6 @@ export function ViewportToggle({ value, onChange, className }: ViewportTogglePro
       }}
     >
       <motion.div layout className="relative bg-muted rounded-lg h-7 p-0.5 flex">
-        {/* Animated selector */}
         <motion.div
           className="absolute inset-y-0.5 rounded-md bg-background shadow transition-all duration-200 ease-in-out"
           animate={{

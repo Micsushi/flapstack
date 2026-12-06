@@ -123,8 +123,6 @@ export function selectRemainingQuota(
   const normalizedModel = modelId?.trim().toLowerCase()
   const windows = new Map<string, RemainingQuotaWindow>()
   for (const row of rows) {
-    // Each poll publishes one snapshot. A bucket omitted by a newer response
-    // must not remain active until the old reset date.
     if (
       row.accountTag !== newest.accountTag ||
       +row.capturedAt !== +newest.capturedAt ||
@@ -209,9 +207,7 @@ function openRouterRemaining(row: Sample): number | null {
     const remaining = JSON.parse(row.rawPayload ?? "null")?.data?.limit_remaining
     const value = typeof remaining === "string" && remaining.trim() ? Number(remaining) : remaining
     if (typeof value === "number" && Number.isFinite(value)) return value
-  } catch {
-    // Older samples may only have normalized key limits.
-  }
+  } catch {}
   return row.quotaLimit != null && row.quotaUsed != null
     ? (row.quotaLimit - row.quotaUsed) / 1_000_000
     : null

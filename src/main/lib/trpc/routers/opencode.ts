@@ -1,12 +1,4 @@
 import { withFullContinuationHistory } from "../../chat-handoff"
-/**
- * OpenCode-backed harness router (Track E - E6/E7 backend).
- *
- * Exposes the provider onboarding, credential, catalog, permission-preview, and
- * runtime-status surface for OpenRouter + NanoGPT. The persisted `chat`
- * subscription is enabled by default and can be disabled explicitly with
- * FLAPSTACK_OPENCODE_SIDECAR_ENABLED=0.
- */
 
 import { observable } from "@trpc/server/observable"
 import { and, eq, isNull } from "drizzle-orm"
@@ -167,7 +159,6 @@ function resolvePermissionMode(
 }
 
 export const opencodeRouter = router({
-  /** List the OpenCode-backed providers with config + connection status. */
   listProviders: publicProcedure.query(async () => {
     return Promise.all(
       OPENCODE_HARNESSES.map(async (id) => {
@@ -192,7 +183,6 @@ export const opencodeRouter = router({
     )
   }),
 
-  /** Local cached catalog, falling back to a short seed list before first refresh. */
   listModels: publicProcedure
     .input(z.object({ provider: providerSchema }))
     .query(async ({ input }) => {
@@ -201,9 +191,7 @@ export const opencodeRouter = router({
         try {
           await refreshProviderModels(input.provider)
           available = getAvailableProviderModels(input.provider)
-        } catch {
-          // Keep the seed visible, but chat preflight will block unsupported seed ids.
-        }
+        } catch {}
       }
       return {
         provider: input.provider,
@@ -249,7 +237,6 @@ export const opencodeRouter = router({
       return getCredentialStatusAsync(input.provider)
     }),
 
-  /** Preview how a permission mode maps into OpenCode rules + honest limitations. */
   previewPermissions: publicProcedure
     .input(z.object({ mode: permissionModeSchema, cwd: z.string().nullable().optional() }))
     .query(({ input }) => {
@@ -262,7 +249,6 @@ export const opencodeRouter = router({
       }
     }),
 
-  /** Whether the sidecar run path is enabled, and how the binary resolves. */
   runtimeStatus: publicProcedure.query(() => {
     const resolution = resolveOpencodeBinary()
     return {
@@ -277,11 +263,6 @@ export const opencodeRouter = router({
     }
   }),
 
-  /**
-   * Persisted OpenCode-backed run. The renderer subscribes to this exactly like
-   * the existing harness streams. Missing credentials are rejected before any
-   * prompt or run row is persisted.
-   */
   chat: publicProcedure
     .input(
       z.object({
@@ -345,9 +326,21 @@ export const opencodeRouter = router({
           active = false
           try {
             emit.complete()
+          } catch {}
+        }
+
+        let streamFinished = false
+        const finishStream = (messageMetadata?: Record<string, unknown>) => {
+          if (streamFinished) return
+          streamFinished = true
+          if (isAuthoritativeRun()) activeStreams.delete(input.subChatId)
+          try {
+            releaseProductMcpSession()
           } catch {
-            // Already closed.
+            console.warn("[opencode] Could not release the run session")
           }
+          safeEmit({ type: "finish", messageMetadata })
+          complete()
         }
 
         void (async () => {
@@ -836,14 +829,15 @@ export const opencodeRouter = router({
                 )
               }
             }
-            if (activeStreams.get(input.subChatId)?.runId === runId) {
-              activeStreams.delete(input.subChatId)
-            }
-            releaseProductMcpSession()
-            safeEmit({ type: "finish", messageMetadata: finalMessageMetadata })
-            complete()
+            finishStream(finalMessageMetadata)
           }
-        })()
+        })().catch(() => {
+          console.warn("[opencode] Could not finish the chat stream")
+          if (!streamFinished && isAuthoritativeRun()) {
+            safeEmit({ type: "error", errorText: "Could not finish the OpenCode chat stream." })
+          }
+          finishStream()
+        })
 
         return () => {
           active = false
@@ -900,8 +894,8 @@ export async function startOpencodeDevRun(input: {
   const finish = () => devRunSubscriptions.delete(runId)
   if (typeof stream.subscribe === "function") {
     const subscription = stream.subscribe({
-      error: (error) => {
-        console.error(`[dev-mcp] OpenCode run ${runId} failed`, error)
+      error: () => {
+        console.warn("[dev-mcp] OpenCode run failed")
         finish()
       },
       complete: finish,
@@ -911,14 +905,13 @@ export async function startOpencodeDevRun(input: {
     void (async () => {
       try {
         for await (const _chunk of stream as AsyncIterable<unknown>) {
-          // Consuming the stream drives the same tRPC subscription lifecycle.
         }
-      } catch (error) {
-        console.error(`[dev-mcp] OpenCode run ${runId} failed`, error)
+      } catch {
+        console.warn("[dev-mcp] OpenCode run failed")
       } finally {
         finish()
       }
-    })()
+    })().catch(() => console.warn("[dev-mcp] Could not finish draining the OpenCode run"))
   } else {
     throw new Error("OpenCode chat subscription did not return a consumable stream")
   }

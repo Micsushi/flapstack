@@ -7,7 +7,6 @@ export type AntigravityModelOption = {
   defaultEffort?: string
 }
 
-// ACP selects effort by sending a distinct provider-advertised model ID.
 export function antigravityEffortVariants(
   models: readonly AntigravityModelOption[],
   selectedId: string | null | undefined,

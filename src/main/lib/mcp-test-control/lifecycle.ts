@@ -22,7 +22,6 @@ export function isHiddenPreviewVerification(
   return env.FLAPSTACK_PREVIEW_HEADLESS === "1"
 }
 
-/** A hidden launch must never fall back to an ordinary or shared user profile. */
 export function isHeadlessPerformanceProfile(
   isPackaged: boolean,
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -89,7 +88,6 @@ export function resolvePreviewUserDataName(instance?: string): string {
   return `Flapstack Preview ${trimmed.replace(/[^a-zA-Z0-9_-]/g, "-")}`
 }
 
-/** A Preview release is also used for normal installs; only named profiles are test instances. */
 export function isSandboxRuntime(
   isPackaged: boolean,
   env: Readonly<Record<string, string | undefined>> = process.env,

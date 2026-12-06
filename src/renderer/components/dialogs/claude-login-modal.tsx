@@ -32,7 +32,6 @@ export function ClaudeLoginModal({
   const setSettingsActiveTab = useSetAtom(agentsSettingsDialogActiveTabAtom)
   const trpcUtils = trpc.useUtils()
 
-  // Helper to trigger retry after successful OAuth
   const triggerAuthRetry = () => {
     const pending = appStore.get(pendingAuthRetryMessageAtom)
     if (pending && pending.provider === "claude-code") {
@@ -44,7 +43,6 @@ export function ClaudeLoginModal({
     }
   }
 
-  // Helper to clear pending retry (on cancel/close without success)
   const clearPendingRetry = () => {
     const pending = appStore.get(pendingAuthRetryMessageAtom)
     if (pending && pending.provider === "claude-code" && !pending.readyToRetry) {
@@ -57,11 +55,16 @@ export function ClaudeLoginModal({
     triggerAuthRetry()
     setAnthropicOnboardingCompleted(true)
     setOpen(false)
-    void Promise.allSettled([
-      trpcUtils.anthropicAccounts.list.invalidate(),
-      trpcUtils.anthropicAccounts.getActive.invalidate(),
-      trpcUtils.claudeCode.getIntegration.invalidate(),
-    ])
+    const reportRefreshFailure = () => console.warn("Could not refresh Claude account status")
+    const refreshAccountStatus = async () => {
+      const outcomes = await Promise.allSettled([
+        trpcUtils.anthropicAccounts.list.invalidate(),
+        trpcUtils.anthropicAccounts.getActive.invalidate(),
+        trpcUtils.claudeCode.getIntegration.invalidate(),
+      ])
+      if (outcomes.some((outcome) => outcome.status === "rejected")) reportRefreshFailure()
+    }
+    void refreshAccountStatus().catch(reportRefreshFailure)
   }
 
   const handleOpenModelsSettings = () => {
@@ -71,7 +74,6 @@ export function ClaudeLoginModal({
     setOpen(false)
   }
 
-  // Handle modal open/close - clear pending retry if closing without success
   const handleOpenChange = (newOpen: boolean) => {
     if (!newOpen) {
       clearPendingRetry()
@@ -82,14 +84,12 @@ export function ClaudeLoginModal({
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent className="w-[440px] p-6">
-        {/* Close button */}
         <AlertDialogCancel className="absolute right-4 top-4 h-6 w-6 p-0 border-0 bg-transparent hover:bg-muted rounded-sm opacity-70 hover:opacity-100">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </AlertDialogCancel>
 
         <div className="space-y-8">
-          {/* Header with dual icons */}
           <div className="text-center space-y-4">
             <div className="flex items-center justify-center gap-2 p-2 mx-auto w-max rounded-full border border-border">
               <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center">
@@ -105,7 +105,6 @@ export function ClaudeLoginModal({
             </div>
           </div>
 
-          {/* Content */}
           <div className="space-y-6">
             <ClaudeLocalAuthPanel
               active={open}

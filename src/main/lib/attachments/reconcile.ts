@@ -33,11 +33,6 @@ function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT"
 }
 
-/**
- * Bounded startup-safe reconciliation for import orphans and interrupted
- * delete quarantines. It never follows symlinks and only mutates regular files
- * in the registered two-level attachment namespace.
- */
 export async function reconcileAttachmentStorage(
   options: { maxEntries?: number; minAgeMs?: number; now?: number } = {},
 ): Promise<AttachmentReconciliationResult> {
@@ -143,15 +138,11 @@ export async function reconcileAttachmentStorage(
             try {
               await lstat(referenced.path)
               if (referenced.sourceKind !== "upload") {
-                // Legacy rows have no trustworthy digest, so a competing
-                // original/quarantine pair is ambiguous and must be retained.
                 result.skipped += 1
                 continue
               }
               const originalRelativePath = relative(rootPath, referenced.path)
               if (!(await matchesUploadProvenance(rootPath, originalRelativePath, referenced))) {
-                // Preserve the quarantine when the visible original is a
-                // replacement; deleting either copy would destroy recovery.
                 result.errors += 1
                 continue
               }

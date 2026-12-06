@@ -64,8 +64,6 @@ export function buildVisibleContextManifest(input: {
   }> = []
 
   for (const conversation of input.conversations) {
-    // Keep the original request and the two latest exchanges. Only public conversation
-    // text enters a compact handoff; tool arguments and thoughts stay in the source.
     const eligible = input.compact
       ? conversation.messages.flatMap((message, index) =>
           (message.role === "user" || message.role === "assistant") &&

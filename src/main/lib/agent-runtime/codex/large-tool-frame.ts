@@ -57,7 +57,6 @@ function outputPath(path: JsonPath): boolean {
   return OUTPUT_FIELDS.has(field) && itemPath(path)
 }
 
-// The library uses the same sentinel to flush each synchronous token stage.
 function flush<T, R>(stage: (input: T) => R): R {
   return (stage as (input: T | typeof none) => R)(none)
 }
@@ -89,7 +88,6 @@ export class LargeCodexToolFrame {
   private retainedBytes = 0
 
   write(bytes: Buffer): void {
-    // The tokenizer emits a token batch per input piece. Bound that batch independently of pipe chunk size.
     for (let i = 0; i < bytes.length; i += 16_384) {
       this.consume(this.parse(this.decoder.write(bytes.subarray(i, i + 16_384))))
     }
@@ -111,7 +109,6 @@ export class LargeCodexToolFrame {
     const safe =
       this.fields.length > 0 &&
       this.fields.every(({ path }) => {
-        // Validate the envelope *after* tokenization. The JSON-RPC id or method can follow the payload.
         if (path[0] === "result") {
           if (path.length === 2) return method === "command/exec"
           if (
@@ -153,7 +150,6 @@ export class LargeCodexToolFrame {
     if (batch === none) return
     for (const token of batch.values) {
       this.append(this.filter(token))
-      // Preserve small neighboring results and stderr even if another field in this frame is enormous.
       const capture = this.capture
       if (!capture) continue
       const text = capture.format(token)

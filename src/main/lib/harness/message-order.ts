@@ -1,6 +1,5 @@
 import { serializePromptParts } from "../../../shared/prompt-serialization"
 
-/** Explicit durable identity takes precedence over text-based legacy retries. */
 export function findPromptById(messages: any[], id: string, prompt: string): any | undefined {
   const message = messages.find((message) => message?.id === id)
   if (message && (message.role !== "user" || serializePromptParts(message.parts) !== prompt))
@@ -8,7 +7,6 @@ export function findPromptById(messages: any[], id: string, prompt: string): any
   return message
 }
 
-/** A completed reply belongs before later queued user turns, not at the transcript tail. */
 export function insertAssistantForPrompt(
   messages: any[],
   assistant: any,

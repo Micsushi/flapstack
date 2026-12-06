@@ -10,10 +10,7 @@ import {
   type RuntimeAdapterProbe,
 } from "../../../shared/agent-runtime"
 import type { RunPermissionMode } from "../../../shared/harness-types"
-import {
-  parseStoredCustomPermissionCapabilities,
-  type CustomPermissionCapabilities,
-} from "../../../shared/permission-capabilities"
+import { parseStoredCustomPermissionCapabilities } from "../../../shared/permission-capabilities"
 import {
   executionTargetSchema,
   type DelegationAuthorityCeiling,
@@ -568,9 +565,6 @@ export class RuntimeChatLifecycleService {
       )
       .get(chatId)
     if (session) return true
-    // Keep metadata reads free of transcript materialization. As with parseMessages,
-    // malformed/non-array histories contribute no message roles; runs/sessions above
-    // remain authoritative even when their history cannot be decoded.
     return Boolean(
       this.sqlite
         .prepare(
@@ -642,7 +636,6 @@ export class RuntimeChatLifecycleService {
   }
 
   private continuationSource(input: RuntimeContinuationInput): Row {
-    // An archived source is read-only. Delegation and legacy workflows keep their active-source rules.
     const chat = this.requireChat(
       input.sourceChatId,
       input.fullHistory === true && input.mode !== "delegate",

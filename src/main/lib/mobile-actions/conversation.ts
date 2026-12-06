@@ -105,8 +105,6 @@ export function readMobileConversation(
     const separator = text.indexOf("\n\n")
     let reference = separator >= 0 ? parseMessageReply(text.slice(0, separator)) : null
     if (reference) text = text.slice(separator + 2)
-    // Desktop selection quotes and reply references can appear together, in
-    // either order. Decode every quote before applying phone redaction.
     text = text.replace(/@\[quote:[^:\]]*:([A-Za-z0-9+/=]+)\]\s*/g, (_token, encoded: string) => {
       const decoded = Buffer.from(encoded, "base64").toString("utf8")
       const reply = parseMessageReply(decoded)
@@ -124,8 +122,6 @@ export function readMobileConversation(
         }
       : undefined
     const safe = redactMobileText(text, text.length)
-    // Keep reference metadata outside text chunks so a long quote cannot split
-    // its JSON framing or turn redacted credentials into malformed metadata.
     for (let offset = 0; offset < Math.max(1, safe.length); offset += 8_000)
       messages.push({
         id: `${id}:${offset}`,
@@ -270,7 +266,6 @@ export function readMobileConversation(
         : undefined
       if (!run || !runId) return message
       const tools = message.tools ?? liveAssistant(database, runId, false).tools
-      // Raw launcher and automation rows store epoch seconds and milliseconds, respectively.
       const startedMs = run.started_at < 1e12 ? run.started_at * 1_000 : run.started_at
       const completedMs =
         run.completed_at == null

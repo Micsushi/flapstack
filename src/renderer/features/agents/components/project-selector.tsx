@@ -42,10 +42,8 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
   const pendingCloneGeneration = useRef(0)
   const inputId = useId()
 
-  // Fetch projects from DB
   const { data: projects, isLoading: isLoadingProjects } = trpc.projects.list.useQuery()
 
-  // Filter projects by search query
   const filteredProjects = useMemo(() => {
     if (!projects) return []
     if (!searchQuery.trim()) return projects
@@ -55,14 +53,11 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
     )
   }, [projects, searchQuery])
 
-  // Get tRPC utils for cache management
   const utils = trpc.useUtils()
 
-  // Open folder mutation
   const openFolder = trpc.projects.openFolder.useMutation({
     onSuccess: (project) => {
       if (project) {
-        // Optimistically update the projects list cache to prevent validation failures
         utils.projects.list.setData(undefined, (oldData) => {
           if (!oldData) return [project]
           const exists = oldData.some((p) => p.id === project.id)
@@ -90,7 +85,6 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
     },
   })
 
-  // Clone from GitHub mutation
   const cloneFromGitHub = trpc.projects.cloneFromGitHub.useMutation({
     onSuccess: (project) => {
       if (project) {
@@ -123,7 +117,7 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
     },
   })
 
-  const handleOpenFolder = async () => {
+  const pickRepositoryFolder = async () => {
     if (busy.current) return
     busy.current = true
     setError(null)
@@ -139,6 +133,12 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
         }
       })
     }
+  }
+
+  const handleOpenFolder = () => {
+    pickRepositoryFolder().catch(() => {
+      console.warn("[ProjectSelector] Could not finish the repository picker.")
+    })
   }
 
   const handleCloneFromGitHub = async () => {
@@ -184,13 +184,9 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
     }
   }
 
-  // Validate selected project still exists and use latest DB data (e.g. renamed project)
-  // While loading, trust localStorage value to prevent showing "Select repo" on app restart
   const validSelection = useMemo(() => {
     if (!selectedProject) return null
-    // While loading, trust localStorage value
     if (isLoadingProjects) return selectedProject
-    // After loading, validate against DB and use fresh data
     if (!projects) return null
     const dbProject = projects.find((p) => p.id === selectedProject.id)
     if (!dbProject) return null
@@ -200,7 +196,6 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
     }
   }, [selectedProject, projects, isLoadingProjects])
 
-  // If no projects exist and none selected - show direct "Add repository" button
   if (!validSelection && (!projects || projects.length === 0) && !isLoadingProjects) {
     return (
       <div className="max-w-sm">
@@ -325,7 +320,9 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              void handleCloneFromGitHub()
+              handleCloneFromGitHub().catch(() => {
+                console.warn("[ProjectSelector] Could not finish the repository clone dialog.")
+              })
             }}
           >
             <div className="p-6">

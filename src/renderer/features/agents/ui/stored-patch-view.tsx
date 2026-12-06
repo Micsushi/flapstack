@@ -17,11 +17,9 @@ class PatchBoundary extends Component<{ patch: string; children: ReactNode }, { 
   }
 }
 
-/** Historical content only: never fetch current files or offer editing actions. */
 export function StoredPatchView({ patch }: { patch: string }) {
   const { resolvedTheme } = useTheme()
   const files = useMemo(() => {
-    // Keep large/binary patches intact without expensive parsing or highlighting.
     if (
       patch.length > 500_000 ||
       patch.split("\n").length > 2000 ||

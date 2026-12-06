@@ -271,7 +271,9 @@ export function DictationSessionProvider({ children }: { children: React.ReactNo
   }, [cancelStreamingMutation, voiceSettings?.sttAdapterId])
 
   useEffect(() => {
-    if (recordingError && activeTargetRef.current && !startingRef.current) void stop()
+    if (recordingError && activeTargetRef.current && !startingRef.current) {
+      void stop().catch(() => console.warn("Could not finish recording recovery"))
+    }
   }, [isStarting, recordingError, stop])
 
   const start = useCallback(

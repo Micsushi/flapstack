@@ -1,15 +1,6 @@
-/**
- * Terminal theme mapper for VS Code themes
- *
- * Extracts terminal colors from VS Code theme and converts to xterm.js ITheme format
- */
-
 import type { ITheme } from "xterm"
 import { isLightColor } from "./vscode-to-css-mapping"
 
-/**
- * Mapping from VS Code terminal color keys to xterm.js ITheme keys
- */
 const TERMINAL_COLOR_MAP: Partial<Record<keyof ITheme, string[]>> = {
   background: ["terminal.background", "editor.background"],
   foreground: ["terminal.foreground", "editor.foreground", "foreground"],
@@ -22,7 +13,6 @@ const TERMINAL_COLOR_MAP: Partial<Record<keyof ITheme, string[]>> = {
     "editor.inactiveSelectionBackground",
   ],
 
-  // Standard ANSI colors
   black: ["terminal.ansiBlack"],
   red: ["terminal.ansiRed"],
   green: ["terminal.ansiGreen"],
@@ -32,7 +22,6 @@ const TERMINAL_COLOR_MAP: Partial<Record<keyof ITheme, string[]>> = {
   cyan: ["terminal.ansiCyan"],
   white: ["terminal.ansiWhite"],
 
-  // Bright ANSI colors
   brightBlack: ["terminal.ansiBrightBlack"],
   brightRed: ["terminal.ansiBrightRed"],
   brightGreen: ["terminal.ansiBrightGreen"],
@@ -41,12 +30,8 @@ const TERMINAL_COLOR_MAP: Partial<Record<keyof ITheme, string[]>> = {
   brightMagenta: ["terminal.ansiBrightMagenta"],
   brightCyan: ["terminal.ansiBrightCyan"],
   brightWhite: ["terminal.ansiBrightWhite"],
-  // extendedAnsi is not mapped from VS Code themes
 }
 
-/**
- * Default dark terminal ANSI colors (fallback)
- */
 const DEFAULT_DARK_ANSI: Partial<ITheme> = {
   black: "#18181b",
   red: "#ef4444",
@@ -66,9 +51,6 @@ const DEFAULT_DARK_ANSI: Partial<ITheme> = {
   brightWhite: "#fafafa",
 }
 
-/**
- * Default light terminal ANSI colors (fallback)
- */
 const DEFAULT_LIGHT_ANSI: Partial<ITheme> = {
   black: "#18181b",
   red: "#dc2626",
@@ -88,9 +70,6 @@ const DEFAULT_LIGHT_ANSI: Partial<ITheme> = {
   brightWhite: "#fafafa",
 }
 
-/**
- * Extract a color from VS Code theme colors using priority keys
- */
 function getColorFromTheme(
   colors: Record<string, string>,
   priorityKeys: string[],
@@ -103,30 +82,22 @@ function getColorFromTheme(
   return undefined
 }
 
-/**
- * Convert VS Code theme colors to xterm.js ITheme
- */
 export function extractTerminalTheme(themeColors: Record<string, string>): ITheme {
   const theme: Partial<ITheme> = {}
 
-  // Extract each terminal color (excluding extendedAnsi which is a string[])
   for (const [xtermKey, vsCodeKeys] of Object.entries(TERMINAL_COLOR_MAP)) {
     if (!vsCodeKeys) continue
     const color = getColorFromTheme(themeColors, vsCodeKeys)
     if (color) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ;(theme as any)[xtermKey] = color
     }
   }
 
-  // Determine if this is a light or dark theme based on background
   const bgColor = theme.background || themeColors["editor.background"] || "#000000"
   const isLight = isLightColor(bgColor)
 
-  // Apply default ANSI colors for any missing colors
   const defaultAnsi = isLight ? DEFAULT_LIGHT_ANSI : DEFAULT_DARK_ANSI
 
-  // Ensure all required colors are present
   const finalTheme: ITheme = {
     background: theme.background || (isLight ? "#fafafa" : "#121212"),
     foreground: theme.foreground || (isLight ? "#0a0a0a" : "#f4f4f5"),
@@ -135,7 +106,6 @@ export function extractTerminalTheme(themeColors: Record<string, string>): IThem
     selectionBackground: theme.selectionBackground || (isLight ? "#d4d4d8" : "#3f3f46"),
     selectionForeground: theme.selectionForeground,
 
-    // ANSI colors with fallbacks
     black: theme.black || defaultAnsi.black,
     red: theme.red || defaultAnsi.red,
     green: theme.green || defaultAnsi.green,
@@ -157,9 +127,6 @@ export function extractTerminalTheme(themeColors: Record<string, string>): IThem
   return finalTheme
 }
 
-/**
- * Check if a VS Code theme has terminal colors defined
- */
 export function hasTerminalColors(themeColors: Record<string, string>): boolean {
   return !!(
     themeColors["terminal.background"] ||

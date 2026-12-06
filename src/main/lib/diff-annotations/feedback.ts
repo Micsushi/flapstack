@@ -14,15 +14,12 @@ import {
   sendDiffFeedbackSchema,
 } from "../../../shared/diff-annotations"
 
-/** Durable feedback uses the existing run queue and never dispatches a provider itself. */
 export class DiffFeedbackService {
   constructor(
     private readonly sqlite: Database.Database,
     private readonly readDiff = getWorktreeDiff,
   ) {}
 
-  /** Resolve cancellation authority from a scoped batch, never a renderer-supplied run ID.
-   * Archived chats may still cancel already queued/running work. */
   getBatchRun(value: unknown) {
     const input = diffFeedbackBatchScopeSchema.parse(value)
     const row = this.sqlite

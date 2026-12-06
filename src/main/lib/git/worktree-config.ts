@@ -40,15 +40,10 @@ async function readJsonFile<T>(filePath: string): Promise<T | null> {
   }
 }
 
-/**
- * Detect worktree config for a project
- * Priority: custom path > .cursor/worktrees.json > .flapstack/worktree.json
- */
 export async function detectWorktreeConfig(
   projectPath: string,
   customPath?: string,
 ): Promise<DetectedWorktreeConfig> {
-  // 1. Check custom path if provided
   if (customPath) {
     const fullPath = isAbsolute(customPath) ? customPath : join(projectPath, customPath)
     const config = await readJsonFile<WorktreeConfig>(fullPath)
@@ -57,7 +52,6 @@ export async function detectWorktreeConfig(
     }
   }
 
-  // 2. Check .cursor/worktrees.json
   const cursorPath = join(projectPath, CURSOR_CONFIG_PATH)
   if (await fileExists(cursorPath)) {
     const config = await readJsonFile<WorktreeConfig>(cursorPath)
@@ -66,7 +60,6 @@ export async function detectWorktreeConfig(
     }
   }
 
-  // 3. Check .flapstack/worktree.json
   const flapstackPath = join(projectPath, FLAPSTACK_CONFIG_PATH)
   if (await fileExists(flapstackPath)) {
     const config = await readJsonFile<WorktreeConfig>(flapstackPath)
@@ -78,10 +71,6 @@ export async function detectWorktreeConfig(
   return { config: null, path: null, source: null }
 }
 
-/**
- * Get available config paths for a project
- * Returns which paths exist and can be used
- */
 export async function getAvailableConfigPaths(projectPath: string): Promise<{
   cursor: { exists: boolean; path: string }
   flapstack: { exists: boolean; path: string }
@@ -101,10 +90,6 @@ export async function getAvailableConfigPaths(projectPath: string): Promise<{
   }
 }
 
-/**
- * Save worktree config to a file
- * Creates parent directories if needed
- */
 export async function saveWorktreeConfig(
   projectPath: string,
   config: WorktreeConfig,
@@ -117,15 +102,12 @@ export async function saveWorktreeConfig(
   } else if (target === "flapstack") {
     targetPath = join(projectPath, FLAPSTACK_CONFIG_PATH)
   } else {
-    // Custom path
     targetPath = isAbsolute(target) ? target : join(projectPath, target)
   }
 
   try {
-    // Create parent directory
     await mkdir(dirname(targetPath), { recursive: true })
 
-    // Write config
     const content = JSON.stringify(config, null, 2)
     await writeFile(targetPath, content, "utf-8")
 
@@ -139,21 +121,15 @@ export async function saveWorktreeConfig(
   }
 }
 
-/**
- * Get setup commands for current platform
- */
 export function getSetupCommands(config: WorktreeConfig): string[] | string | null {
-  // Generic setup-worktree takes priority (cross-platform)
   if (config["setup-worktree"]) {
     return config["setup-worktree"]
   }
 
-  // Fall back to platform-specific commands
   if (process.platform === "win32") {
     return config["setup-worktree-windows"] ?? null
   }
 
-  // Unix (darwin, linux)
   return config["setup-worktree-unix"] ?? null
 }
 
@@ -164,10 +140,6 @@ export interface WorktreeSetupResult {
   errors: string[]
 }
 
-/**
- * Execute worktree setup commands
- * Runs after worktree creation to install deps, copy envs, etc.
- */
 export async function executeWorktreeSetup(
   worktreePath: string,
   mainRepoPath: string,
@@ -179,21 +151,18 @@ export async function executeWorktreeSetup(
     errors: [],
   }
 
-  // Detect config from main repo
   const detected = await detectWorktreeConfig(mainRepoPath)
   if (!detected.config) {
     result.output.push("No worktree config found, skipping setup")
     return result
   }
 
-  // Get commands for current platform
   const commands = getSetupCommands(detected.config)
   if (!commands) {
     result.output.push("No commands for current platform")
     return result
   }
 
-  // Normalize to array
   const commandList = Array.isArray(commands) ? commands : [commands]
   if (commandList.length === 0) {
     result.output.push("Empty command list")
@@ -202,7 +171,6 @@ export async function executeWorktreeSetup(
 
   console.log(`[worktree-setup] Running ${commandList.length} setup commands in ${worktreePath}`)
 
-  // Execute each command
   for (const cmd of commandList) {
     if (!cmd.trim()) continue
 
@@ -215,7 +183,7 @@ export async function executeWorktreeSetup(
           ...process.env,
           ROOT_WORKTREE_PATH: mainRepoPath,
         },
-        timeout: 300_000, // 5 minutes per command
+        timeout: 300_000,
         windowsHide: true,
       })
 
@@ -233,7 +201,6 @@ export async function executeWorktreeSetup(
       result.errors.push(errorMsg)
       result.output.push(`[error] ${errorMsg}`)
       console.error(`[worktree-setup] ✗ ${cmd}: ${errorMsg}`)
-      // Continue with next command, don't fail entirely
     }
   }
 

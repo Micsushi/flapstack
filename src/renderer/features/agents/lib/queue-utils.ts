@@ -1,8 +1,4 @@
 import { formatMessageReply } from "../../../../shared/message-replies"
-/**
- * Queue utilities for managing message queue in agents chat
- * Adapted from canvas chat queue implementation
- */
 
 import type { UploadedImage, UploadedFile } from "../hooks/use-agents-file-upload"
 import type { PastedTextFile } from "../hooks/use-pasted-text-files"
@@ -26,13 +22,12 @@ export interface QueuedFile {
   size?: number
 }
 
-// Text context selected from assistant messages
 export interface SelectedTextContext {
   id: string
   text: string
   sourceMessageId: string
   replyRole?: "user" | "assistant"
-  preview: string // Truncated for display (~50 chars)
+  preview: string
   createdAt: Date
 }
 
@@ -43,14 +38,13 @@ export interface QueuedTextContext {
   replyRole?: "user" | "assistant"
 }
 
-// Text context selected from diff sidebar
 export interface DiffTextContext {
   id: string
   text: string
   filePath: string
   lineNumber?: number
   lineType?: "old" | "new"
-  preview: string // Truncated for display
+  preview: string
   createdAt: Date
 }
 
@@ -73,7 +67,7 @@ export interface QueuedPastedText {
 
 export type AgentQueueItem = {
   id: string
-  message: string // Serialized value with @[id] tokens for mentions
+  message: string
   images?: QueuedImage[]
   files?: QueuedFile[]
   textContexts?: QueuedTextContext[]
@@ -194,7 +188,6 @@ export function updateQueueItemStatus(
   return queue.map((item) => (item.id === itemId ? { ...item, status } : item))
 }
 
-// Helper to convert UploadedImage to QueuedImage
 export function toQueuedImage(img: UploadedImage): QueuedImage {
   return {
     id: img.id,
@@ -205,7 +198,6 @@ export function toQueuedImage(img: UploadedImage): QueuedImage {
   }
 }
 
-// Helper to convert UploadedFile to QueuedFile
 export function toQueuedFile(file: UploadedFile): QueuedFile {
   return {
     id: file.id,
@@ -217,7 +209,6 @@ export function toQueuedFile(file: UploadedFile): QueuedFile {
   }
 }
 
-// Helper to convert SelectedTextContext to QueuedTextContext
 export function toQueuedTextContext(ctx: SelectedTextContext): QueuedTextContext {
   return {
     id: ctx.id,
@@ -227,7 +218,6 @@ export function toQueuedTextContext(ctx: SelectedTextContext): QueuedTextContext
   }
 }
 
-// Helper to convert DiffTextContext to QueuedDiffTextContext
 export function toQueuedDiffTextContext(ctx: DiffTextContext): QueuedDiffTextContext {
   return {
     id: ctx.id,
@@ -238,7 +228,6 @@ export function toQueuedDiffTextContext(ctx: DiffTextContext): QueuedDiffTextCon
   }
 }
 
-// Helper to convert PastedTextFile to QueuedPastedText
 export function toQueuedPastedText(pt: PastedTextFile): QueuedPastedText {
   return {
     id: pt.id,
@@ -250,7 +239,6 @@ export function toQueuedPastedText(pt: PastedTextFile): QueuedPastedText {
   }
 }
 
-// Helper to create a truncated preview from text
 export function createTextPreview(text: string, maxLength: number = 50): string {
   const trimmed = text.trim().replace(/\s+/g, " ")
   if (trimmed.length <= maxLength) return trimmed

@@ -67,9 +67,7 @@ export function ImageViewer({ filePath, projectPath, onClose }: ImageViewerProps
 
   return (
     <div className="flex flex-col h-full bg-background">
-      {/* Header */}
       <div className="@container flex items-center justify-between px-2 h-10 border-b border-border/50 bg-background flex-shrink-0">
-        {/* Left side: Close + mode switcher + file info */}
         <div className="flex items-center gap-1 min-w-0 flex-1">
           <Button
             variant="ghost"
@@ -83,7 +81,6 @@ export function ImageViewer({ filePath, projectPath, onClose }: ImageViewerProps
               <X className="size-4 text-muted-foreground" />
             )}
           </Button>
-          {/* Display mode switcher */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -124,9 +121,7 @@ export function ImageViewer({ filePath, projectPath, onClose }: ImageViewerProps
             </span>
           </div>
         </div>
-        {/* Right side: Actions */}
         <div className="flex items-center gap-1 flex-shrink-0">
-          {/* Open in editor */}
           <Tooltip delayDuration={500}>
             <TooltipTrigger asChild>
               <button
@@ -155,7 +150,6 @@ export function ImageViewer({ filePath, projectPath, onClose }: ImageViewerProps
         </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1 min-h-0 flex items-center justify-center bg-muted/20 p-4">
         {isLoading && (
           <div className="flex flex-col items-center gap-3 text-muted-foreground">

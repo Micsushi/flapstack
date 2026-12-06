@@ -4,6 +4,7 @@ import type { editor } from "monaco-editor"
 import { useAtom } from "jotai"
 import { useAtomValue } from "jotai"
 import { useTheme } from "next-themes"
+import { toast } from "sonner"
 import {
   Loader2,
   AlertCircle,
@@ -147,7 +148,6 @@ function UnsupportedViewer({ filePath, onClose }: { filePath: string; onClose: (
     <div className="beta-surface flex flex-col h-full bg-background">
       <div className="flex items-center justify-between px-2 h-10 border-b border-border/50 bg-background flex-shrink-0">
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          {/* Close + mode switcher on the left */}
           <Button
             variant="ghost"
             size="sm"
@@ -208,7 +208,6 @@ function CodeViewerHeader({
 
   return (
     <div className="@container flex items-center justify-between px-2 h-10 border-b border-border/50 bg-background flex-shrink-0">
-      {/* Left side: Close button + mode switcher + file info */}
       <div className="flex items-center gap-1 min-w-0 flex-1">
         <Button
           variant="ghost"
@@ -231,9 +230,7 @@ function CodeViewerHeader({
           </span>
         </div>
       </div>
-      {/* Right side: Actions */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        {/* Open in editor */}
         <Tooltip delayDuration={500}>
           <TooltipTrigger asChild>
             <Button
@@ -262,7 +259,6 @@ function CodeViewerHeader({
           </TooltipContent>
         </Tooltip>
 
-        {/* Copy button */}
         {content && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -276,7 +272,6 @@ function CodeViewerHeader({
           </Tooltip>
         )}
 
-        {/* Options menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -317,9 +312,6 @@ function CodeViewerHeader({
   )
 }
 
-/**
- * FileViewerSidebar - Routes to appropriate viewer based on file type
- */
 export function FileViewerSidebar({
   filePath,
   projectPath,
@@ -357,9 +349,6 @@ export function FileViewerSidebar({
   }
 }
 
-/**
- * Custom context menu for the code viewer
- */
 function EditorContextMenu({
   position,
   onClose,
@@ -396,7 +385,6 @@ function EditorContextMenu({
     }
   }, [onClose])
 
-  // Adjust position so menu doesn't overflow viewport
   const [adjustedPos, setAdjustedPos] = useState(position)
   useEffect(() => {
     if (!menuRef.current) return
@@ -474,9 +462,6 @@ function EditorContextMenu({
   )
 }
 
-/**
- * CodeViewer - Monaco Editor-based code viewer (default)
- */
 function CodeViewer({
   filePath,
   projectPath,
@@ -562,11 +547,20 @@ function CodeViewer({
     }
     if (activeSession.current === binding.session) onClose()
   }, [binding.session, binding.state.phase, workspaceScope, savedCopy, onClose])
+  const requestClose = useCallback(() => {
+    void close().catch(() => toast.error("Could not close the file viewer. Try again."))
+  }, [close])
+  const saveDraft = (reviewedDiskSha256?: string) => {
+    const session = binding.session
+    if (!session) return
+    void session.save("save", reviewedDiskSha256).catch(() => {
+      toast.error("Could not save the file. Your draft is still open.")
+    })
+  }
   useEffect(() => {
     setReviewDisk(false)
   }, [filePath, projectPath, workspaceScope?.chatId])
 
-  // Handle ⌘⇧O hotkey to open current file in external editor
   useEffect(() => {
     const handler = () => {
       const absolutePath = isAbsolutePath(filePath) ? filePath : undefined
@@ -578,7 +572,6 @@ function CodeViewer({
     return () => window.removeEventListener("open-file-in-editor", handler)
   }, [filePath, preferredEditor, openInAppMutation])
 
-  // Compute Monaco theme: use custom user theme if available, otherwise fallback
   const monacoTheme = useMemo(() => {
     if (currentTheme && monacoRef.current) {
       return registerMonacoTheme(monacoRef.current, currentTheme)
@@ -586,7 +579,6 @@ function CodeViewer({
     return fallbackTheme
   }, [currentTheme, fallbackTheme])
 
-  // Re-register theme when user switches themes after editor is mounted
   useEffect(() => {
     if (currentTheme && monacoRef.current) {
       const themeName = registerMonacoTheme(monacoRef.current, currentTheme)
@@ -606,19 +598,17 @@ function CodeViewer({
           setContextMenu(null)
           return
         }
-        // Don't close viewer if Monaco's find widget is open - let Monaco handle Escape
         const findWidget = containerRef.current?.querySelector(".find-widget.visible")
         if (findWidget) return
 
         e.preventDefault()
-        void close()
+        requestClose()
       }
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [close, contextMenu])
+  }, [requestClose, contextMenu])
 
-  // Custom context menu handler for Monaco
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -628,20 +618,17 @@ function CodeViewer({
       return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
     }
 
-    // Check if target is inside a Monaco UI widget (find widget, hover, etc.)
     const isMonacoUIElement = (target: HTMLElement) => {
       return !!target.closest?.(".editor-widget, .monaco-hover, .monaco-menu")
     }
 
     const handleContextMenu = (e: MouseEvent) => {
-      // Don't intercept right-clicks on Monaco UI widgets (find widget buttons, etc.)
       if (isMonacoUIElement(e.target as HTMLElement)) return
       e.preventDefault()
       e.stopPropagation()
       setContextMenu({ x: e.clientX, y: e.clientY })
     }
 
-    // Window-level handler for Monaco overlay elements rendered outside our container
     const handleWindowContextMenu = (e: MouseEvent) => {
       if (isMonacoUIElement(e.target as HTMLElement)) return
       const containsTarget = container.contains(e.target as Node)
@@ -666,14 +653,11 @@ function CodeViewer({
       editorRef.current = monacoEditor
       monacoRef.current = monacoInstance
 
-      // Register and apply user's custom theme if available
       if (currentTheme) {
         const themeName = registerMonacoTheme(monacoInstance, currentTheme)
         monacoInstance.editor.setTheme(themeName)
       }
 
-      // Suppress tooltips on find widget buttons by stripping title attributes.
-      // Monaco re-adds them, so we use a MutationObserver.
       const editorContainer = monacoEditor.getDomNode()?.closest(".monaco-editor")
       if (editorContainer) {
         const obs = new MutationObserver(() => {
@@ -691,7 +675,6 @@ function CodeViewer({
         monacoEditor.onDidDispose(() => obs.disconnect())
       }
 
-      // Track selection state for context menu
       monacoEditor.onDidChangeCursorSelection(() => {
         const selection = monacoEditor.getSelection()
         const hasText = !!(
@@ -707,16 +690,15 @@ function CodeViewer({
 
   const handleCopy = useCallback(() => {
     const ed = editorRef.current
-    if (ed) {
-      const selection = ed.getSelection()
-      if (selection && !selection.isEmpty()) {
-        const text = ed.getModel()?.getValueInRange(selection) || ""
-        navigator.clipboard.writeText(text)
-        return
-      }
-    }
-    // Fallback: copy all content
-    if (content) navigator.clipboard.writeText(content)
+    const selection = ed?.getSelection()
+    const text =
+      selection && !selection.isEmpty()
+        ? (ed?.getModel()?.getValueInRange(selection) ?? "")
+        : content || null
+    if (text === null) return
+    void navigator.clipboard
+      .writeText(text)
+      .catch(() => toast.error("Could not copy the file text."))
   }, [content])
 
   const handleFind = useCallback(() => {
@@ -735,7 +717,6 @@ function CodeViewer({
     const text = ed.getModel()?.getValueInRange(selection)?.trim()
     if (!text) return
 
-    // Dispatch event for active-chat to add the selected text to context
     window.dispatchEvent(
       new CustomEvent("file-viewer-add-to-context", {
         detail: {
@@ -772,7 +753,7 @@ function CodeViewer({
           fileName={fileName}
           filePath={filePath}
 
-          onClose={close}
+          onClose={requestClose}
         />
         <LoadingSpinner />
       </div>
@@ -786,7 +767,7 @@ function CodeViewer({
           fileName={fileName}
           filePath={filePath}
 
-          onClose={close}
+          onClose={requestClose}
         />
         <ErrorDisplay error={getErrorMessage(error)} />
         {binding.state.error && binding.session && (
@@ -817,7 +798,6 @@ function CodeViewer({
 
   return (
     <div className="beta-surface flex flex-col h-full bg-background">
-      {/* Custom find widget styles to match chat search bar */}
       <style>{`
         /* Fix: Monaco hover tooltip overlaps find widget buttons causing flicker.
            Hide all Monaco hover tooltips in file viewer - we don't need type hovers in read-only mode. */
@@ -990,7 +970,7 @@ function CodeViewer({
         fileName={fileName}
         filePath={filePath}
 
-        onClose={close}
+        onClose={requestClose}
         content={content}
       />
       {editingEnabled && workspaceScope && (
@@ -1028,7 +1008,7 @@ function CodeViewer({
               binding.session?.needsRetry() ||
               binding.state.disk?.content === binding.state.content
             }
-            onClick={() => void binding.session?.save()}
+            onClick={() => saveDraft()}
             title="Save file (Ctrl/Cmd+S)"
           >
             Save
@@ -1061,9 +1041,16 @@ function CodeViewer({
             className="h-7"
             disabled={!binding.session || binding.state.busy}
             aria-expanded={reviewDisk}
-            onClick={() =>
-              void binding.session?.refreshDisk().then(() => setReviewDisk((value) => !value))
-            }
+            onClick={() => {
+              const session = binding.session
+              if (!session) return
+              void session
+                .refreshDisk()
+                .then(() => {
+                  if (session === activeSession.current) setReviewDisk((value) => !value)
+                })
+                .catch(() => toast.error("Could not review the saved file."))
+            }}
           >
             Review saved file
           </Button>
@@ -1073,11 +1060,12 @@ function CodeViewer({
               variant="outline"
               className="h-7"
               disabled={binding.state.busy}
-              onClick={() =>
-                void (binding.state.phase === "ready"
-                  ? binding.session?.retry()
-                  : binding.session?.open())
-              }
+              onClick={() => {
+                const session = binding.session
+                if (!session) return
+                const retry = binding.state.phase === "ready" ? session.retry() : session.open()
+                void retry.catch(() => toast.error("Could not recover the editor. Try again."))
+              }}
             >
               {binding.state.interruptedSave ? "Retry save" : "Retry editor"}
             </Button>
@@ -1093,7 +1081,11 @@ function CodeViewer({
               variant="outline"
               className="h-7"
               disabled={binding.state.busy}
-              onClick={() => void binding.session?.reopen()}
+              onClick={() => {
+                const session = binding.session
+                if (!session) return
+                void session.reopen().catch(() => toast.error("Could not reacquire the editor."))
+              }}
               title="Request an editing lease again while keeping your local text"
             >
               Reacquire editor
@@ -1144,17 +1136,25 @@ function CodeViewer({
                   binding.session.needsRetry() ||
                   !!binding.state.draft?.pendingSave
                 }
-                onClick={async (event) => {
+                onClick={(event) => {
+                  const { session } = binding
+                  const disk = binding.state.disk
+                  if (!session || !disk) return
                   const button = event.currentTarget
                   const activeEditor = editorRef.current
-                  const discarded = await binding.session?.discard(binding.state.disk!.sha256)
-                  if (
-                    discarded &&
-                    activeEditor === editorRef.current &&
-                    (document.activeElement === button ||
-                      (!button.isConnected && document.activeElement === document.body))
-                  )
-                    activeEditor?.focus()
+                  void session
+                    .discard(disk.sha256)
+                    .then((discarded) => {
+                      if (
+                        discarded &&
+                        session === activeSession.current &&
+                        activeEditor === editorRef.current &&
+                        (document.activeElement === button ||
+                          (!button.isConnected && document.activeElement === document.body))
+                      )
+                        activeEditor?.focus()
+                    })
+                    .catch(() => toast.error("Could not discard the draft. Try again."))
                 }}
                 title="Use this saved version without changing the file. Undo restores your draft."
               >
@@ -1175,7 +1175,7 @@ function CodeViewer({
                   binding.session.needsRetry() ||
                   !!binding.state.draft?.pendingSave
                 }
-                onClick={() => void binding.session?.save("save", binding.state.disk!.sha256)}
+                onClick={() => saveDraft(binding.state.disk!.sha256)}
               >
                 Replace reviewed version
               </Button>
@@ -1197,13 +1197,11 @@ function CodeViewer({
           ) {
             event.preventDefault()
             event.stopPropagation()
-            void binding.session?.save()
+            saveDraft()
           }
         }}
       >
         <Editor
-          // Monaco's read-only setValue can emit the previous onChange callback.
-          // A new model fences preview/mode/target changes from the old draft.
           key={JSON.stringify([
             projectPath,
             filePath,
@@ -1229,8 +1227,6 @@ function CodeViewer({
                 const previous = session.getSnapshot().content
                 ed?.trigger("draft-validation", "undo", null)
                 const model = ed?.getModel()
-                // Undo can include earlier valid typing in the same Monaco group.
-                // Keep the visible editor equal to the durable session buffer.
                 if (ed && model && ed.getValue() !== previous) {
                   ed.executeEdits("draft-validation", [
                     { range: model.getFullModelRange(), text: previous, forceMoveMarkers: true },

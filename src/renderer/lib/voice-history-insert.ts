@@ -13,9 +13,6 @@ export function registerVoiceHistoryInsertTarget(
   return () => {
     const removed = targets.get(key) === handler
     if (removed) targets.delete(key)
-    // Keep the immutable key while a full-page Settings view temporarily
-    // unmounts the composer. The same target re-registers after Settings closes;
-    // when another composer is still mounted, make that live target active.
     if (removed && activeTargetKey === key) {
       activeTargetKey = Array.from(targets.keys()).at(-1) ?? key
     }

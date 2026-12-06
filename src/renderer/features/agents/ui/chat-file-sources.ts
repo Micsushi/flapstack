@@ -93,9 +93,7 @@ export async function findSavedCopies(
         byte.toString(16).padStart(2, "0"),
       ).join("")
       if (candidates.has(hex)) hidden.add(file.key)
-    } catch {
-      // A temporary draft URL may be unavailable after reopening the chat.
-    }
+    } catch {}
   }
   return hidden
 }

@@ -36,17 +36,14 @@ export function ChangesHeader({
   const handleRefresh = () => {
     setIsManualRefresh(true)
     onRefresh()
-    // Clear any existing timeout
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
     }
-    // Stop spinning after a short delay
     timeoutRef.current = setTimeout(() => {
       setIsManualRefresh(false)
     }, 600)
   }
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (timeoutRef.current) {
@@ -138,7 +135,6 @@ export function ChangesHeader({
           </TooltipContent>
         </Tooltip>
 
-        {/* PR Status Icon */}
         {isPRLoading ? (
           <IconSpinner className="w-4 h-4 text-muted-foreground shrink-0" />
         ) : pr ? (

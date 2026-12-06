@@ -28,6 +28,76 @@ function request(overrides: Partial<AgentInputRequest> = {}): AgentInputRequest 
 }
 
 describe("agent input lifecycle", () => {
+  it("interrupts a rejected registration without interrupting a replacement generation", async () => {
+    const service = new AgentInputLifecycleService()
+    const logs = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const failed = service.create(request(), {
+        async onChunk(chunk) {
+          if (chunk.type === "agent-input-request") throw new Error("Delivery failed")
+        },
+      })
+      await expect(failed).resolves.toMatchObject({ status: "interrupted" })
+      expect(service.list()).toEqual([])
+
+      let rejectDelivery!: (error: Error) => void
+      const delivery = new Promise<void>((_resolve, reject) => {
+        rejectDelivery = reject
+      })
+      const old = service.create(request(), {
+        onChunk: (chunk) => (chunk.type === "agent-input-request" ? delivery : undefined),
+      })
+      service.cancel("request-1")
+      await old
+      const replacement = service.create(request({ runId: "replacement" }))
+      rejectDelivery(new Error("Previous delivery failed"))
+      await Promise.resolve()
+      expect(service.list()).toMatchObject([{ runId: "replacement" }])
+      expect(logs).toHaveBeenCalledTimes(2)
+      service.skip("request-1")
+      await expect(replacement).resolves.toMatchObject({ status: "skipped" })
+    } finally {
+      service.dispose()
+      logs.mockRestore()
+    }
+  })
+
+  it("settles despite rejected terminal delivery and continues notifying subscribers", async () => {
+    const service = new AgentInputLifecycleService()
+    const logs = vi.spyOn(console, "error").mockImplementation(() => {})
+    const observer = vi.fn()
+    const unsubscribeFailing = service.subscribe(async (event) => {
+      if (event.status === "cancelled") throw new Error("Observer failed")
+    })
+    const unsubscribeObserver = service.subscribe(observer)
+    try {
+      const first = service.create(request(), {
+        async onChunk(chunk) {
+          if (chunk.type === "agent-input-status") throw new Error("Settlement delivery failed")
+        },
+      })
+      const second = service.create(request({ requestId: "request-2", runId: "run-2" }))
+      expect(service.cancelByChat("chat-1")).toBe(2)
+      await expect(Promise.all([first, second])).resolves.toMatchObject([
+        { status: "cancelled" },
+        { status: "cancelled" },
+      ])
+      expect(service.list()).toEqual([])
+      expect(observer.mock.calls.map(([event]) => event.status)).toEqual([
+        "pending",
+        "pending",
+        "cancelled",
+        "cancelled",
+      ])
+      expect(logs).toHaveBeenCalledTimes(3)
+    } finally {
+      unsubscribeFailing()
+      unsubscribeObserver()
+      service.dispose()
+      logs.mockRestore()
+    }
+  })
+
   it("answers exactly once and never resumes twice", async () => {
     const service = new AgentInputLifecycleService()
     const result = service.create(request())

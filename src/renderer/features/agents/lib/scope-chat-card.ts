@@ -25,8 +25,6 @@ export function normalizeScopeChatDate(
   if (!Number.isFinite(timestamp)) return null
   if (timestamp > 0 && timestamp < 10_000_000_000) timestamp *= 1_000
 
-  // Old fixture cleanup wrote milliseconds into SQLite timestamp columns that
-  // store seconds. Drizzle then multiplied those values by 1,000 on hydration.
   const repaired = timestamp / 1_000
   if (
     timestamp > MAX_REASONABLE_TIMESTAMP_MS &&

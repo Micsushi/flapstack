@@ -45,6 +45,10 @@ import {
   type NewChatAgentProfileSelectionState,
 } from "../../../features/agent-profiles/new-chat-agent-profile-selector"
 
+function reportProjectRefreshFailure(pending: Promise<unknown>) {
+  void pending.catch(() => toast.warning("Could not refresh project data"))
+}
+
 type ConfigDraft = {
   commands: string[]
   unixCommands: string[]
@@ -72,7 +76,6 @@ const emptyDraft: ProjectDraft = {
   configError: null,
 }
 
-// --- Detail Panel ---
 function ProjectDetail({
   projectId,
   draft,
@@ -84,7 +87,6 @@ function ProjectDetail({
   setDraft: Dispatch<SetStateAction<ProjectDraft>>
   onRemoved: (id: string) => void
 }) {
-  // Get config for selected project
   const {
     data: configData,
     isLoading: isLoadingConfig,
@@ -95,7 +97,6 @@ function ProjectDetail({
 
   const saveMutation = trpc.worktreeConfig.save.useMutation()
 
-  // For "Fill with AI" - create chat and close settings
   const setSettingsDialogOpen = useSetAtom(agentsSettingsDialogOpenAtom)
   const setSelectedChatId = useSetAtom(selectedAgentChatIdAtom)
   const setSelectedProject = useSetAtom(selectedProjectAtom)
@@ -115,7 +116,6 @@ function ProjectDetail({
     },
   })
 
-  // Get project info
   const {
     data: project,
     isLoading: isLoadingProject,
@@ -131,20 +131,17 @@ function ProjectDetail({
     await Promise.all([refetchProject(), refetchConfig()])
   }
 
-  // Cached project icon
   const { src: iconSrc } = useProjectIcon(project)
 
-  // Rename mutation
   const renameMutation = trpc.projects.rename.useMutation()
 
-  // Delete project mutation
   const deleteMutation = trpc.projects.delete.useMutation({
     onSuccess: () => {
       utils.projects.list.setData(undefined, (current) =>
         current?.filter((item) => item.id !== projectId),
       )
       onRemoved(projectId)
-      void utils.invalidate()
+      reportProjectRefreshFailure(utils.invalidate())
       toast.success("Project removed from list")
       setSelectedProject((current) => {
         if (current?.id === projectId) {
@@ -158,12 +155,11 @@ function ProjectDetail({
     },
   })
 
-  // Icon mutations
   const uploadIconMutation = trpc.projects.uploadIcon.useMutation({
     onSuccess: (data) => {
-      if (!data) return // User cancelled file picker
+      if (!data) return
       invalidateProjectIcon(projectId)
-      refetchProject()
+      reportProjectRefreshFailure(refetchProject())
       toast.success("Icon updated")
     },
     onError: (err) => {
@@ -174,14 +170,13 @@ function ProjectDetail({
   const removeIconMutation = trpc.projects.removeIcon.useMutation({
     onSuccess: () => {
       invalidateProjectIcon(projectId)
-      refetchProject()
+      reportProjectRefreshFailure(refetchProject())
       toast.success("Icon removed")
     },
   })
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
 
-  // Project name editing
   const projectName = draft.name
   const setProjectName = (name: string) => setDraft((current) => ({ ...current, name }))
   const nameRequestRef = useRef(false)
@@ -214,7 +209,7 @@ function ProjectDetail({
       await utils.projects.get.cancel({ id: projectId })
       utils.projects.get.setData({ id: projectId }, renamed)
       setDraft((current) => ({ ...current, name: trimmed, savedName: trimmed, nameSaving: false }))
-      void utils.projects.list.invalidate()
+      reportProjectRefreshFailure(utils.projects.list.invalidate())
       toast.success("Project renamed")
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error"
@@ -234,7 +229,6 @@ function ProjectDetail({
     utils,
   ])
 
-  // Local state
   const { saveTarget, commands, unixCommands, windowsCommands } = draft.config
   const setSaveTarget = (saveTarget: ConfigDraft["saveTarget"]) =>
     setDraft((current) => ({ ...current, config: { ...current.config, saveTarget } }))
@@ -251,7 +245,6 @@ function ProjectDetail({
   const configRequestRef = useRef(false)
   const configDisabled = configUnavailable || draft.savedConfig === null || draft.configSaving
 
-  // Sync from server data
   useEffect(() => {
     if (configData) {
       const newSaveTarget = configData.source === "cursor" ? "cursor" : "flapstack"
@@ -350,6 +343,14 @@ function ProjectDetail({
     utils,
   ])
 
+  const saveProjectName = () => {
+    void handleNameBlur().catch(() => toast.error("Could not finish renaming the project"))
+  }
+
+  const saveConfig = useCallback(() => {
+    void doSave().catch(() => toast.error("Could not finish saving worktree configuration"))
+  }, [doSave])
+
   const updateCommand = (
     index: number,
     value: string,
@@ -374,13 +375,12 @@ function ProjectDetail({
     pendingSaveRef.current = true
   }
 
-  // Save after state updates from remove or saveTarget change
   useEffect(() => {
     if (pendingSaveRef.current && !configDisabled) {
       pendingSaveRef.current = false
-      doSave()
+      saveConfig()
     }
-  }, [commands, unixCommands, windowsCommands, saveTarget, doSave, configDisabled])
+  }, [commands, unixCommands, windowsCommands, saveTarget, saveConfig, configDisabled])
 
   const addCommand = (list: string[], setter: (v: string[]) => void) => {
     setter([...list, ""])
@@ -396,7 +396,6 @@ function ProjectDetail({
     }
   }
 
-  // Helper to render a command list with add/remove
   const renderCommandList = (
     list: string[],
     setter: (v: string[]) => void,
@@ -409,7 +408,7 @@ function ProjectDetail({
           <Input
             value={cmd}
             onChange={(e) => updateCommand(i, e.target.value, list, setter)}
-            onBlur={doSave}
+            onBlur={saveConfig}
             disabled={configDisabled}
             placeholder={placeholder}
             className="flex-1 font-mono text-sm"
@@ -459,11 +458,9 @@ function ProjectDetail({
             </Button>
           </div>
         )}
-        {/* ── General ── */}
         <div>
           <h4 className="text-sm font-medium text-foreground mb-2">General</h4>
           <div className="bg-background rounded-lg border border-border overflow-hidden">
-            {/* Name */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="flex-1">
                 <span className="text-sm font-medium text-foreground">Name</span>
@@ -473,7 +470,7 @@ function ProjectDetail({
                 <Input
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
-                  onBlur={handleNameBlur}
+                  onBlur={saveProjectName}
                   disabled={projectUnavailable || draft.nameSaving}
                   className="w-full"
                   placeholder="Project name"
@@ -488,7 +485,7 @@ function ProjectDetail({
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={handleNameBlur}
+                      onClick={saveProjectName}
                       disabled={projectUnavailable || draft.nameSaving}
                     >
                       Retry name
@@ -498,7 +495,6 @@ function ProjectDetail({
               </div>
             </div>
 
-            {/* Icon */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-border">
               <div className="flex-1">
                 <span className="text-sm font-medium text-foreground">Icon</span>
@@ -535,7 +531,6 @@ function ProjectDetail({
               </div>
             </div>
 
-            {/* Path */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-border">
               <div className="flex-1 min-w-0 mr-4">
                 <span className="text-sm font-medium text-foreground">Path</span>
@@ -557,7 +552,6 @@ function ProjectDetail({
               </Button>
             </div>
 
-            {/* Repository */}
             {project?.gitOwner && project?.gitRepo && (
               <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-border">
                 <div className="flex-1">
@@ -587,7 +581,6 @@ function ProjectDetail({
           </div>
         </div>
 
-        {/* ── Config ── */}
         <div>
           <h4 className="text-sm font-medium text-foreground mb-2">Config</h4>
           <div className="bg-background rounded-lg border border-border overflow-hidden">
@@ -640,7 +633,7 @@ function ProjectDetail({
                   size="sm"
                   variant="outline"
                   disabled={configDisabled}
-                  onClick={doSave}
+                  onClick={saveConfig}
                 >
                   {draft.configError ? "Retry config" : "Save config"}
                 </Button>
@@ -649,7 +642,6 @@ function ProjectDetail({
           </div>
         </div>
 
-        {/* ── Worktree ── */}
         <div>
           <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
             <h4 className="text-sm font-medium text-foreground">Worktree</h4>
@@ -705,7 +697,6 @@ function ProjectDetail({
             </div>
           </div>
           <div className="bg-background rounded-lg border border-border overflow-hidden">
-            {/* Setup commands */}
             <div className="p-4 space-y-3">
               <div>
                 <span className="text-sm font-medium text-foreground">Setup Commands</span>
@@ -715,8 +706,13 @@ function ProjectDetail({
                     type="button"
                     className="font-mono text-xs bg-muted px-1 py-0.5 rounded hover:text-foreground transition-colors cursor-pointer"
                     onClick={() => {
-                      navigator.clipboard.writeText("$ROOT_WORKTREE_PATH")
-                      toast.success("Copied to clipboard")
+                      const copyRootVariable = async () => {
+                        await navigator.clipboard.writeText("$ROOT_WORKTREE_PATH")
+                        toast.success("Copied to clipboard")
+                      }
+                      void copyRootVariable().catch(() =>
+                        toast.error("Could not copy the worktree path variable"),
+                      )
                     }}
                     title="Click to copy"
                   >
@@ -732,7 +728,6 @@ function ProjectDetail({
               )}
             </div>
 
-            {/* Platform overrides - macOS/Linux */}
             {(unixCommands.length > 0 || showPlatformSpecific) && (
               <div className="p-4 border-t border-border space-y-3">
                 <div className="flex items-center justify-between">
@@ -747,7 +742,6 @@ function ProjectDetail({
               </div>
             )}
 
-            {/* Platform overrides - Windows */}
             {(windowsCommands.length > 0 || showPlatformSpecific) && (
               <div className="p-4 border-t border-border space-y-3">
                 <div className="flex items-center justify-between">
@@ -762,7 +756,6 @@ function ProjectDetail({
               </div>
             )}
 
-            {/* Add platform overrides link */}
             {!showPlatformSpecific && unixCommands.length === 0 && windowsCommands.length === 0 && (
               <div className="p-4 border-t border-border">
                 <button
@@ -778,7 +771,6 @@ function ProjectDetail({
           </div>
         </div>
 
-        {/* ── Danger Zone ── */}
         <div>
           <h4 className="text-sm font-medium text-foreground mb-2">Danger Zone</h4>
           <div className="bg-background rounded-lg border border-border overflow-hidden">
@@ -829,13 +821,11 @@ function ProjectDetail({
   )
 }
 
-// --- Main Two-Panel Component ---
 export function AgentsProjectsTab() {
   const utils = trpc.useUtils()
   const selectedProject = useAtomValue(selectedProjectAtom)
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
-  // Keep failed drafts and in-flight acknowledgements attached to their original project.
   const [drafts, setDrafts] = useState<Record<string, ProjectDraft>>({})
   const setDraft = useCallback<Dispatch<SetStateAction<ProjectDraft>>>(
     (update) => {
@@ -850,7 +840,6 @@ export function AgentsProjectsTab() {
   )
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // Focus search on "/" hotkey
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -873,7 +862,7 @@ export function AgentsProjectsTab() {
           project,
           ...(current ?? []).filter((item) => item.id !== project.id),
         ])
-        void utils.projects.list.invalidate()
+        reportProjectRefreshFailure(utils.projects.list.invalidate())
         setSelectedProjectId(project.id)
       }
     },
@@ -882,7 +871,6 @@ export function AgentsProjectsTab() {
     },
   })
 
-  // Filter projects by search
   const filteredProjects = useMemo(() => {
     if (!projects) return []
     if (!searchQuery.trim()) return projects
@@ -903,7 +891,6 @@ export function AgentsProjectsTab() {
     onSelect: setSelectedProjectId,
   })
 
-  // Auto-select first project
   useEffect(() => {
     if (selectedProjectId || isLoading) return
     if (projects && projects.length > 0) {
@@ -911,7 +898,6 @@ export function AgentsProjectsTab() {
     }
   }, [projects, selectedProjectId, isLoading])
 
-  // Sync selection from global selectedProject (e.g., toast action)
   useEffect(() => {
     if (!selectedProject?.id) return
     setSelectedProjectId(selectedProject.id)
@@ -919,7 +905,6 @@ export function AgentsProjectsTab() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden xl:flex-row">
-      {/* Left sidebar - project list */}
       <ResizableSidebar
         className="shrink-0 max-xl:!h-40 max-xl:!w-full max-xl:[&_.cursor-col-resize]:hidden"
         isOpen={true}
@@ -937,7 +922,6 @@ export function AgentsProjectsTab() {
           className="flex flex-col h-full bg-background border-r overflow-hidden"
           style={{ borderRightWidth: "0.5px" }}
         >
-          {/* Search + Add */}
           <div className="px-2 pt-2 flex-shrink-0 flex items-center gap-1.5">
             <input
               ref={searchInputRef}
@@ -974,7 +958,6 @@ export function AgentsProjectsTab() {
             </div>
           )}
 
-          {/* Project list */}
           <div
             ref={listRef}
             onKeyDown={listKeyDown}
@@ -1037,7 +1020,6 @@ export function AgentsProjectsTab() {
         </div>
       </ResizableSidebar>
 
-      {/* Right content - detail panel */}
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
         {selectedProjectId ? (
           <ProjectDetail
@@ -1088,5 +1070,4 @@ export function AgentsProjectsTab() {
   )
 }
 
-// Keep legacy export for backward compatibility
 export const AgentsProjectWorktreeTab = AgentsProjectsTab

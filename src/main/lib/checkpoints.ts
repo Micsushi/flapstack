@@ -87,7 +87,6 @@ export async function hashWorktreeFile(
   const absolutePath = join(worktreePath, filePath)
   const hash = createHash("sha256")
   try {
-    // Node's decoder preserves base64 boundaries while keeping each chunk bounded.
     for await (const chunk of createReadStream(absolutePath, { encoding: "base64" }))
       hash.update(chunk)
     return hash.digest("hex").slice(0, 16)
@@ -169,7 +168,6 @@ export async function resolveCleanHead(
 ): Promise<{ commit: string; tree: string } | null> {
   const git = createGit(worktreePath)
   const exclusions = normalizeCheckpointExclusions(excludePaths)
-  // Git's fast status can certify raw bytes only when no checkout normalization applies.
   const autocrlf = await git.raw(["config", "--get", "core.autocrlf"]).catch(() => "")
   if (autocrlf.trim() && autocrlf.trim().toLowerCase() !== "false") return null
   const head = await git.revparse(["--verify", "HEAD"]).catch(() => null)
@@ -177,7 +175,6 @@ export async function resolveCleanHead(
   const commit = head.trim()
   const results = await Promise.all([
     new Promise<string>((done, fail) => {
-      // Use fixed argv so no configured fsmonitor hook participates in the proof.
       execFile(
         "git",
         [
@@ -323,8 +320,6 @@ async function buildStatusSnapshot(
   }
 }
 
-// git write-tree rewrites the index even when the staged contents match. During
-// background finalization use a private copy, so a real index change is visible to the guard.
 async function readIndexTree(root: string, source: string) {
   const temp = await mkdtemp(join(tmpdir(), "flapstack-index-"))
   try {
@@ -337,8 +332,6 @@ async function readIndexTree(root: string, source: string) {
   }
 }
 
-// New snapshots write dirty blobs to the application's profile. The real repository
-// retains HEAD and the staged tree so later GC cannot remove their original blobs.
 function checkpointProfile(db: AppDatabase) {
   const file = db.get<{ file: string }>(
     sql`SELECT file FROM pragma_database_list WHERE name = 'main'`,
@@ -367,7 +360,6 @@ export function checkpointReader(
 }
 
 function safeSnapshotPath(root: string, name: string) {
-  // Imported records must never be able to place a file outside the private staging tree.
   if (
     !name ||
     isAbsolute(name) ||
@@ -467,7 +459,6 @@ async function cleanTrackedEndings(
   mustCopy: Set<string>,
 ) {
   const tracked = stages.split("\0").filter(Boolean)
-  // Above the memory bound Git remains authoritative. No prior workspace remains retained.
   if (tracked.length > 32768) {
     lastEndings = undefined
     return parseEndings(await git.raw(["ls-files", "--cached", "--eol", "-z"]))
@@ -499,7 +490,6 @@ async function cleanTrackedEndings(
   })
   if (pending.size) {
     const names = [...pending.keys()]
-    // A full sweep is cheaper on a cold checkout. Small changes use literal pathspecs.
     const args = names.length > 64 || names.join(" ").length > 6000 ? [] : ["--", ...names]
     const classified = parseEndings(
       await git.raw(["--literal-pathspecs", "ls-files", "--cached", "--eol", "-z", ...args]),
@@ -632,7 +622,6 @@ async function collectOriginals(
         originals[name] = null
         return
       }
-      // Let Git preserve submodule and symlink semantics through its normal indexer.
       if (!stat.isFile()) {
         unsupported = true
         return
@@ -742,7 +731,6 @@ async function initRawGitDir(worktree: string, temp: string) {
   const format = objectFormat.trim()
   const dir = join(temp, "git")
   if (format !== "sha1" && format !== "sha256") throw new Error("Unsupported Git object format")
-  // Preserve filesystem semantics but keep conversion attributes and templates private.
   const settings = fileOptions.split("\n").flatMap((line) => {
     const match = /^core\.(filemode|symlinks|ignorecase) (true|false)$/.exec(line.trim())
     return match ? [match[1] + " = " + match[2]] : []
@@ -830,7 +818,6 @@ async function projectedTree(
       await copyFile(source, dest)
     })
     const list = join(temp, "paths")
-    // An eager tree already excludes deleted files. Git will reject an unmatched pathspec.
     const names = [
       ...crlf,
       ...dirty
@@ -869,7 +856,6 @@ export async function captureWorktreeTree(
       ])
     ).trim()
     const hasIndex = existsSync(indexPath)
-    // Reuse Git's file-stat cache without ever changing the user's index.
     const real = createGit(worktreePath)
     const env: Record<string, string> = { GIT_INDEX_FILE: tempIndexPath }
     if (changedPaths) {
@@ -884,8 +870,6 @@ export async function captureWorktreeTree(
     else if (changedPaths) await git.raw(["read-tree", (await real.raw(["write-tree"])).trim()])
     else await copyFile(indexPath, tempIndexPath)
     if (changedPaths) {
-      // Undo only mutates these paths. Keep their current bytes recoverable without
-      // copying unrelated untracked files into the user's object store.
       const tracked = new Set((await git.raw(["ls-files", "--cached", "-z"])).split("\0"))
       const present: string[] = []
       for (const name of changedPaths) {
@@ -1094,7 +1078,6 @@ async function treeManifest(
 ): Promise<ManifestEntryInput[]> {
   if (before === after) return []
   const git = checkpointReader(worktreePath, profileObjects, profile)
-  // Report both sides of a move separately so each pathname has its own undo preimage.
   const options = ["--no-renames", "--no-ext-diff", "--no-textconv", "-z", before, after, "--"]
   const [raw, numstat] = await Promise.all([
     git.raw(["diff", "--raw", "--no-abbrev", ...options]),
@@ -1209,7 +1192,6 @@ async function captureLeasedCheckpoint(
   return checkpoint
 }
 
-/** Restore the exact worktree and index captured before a run. */
 export async function restoreCheckpoint(checkpointId: string): Promise<boolean> {
   const db = getDatabase()
   const row = db
@@ -1381,7 +1363,6 @@ async function captureLeasedManifest(
     ]
   await validate?.(entries.map((entry) => entry.filePath))
   return db.transaction((tx) => {
-    // Make a verified direct run's Undo and its rows visible in one commit.
     if (validate && after) {
       tx.update(agentRuns).set({ afterCheckpointId: after.id }).where(eq(agentRuns.id, runId)).run()
     }

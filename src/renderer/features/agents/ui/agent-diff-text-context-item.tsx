@@ -4,7 +4,6 @@ import { useState } from "react"
 import { X } from "lucide-react"
 import { isPlanFile } from "./agent-tool-utils"
 
-// Code selection icon - cursor arrow with text cursor
 function CodeSelectIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
@@ -20,7 +19,6 @@ function CodeSelectIcon({ className }: { className?: string }) {
   )
 }
 
-// Text selection icon - cursor with text lines
 function TextSelectIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
@@ -63,10 +61,8 @@ export function AgentDiffTextContextItem({
 }: AgentDiffTextContextItemProps) {
   const [isHovered, setIsHovered] = useState(false)
 
-  // Check if this is a plan selection
   const isPlan = isPlanFile(filePath)
 
-  // Extract just the filename from the path
   const fileName = filePath.split("/").pop() || filePath
 
   return (
@@ -75,7 +71,6 @@ export function AgentDiffTextContextItem({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Icon container */}
       <div className="flex items-center justify-center w-8 self-stretch rounded-md bg-muted shrink-0">
         {isPlan ? (
           <TextSelectIcon className="size-4 text-muted-foreground" />
@@ -84,7 +79,6 @@ export function AgentDiffTextContextItem({
         )}
       </div>
 
-      {/* Text content */}
       <div className="flex flex-col min-w-0">
         <span className="text-sm font-medium text-foreground truncate">
           {isPlan ? "Plan" : fileName}
@@ -107,7 +101,6 @@ export function AgentDiffTextContextItem({
         </span>
       </div>
 
-      {/* Remove button */}
       {onRemove && (
         <button
           onClick={(e) => {

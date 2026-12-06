@@ -157,8 +157,6 @@ export const agentRuntimeChatRouter = router({
     } finally {
       preliminaryDatabase.close()
     }
-    // Direct launches check the checkout and provider before pinning the selection with the run row.
-    // The legacy transport has no follow-up launch through this router.
     if (preliminary.direct) return preliminary
     await assertRuntimeCheckoutReady(input.chatId)
     const authority = requireRuntimeLaunchAuthority(path)
@@ -344,7 +342,9 @@ export const agentRuntimeChatRouter = router({
       return () => {
         disposed = true
         if (!finished) {
-          void authority.cancel(input.runId, "interactive-runtime-subscription-closed")
+          void authority
+            .cancel(input.runId, "interactive-runtime-subscription-closed")
+            .catch(() => console.warn("[runtime-chat] Could not cancel the closed subscription"))
         }
       }
     })

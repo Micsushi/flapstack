@@ -1,7 +1,3 @@
-/**
- * Agents feature constants
- */
-
 import type {
   AgentHarness,
   HarnessChipKind,
@@ -29,7 +25,6 @@ export const DEVICE_PRESETS: DevicePreset[] = [
   { name: "Android Medium", width: 412, height: 915 },
 ] as const
 
-// Scale presets for preview
 export const SCALE_PRESETS = [50, 75, 100, 125, 150] as const
 
 export const AGENTS_PREVIEW_CONSTANTS = {
@@ -122,8 +117,6 @@ export function inferHarnessFromModel(model?: string | null): HarnessChipKind | 
   ) {
     return "claude-code"
   }
-  // `auto` is a generic model id. Use the persisted harness for Cursor runs
-  // instead of mislabelling any legacy/unknown `auto` model as Cursor.
   if (normalized.includes("cursor")) {
     return "cursor-agent"
   }

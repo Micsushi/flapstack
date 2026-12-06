@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { toast } from "sonner"
 import { GitBranch, ChevronDown, Check } from "lucide-react"
 import {
@@ -56,20 +56,24 @@ export function CreateBranchDialog({
   const [baseBranch, setBaseBranch] = useState(defaultBranch)
   const [baseBranchOpen, setBaseBranchOpen] = useState(false)
   const [baseBranchSearch, setBaseBranchSearch] = useState("")
+  const activeProjectPath = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    activeProjectPath.current = projectPath
+    return () => {
+      activeProjectPath.current = null
+    }
+  }, [projectPath])
 
-  // Reset baseBranch when defaultBranch changes
   useEffect(() => {
     setBaseBranch(defaultBranch)
   }, [defaultBranch])
 
-  // Reset search when popover closes
   useEffect(() => {
     if (!baseBranchOpen) {
       setBaseBranchSearch("")
     }
   }, [baseBranchOpen])
 
-  // Filter branches based on search (limit to 50 for performance)
   const filteredBaseBranches = useMemo(() => {
     let filtered = branches
     if (baseBranchSearch.trim()) {
@@ -82,14 +86,16 @@ export function CreateBranchDialog({
   const utils = trpc.useUtils()
 
   const createBranchMutation = trpc.changes.createBranch.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       toast.success(
-        switchAfterCreate
+        variables.switchAfterCreate
           ? `Branch '${data.branchName}' created and checked out`
           : `Branch '${data.branchName}' created successfully`,
       )
-      // Invalidate branches query to refresh the list
-      utils.changes.getBranches.invalidate({ worktreePath: projectPath })
+      void utils.changes.getBranches
+        .invalidate({ worktreePath: variables.projectPath })
+        .catch(() => console.warn("Could not refresh branches after creation."))
+      if (activeProjectPath.current !== variables.projectPath) return
       onBranchCreated(data.branchName)
       onOpenChange(false)
       setBranchName("")
@@ -108,7 +114,6 @@ export function CreateBranchDialog({
       return
     }
 
-    // Basic validation for branch name
     if (!/^[a-zA-Z0-9._/-]+$/.test(branchName)) {
       toast.error(
         "Branch name can only contain letters, numbers, dots, hyphens, underscores, and slashes",
@@ -132,7 +137,6 @@ export function CreateBranchDialog({
         </CanvasDialogHeader>
 
         <CanvasDialogBody className="space-y-4">
-          {/* Branch Name Input */}
           <div className="space-y-2">
             <Label htmlFor="branch-name" className="text-sm">
               Name
@@ -154,10 +158,8 @@ export function CreateBranchDialog({
             />
           </div>
 
-          {/* Base Branch Selection with Search */}
           <div className="space-y-2">
             <Label className="text-sm">Create branch based on...</Label>
-            {/* Using Popover WITHOUT Portal so it renders inside Dialog's DOM tree */}
             <PopoverPrimitive.Root open={baseBranchOpen} onOpenChange={setBaseBranchOpen}>
               <PopoverPrimitive.Trigger asChild>
                 <button
@@ -174,7 +176,6 @@ export function CreateBranchDialog({
                   <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
                 </button>
               </PopoverPrimitive.Trigger>
-              {/* NO Portal wrapper - content renders inside Dialog */}
               <PopoverPrimitive.Content
                 className="z-50 w-full rounded-[10px] bg-popover p-0 text-sm text-popover-foreground shadow-lg border border-border outline-none dark data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
                 align="start"

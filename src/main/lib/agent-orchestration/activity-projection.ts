@@ -49,7 +49,6 @@ export type OrchestrationTransition = {
   createdAt?: number
 }
 
-/** Durable source event plus its immediately queryable projection, in the caller transaction. */
 export function recordOrchestrationTransition(
   db: Database.Database,
   event: OrchestrationTransition,
@@ -93,7 +92,6 @@ export function recordOrchestrationTransition(
 export class OrchestrationActivityProjectionService {
   constructor(private readonly databasePath: string) {}
 
-  /** Rebuild only from durable transition sources and F11 Runtime event references. */
   rebuild(taskId: string): number {
     const db = new Database(this.databasePath)
     try {

@@ -35,9 +35,7 @@ export function FeatureVisibilityOnboardingPage(props: {
     if (session.step === "complete") return
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session))
-    } catch {
-      // Keep the in-memory draft usable when optional persistence is unavailable.
-    }
+    } catch {}
   }, [session])
 
   useEffect(() => {
@@ -67,9 +65,7 @@ export function FeatureVisibilityOnboardingPage(props: {
       })
       try {
         localStorage.removeItem(SESSION_KEY)
-      } catch {
-        // The authoritative change already succeeded; cleanup cannot undo it.
-      }
+      } catch {}
       setSession(completed)
     } catch (applyError) {
       setError(messageFor(applyError))
@@ -281,9 +277,7 @@ function restoreSession(
       const restored = parseOnboardingVisibilitySession(serialized)
       if (restored.step !== "complete" && restored.baseRevision === revision) return restored
     }
-  } catch {
-    // Invalid or unavailable draft storage does not change durable visibility.
-  }
+  } catch {}
   return createOnboardingVisibilitySession(visibility, revision)
 }
 

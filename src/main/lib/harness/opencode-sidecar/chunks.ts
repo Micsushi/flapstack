@@ -1,12 +1,3 @@
-/**
- * Map normalized sidecar events -> AI SDK UIMessageChunks (Track E - E4).
- *
- * This is the single place the OpenCode sidecar joins the existing renderer
- * stream vocabulary, so OpenRouter/NanoGPT reasoning + text render through the
- * same Reasoning output panel and message parts as Claude/Codex. Stateful: it tracks
- * open text/reasoning part ids so it can emit start/end boundaries correctly.
- */
-
 import type { MessageMetadata, UIMessageChunk } from "../../claude/types"
 import type { NormalizedSidecarEvent, SidecarUsage } from "./contract"
 
@@ -14,7 +5,6 @@ export class SidecarChunkMapper {
   private openTextIds = new Set<string>()
   private openReasoningIds = new Set<string>()
 
-  /** Translate one normalized event into zero-or-more UIMessageChunks. */
   map(event: NormalizedSidecarEvent): UIMessageChunk[] {
     switch (event.kind) {
       case "text-delta": {
@@ -80,7 +70,6 @@ export class SidecarChunkMapper {
     }
   }
 
-  /** Emit closing boundaries for any still-open text/reasoning parts. */
   finish(): UIMessageChunk[] {
     const chunks: UIMessageChunk[] = []
     for (const id of this.openTextIds) {

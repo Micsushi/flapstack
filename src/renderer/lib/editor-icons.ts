@@ -1,6 +1,5 @@
 import type { ExternalApp } from "../../shared/external-apps"
 
-// Editor icon imports
 import cursorIcon from "@/assets/app-icons/cursor.svg"
 import vscodeIcon from "@/assets/app-icons/vscode.svg"
 import vscodeInsidersIcon from "@/assets/app-icons/vscode-insiders.svg"

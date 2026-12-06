@@ -27,9 +27,7 @@ function parseCheckpointTrees(message: string): {
           worktreeTree: parsed.worktreeTree,
         }
       }
-    } catch {
-      // Ignore invalid payload.
-    }
+    } catch {}
   }
   return {
     indexTree: null,
@@ -66,8 +64,6 @@ export async function applyRollbackStash(
       commitHash = (await git.raw(["rev-parse", ref])).trim()
     } catch (error) {
       console.warn(`[claude] Rollback checkpoint not found for sdkMessageUuid=${sdkMessageUuid}`)
-      // Checkpoint not found - return success but indicate no checkpoint was applied
-      // The caller can decide whether to proceed with message truncation
       return { success: true, checkpointFound: false }
     }
 

@@ -11,11 +11,6 @@ function toTimestampMs(value: unknown): number | undefined {
   return Number.isFinite(timestamp) ? timestamp : undefined
 }
 
-/**
- * Extract the newest Codex reasoning response item from a saved session.
- * Visible summaries become message events. Encrypted reasoning remains opaque
- * and is never copied into a renderer part.
- */
 export function extractLatestCodexReasoningEvents(
   rawContent: string,
   options?: { notBeforeTimestampMs?: number },

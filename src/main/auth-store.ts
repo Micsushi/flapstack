@@ -18,29 +18,17 @@ export interface AuthData {
   user: AuthUser
 }
 
-/**
- * Storage for desktop authentication tokens
- * Uses Electron's safeStorage API to encrypt sensitive data using OS keychain
- * Fails closed when encryption is unavailable; desktop tokens are never
- * persisted or consumed from plaintext storage.
- */
 export class AuthStore {
   private filePath: string
 
   constructor(userDataPath: string) {
-    this.filePath = join(userDataPath, "auth.dat") // .dat for encrypted data
+    this.filePath = join(userDataPath, "auth.dat")
   }
 
-  /**
-   * Check if encryption is available on this system
-   */
   private isEncryptionAvailable(): boolean {
     return inspectSafeStorageBackend(safeStorage).available
   }
 
-  /**
-   * Save authentication data using the OS credential backend.
-   */
   save(data: AuthData): void {
     try {
       const dir = dirname(this.filePath)
@@ -51,7 +39,6 @@ export class AuthStore {
       const jsonData = JSON.stringify(data)
 
       if (this.isEncryptionAvailable()) {
-        // Encrypt using OS keychain (macOS Keychain, Windows DPAPI, Linux Secret Service)
         const encrypted = safeStorage.encryptString(jsonData)
         writeFileSync(this.filePath, encrypted, { mode: 0o600 })
         chmodSync(this.filePath, 0o600)
@@ -64,12 +51,8 @@ export class AuthStore {
     }
   }
 
-  /**
-   * Load authentication data (decrypts if encrypted)
-   */
   load(): AuthData | null {
     try {
-      // Try encrypted file first
       if (existsSync(this.filePath) && this.isEncryptionAvailable()) {
         const encrypted = readFileSync(this.filePath)
         const decrypted = safeStorage.decryptString(encrypted)
@@ -78,7 +61,6 @@ export class AuthStore {
         return data
       }
 
-      // Fallback: try unencrypted file (for migration or when encryption unavailable)
       const fallbackPath = this.filePath + ".json"
       if (existsSync(fallbackPath)) {
         if (!this.isEncryptionAvailable()) {
@@ -96,7 +78,6 @@ export class AuthStore {
         return data
       }
 
-      // Legacy: check for old auth.json file and migrate
       const legacyPath = join(dirname(this.filePath), "auth.json")
       if (existsSync(legacyPath)) {
         if (!this.isEncryptionAvailable()) {
@@ -108,7 +89,6 @@ export class AuthStore {
         const content = readFileSync(legacyPath, "utf-8")
         const data = JSON.parse(content)
 
-        // Migrate to encrypted storage
         this.save(data)
         this.removeLegacyPlaintextFiles()
         console.log("Migrated auth data from plaintext to encrypted storage")
@@ -148,9 +128,6 @@ export class AuthStore {
     }
   }
 
-  /**
-   * Clear all stored authentication data (both encrypted and fallback files)
-   */
   clear(): void {
     const paths = [
       this.filePath,
@@ -181,29 +158,19 @@ export class AuthStore {
     unlinkSync(credentialPath)
   }
 
-  /**
-   * Check if user is authenticated
-   */
   isAuthenticated(): boolean {
     const data = this.load()
     if (!data) return false
 
-    // Check if token is expired
     const expiresAt = new Date(data.expiresAt).getTime()
     return expiresAt > Date.now()
   }
 
-  /**
-   * Get current user if authenticated
-   */
   getUser(): AuthUser | null {
     const data = this.load()
     return data?.user ?? null
   }
 
-  /**
-   * Get current token if valid
-   */
   getToken(): string | null {
     const data = this.load()
     if (!data) return null
@@ -214,17 +181,11 @@ export class AuthStore {
     return data.token
   }
 
-  /**
-   * Get refresh token
-   */
   getRefreshToken(): string | null {
     const data = this.load()
     return data?.refreshToken ?? null
   }
 
-  /**
-   * Check if token needs refresh (expires in less than 5 minutes)
-   */
   needsRefresh(): boolean {
     const data = this.load()
     if (!data) return false
@@ -234,9 +195,6 @@ export class AuthStore {
     return expiresAt - Date.now() < fiveMinutes
   }
 
-  /**
-   * Update user data (e.g., after profile update)
-   */
   updateUser(updates: Partial<AuthUser>): AuthUser | null {
     const data = this.load()
     if (!data) return null

@@ -1,20 +1,3 @@
-/**
- * Permission mapping + approval bridge for OpenCode-backed harnesses
- * (Track E - E5).
- *
- * Two responsibilities, both pure and testable:
- *  1. `buildOpencodePermissionConfig` - map a Flapstack permission mode into
- *     OpenCode agent permission rules (edit/bash/webfetch = ask|allow|deny).
- *  2. `decideAutoApproval` - for permission requests OpenCode raises at runtime,
- *     decide allow/ask/deny for the current mode without a UI round-trip where
- *     the mode is unambiguous (read-only always denies mutations; full-access
- *     always allows).
- *
- * Anything OpenCode cannot enforce exactly is reported as a
- * `HarnessPermissionLimitation` via `buildOpencodePermissionApplication`, mirroring
- * the Codex/Claude honesty pattern - never claim enforcement we don't have.
- */
-
 import type {
   HarnessPermissionApplication,
   HarnessPermissionLimitation,
@@ -24,21 +7,14 @@ import { resolveProviderMcpPermission } from "../../mcp-control/provider-permiss
 import { FLAPSTACK_MCP_SERVER_NAME } from "../../mcp-control/registration"
 import type { SidecarApprovalDecision } from "./contract"
 
-/** OpenCode per-tool permission verb. */
 export type OpencodePermissionRule = "allow" | "ask" | "deny"
 
-/** The coarse controls shown in Flapstack's permission preview. */
 export type OpencodePermissionConfig = {
   edit: OpencodePermissionRule
   bash: OpencodePermissionRule
   webfetch: OpencodePermissionRule
 }
 
-/**
- * OpenCode's HTTP API accepts permissions as an ordered ruleset. Keep this
- * conversion at the boundary so Flapstack's coarse UI modes never get written
- * as an invalid OpenCode config object.
- */
 export type OpencodeSessionPermission = {
   permission: string
   pattern: "*"
@@ -55,7 +31,6 @@ export function buildOpencodePermissionConfig(
     case "ask-before-edits":
       return { edit: "ask", bash: "ask", webfetch: "ask" }
     case "auto-edit-project-only":
-      // Scoped edits auto-allowed; risky shell/network still asks.
       return { edit: "allow", bash: "ask", webfetch: "ask" }
     case "full-access":
       return { edit: "allow", bash: "allow", webfetch: "allow" }
@@ -83,9 +58,6 @@ export function buildOpencodeSessionPermissions(
   const catchAll: OpencodePermissionRule =
     mode === "read-only" || mode === "custom" ? "deny" : mode === "full-access" ? "allow" : "ask"
   return [
-    // OpenCode's built-in default is permissive. Start with a mode-level
-    // catch-all so new, unknown, and MCP tool permissions cannot bypass the
-    // Flapstack selection. Later specific rules override this baseline.
     { permission: "*", pattern: "*", action: catchAll },
     { permission: "read", pattern: "*", action: "allow" },
     { permission: "glob", pattern: "*", action: "allow" },
@@ -96,7 +68,6 @@ export function buildOpencodeSessionPermissions(
     { permission: "edit", pattern: "*", action: rules.edit },
     { permission: "write", pattern: "*", action: rules.edit },
     { permission: "apply_patch", pattern: "*", action: rules.edit },
-    // OpenCode exposes git through bash, so this rule also gates git mutation.
     { permission: "bash", pattern: "*", action: rules.bash },
     { permission: "webfetch", pattern: "*", action: rules.webfetch },
     { permission: "websearch", pattern: "*", action: rules.webfetch },
@@ -106,7 +77,6 @@ export function buildOpencodeSessionPermissions(
       action:
         mode === "custom" ? (customPermissions?.projectWrite ? "ask" : "deny") : externalDirectory,
     },
-    // A subagent can escape a narrow permission mode through its own tools.
     {
       permission: "task",
       pattern: "*",
@@ -116,7 +86,6 @@ export function buildOpencodeSessionPermissions(
   ]
 }
 
-/** Classify an OpenCode permission string into a coarse capability bucket. */
 export function classifyPermission(
   permission: string,
 ): "read" | "edit" | "bash" | "webfetch" | "other" {
@@ -135,12 +104,6 @@ export function classifyPermission(
   return "other"
 }
 
-/**
- * Decide how to answer a runtime permission request without prompting when the
- * mode is unambiguous. Returns `null` when the decision genuinely belongs to the
- * user (ask-before-edits / custom on a mutating tool) so the caller routes it to
- * the approval UI.
- */
 export function decideAutoApproval(
   mode: PermissionMode,
   permission: string,
@@ -185,17 +148,14 @@ export function decideAutoApproval(
   }
 
   const bucket = classifyPermission(permission)
-  // Read/search tools never mutate the workspace. OpenCode normally allows
-  // them without prompting, but preserve that behavior if a request is raised.
   if (bucket === "read") return { reply: "once" }
-  // Unknown tools are treated like shell (most conservative mutation bucket).
   const key: keyof OpencodePermissionConfig = bucket === "other" ? "bash" : bucket
   const rule = buildOpencodePermissionConfig(mode, customPermissions)[key]
   if (rule === "allow") return { reply: "once" }
   if (rule === "deny") {
     return { reply: "reject", message: `Blocked by Flapstack "${mode}" permission mode.` }
   }
-  return null // ask - route to the user
+  return null
 }
 
 function limitation(

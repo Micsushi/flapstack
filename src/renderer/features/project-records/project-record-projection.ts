@@ -30,7 +30,6 @@ export function projectBlockerEntries(entries: ProjectRecordEntry[]): ProjectRec
         covered.add(key(ref.path, ref.recordId))
       }
     }
-    // Entries share one project. An ambiguous legacy ID must not hide either row.
     for (const id of Array.isArray(record.affectedWork) ? record.affectedWork : []) {
       const targets = work.filter((entry) => entry.record.id === id)
       if (targets.length === 1) covered.add(key(targets[0]!.snapshot.path, targets[0]!.record.id))

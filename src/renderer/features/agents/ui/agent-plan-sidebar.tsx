@@ -25,9 +25,7 @@ interface AgentPlanSidebarProps {
   worktreePath: string | null
   onClose: () => void
   onBuildPlan?: () => void
-  /** Timestamp that triggers refetch when changed (e.g., after plan Edit completes) */
   refetchTrigger?: number
-  /** Current chat mode. */
   mode?: AgentMode
 }
 
@@ -40,19 +38,16 @@ export function AgentPlanSidebar({
   refetchTrigger,
   mode = "write",
 }: AgentPlanSidebarProps) {
-  // View mode: rendered markdown or plaintext
   const [viewMode, setViewMode] = useState<"rendered" | "plaintext">("rendered")
   const fileTarget = useMemo(
     () => toDurablePlanFileTarget(worktreePath, chatId, planPath),
     [worktreePath, chatId, planPath],
   )
 
-  // Toggle view mode
   const handleToggleViewMode = useCallback(() => {
     setViewMode((prev) => (prev === "rendered" ? "plaintext" : "rendered"))
   }, [])
 
-  // Fetch plan file content using tRPC
   const {
     data: planContent,
     isLoading,
@@ -63,14 +58,12 @@ export function AgentPlanSidebar({
     { enabled: !!fileTarget },
   )
 
-  // Refetch when trigger changes
   useEffect(() => {
-    if (refetchTrigger && planPath) {
-      refetch()
+    if (refetchTrigger && fileTarget) {
+      refetch().catch(() => console.warn("Could not refresh the plan"))
     }
-  }, [refetchTrigger, planPath, refetch])
+  }, [refetchTrigger, fileTarget, refetch])
 
-  // Extract plan title from markdown (first H1)
   const planTitle = useMemo(() => {
     if (!planContent) return "Plan"
     const match = planContent.match(/^#\s+(.+)$/m)
@@ -79,7 +72,6 @@ export function AgentPlanSidebar({
 
   return (
     <div className="flex flex-col h-full bg-tl-background">
-      {/* Header */}
       <div className="flex items-center justify-between px-2 h-10 bg-tl-background flex-shrink-0 border-b border-border/50">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Button
@@ -94,7 +86,6 @@ export function AgentPlanSidebar({
           <span className="text-sm font-medium truncate">{planTitle}</span>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
-          {/* View mode toggle */}
           {planContent && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -127,7 +118,6 @@ export function AgentPlanSidebar({
             </Tooltip>
           )}
 
-          {/* Copy button */}
           {planContent && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -141,7 +131,6 @@ export function AgentPlanSidebar({
             </Tooltip>
           )}
 
-          {/* Approve Plan button - only show in plan mode */}
           {mode === "plan" && onBuildPlan && (
             <Button
               size="sm"
@@ -155,7 +144,6 @@ export function AgentPlanSidebar({
         </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center h-full p-6 text-center">

@@ -43,15 +43,11 @@ function commit(raw: string | null, before: Secrets, update: () => ClaudeConfig)
     replaceMcpConfigFile(CLAUDE_CONFIG_PATH, raw, `${JSON.stringify(config, null, 2)}\n`)
     return { config, secrets: after }
   } catch {
-    // Keep a failed rollback in main-process memory so the next attempt can recover
-    // it before doing any new work. Never overwrite an intervening credential edit.
     recovery = { target: before, expected: after ?? before }
     if (!after) {
       try {
         recovery.expected = service.snapshotOpaque(Object.keys(before))
-      } catch {
-        // Keep the preimage even when secure storage cannot currently be read.
-      }
+      } catch {}
     }
     try {
       recoverSecrets()
@@ -114,7 +110,6 @@ export async function changeClaudeMcpWithUndo(
               "This MCP server or its credentials changed. Refresh before retrying undo or redo.",
             )
           }
-          // A retried response after a confirmed write must not apply the inverse twice.
           if ((direction === "undo") === undone) return
           const target = undone ? after : before
           const targetSecrets = undone ? secretsAfter : secretsBefore
@@ -123,8 +118,6 @@ export async function changeClaudeMcpWithUndo(
             keys.forEach((key, index) => {
               const entry = target[index]
               if (entry === undefined) {
-                // Scope was resolved when the receipt was created. Never re-resolve a
-                // worktree path against a newer project mapping during undo.
                 const servers = scope ? live.projects?.[scope]?.mcpServers : live.mcpServers
                 if (servers) delete servers[key]
               } else {

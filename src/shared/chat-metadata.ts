@@ -286,7 +286,6 @@ export function fallbackChatMetadata(
   return { title: title ?? "New chat", tags }
 }
 
-// A local fallback needs evidence of a switch or repeated new subject matter.
 export function fallbackChatTitleSuggestion(
   currentTitle: string,
   recentPrompts: readonly string[],
@@ -321,7 +320,6 @@ export function fallbackChatTitleSuggestion(
   return explicit || repeatedTerms.length >= 2 ? sanitizeChatTitle(candidate, style) : null
 }
 
-/** A single bounded word needs no invented action or semantic summary. */
 export function singleTokenChatTitle(userMessage: string): string | null {
   const message = metadataSourceMessage(userMessage)
   return message.length <= 80 && /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*$/u.test(message)

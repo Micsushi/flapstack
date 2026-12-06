@@ -108,7 +108,6 @@ export function releaseCheckpointPreparation(lease: string) {
   if (!selected || selected.lease !== lease) return
   const job = selected
   job.stopped = true
-  // The new-chat form can unmount immediately before its first Send materializes the chat.
   expire(job, 1500)
 }
 
@@ -181,8 +180,6 @@ export async function withPreparedOriginals<T>(
     clearTimeout(job.expiry)
   }
   try {
-    // The foreground scan starts immediately. A shared per-file writer waits only
-    // for an overlapping copy, then uses the completed, revalidated private bytes.
     return await capture(job)
   } finally {
     const count = foreground.get(root)! - 1

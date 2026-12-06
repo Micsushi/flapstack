@@ -1,5 +1,12 @@
-import { createServer, type IncomingHttpHeaders, type Server } from "node:http"
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http"
 import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 
 const MAX_REQUEST_BYTES = 64 * 1024 * 1024
@@ -22,20 +29,22 @@ export interface GenerationProxyHandle {
   close(): void
 }
 
-/** Local-only OpenRouter pass-through used to retain the official
- * X-Generation-Id response header that OpenCode otherwise discards. */
 export async function startOpenRouterGenerationProxy(
   upstreamBaseUrl = "https://openrouter.ai/api/v1",
   fetchImpl: typeof fetch = fetch,
 ): Promise<GenerationProxyHandle> {
   const generationIds: string[] = []
-  const server = createServer(async (request, response) => {
+  const upstreamRoot = new URL(`${upstreamBaseUrl.replace(/\/$/, "")}/`)
+  const forwardRequest = async (request: IncomingMessage, response: ServerResponse) => {
     try {
+      const upstream = new URL((request.url ?? "/").replace(/^\//, ""), upstreamRoot)
+      if (
+        upstream.origin !== upstreamRoot.origin ||
+        !upstream.pathname.startsWith(upstreamRoot.pathname)
+      ) {
+        throw new Error("Request is outside the configured generation endpoint")
+      }
       const body = await readRequestBody(request)
-      const upstream = new URL(
-        (request.url ?? "/").replace(/^\//, ""),
-        `${upstreamBaseUrl.replace(/\/$/, "")}/`,
-      )
       const upstreamResponse = await fetchImpl(upstream, {
         method: request.method,
         headers: forwardedRequestHeaders(request.headers),
@@ -52,8 +61,12 @@ export async function startOpenRouterGenerationProxy(
         response.end()
         return
       }
-      Readable.fromWeb(upstreamResponse.body as unknown as NodeReadableStream).pipe(response)
+      await pipeline(
+        Readable.fromWeb(upstreamResponse.body as unknown as NodeReadableStream),
+        response,
+      )
     } catch (error) {
+      if (response.destroyed) return
       if (!response.headersSent) response.writeHead(502, { "content-type": "application/json" })
       response.end(
         JSON.stringify({
@@ -61,6 +74,11 @@ export async function startOpenRouterGenerationProxy(
         }),
       )
     }
+  }
+  const server = createServer((request, response) => {
+    void forwardRequest(request, response).catch(() => {
+      if (!response.destroyed) response.destroy()
+    })
   })
   await listen(server)
   const address = server.address()

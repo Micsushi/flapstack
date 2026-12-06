@@ -67,20 +67,12 @@ export function resolveRegisteredExternalTarget(targetPath: string): string {
       ) {
         return canonicalTarget
       }
-    } catch {
-      // Stale registrations do not authorize access.
-    }
+    } catch {}
   }
 
   throw new PathValidationError("Path is outside registered project roots", "INVALID_TARGET")
 }
 
-/**
- * Handing a path to the OS default handler runs whatever that handler decides,
- * so scripts and binaries stay blocked there. Revealing a file in Explorer or
- * loading it into an editor never executes it, so tracked .cmd/.ps1/.bat source
- * files remain openable through those paths.
- */
 export async function openWithDefaultHandler(targetPath: string): Promise<void> {
   if (isExecutableExternalPath(targetPath)) {
     throw new PathValidationError(
@@ -104,9 +96,6 @@ function openPathInApp(app: ExternalApp, targetPath: string): Promise<void> {
   return Promise.resolve()
 }
 
-/**
- * External router for shell operations (open in finder, open in editor, etc.)
- */
 export const externalRouter = router({
   listAvailableApps: publicProcedure.query(() => {
     const apps = EXTERNAL_APPS.filter((app) => {
@@ -166,7 +155,6 @@ export const externalRouter = router({
       const filePath = resolveRegisteredExternalTarget(input.path)
       const safeCwd = input.cwd ? resolveRegisteredExternalTarget(input.cwd) : undefined
 
-      // Try common code editors in order of preference
       const editors = editorCommandsForPlatform(process.platform).map((cmd) => ({
         cmd,
         args: editorFileArgs(cmd, filePath, input.line, input.column),
@@ -174,7 +162,6 @@ export const externalRouter = router({
 
       for (const editor of editors) {
         try {
-          // Check if the command exists first
           const lookup = editorLookupCommand(process.platform, editor.cmd)
           execFileSync(lookup.command, lookup.args, { stdio: "ignore", windowsHide: true })
           await spawnExternalCommand(process.platform, editor.cmd, editor.args, {
@@ -182,12 +169,10 @@ export const externalRouter = router({
           })
           return { success: true, editor: editor.cmd }
         } catch {
-          // Try next editor
           continue
         }
       }
 
-      // Fallback: use shell.openPath which opens with default app
       await openWithDefaultHandler(filePath)
       return { success: true, editor: "default" }
     }),

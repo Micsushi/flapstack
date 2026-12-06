@@ -7,9 +7,7 @@ import { assertRegisteredWorktree, getRegisteredChat, gitSwitchBranch } from "./
 import { createGit, createGitForNetwork, withGitLock, withLockRetry } from "./git-factory"
 import { getRepositoryOverview } from "./repository-overview"
 
-/** Regex for valid branch names */
 const BRANCH_NAME_REGEX = /^[a-zA-Z0-9._/-]+$/
-/** Invalid branch name patterns */
 const INVALID_BRANCH_PATTERNS = [/^-/, /\.\./, /\.$/, /^\./, /@\{/, /\\/, /\s/]
 
 export async function createBranchAtWorktree(input: {
@@ -19,7 +17,6 @@ export async function createBranchAtWorktree(input: {
   switchAfterCreate: boolean
   onSwitched?: () => void
 }): Promise<void> {
-  // Reject leading-dash values so they can't be parsed as git flags.
   if (input.branchName.startsWith("-") || input.startPoint.startsWith("-")) {
     throw new Error("Invalid branch name or start point")
   }
@@ -97,7 +94,6 @@ export const createBranchesRouter = () => {
         const chat = getRegisteredChat(input.worktreePath)
         await gitSwitchBranch(input.worktreePath, input.branch)
 
-        // Update the branch in the chat record
         const db = getDatabase()
         db.update(chats)
           .set({ branch: input.branch })
@@ -119,7 +115,6 @@ export const createBranchesRouter = () => {
       .mutation(async ({ input }): Promise<{ success: boolean; branchName: string }> => {
         assertRegisteredWorktree(input.projectPath)
 
-        // Validate branch name
         if (!BRANCH_NAME_REGEX.test(input.branchName)) {
           throw new Error(
             "Branch name can only contain letters, numbers, dots, hyphens, underscores, and slashes",
@@ -137,7 +132,6 @@ export const createBranchesRouter = () => {
         return withGitLock(input.projectPath, async () => {
           const git = createGit(input.projectPath)
 
-          // Check if branch already exists
           const branchSummary = await git.branch(["-a"])
           const allBranches = Object.keys(branchSummary.branches)
 
@@ -145,7 +139,6 @@ export const createBranchesRouter = () => {
             throw new Error(`Branch '${input.branchName}' already exists`)
           }
 
-          // Determine the start point (prefer remote, fallback to local)
           let startPoint = input.baseBranch
           if (allBranches.includes(`remotes/origin/${input.baseBranch}`)) {
             startPoint = `origin/${input.baseBranch}`
@@ -157,8 +150,6 @@ export const createBranchesRouter = () => {
               branchName: input.branchName,
               startPoint,
               switchAfterCreate: input.switchAfterCreate,
-              // Creating and switching inside one lock preserves dirty/untracked files.
-              // The generic checkout route intentionally rejects dirty worktrees.
               onSwitched: () => {
                 getDatabase()
                   .update(chats)
@@ -188,18 +179,15 @@ export const createBranchesRouter = () => {
         return withGitLock(input.worktreePath, async () => {
           const git = createGit(input.worktreePath)
 
-          // Get current branch
           const branchSummary = await git.branch(["-a"])
           const currentBranch = branchSummary.current
 
-          // Cannot delete current branch
           if (input.branch === currentBranch) {
             throw new Error(
               `Cannot delete branch '${input.branch}' because it is currently checked out`,
             )
           }
 
-          // Check if branch is checked out in another worktree
           const checkedOutBranches = await getCheckedOutBranches(git, input.worktreePath)
           if (checkedOutBranches[input.branch]) {
             throw new Error(
@@ -207,11 +195,9 @@ export const createBranchesRouter = () => {
             )
           }
 
-          // Delete local branch
           const deleteFlag = input.force ? "-D" : "-d"
           await withLockRetry(input.worktreePath, () => git.branch([deleteFlag, input.branch]))
 
-          // Optionally delete remote branch
           if (input.deleteRemote) {
             try {
               const networkGit = createGitForNetwork(input.worktreePath)
@@ -220,7 +206,6 @@ export const createBranchesRouter = () => {
               )
             } catch (error) {
               const message = error instanceof Error ? error.message : String(error)
-              // Ignore if remote branch doesn't exist
               if (!message.includes("remote ref does not exist")) {
                 throw new Error(`Local branch deleted, but failed to delete remote: ${message}`)
               }
@@ -231,7 +216,6 @@ export const createBranchesRouter = () => {
         })
       }),
 
-    // Clean up orphaned branches (branches that were created for worktrees that no longer exist)
     cleanupOrphanedBranches: publicProcedure
       .input(
         z.object({
@@ -245,27 +229,21 @@ export const createBranchesRouter = () => {
         const git = createGit(input.worktreePath)
         const db = getDatabase()
 
-        // Get all local branches
         const branchSummary = await git.branch(["-a"])
         const localBranches = Object.keys(branchSummary.branches).filter(
           (b) => !b.startsWith("remotes/"),
         )
 
-        // Get all branches that are associated with active chats
         const activeChats = db.select().from(chats).all()
         const activeBranches = new Set(activeChats.map((c) => c.branch).filter(Boolean))
 
-        // Also add the default branch and current branch
         const defaultBranch = await getDefaultBranch(git, [])
         activeBranches.add(defaultBranch)
         activeBranches.add(branchSummary.current)
 
-        // Find orphaned branches (pattern: adjective-animal-hex, e.g., clever-fox-a1b2)
         const worktreeBranchPattern = /^[a-z]+-[a-z]+-[a-f0-9]{3,}$/
         const orphanedBranches = localBranches.filter((branch) => {
-          // Only consider auto-generated worktree branches
           if (!worktreeBranchPattern.test(branch)) return false
-          // Skip if branch is active
           if (activeBranches.has(branch)) return false
           return true
         })
@@ -276,9 +254,7 @@ export const createBranchesRouter = () => {
             try {
               await git.branch(["-D", branch])
               deleted.push(branch)
-            } catch {
-              // Skip branches that can't be deleted
-            }
+            } catch {}
           }
         }
 

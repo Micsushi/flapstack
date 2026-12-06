@@ -5,17 +5,11 @@ import { motion, AnimatePresence, useMotionValue, useTransform, animate } from "
 import { useCallback, useEffect, useRef, useState } from "react"
 
 interface PreviewUrlInputProps {
-  /** The base host (e.g., "sandbox-3000.flapstack.sh") */
   baseHost: string | null
-  /** Current path (e.g., "/dashboard") */
   currentPath: string
-  /** Called when path changes */
   onPathChange: (path: string) => void
-  /** Is the iframe currently loading? */
   isLoading?: boolean
-  /** Optional class name for the container */
   className?: string
-  /** Variant for different contexts */
   variant?: "default" | "mobile"
 }
 
@@ -31,25 +25,20 @@ export function PreviewUrlInput({
   const [inputValue, setInputValue] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Progress bar animation
   const progress = useMotionValue(0)
   const width = useTransform(progress, [0, 100], ["0%", "100%"])
   const glowOpacity = useTransform(progress, [0, 95, 100], [1, 1, 0])
   const animationRef = useRef<ReturnType<typeof animate> | null>(null)
 
-  // Handle loading state changes for progress animation
   useEffect(() => {
     if (isLoading) {
-      // Reset and start loading animation
       progress.jump(0)
 
-      // Animate to ~90% with decreasing speed (simulating uncertain progress)
       animationRef.current = animate(progress, 90, {
-        duration: 12, // Takes 12s to reach 90%
-        ease: [0.1, 0.4, 0.2, 1], // Fast start, very slow end
+        duration: 12,
+        ease: [0.1, 0.4, 0.2, 1],
       })
 
-      // Safety timeout: if still loading after 15s, force completion
       const timeoutId = setTimeout(() => {
         animationRef.current?.stop()
         animationRef.current = animate(progress, 100, {
@@ -63,10 +52,8 @@ export function PreviewUrlInput({
         animationRef.current?.stop()
       }
     } else {
-      // Stop the slow animation
       animationRef.current?.stop()
 
-      // Quickly complete to 100%
       animationRef.current = animate(progress, 100, {
         duration: 0.15,
         ease: "easeOut",
@@ -78,19 +65,14 @@ export function PreviewUrlInput({
     }
   }, [isLoading, progress])
 
-  // Focus and select when entering edit mode
   useEffect(() => {
     if (isEditing && inputRef.current) {
       const input = inputRef.current
       input.focus()
 
       const value = input.value
-      // Display format is "~{currentPath}", e.g. "~/community/components"
-      // Select only the path after "~/" so user can type new path directly
-      const pathStartAfterSlash = 2 // Skip "~/"
+      const pathStartAfterSlash = 2
 
-      // If path is just "/" (main page), place cursor at end
-      // Otherwise select the path portion AFTER "~/"
       if (currentPath === "/") {
         input.setSelectionRange(value.length, value.length)
       } else {
@@ -102,37 +84,29 @@ export function PreviewUrlInput({
   const handleSubmit = useCallback(() => {
     let input = inputValue.trim()
 
-    // Handle ~ prefix format (our display format)
     if (input.startsWith("~")) {
-      input = input.slice(1) // Remove ~ prefix
+      input = input.slice(1)
     }
 
-    // Extract path from full URL or just use as path
     let newPath = "/"
     try {
-      // Check if it's a full URL
       if (input.startsWith("http://") || input.startsWith("https://")) {
         const url = new URL(input)
         newPath = url.pathname + url.search + url.hash
       } else if (input.includes(".") && input.includes("/")) {
-        // It's host + path like "sandbox-3000.flapstack.sh/some/path"
         const slashIndex = input.indexOf("/")
         newPath = input.slice(slashIndex)
       } else if (input.startsWith("/")) {
-        // Just a path starting with /
         newPath = input
       } else {
-        // Just a path without leading /
         newPath = "/" + input
       }
     } catch {
-      // If parsing fails, treat as path
       newPath = input.startsWith("/") ? input : "/" + input
     }
 
     if (!newPath) newPath = "/"
 
-    // Only navigate if path actually changed
     if (newPath !== currentPath) {
       onPathChange(newPath)
     }
@@ -162,7 +136,6 @@ export function PreviewUrlInput({
     return null
   }
 
-  // Shared styling for consistent height/positioning between button and input
   const sharedStyles =
     "font-mono text-xs rounded-md px-3 h-7 leading-7 w-full max-w-[350px] text-center"
 
@@ -173,7 +146,6 @@ export function PreviewUrlInput({
         className,
       )}
     >
-      {/* URL input/button container */}
       <div className="relative max-w-[350px] w-full">
         {isEditing ? (
           <input
@@ -210,7 +182,6 @@ export function PreviewUrlInput({
           </button>
         )}
 
-        {/* Progress bar at bottom with upward glow */}
         <AnimatePresence>
           {isLoading && (
             <motion.div
@@ -220,7 +191,6 @@ export function PreviewUrlInput({
               transition={{ duration: 0.15 }}
               className="absolute bottom-0 left-0 right-0 pointer-events-none z-0 rounded-md overflow-hidden"
             >
-              {/* Glow effect - uniform along progress, fades at edges via blur */}
               <motion.div
                 className="absolute -bottom-2 left-0 h-4"
                 style={{
@@ -230,7 +200,6 @@ export function PreviewUrlInput({
                   filter: "blur(4px)",
                 }}
               />
-              {/* Progress bar line */}
               <motion.div
                 className="absolute bottom-0 left-0 h-[0.5px] bg-primary/60"
                 style={{ width }}

@@ -100,9 +100,6 @@ function timestamp(value: UsageSummaryRow["capturedAt"]): number {
   return 0
 }
 
-/** Keep a successful last-known value visible after a provider failure, but
- * never present it as current. A source with no successful poll is unavailable,
- * not zero and not merely stale. */
 export function providerFreshness(
   input: ProviderFreshnessInput,
   now = Date.now(),
@@ -122,9 +119,6 @@ export function providerFreshness(
   return { state: "current", label: "Current" }
 }
 
-/** Personal OAuth providers expose one active local account at a time. Keep
- * older opaque identities in history, but do not render them as current after
- * a login or credential rotation changes the account tag. */
 export function filterSupersededPersonalAccountRows(rows: UsageSummaryRow[]): UsageSummaryRow[] {
   const latestPersonalAccountByProvider = new Map<
     string,
@@ -154,11 +148,6 @@ export function filterSupersededPersonalAccountRows(rows: UsageSummaryRow[]): Us
   })
 }
 
-/** Build one honest current card per provider/account from the currently loaded
- * samples. Metrics can arrive in separate provider rows (for example, one cost
- * bucket and one token bucket), so cost and tokens use their newest non-null value
- * while quota values and reset time stay together as one provider snapshot
- * rather than inventing totals or treating missing data as zero. */
 export function buildCurrentUsageSummaries(rows: UsageSummaryRow[]): CurrentUsageSummary[] {
   const summaries = new Map<string, CurrentUsageSummary>()
   const quotaSnapshots = new Set<string>()
@@ -284,9 +273,6 @@ function roundedPercent(value: number): string {
   return Math.round(value).toString()
 }
 
-/** Exact OnWatch weekly pace classification. Weekly quotas compare usage with
- * the share of the reset cycle already elapsed; shorter quotas keep the raw
- * utilization thresholds above. */
 export function usagePaceStatus(
   percentUsed: number,
   metricKey: string | null | undefined,
@@ -366,9 +352,6 @@ export function usagePaceStatus(
   }
 }
 
-/** Keep the complete time span while bounding SVG complexity. Each time bucket
- * retains both its minimum and maximum so quota resets and utilization peaks
- * survive compaction instead of silently dropping the oldest history. */
 export function compactHistoryPoints(points: UsageHistoryPoint[], limit = 24): UsageHistoryPoint[] {
   if (points.length <= limit || limit < 4) return points
   const first = points[0]!
@@ -442,10 +425,6 @@ export function buildUsageHistorySeries(
     .slice(0, 8)
 }
 
-/** Apply the same range and cumulative/per-period choices exposed by OnWatch.
- * Quota percentages are cumulative snapshots, so period mode graphs positive
- * deltas. Token and cost rows are activity observations, so period mode sums
- * the values observed inside each bucket. Empty buckets remain absent. */
 export function prepareUsageHistorySeries(
   series: UsageHistorySeries[],
   metric: UsageHistoryMetric,

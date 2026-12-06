@@ -170,9 +170,7 @@ function normalizeCodexToolInput(rawInput: unknown, descriptor: CodexToolDescrip
           if (isRecord(parsedInput)) {
             return normalizeCodexToolInput(parsedInput, descriptor)
           }
-        } catch {
-          // Keep the original string input for downstream consumers.
-        }
+        } catch {}
       }
     }
 
@@ -267,9 +265,6 @@ function normalizeCodexToolInput(rawInput: unknown, descriptor: CodexToolDescrip
     }
   }
 
-  // ACP Codex thought chunks commonly place their visible text in `content`
-  // or `thought`. The shared Reasoning output renderer consumes `input.text`, so keep
-  // the original payload and expose the visible value in its canonical field.
   if (descriptor.canonicalToolName === "ReasoningOutput" && !normalizedInput.text) {
     const visibleThought =
       typeof normalizedInput.thought === "string"

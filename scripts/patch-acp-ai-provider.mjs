@@ -14,8 +14,6 @@ for (const filename of ["index.cjs", "index.mjs"]) {
     'return { outcome: { outcome: "cancelled" } };',
   )
 
-  // The router supplies a complete, sanitized environment for app-launched Codex.
-  // Preserve the library's default merge for other consumers.
   if (!source.includes("this.config.inheritEnvironment === false")) {
     source = source.replace(
       /env: \{\s*\.\.\.([\w.]+\.env),\s*\.\.\.this\.config\.env\s*\}/,
@@ -119,7 +117,6 @@ writeFileSync(typesPath, types)
 
 const codexAcpPath = require.resolve("@agentclientprotocol/codex-acp")
 let codexAcpSource = readFileSync(codexAcpPath, "utf8")
-// Launch the same pinned executable as the direct adapter, including in paths with spaces.
 const pinnedSpawn = 'spawn(codexPath, ["app-server"], { env: spawnEnv, windowsHide: true })'
 codexAcpSource = codexAcpSource.replace(
   'process.platform === "win32" ? spawn(`"${codexPath}" app-server`, { shell: true, env: spawnEnv }) : spawn(codexPath, ["app-server"], { env: spawnEnv })',
@@ -128,7 +125,6 @@ codexAcpSource = codexAcpSource.replace(
 if (!codexAcpSource.includes(pinnedSpawn)) {
   throw new Error("Could not configure the pinned Codex ACP executable")
 }
-// Legacy ACP starts its own App Server. Apply the same Windows fallback to that session.
 const sessionConfigLine =
   "    const configWithWorkspaceRoots = mergeSandboxWorkspaceWriteRoots(mergedConfig, additionalDirectories);"
 const windowsFallback = `    if (process.platform === "win32") {
@@ -144,8 +140,6 @@ if (!codexAcpSource.includes(windowsFallback)) {
     windowsFallback + "\n" + sessionConfigLine,
   )
 }
-// Every ACP start and resume uses createSessionConfig, including its empty-server paths.
-// Apply the same native-layer policy as direct App Server threads after ACP's own merges.
 const legacyPolicyImport =
   'import { disabledCodexMcpServers } from "./flapstack-codex-mcp-policy.mjs";'
 const sessionMethod =

@@ -19,7 +19,6 @@ export const createStatusRouter = () => {
       .query(async ({ input }): Promise<GitChangesStatus> => {
         assertRegisteredWorktree(input.worktreePath)
 
-        // Check cache first
         const cached = gitCache.getStatus<GitChangesStatus>(input.worktreePath)
         if (cached) {
           console.log("[getStatus] Cache hit for:", input.worktreePath)
@@ -33,13 +32,11 @@ export const createStatusRouter = () => {
         const status = await git.status()
         const parsed = parseGitStatus(status)
 
-        // Run independent git operations in parallel (VS Code style)
         const [branchComparison, trackingStatus] = await Promise.all([
           getBranchComparison(git, defaultBranch),
           getTrackingBranchStatus(git),
         ])
 
-        // Run numstat operations in parallel
         await Promise.all([
           applyNumstatToFiles(git, parsed.staged, ["diff", "--cached", "--numstat"]),
           applyNumstatToFiles(git, parsed.unstaged, ["diff", "--numstat"]),
@@ -61,7 +58,6 @@ export const createStatusRouter = () => {
           hasUpstream: trackingStatus.hasUpstream,
         }
 
-        // Store in cache
         gitCache.setStatus(input.worktreePath, result)
 
         console.log("[getStatus] Cached and returning:", {
@@ -103,7 +99,7 @@ export const createStatusRouter = () => {
 
           console.log("[getCommitFiles] diff-tree output:", {
             length: nameStatus.length,
-            output: nameStatus.substring(0, 500), // First 500 chars
+            output: nameStatus.substring(0, 500),
           })
 
           const files = parseNameStatus(nameStatus)
@@ -133,7 +129,6 @@ export const createStatusRouter = () => {
         }
       }),
 
-    /** Check if worktree is registered in database */
     isWorktreeRegistered: publicProcedure
       .input(
         z.object({
@@ -149,7 +144,6 @@ export const createStatusRouter = () => {
         }
       }),
 
-    /** Get the unified diff for a specific file in a commit */
     getCommitFileDiff: publicProcedure
       .input(
         z.object({
@@ -163,7 +157,6 @@ export const createStatusRouter = () => {
 
         const git = simpleGit(input.worktreePath)
 
-        // Get diff for specific file comparing commit to its parent
         const diff = await git.raw([
           "diff",
           `${input.commitHash}^`,
@@ -226,7 +219,6 @@ async function getBranchComparison(
   return { commits, againstBase, ahead, behind }
 }
 
-/** Max file size for line counting (1 MiB) - skip larger files to avoid OOM */
 const MAX_LINE_COUNT_SIZE = 1 * 1024 * 1024
 
 async function applyUntrackedLineCount(
@@ -242,9 +234,7 @@ async function applyUntrackedLineCount(
       const lineCount = content.split("\n").length
       file.additions = lineCount
       file.deletions = 0
-    } catch {
-      // Skip files that fail validation or reading
-    }
+    } catch {}
   }
 }
 
@@ -256,8 +246,6 @@ interface TrackingStatus {
 
 async function getTrackingBranchStatus(git: ReturnType<typeof simpleGit>): Promise<TrackingStatus> {
   try {
-    // Single git call - rev-list will fail if no upstream exists
-    // This is faster than checking upstream first, then counting
     const tracking = await git.raw(["rev-list", "--left-right", "--count", "@{upstream}...HEAD"])
     const [pullStr, pushStr] = tracking.trim().split(/\s+/)
     return {
@@ -266,7 +254,6 @@ async function getTrackingBranchStatus(git: ReturnType<typeof simpleGit>): Promi
       hasUpstream: true,
     }
   } catch {
-    // No upstream branch configured
     return { pushCount: 0, pullCount: 0, hasUpstream: false }
   }
 }

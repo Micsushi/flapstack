@@ -26,7 +26,6 @@ export function usePastedTextFiles(subChatId: string): UsePastedTextFilesReturn 
   const [pastedTexts, setPastedTexts] = useState<PastedTextFile[]>([])
   const pastedTextsRef = useRef<PastedTextFile[]>([])
 
-  // Keep ref in sync with state
   pastedTextsRef.current = pastedTexts
 
   const writePastedTextMutation = trpc.files.writePastedText.useMutation()
@@ -39,7 +38,6 @@ export function usePastedTextFiles(subChatId: string): UsePastedTextFilesReturn 
           text,
         })
 
-        // Create preview from first 50 chars, replace newlines with spaces
         const preview = text.slice(0, 50).replace(/\n/g, " ")
         const newPasted: PastedTextFile = {
           id: `pasted_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
@@ -68,12 +66,10 @@ export function usePastedTextFiles(subChatId: string): UsePastedTextFilesReturn 
     setPastedTexts([])
   }, [])
 
-  // Add a pre-built chat history file directly
   const addChatHistoryFile = useCallback((file: PastedTextFile) => {
     setPastedTexts((prev) => [...prev, file])
   }, [])
 
-  // Direct state setter for restoring from draft/rollback
   const setPastedTextsFromDraft = useCallback((texts: PastedTextFile[]) => {
     setPastedTexts(texts)
     pastedTextsRef.current = texts

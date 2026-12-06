@@ -45,7 +45,6 @@ export function desktopMcpInvoker(
   function approvalsForRun(runId: string) {
     const previous = runApprovals.get(runId)
     if (previous) return previous
-    // Only live runs can reuse "approve for this run" on a later socket call.
     const active = new Set(
       getSqliteDatabase().prepare("SELECT id FROM agent_runs WHERE status='running'").pluck().all(),
     )

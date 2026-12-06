@@ -24,7 +24,6 @@ export function ChatTranscriptOverview({
       const bottom =
         viewport.getBoundingClientRect().top + viewport.clientTop + viewport.clientHeight
       const groups = feed.querySelectorAll<HTMLElement>(":scope > [aria-posinset]")
-      // Each group starts with its prompt. A reply can extend beyond the viewport.
       for (let index = groups.length - 1; index >= 0; index--) {
         const group = groups[index]!
         const bounds = group.getBoundingClientRect()
@@ -41,7 +40,6 @@ export function ChatTranscriptOverview({
     const resize = new ResizeObserver(schedule)
     resize.observe(viewport)
     resize.observe(feed)
-    // The virtualizer can swap mounted groups without changing the feed's height.
     const groups = new MutationObserver(schedule)
     groups.observe(feed, { childList: true })
     viewport.addEventListener("scroll", schedule, { passive: true })

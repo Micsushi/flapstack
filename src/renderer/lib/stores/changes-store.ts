@@ -142,18 +142,14 @@ export const useChangesStore = create<ChangesState>()(
           baseBranch: state.baseBranch,
           showRenderedMarkdown: state.showRenderedMarkdown,
         }),
-        // Migrate from legacy storage key if window-scoped key doesn't exist
         onRehydrateStorage: () => {
           const windowKey = `${getWindowId()}:changes-store`
           const legacyKey = "changes-store"
 
-          // Skip if already have data for this window
           if (localStorage.getItem(windowKey)) {
             return undefined
           }
 
-          // Migration 1: Check for old numeric window ID keys (e.g., "1:changes-store")
-          // Only migrate for "main" window
           if (windowKey.startsWith("main:")) {
             for (let i = 0; i < localStorage.length; i++) {
               const storageKey = localStorage.key(i)
@@ -173,7 +169,6 @@ export const useChangesStore = create<ChangesState>()(
             }
           }
 
-          // Migration 2: Check legacy key (without window prefix)
           if (localStorage.getItem(legacyKey)) {
             const legacyData = localStorage.getItem(legacyKey)
             if (legacyData) {

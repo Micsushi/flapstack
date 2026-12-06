@@ -17,8 +17,6 @@ export const identitySchema = z
   })
   .strict()
 export type RemoteIdentity = z.infer<typeof identitySchema>
-// CredentialService's opaque IDs are explicitly MCP-only. Keep this signing
-// identity separate from provider/MCP credential settings and their DTOs.
 export class RemoteIdentityStore {
   private path() {
     return join(app.getPath("userData"), "remote-computer-identity.enc")

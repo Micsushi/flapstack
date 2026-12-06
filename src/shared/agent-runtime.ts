@@ -1,7 +1,6 @@
 import { z } from "zod"
 import type { RunPermissionMode } from "./harness-types"
 
-/** Deterministic rejection of persisted result content, not an infrastructure failure. */
 export class RuntimeStructuredOutputError extends Error {}
 
 export const AGENT_RUNTIME_PREFERENCES = [
@@ -120,9 +119,7 @@ export type RuntimeVersionSnapshot = {
 export type RuntimeLaunchControls = {
   schemaVersion: 1
   modelEffort: string | null
-  /** Provider service-tier id. Optional only for legacy schema-v1 snapshots. */
   serviceTier?: string | null
-  /** Retained for older stored launch snapshots. Antigravity now uses the host permission mode. */
   antigravityNativeApprovals?: boolean
   modelThinking: boolean | null
   reasoningDisplay: boolean
@@ -175,17 +172,14 @@ export type RuntimeAdapterContext = {
   launch: ResolvedRuntimeLaunch
   instructions?: string | null
   outputSchema?: Record<string, unknown> | null
-  /** Resolves once this run owns its exact workspace preimage. Throws on cancellation. */
   waitForWorkspace?: () => Promise<void>
   signal: AbortSignal
 }
 
 export interface HarnessAdapter<TActivity = unknown> {
   readonly runtime: ResolvedAgentRuntime
-  /** Inert setup may overlap capture. The adapter must await waitForWorkspace before any workspace authority. */
   readonly preparesSessionBeforeWorkspace?: true
   probe(harness: string): Promise<RuntimeAdapterProbe>
-  /** May initialize a run-owned connection, without starting a provider session or sending a prompt. */
   prepareConnection?(runId: string): () => Promise<void>
   probePreparedConnection?(harness: string, runId: string): Promise<RuntimeAdapterProbe>
   startSession(context: RuntimeAdapterContext): Promise<RuntimeAdapterSession>

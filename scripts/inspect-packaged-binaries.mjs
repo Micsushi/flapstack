@@ -24,7 +24,6 @@ function readArg(args, name) {
 function runSmoke(label, binary, args, expected) {
   const result = spawnSync(binary, args, {
     encoding: "utf8",
-    // First Rosetta translation on Apple Silicon can take 15-35 seconds.
     timeout: 60_000,
     env: {
       ...process.env,
@@ -93,7 +92,6 @@ sharp({ create: { width: 1, height: 1, channels: 4, background: "#00000000" } })
 `
   const result = runner(runtime, ["-e", source], {
     encoding: "utf8",
-    // Cold Rosetta translation can exceed one minute on a busy Apple Silicon host.
     timeout: 180_000,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
   })

@@ -31,7 +31,6 @@ export function resolveProviderMcpPermission(input: {
   toolName?: string | null
   metadata?: unknown
   isMcpToolApproval?: boolean
-  /** Product identity copied from the launcher-owned MCP registration snapshot. */
   trustedProductServerName?: string | null
   customPermissions?: CustomPermissionToggles | null
 }): ProviderMcpPermissionDecision | null {
@@ -239,9 +238,6 @@ function explicitReference(
   serverName: string | null | undefined,
   toolName: string | null | undefined,
 ): ProviderMcpToolReference | null {
-  // Preserve case. The product launcher owns one exact reserved registration;
-  // case-insensitive user collisions are third-party even if a provider reports
-  // them in a shape that otherwise resembles the product tool name.
   const server = serverName?.trim()
   const tool = toolName?.trim()
   if (!server || !tool || !/^[a-zA-Z0-9_-]+$/.test(server) || !/^[a-zA-Z0-9_-]+$/.test(tool)) {

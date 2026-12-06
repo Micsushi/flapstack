@@ -63,8 +63,6 @@ export function readMcpConfigFile(path: string): string | null {
   }
 }
 
-// The in-process mutex and last-moment byte comparison protect app writes. External
-// writers do not share that mutex; this is not a filesystem-wide transaction.
 export function replaceMcpConfigFile(path: string, expected: string | null, next: string | null) {
   if (next !== null && Buffer.byteLength(next) > MAX_SNAPSHOT_BYTES) {
     throw new Error("MCP configuration is too large for undo. No configuration was changed.")
@@ -87,12 +85,9 @@ export function replaceMcpConfigFile(path: string, expected: string | null, next
     }
     if (next === null) rmSync(path, { force: true })
     else renameSync(temporary, path)
-    // No fallible operation after publication: discovery is separate from commit.
   } finally {
     try {
       rmSync(temporary, { force: true })
-    } catch {
-      /* The committed result is authoritative. */
-    }
+    } catch {}
   }
 }

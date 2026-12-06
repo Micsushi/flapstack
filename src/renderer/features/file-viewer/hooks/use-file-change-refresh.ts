@@ -2,8 +2,10 @@ import { useEffect, useRef } from "react"
 import { trpc } from "../../../lib/trpc"
 import { matchesRootedFileChange, type RootedFileTarget } from "../../../lib/file-target"
 
-/** Text and Markdown previews share the same native-path refresh contract. */
-export function useFileChangeRefresh(target: RootedFileTarget | null, refetch: () => unknown) {
+export function useFileChangeRefresh(
+  target: RootedFileTarget | null,
+  refetch: () => Promise<unknown> | undefined,
+) {
   const refetchRef = useRef(refetch)
   useEffect(() => {
     refetchRef.current = refetch
@@ -13,7 +15,12 @@ export function useFileChangeRefresh(target: RootedFileTarget | null, refetch: (
     {
       enabled: !!target,
       onData: (change) => {
-        if (matchesRootedFileChange(target, change.filename)) refetchRef.current()
+        if (!matchesRootedFileChange(target, change.filename)) return
+        const pending = refetchRef.current()
+        if (!pending) return
+        void pending.catch(() => {
+          console.warn("[File preview] Failed to refresh changed file")
+        })
       },
     },
   )

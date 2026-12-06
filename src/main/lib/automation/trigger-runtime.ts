@@ -34,7 +34,6 @@ const systemTimers: AutomationTriggerRuntimeTimers = {
   },
 }
 
-/** Starts durable file-change watches and projects terminal run rows into occurrences. */
 export class AutomationTriggerRuntime {
   private readonly pollMs: number
   private readonly timers: AutomationTriggerRuntimeTimers

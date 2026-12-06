@@ -14,6 +14,7 @@ import {
 } from "react"
 import { useAtom, useAtomValue } from "jotai"
 import { ArrowUpToLine, MoreHorizontal } from "lucide-react"
+import { toast } from "sonner"
 import {
   getPerChatMessageKey,
   messageAtomFamily,
@@ -48,25 +49,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../components/ui/dropdown-menu"
 
-// Context for fork callback - avoids threading props through MemoizedAssistantMessages
 export const ForkContext = createContext<((messageId: string) => void) | null>(null)
-
-// ============================================================================
-// ISOLATED MESSAGE GROUP (LAYER 4)
-// ============================================================================
-// Renders ONE user message and its associated assistant messages.
-// Subscribes to Jotai atoms for:
-// - The specific user message
-// - Assistant message IDs for this group
-// - Whether this is the last user message
-// - Streaming status
-//
-// Only re-renders when:
-// - User message content changes (rare)
-// - New assistant message is added to this group
-// - This becomes/stops being the last group
-// - Streaming starts/stops (for planning indicator)
-// ============================================================================
 
 interface IsolatedMessageGroupProps {
   userMsgId: string
@@ -81,7 +64,6 @@ interface IsolatedMessageGroupProps {
   pendingRewindMessageId?: string | null
   onEditLatest?: (msg: any, text: string) => Promise<boolean>
   onFork?: (messageId: string) => void
-  // Components passed from parent - must be stable references
   UserBubbleComponent: React.ComponentType<{
     messageId: string
     textContent: string
@@ -143,7 +125,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   MessageGroupWrapper,
   toolRegistry,
 }: IsolatedMessageGroupProps) {
-  // Subscribe to specific atoms - NOT the whole messages array
   const onReply = useContext(MessageReplyContext)
   const perChatKey = `${subChatId}:${userMsgId}`
   const userMsg = useAtomValue(messageAtomFamily(getPerChatMessageKey(subChatId, userMsgId)))
@@ -209,8 +190,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   const canEditLatest =
     onEditLatest && isLastGroup && !isStreaming && !isRollingBack && !pendingRewindMessageId
 
-  // Extract user message content
-  // Note: file-content parts are hidden from UI but sent to agent
   const rawTextContent =
     userMsg?.parts
       ?.filter((p: any) => p.type === "text")
@@ -219,36 +198,33 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
 
   const imageParts = userMsg?.parts?.filter((p: any) => p.type === "data-image") || []
 
-  // Extract text mentions (quote/diff) to render separately above sticky block
-  // NOTE: useMemo must be called before any early returns to follow Rules of Hooks
   const { textMentions, cleanedText: textContent } = useMemo(
     () => extractTextMentions(rawTextContent),
     [rawTextContent],
   )
 
-  const submitEdit = useCallback(async () => {
-    if (!onEditLatest || !userMsg || !editValue.trim()) return
+  const submitEdit = useCallback(() => {
+    if (!onEditLatest || !userMsg || !editValue.trim() || isSavingEdit) return
     setIsSavingEdit(true)
-    const sent = await onEditLatest(userMsg, editValue.trim())
-    setIsSavingEdit(false)
-    if (sent) setIsEditing(false)
-  }, [editValue, onEditLatest, userMsg])
+    onEditLatest(userMsg, editValue.trim())
+      .then((sent) => {
+        if (sent) setIsEditing(false)
+      })
+      .finally(() => setIsSavingEdit(false))
+      .catch(() => toast.error("Could not send the edited message."))
+  }, [editValue, isSavingEdit, onEditLatest, userMsg])
 
   if (!userMsg) return null
 
-  // Show cloning when sandbox is being set up
   const shouldShowCloning =
     sandboxSetupStatus === "cloning" && isLastGroup && assistantIds.length === 0
 
-  // Show setup error if sandbox setup failed
   const shouldShowSetupError =
     sandboxSetupStatus === "error" && isLastGroup && assistantIds.length === 0
 
-  // Check if this is an image-only message (no text content and no text mentions)
   const isImageOnlyMessage =
     imageParts.length > 0 && !textContent.trim() && textMentions.length === 0
 
-  // Check if this is an attachment-only message (no text but has images or text mentions)
   const isAttachmentOnlyMessage =
     !textContent.trim() && (imageParts.length > 0 || textMentions.length > 0)
   const timestamp = formatMessageTimestamp(userMsg)
@@ -322,7 +298,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
 
   return (
     <MessageGroupWrapper isLastGroup={isLastGroup}>
-      {/* All attachments in one row - NOT sticky (only when there's also text) */}
       {((!isImageOnlyMessage && imageParts.length > 0) || textMentions.length > 0) && (
         <div className="mb-2 pointer-events-auto flex flex-wrap items-end gap-1.5">
           {imageParts.length > 0 &&
@@ -359,7 +334,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
         </div>
       )}
 
-      {/* User message text - sticky (or attachment-only summary bubble) */}
       <div ref={messageAnchorRef} className="h-px -mb-px" aria-hidden />
       <ContextMenu>
         <ContextMenuTrigger asChild>
@@ -372,7 +346,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
               floatPrompt && stickyTopClass,
             )}
           >
-            {/* Show "Using X" summary when no text but have attachments */}
             <div className="relative">
               {floatPrompt && isPinned && (
                 <Tooltip>
@@ -401,7 +374,7 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
                         if (event.key === "Escape") setIsEditing(false)
                         if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                           event.preventDefault()
-                          void submitEdit()
+                          submitEdit()
                         }
                       }}
                       rows={Math.max(2, Math.min(8, editValue.split("\n").length))}
@@ -420,7 +393,7 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
                       <button
                         type="button"
                         disabled={isSavingEdit || !editValue.trim()}
-                        onClick={() => void submitEdit()}
+                        onClick={submitEdit}
                         className="rounded-md bg-foreground px-3 py-1.5 text-xs font-medium text-background disabled:opacity-50"
                       >
                         {isSavingEdit ? "Sending…" : "Send"}
@@ -474,7 +447,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
                 />
               )}
 
-              {/* Match assistant-message actions below the user bubble. */}
               <div
                 data-message-toolbar
                 className="@container mt-1 flex h-6 items-center justify-end gap-0.5 px-2"
@@ -504,7 +476,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
               </div>
             </div>
 
-            {/* Cloning indicator */}
             {shouldShowCloning && (
               <div className="mt-4">
                 <ToolCallComponent
@@ -516,7 +487,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
               </div>
             )}
 
-            {/* Setup error with retry */}
             {shouldShowSetupError && (
               <div className="mt-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
                 <div className="flex items-center gap-2 text-destructive text-sm">
@@ -546,7 +516,6 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
 
       <InlineChatWorkers messageId={userMsgId} />
 
-      {/* Assistant messages - memoized, only re-renders when IDs change */}
       {userMsg.metadata?.responseStopped && assistantIds.length === 0 && (
         <div role="status" className="px-2 py-1 text-sm text-muted-foreground">
           Stopped

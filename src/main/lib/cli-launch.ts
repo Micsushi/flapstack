@@ -46,9 +46,7 @@ export function resolveLaunchDirectoryFromArgv(
     if (!exists(candidate)) continue
     try {
       if (stat(candidate).isDirectory()) return canonicalize(candidate)
-    } catch {
-      // Ignore a path that disappeared or became unreadable while parsing.
-    }
+    } catch {}
   }
   return null
 }

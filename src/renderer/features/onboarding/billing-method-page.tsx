@@ -10,7 +10,7 @@ import {
   ScanLine,
   Sparkles,
 } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ClaudeLocalAuthPanel } from "../../components/claude-local-auth-panel"
 import { Button } from "../../components/ui/button"
 import { ClaudeCodeIcon, CodexIcon } from "../../components/ui/icons"
@@ -65,14 +65,18 @@ const installLinks: Partial<Record<NativeProvider, string>> = {
 
 function CodexSignIn({ onConnected }: { onConnected: () => void }) {
   const flow = useCodexLoginFlow()
+  const start = flow.start
   const started = useRef(false)
   const callback = useRef(onConnected)
   callback.current = onConnected
+  const startSignIn = useCallback(() => {
+    void start().catch(() => console.warn("Could not start Codex sign-in"))
+  }, [start])
   useEffect(() => {
     if (started.current) return
     started.current = true
-    void flow.start()
-  }, [flow.start])
+    startSignIn()
+  }, [startSignIn])
   useEffect(() => {
     if (flow.state === "success") callback.current()
   }, [flow.state])
@@ -82,7 +86,7 @@ function CodexSignIn({ onConnected }: { onConnected: () => void }) {
         <p role="alert" className="text-sm text-destructive">
           {flow.error ?? "Codex sign-in ended."}
         </p>
-        <Button size="sm" onClick={() => void flow.start()}>
+        <Button size="sm" onClick={startSignIn}>
           Try again
         </Button>
       </div>
@@ -181,7 +185,9 @@ function AntigravitySignIn({ onConnected }: { onConnected: () => void }) {
               {
                 onSuccess: () => {
                   setCode("")
-                  void status.refetch()
+                  void status
+                    .refetch()
+                    .catch(() => console.warn("Could not refresh Antigravity sign-in status"))
                 },
                 onError: () => setError("Could not submit the Google sign-in code."),
               },
@@ -299,6 +305,10 @@ function ProviderKeyForm({ provider, onSaved }: { provider: KeyProvider; onSaved
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const writing = useRef(false)
+  const reportSaveFailure = () => {
+    setFailed(true)
+    setMessage("Could not confirm that the key was saved.")
+  }
 
   async function save() {
     if (writing.current || !secret.trim()) return
@@ -313,10 +323,10 @@ function ProviderKeyForm({ provider, onSaved }: { provider: KeyProvider; onSaved
       return
     }
     writing.current = true
-    setBusy(true)
-    setFailed(false)
-    setMessage("")
     try {
+      setBusy(true)
+      setFailed(false)
+      setMessage("")
       let sessionOnly = false
       if (provider === "openrouter" || provider === "nanogpt") {
         const result = await providerKey.mutateAsync({ provider, apiKey: secret.trim() })
@@ -340,8 +350,7 @@ function ProviderKeyForm({ provider, onSaved }: { provider: KeyProvider; onSaved
       setMessage(sessionOnly ? "Saved for this session." : "Key saved.")
       onSaved()
     } catch {
-      setFailed(true)
-      setMessage("Could not confirm that the key was saved.")
+      reportSaveFailure()
     } finally {
       writing.current = false
       setBusy(false)
@@ -353,7 +362,7 @@ function ProviderKeyForm({ provider, onSaved }: { provider: KeyProvider; onSaved
       className="space-y-3 pb-3 pl-1"
       onSubmit={(event) => {
         event.preventDefault()
-        void save()
+        void save().catch(reportSaveFailure)
       }}
     >
       {provider === "custom" && (
@@ -428,7 +437,9 @@ export function BillingMethodPage() {
   const queries = [claude, codex, cursor, gemini, keys, apiProviders, usageKeys]
   const scanning = queries.some((query) => query.isFetching)
   const refresh = () => {
-    for (const query of queries) void query.refetch()
+    for (const query of queries) {
+      void query.refetch().catch(() => console.warn("Could not refresh connection status"))
+    }
   }
 
   function keySaved(provider: KeyProvider): boolean {
@@ -528,7 +539,7 @@ export function BillingMethodPage() {
     >
       <div
         className="fixed inset-x-0 top-0 z-10 h-8 bg-background"
-        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+        style={{ WebkitAppRegion: "drag" }}
       />
       <main className="mx-auto w-full max-w-xl px-5 pb-10 pt-14 sm:px-8 sm:pt-20">
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3">

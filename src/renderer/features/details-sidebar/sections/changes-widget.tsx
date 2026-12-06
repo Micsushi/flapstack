@@ -5,6 +5,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ArrowUpRight } from "lucide-react"
+import { toast } from "sonner"
 import { DiffIcon } from "@/components/ui/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Kbd } from "@/components/ui/kbd"
@@ -36,21 +37,14 @@ interface ChangesWidgetProps {
   isSyncStatusLoading?: boolean
   currentBranch?: string
   onExpand?: () => void
-  /** Called when a file is clicked - should open diff sidebar with this file selected */
   onFileSelect?: (filePath: string) => void
-  /** Diff display mode - affects tooltip text */
   diffDisplayMode?: "side-peek" | "center-peek" | "full-page"
-  /** Remote desktop chats only expose aggregate server stats, not file contents. */
   summaryOnly?: boolean
 }
 
-/**
- * Map parsed diff file status to FileStatus type for getStatusIndicator
- */
 function getFileStatus(file: ParsedDiffFile): "added" | "modified" | "deleted" | "renamed" {
   if (file.isNewFile) return "added"
   if (file.isDeletedFile) return "deleted"
-  // Check for rename: oldPath and newPath are different and neither is /dev/null
   if (
     file.oldPath &&
     file.newPath &&
@@ -63,11 +57,11 @@ function getFileStatus(file: ParsedDiffFile): "added" | "modified" | "deleted" |
   return "modified"
 }
 
-/**
- * Changes Widget for Overview Sidebar
- * Shows file list exactly like the Changes tab in diff sidebar
- * Memoized to prevent unnecessary re-renders when parent updates
- */
+function copyFilePath(filePath: string) {
+  const copy = async () => navigator.clipboard.writeText(filePath)
+  void copy().catch(() => toast.error("Could not copy file path"))
+}
+
 export const ChangesWidget = memo(function ChangesWidget({
   chatId,
   worktreePath,
@@ -86,14 +80,11 @@ export const ChangesWidget = memo(function ChangesWidget({
   diffDisplayMode = "side-peek",
   summaryOnly = false,
 }: ChangesWidgetProps) {
-  // Data is now cached at the ActiveChat level via workspaceDiffCacheAtomFamily
-  // So parsedFileDiffs and diffStats persist across workspace switches
   const displayFiles = parsedFileDiffs ?? []
   const displayStats = diffStats
 
   const hasChanges = displayStats && displayStats.fileCount > 0
 
-  // Get tooltip text based on diff display mode
   const expandTooltip =
     diffDisplayMode === "side-peek"
       ? "Open in sidebar"
@@ -101,13 +92,10 @@ export const ChangesWidget = memo(function ChangesWidget({
         ? "Open in dialog"
         : "Open fullscreen"
 
-  // Resolved hotkey for tooltip
   const openDiffHotkey = useResolvedHotkeyDisplay("open-diff")
 
-  // Viewed files state (same atom as diff sidebar)
   const [viewedFiles] = useAtom(viewedFilesAtomFamily(chatId))
 
-  // Mutations for context menu actions
   const openInFinderMutation = trpc.external.openInFinder.useMutation()
   const openInAppMutation = trpc.external.openInApp.useMutation()
 
@@ -125,23 +113,18 @@ export const ChangesWidget = memo(function ChangesWidget({
     syncActionKind !== "pull" &&
     syncActionKind !== "loading"
 
-  // Preferred editor
   const preferredEditor = useAtomValue(preferredEditorAtom)
   const editorMeta = APP_META[preferredEditor]
-  // File viewer (file preview sidebar)
   const fileViewerAtom = useMemo(() => fileViewerOpenAtomFamily(chatId), [chatId])
   const setFileViewerPath = useSetAtom(fileViewerAtom)
 
-  // Diff sidebar state (to close dialog/fullscreen when opening file preview)
   const diffSidebarAtom = useMemo(() => diffSidebarOpenAtomFamily(chatId), [chatId])
   const setDiffSidebarOpen = useSetAtom(diffSidebarAtom)
 
-  // Selection state - all files selected by default
   const [selectedForCommit, setSelectedForCommit] = useState<Set<string>>(new Set())
   const [hasInitializedSelection, setHasInitializedSelection] = useState(false)
   const prevAllPathsRef = useRef<Set<string>>(new Set())
 
-  // Helper to get display path (handles /dev/null for deleted files)
   const getDisplayPath = useCallback((file: ParsedDiffFile): string => {
     if (file.newPath && file.newPath !== "/dev/null") {
       return file.newPath
@@ -152,7 +135,6 @@ export const ChangesWidget = memo(function ChangesWidget({
     return file.newPath || file.oldPath
   }, [])
 
-  // Initialize selection, then auto-select newly added paths on subsequent updates
   useEffect(() => {
     const allPaths = new Set(displayFiles.map((f) => getDisplayPath(f)))
 
@@ -184,7 +166,6 @@ export const ChangesWidget = memo(function ChangesWidget({
     prevAllPathsRef.current = allPaths
   }, [displayFiles, hasInitializedSelection, getDisplayPath])
 
-  // Reset selection when files change significantly
   useEffect(() => {
     if (displayFiles.length === 0) {
       setHasInitializedSelection(false)
@@ -193,10 +174,8 @@ export const ChangesWidget = memo(function ChangesWidget({
     }
   }, [displayFiles.length])
 
-  // Check if file is marked as viewed using its diff key directly
   const isFileViewed = useCallback(
     (file: ParsedDiffFile): boolean => {
-      // Use the actual key from the parsed diff (oldPath->newPath) for exact match
       const viewedState = viewedFiles[file.key]
       if (viewedState?.viewed) {
         return true
@@ -206,7 +185,6 @@ export const ChangesWidget = memo(function ChangesWidget({
     [viewedFiles],
   )
 
-  // Toggle individual file selection
   const handleCheckboxChange = useCallback((filePath: string) => {
     setSelectedForCommit((prev) => {
       const next = new Set(prev)
@@ -219,14 +197,12 @@ export const ChangesWidget = memo(function ChangesWidget({
     })
   }, [])
 
-  // Selection stats - use getDisplayPath consistently for all path operations
   const selectedCount = displayFiles.filter((f) => selectedForCommit.has(getDisplayPath(f))).length
   const allSelected = displayFiles.length > 0 && selectedCount === displayFiles.length
   const someSelected = selectedCount > 0 && selectedCount < displayFiles.length
   const commitLabelSuffix =
     selectedCount > 0 ? ` ${selectedCount} file${selectedCount !== 1 ? "s" : ""}` : ""
 
-  // Toggle all files selection
   const handleSelectAllChange = useCallback(() => {
     if (allSelected) {
       setSelectedForCommit(new Set())
@@ -236,7 +212,6 @@ export const ChangesWidget = memo(function ChangesWidget({
     }
   }, [allSelected, displayFiles, getDisplayPath])
 
-  // Handle commit
   const handleCommit = useCallback(() => {
     const selectedPaths = displayFiles
       .filter((f) => selectedForCommit.has(getDisplayPath(f)))
@@ -258,12 +233,9 @@ export const ChangesWidget = memo(function ChangesWidget({
   return (
     <div className="mx-2 mb-2">
       <div className={cn("rounded-lg border border-border/50 overflow-hidden")}>
-        {/* Widget Header with stats - fixed height h-8 for consistency */}
         <div className="flex items-center gap-2 px-2 h-8 select-none group bg-muted/30">
-          {/* Icon */}
           <DiffIcon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
 
-          {/* Title + branch */}
           <div className="flex items-center gap-1 min-w-0">
             <span className="text-xs font-medium text-foreground">Changes</span>
             {currentBranch && (
@@ -274,7 +246,6 @@ export const ChangesWidget = memo(function ChangesWidget({
             )}
           </div>
 
-          {/* Stats in header - total lines changed */}
           {hasChanges && displayStats && (
             <span className="text-xs text-muted-foreground">
               <span className="text-green-500">+{displayStats.additions}</span>{" "}
@@ -282,10 +253,8 @@ export const ChangesWidget = memo(function ChangesWidget({
             </span>
           )}
 
-          {/* Spacer */}
           <div className="flex-1" />
 
-          {/* Expand to sidebar button */}
           {onExpand && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -307,7 +276,6 @@ export const ChangesWidget = memo(function ChangesWidget({
           )}
         </div>
 
-        {/* Content */}
         {hasChanges && summaryOnly ? (
           <div className="space-y-1 px-2 py-2 text-xs text-muted-foreground">
             <div className="text-foreground">
@@ -319,7 +287,6 @@ export const ChangesWidget = memo(function ChangesWidget({
           </div>
         ) : hasChanges ? (
           <>
-            {/* Select all header - like in changes-view */}
             <div className="flex items-center gap-2 px-2 py-1.5 border-b border-border/50">
               <Checkbox
                 checked={someSelected ? "indeterminate" : allSelected}
@@ -332,7 +299,6 @@ export const ChangesWidget = memo(function ChangesWidget({
               </span>
             </div>
 
-            {/* File list - using shared FileListItem component */}
             <div className="max-h-[300px] overflow-y-auto">
               {displayFiles.map((file) => {
                 const filePath = getDisplayPath(file)
@@ -357,16 +323,8 @@ export const ChangesWidget = memo(function ChangesWidget({
                       }
                     }}
                     onCheckboxChange={() => handleCheckboxChange(filePath)}
-                    onCopyPath={
-                      absolutePath
-                        ? async () => {
-                            await navigator.clipboard.writeText(absolutePath)
-                          }
-                        : undefined
-                    }
-                    onCopyRelativePath={async () => {
-                      await navigator.clipboard.writeText(filePath)
-                    }}
+                    onCopyPath={absolutePath ? () => copyFilePath(absolutePath) : undefined}
+                    onCopyRelativePath={() => copyFilePath(filePath)}
                     onRevealInFinder={
                       absolutePath
                         ? () => {
@@ -397,9 +355,7 @@ export const ChangesWidget = memo(function ChangesWidget({
               })}
             </div>
 
-            {/* Action buttons */}
             <div className="flex gap-2 p-2 border-t border-border/50">
-              {/* Commit button */}
               {onCommit && (
                 <Button
                   variant="default"
@@ -418,7 +374,6 @@ export const ChangesWidget = memo(function ChangesWidget({
                 </Button>
               )}
 
-              {/* View diff button */}
               <Button
                 variant="outline"
                 size="sm"

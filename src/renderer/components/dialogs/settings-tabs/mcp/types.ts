@@ -29,11 +29,9 @@ export interface McpServerFormData {
   scope: ScopeType
   projectPath?: string
   transport: TransportType
-  // Stdio
   command?: string
   args?: string[]
   env?: Record<string, string>
-  // HTTP
   url?: string
   authType?: AuthType
   bearerToken?: string

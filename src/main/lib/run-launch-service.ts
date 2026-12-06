@@ -92,7 +92,6 @@ export type QueueChatRunResult =
   | { ok: true; runId: string; created: boolean; status: string }
   | { ok: false; code: "stale-target" | "invalid-input" | "permission-denied"; message: string }
 
-/** Queue one durable MCP-owned run without starting a provider process. */
 export function queueChatRun(
   db: Database.Database,
   input: {
@@ -327,7 +326,6 @@ function stableMcpRunId(chatId: string, idempotencyKey: string): string {
   return `${value.slice(0, 8)}-${value.slice(8, 12)}-4${value.slice(13, 16)}-a${value.slice(17, 20)}-${value.slice(20)}`
 }
 
-/** Projects durable run truth without invoking a provider authority. */
 export function loadAgentRunReconciliationState(
   databasePath: string,
   runId: string,
@@ -349,7 +347,6 @@ export function loadAgentRunReconciliationState(
   }
 }
 
-/** Loads one still-running durable launch by identity without resolving or replaying it. */
 export function loadRunningAgentRun(databasePath: string, runId: string): QueuedAgentRun | null {
   const db = openAppDatabase(databasePath)
   db.pragma("foreign_keys = ON")
@@ -378,7 +375,6 @@ export function loadRunningAgentRun(databasePath: string, runId: string): Queued
   }
 }
 
-/** Native MCP can requeue. Direct Runtime intent must reconcile and never replay. */
 export async function recoverInterruptedMcpRuns(
   databasePath: string,
   authority?: InterruptedRuntimeRecoveryAuthority,
@@ -494,11 +490,6 @@ export async function recoverInterruptedMcpRuns(
   }
 }
 
-/**
- * Claims and starts durable pending runs through the app's existing harness
- * launch path. Claiming is atomic, so repeated polls and app restarts cannot
- * start the same run twice.
- */
 export async function drainPendingMcpRuns(
   databasePath: string,
   launch: AgentRunLauncher,
@@ -567,7 +558,6 @@ export async function drainPendingMcpRuns(
         run.runtimeLaunch &&
         (run.runtimeLaunch.resolvedRuntime !== "flapstack-native" || run.harness === "antigravity")
       ) {
-        // Persist at launch, not enqueue: an active provider owns its transcript until it finishes.
         const conversation = db
           .prepare("SELECT messages FROM sub_chats WHERE id = ?")
           .get(row.sub_chat_id) as { messages: string }

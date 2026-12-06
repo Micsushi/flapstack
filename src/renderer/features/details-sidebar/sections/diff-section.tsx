@@ -6,7 +6,6 @@ import { IconSpinner, DiffIcon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { getFileIconByExtension } from "@/features/agents/mentions/agents-file-mention"
 
-/** Parsed diff file type */
 interface ParsedDiffFile {
   key: string
   oldPath: string
@@ -28,17 +27,11 @@ interface DiffSectionProps {
   isExpanded?: boolean
 }
 
-/**
- * Get file name from path
- */
 function getFileName(path: string): string {
   const parts = path.split("/")
   return parts[parts.length - 1] || path
 }
 
-/**
- * Get file directory from path
- */
 function getFileDir(path: string): string {
   const parts = path.split("/")
   if (parts.length <= 1) return ""
@@ -58,7 +51,6 @@ export function DiffSection({
   const hasChanges = diffStats && diffStats.fileCount > 0
   const files = parsedFileDiffs || []
 
-  // Limit files shown in widget (show first 5)
   const maxFilesToShow = 5
   const visibleFiles = files.slice(0, maxFilesToShow)
   const remainingCount = files.length - maxFilesToShow
@@ -67,7 +59,6 @@ export function DiffSection({
     <div className="px-3 py-2">
       {hasChanges ? (
         <div className="space-y-2">
-          {/* Stats summary - same style as agent-diff-view */}
           <div className="flex items-center gap-2 text-xs font-mono">
             <span className="text-muted-foreground">
               {diffStats.fileCount} file{diffStats.fileCount !== 1 ? "s" : ""}
@@ -84,7 +75,6 @@ export function DiffSection({
             </span>
           </div>
 
-          {/* File list - matching agent-diff-view header style */}
           {visibleFiles.length > 0 && (
             <div className="space-y-0.5">
               {visibleFiles.map((file) => {
@@ -105,12 +95,10 @@ export function DiffSection({
                     )}
                     onClick={() => setIsDiffSidebarOpen(true)}
                   >
-                    {/* File icon */}
                     <div className="relative w-3.5 h-3.5 shrink-0">
                       {FileIcon && <FileIcon className="w-3.5 h-3.5 text-muted-foreground" />}
                     </div>
 
-                    {/* File name + path + status - same layout as agent-diff-view */}
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span className="font-medium text-foreground shrink-0">{fileName}</span>
                       {dirPath && (
@@ -130,7 +118,6 @@ export function DiffSection({
                       )}
                     </div>
 
-                    {/* Stats - same style as agent-diff-view */}
                     <span className="shrink-0 font-mono text-[11px] tabular-nums whitespace-nowrap">
                       {file.additions > 0 && (
                         <span className="mr-1.5 text-emerald-600 dark:text-emerald-400">
@@ -145,7 +132,6 @@ export function DiffSection({
                 )
               })}
 
-              {/* Show more indicator */}
               {remainingCount > 0 && (
                 <button
                   className="text-xs text-muted-foreground hover:text-foreground py-1 px-1.5 w-full text-left font-mono"
@@ -157,9 +143,7 @@ export function DiffSection({
             </div>
           )}
 
-          {/* Action buttons */}
           <div className="flex gap-2 pt-1">
-            {/* Commit button */}
             {onCommit && (
               <Button
                 variant="default"
@@ -177,7 +161,6 @@ export function DiffSection({
               </Button>
             )}
 
-            {/* View all button */}
             <Button
               variant="outline"
               size="sm"

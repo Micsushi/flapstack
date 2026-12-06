@@ -20,10 +20,6 @@ export interface ClaudeOAuthCredential {
   scopes?: string[]
 }
 
-/**
- * Read Claude OAuth credentials from system credential store
- * Dispatches to platform-specific implementation
- */
 function readFromKeychain(): ClaudeOAuthCredential | null {
   if (process.platform === "darwin") {
     return readFromMacOSKeychain()
@@ -35,9 +31,6 @@ function readFromKeychain(): ClaudeOAuthCredential | null {
   return null
 }
 
-/**
- * Read Claude OAuth credentials from macOS Keychain
- */
 function readFromMacOSKeychain(): ClaudeOAuthCredential | null {
   try {
     const result = execSync('security find-generic-password -s "Claude Code-credentials" -w', {
@@ -57,19 +50,12 @@ function readFromMacOSKeychain(): ClaudeOAuthCredential | null {
         }
       }
     }
-  } catch {
-    // Keychain entry not found or parse error
-  }
+  } catch {}
   return null
 }
 
-/**
- * Read Claude OAuth credentials from Windows Credential Manager
- * Falls back to credentials file which Claude Code uses on Windows
- */
 function readFromWindowsCredentialManager(): ClaudeOAuthCredential | null {
   try {
-    // Read from the credentials file location that Claude Code uses on Windows
     const credentialsPath = join(homedir(), ".claude", ".credentials.json")
     if (existsSync(credentialsPath)) {
       const content = readFileSync(credentialsPath, "utf-8")
@@ -83,19 +69,12 @@ function readFromWindowsCredentialManager(): ClaudeOAuthCredential | null {
         }
       }
     }
-  } catch {
-    // Credential Manager read failed
-  }
+  } catch {}
   return null
 }
 
-/**
- * Read Claude OAuth credentials from Linux Secret Service (libsecret)
- * Uses secret-tool CLI which interfaces with GNOME Keyring or KDE Wallet
- */
 function readFromLinuxSecretService(): ClaudeOAuthCredential | null {
   try {
-    // Try secret-tool (works with GNOME Keyring, KDE Wallet via libsecret)
     const result = spawnSync(
       "secret-tool",
       ["lookup", "service", "Claude Code", "account", "credentials"],
@@ -118,11 +97,8 @@ function readFromLinuxSecretService(): ClaudeOAuthCredential | null {
         }
       }
     }
-  } catch {
-    // secret-tool not available or entry not found
-  }
+  } catch {}
 
-  // Fallback: try pass (password-store)
   try {
     const result = spawnSync("pass", ["show", "claude-code/credentials"], {
       encoding: "utf-8",
@@ -142,16 +118,11 @@ function readFromLinuxSecretService(): ClaudeOAuthCredential | null {
         }
       }
     }
-  } catch {
-    // pass not available or entry not found
-  }
+  } catch {}
 
   return null
 }
 
-/**
- * Read Claude OAuth credentials from credentials file (Linux/fallback)
- */
 function readFromCredentialsFile(): ClaudeOAuthCredential | null {
   const credentialsPath = join(homedir(), ".claude", ".credentials.json")
 
@@ -168,23 +139,16 @@ function readFromCredentialsFile(): ClaudeOAuthCredential | null {
         }
       }
     }
-  } catch {
-    // File not found or parse error
-  }
+  } catch {}
   return null
 }
 
-/**
- * Get existing Claude OAuth credentials from keychain or credentials file
- */
 export function getExistingClaudeCredentials(): ClaudeOAuthCredential | null {
-  // Try keychain first (macOS, Windows, Linux)
   const keychainCreds = readFromKeychain()
   if (keychainCreds) {
     return keychainCreds
   }
 
-  // Fall back to credentials file
   return readFromCredentialsFile()
 }
 
@@ -197,10 +161,6 @@ export function getExistingClaudeToken(): string | null {
   return creds?.accessToken || null
 }
 
-/**
- * Refresh Claude OAuth token using refresh token
- * Uses the Anthropic API token endpoint
- */
 export async function refreshClaudeToken(refreshToken: string): Promise<{
   accessToken: string
   refreshToken?: string
@@ -237,38 +197,20 @@ export async function refreshClaudeToken(refreshToken: string): Promise<{
   }
 }
 
-/**
- * Check if a token is expired or will expire soon (within 5 minutes)
- */
 export function isTokenExpired(expiresAt?: number): boolean {
   if (!expiresAt) {
-    // If no expiry, assume token is still valid
     return false
   }
-  // Consider expired if less than 5 minutes remaining
   const bufferMs = 5 * 60 * 1000
   return Date.now() + bufferMs >= expiresAt
 }
 
-/**
- * Build extended PATH with common installation locations
- * This is necessary because when running from Finder/Dock (macOS) or
- * Start Menu (Windows), the PATH may not include directories where
- * claude CLI is installed
- *
- * Delegates to platform provider for cross-platform support.
- */
 function getExtendedPath(): string {
   return buildExtendedPath(process.env.PATH)
 }
 
-/**
- * Check if Claude CLI is installed (cross-platform)
- * Uses extended PATH to find claude even when running from Finder/Dock
- */
 export function isClaudeCliInstalled(): boolean {
   try {
-    // Use 'where' on Windows, 'which' on Unix-like systems
     const command = isWindows() ? "where.exe" : "which"
     const fullPath = getExtendedPath()
 
@@ -285,13 +227,6 @@ export function isClaudeCliInstalled(): boolean {
   }
 }
 
-/**
- * Run `claude auth login` to authenticate with Claude
- * Returns a promise that resolves when the process completes
- *
- * Note: Uses pipe for stdio instead of inherit to prevent hanging in non-TTY
- * environments (like Electron apps launched from Finder/Dock)
- */
 export function runClaudeSetupToken(
   onStatus: (message: string) => void,
 ): Promise<{ success: boolean; token?: string; error?: string }> {
@@ -301,8 +236,6 @@ export function runClaudeSetupToken(
     const fullPath = getExtendedPath()
 
     const child = spawn("claude", ["auth", "login"], {
-      // Don't use 'inherit' - it causes hang in non-TTY environments
-      // Use 'ignore' for stdin and 'pipe' for stdout/stderr
       stdio: ["ignore", "pipe", "pipe"],
       shell: shouldUseShellForClaudeSetup(process.platform),
       env: { ...process.env, PATH: fullPath },
@@ -322,7 +255,6 @@ export function runClaudeSetupToken(
       stderr += data.toString()
     })
 
-    // Timeout after 2 minutes to prevent indefinite hang
     const timeout = setTimeout(() => {
       child.kill()
       resolve({
@@ -343,7 +275,6 @@ export function runClaudeSetupToken(
       clearTimeout(timeout)
 
       if (code === 0) {
-        // Wait a moment for the token to be written to keychain
         setTimeout(() => {
           const token = getExistingClaudeToken()
           if (token) {

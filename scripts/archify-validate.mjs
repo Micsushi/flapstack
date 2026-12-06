@@ -62,8 +62,6 @@ export async function validateWithArchify({
     throw new Error("Archify input must be a file no larger than 2 MiB")
   if (signal?.aborted) throw new Error("Archify validation cancelled")
 
-  // No provider credentials, Node injection options, or browser-open flags.
-  // This trusted CLI process is not an OS sandbox.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) =>
       ["path", "systemroot", "windir", "temp", "tmp", "tmpdir"].includes(key.toLowerCase()),
@@ -85,8 +83,6 @@ export async function validateWithArchify({
       if (failure) return
       failure = new Error(message)
       stop(child)
-      // Descendants can inherit pipe handles after the CLI exits. Do not let
-      // those handles keep a cancelled request pending indefinitely.
       child.stdout.destroy()
       child.stderr.destroy()
     }

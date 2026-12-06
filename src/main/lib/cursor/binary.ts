@@ -6,8 +6,6 @@ import { delimiter, join } from "node:path"
 
 const require = createRequire(import.meta.url)
 
-// Lazy so that importing this module (e.g. in unit tests) does not eagerly load
-// `../claude/env`, which reads Electron `app.isPackaged` at module scope.
 function getShellEnvironment(): Record<string, string | undefined> {
   try {
     const mod = require("../claude/env") as {
@@ -18,16 +16,6 @@ function getShellEnvironment(): Record<string, string | undefined> {
     return {}
   }
 }
-
-/**
- * Locate the `cursor-agent` CLI (Stage 2 Track D).
- *
- * Unlike Codex/Claude, Flapstack does NOT bundle cursor-agent - it is an
- * externally-installed CLI (the D0 dev machine has it at `~/.local/bin`).
- * Resolution order: an explicit override env var, then common install dirs,
- * then a PATH scan using the shell-derived environment so it matches what the
- * user sees in their terminal. Returns null (honest absence) when not found.
- */
 
 const BINARY_NAME = process.platform === "win32" ? "cursor-agent.exe" : "cursor-agent"
 
@@ -120,7 +108,6 @@ export type CursorCliResult = {
   exitCode: number | null
 }
 
-/** Run a short-lived cursor-agent command (status/login/models). */
 export async function runCursorCli(
   args: string[],
   options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string | undefined> },

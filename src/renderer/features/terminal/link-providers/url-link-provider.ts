@@ -1,18 +1,8 @@
 import type { IBufferLine, ILink, ILinkProvider, Terminal as XTerm } from "xterm"
 import { isModifierPressed, showLinkPopup, removeLinkPopup } from "./link-popup"
 
-/**
- * URL link provider for xterm.js.
- * Detects URLs in terminal output and makes them clickable.
- * Requires Cmd+Click (Mac) or Ctrl+Click (Windows/Linux) to activate.
- */
-
-// URL pattern that matches http, https, and file URLs
 const URL_PATTERN = /https?:\/\/[^\s<>"\])}]+|file:\/\/[^\s<>"\])}]+/gi
 
-/**
- * Get the text content of a buffer line.
- */
 function getLineText(line: IBufferLine): string {
   let text = ""
   for (let i = 0; i < line.length; i++) {
@@ -46,7 +36,6 @@ export class UrlLinkProvider implements ILinkProvider {
       const startX = match.index
       const url = match[0]
 
-      // Clean up trailing punctuation that's likely not part of the URL
       const cleanUrl = url.replace(/[.,;:!?)]+$/, "")
       const endX = startX + cleanUrl.length
 
@@ -61,7 +50,6 @@ export class UrlLinkProvider implements ILinkProvider {
           underline: true,
         },
         activate: (event: MouseEvent, text: string) => {
-          // Require Cmd+Click (Mac) or Ctrl+Click (Windows/Linux)
           if (isModifierPressed(event)) {
             this.onClick(event, text)
           }

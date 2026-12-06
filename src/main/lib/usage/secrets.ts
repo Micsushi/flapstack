@@ -1,10 +1,3 @@
-// Stage 2 Track B - usage credential storage (app side).
-//
-// Provider API keys and the Discord webhook URL are credentials. They are
-// encrypted with Electron safeStorage and written to a separate file from the
-// non-secret usage settings. On macOS they live in the user Keychain so the
-// app and its LaunchAgent daemon can both read them. Values are never logged.
-
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { execFile, spawn, spawnSync } from "node:child_process"
 import { createRequire } from "node:module"
@@ -24,9 +17,6 @@ function sanitizeNamespace(value: string): string {
     .replace(/^-+|-+$/g, "")
 }
 
-/** Keep production credentials stable while isolating Dev/Preview profiles and
- * disposable evidence runs from each other. The daemon receives the resolved
- * namespace through its native service definition. */
 export function getUsageCredentialNamespace(): string | null {
   const explicit = process.env.FLAPSTACK_USAGE_SECRET_NAMESPACE
   if (explicit) return sanitizeNamespace(explicit) || null
@@ -67,7 +57,6 @@ function readRaw(): Record<string, string> {
   const path = getSecretsPath()
   if (!existsSync(path)) return {}
   try {
-    // Repair permissive modes from older builds before reading legacy values.
     chmodSync(path, 0o600)
     return JSON.parse(readFileSync(path, "utf8")) as Record<string, string>
   } catch {
@@ -79,7 +68,6 @@ function writeRaw(data: Record<string, string>): void {
   const path = getSecretsPath()
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, JSON.stringify(data, null, 2), { mode: 0o600 })
-  // `mode` only applies when creating a file; enforce it for existing files too.
   chmodSync(path, 0o600)
 }
 
@@ -90,13 +78,10 @@ function clearRawSecret(key: string): void {
   writeRaw(data)
 }
 
-/** Store (or clear when value is null) an encrypted secret by key. */
 export function setUsageSecret(key: string, value: string | null): void {
   const clearing = value == null || value === ""
   if (clearing && process.platform === "darwin") {
     const keychainCleared = setKeychainSecret(key, null)
-    // Always remove the legacy file copy. Otherwise a successful Keychain
-    // delete can reveal an older fallback value on the next read.
     clearRawSecret(key)
     if (!keychainCleared) {
       throw new Error("Unable to clear the usage credential from macOS Keychain")
@@ -109,9 +94,6 @@ export function setUsageSecret(key: string, value: string | null): void {
       clearRawSecret(key)
       return
     }
-    // The closed-app LaunchAgent runs with ELECTRON_RUN_AS_NODE and cannot
-    // decrypt Electron safeStorage. Never claim a daemon credential is stored
-    // when Keychain rejected it.
     throw new Error(
       "macOS login Keychain is locked or denied access. Unlock it in Keychain Access, then retry.",
     )
@@ -162,7 +144,6 @@ function setNativeUsageSecret(key: string, value: string): boolean {
   return false
 }
 
-/** Read a secret by key, decrypting as needed. Returns null when unset. */
 export function getUsageSecret(key: string): string | null {
   if (process.platform === "darwin") {
     const keychainValue = getKeychainSecret(key)
@@ -193,14 +174,10 @@ export function getUsageSecret(key: string): string | null {
   return legacyValue
 }
 
-/** True when a secret is present (used by settings UI without exposing value). */
 export function hasUsageSecret(key: string): boolean {
   return getUsageSecret(key) != null
 }
 
-/** macOS Keychain is readable by the app and its user LaunchAgent daemon,
- * unlike Electron safeStorage. The JSON file remains a backwards-compatible
- * fallback for existing installs and non-macOS platforms. */
 function keychainAccount(key: string): string {
   return Buffer.from(key, "utf8").toString("base64url")
 }
@@ -225,8 +202,6 @@ function setKeychainSecret(key: string, value: string | null): boolean {
         windowsHide: true,
       },
     )
-    // macOS `security` exits 44 for errSecItemNotFound. Other failures (for
-    // example denied Keychain access) must remain visible to the caller.
     return result.status === 0 || result.status === 44
   }
   const result = spawnSync(
@@ -411,8 +386,6 @@ function getElectronUserDataPath(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userDataPath = electron.app?.getPath("userData")
     if (userDataPath) return userDataPath
-  } catch {
-    // tests
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack")
 }

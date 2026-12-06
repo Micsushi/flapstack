@@ -80,7 +80,6 @@ const vaultChangeKinds = new Set<string>(projectVaultChangeKinds)
 const vaultSectionIds = new Set<string>(projectVaultInvalidationSectionIds)
 const vaultChangeKeys = new Set(["projectId", "sectionId", "revision", "kind"])
 
-/** Strictly copy the product event allowlist. Unknown fields are rejected. */
 export function parseProductMcpRendererInvalidation(
   value: unknown,
 ): ProductMcpRendererInvalidation | null {
@@ -160,7 +159,6 @@ export function invalidationForProjectVaultChange(
   return event
 }
 
-/** Map successful durable product mutations to the smallest renderer refresh set. */
 export function invalidationForProductMcpMutation(
   operation: string,
   input: unknown,

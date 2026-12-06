@@ -1,26 +1,6 @@
 import type { UIMessageChunk } from "../claude/types"
 import { normalizeCursorReasoningOutput } from "../../../shared/reasoning-output"
 
-/**
- * cursor-agent stream-json translation (Stage 2 Track D / D2).
- *
- * `cursor-agent -p --output-format stream-json --stream-partial-output` emits
- * newline-delimited JSON events modeled on Claude Code's stream-json, plus
- * Cursor-specific `thinking` events. The exact schema iterates quickly and the
- * D0 fixture (`tests/fixtures/cursor-agent/`) is the source of truth, so this
- * translator is deliberately tolerant: it maps the shapes it recognizes into
- * Flapstack `UIMessageChunk`s and ignores everything else instead of throwing.
- *
- * Recognized events (best-effort, all fields optional):
- *   { "type": "system",   "subtype": "init", "session_id", "model", "cwd" }
- *   { "type": "assistant","message": { "content": [ { "type":"text","text" } ] } }
- *   { "type": "assistant","delta":   { "text" } }              // partial output
- *   { "type": "thinking", "subtype": "delta"|"completed", "text" }
- *   { "type": "tool_call","subtype": "started"|"completed", "call_id","name","input"|"result" }
- *   { "type": "result",   "subtype": "success"|"error", "result", "session_id", "duration_ms", "usage" }
- *   { "type": "error",    "message"|"error" }
- */
-
 export type CursorRawEvent = Record<string, unknown>
 
 export type CursorStreamMetadata = {
@@ -60,7 +40,6 @@ const AUTH_PATTERNS = [
   /(?:^|\s|[:(])403(?:\s|$|[).,:])/,
 ]
 
-/** Parse one NDJSON line into a raw event, tolerating blank/partial lines. */
 export function parseCursorStreamLine(line: string): CursorRawEvent | null {
   const trimmed = line.trim()
   if (!trimmed) return null
@@ -122,9 +101,6 @@ function assistantTextMode(event: CursorRawEvent): "incremental" | "cumulative" 
     return "incremental"
   }
 
-  // Current cursor-agent marks streamed `message.content` chunks with a
-  // timestamp, then emits the cumulative final message without one. Explicit
-  // final markers above win if a newer Cursor release timestamps that message.
   if (event.timestamp_ms !== undefined || event.timestampMs !== undefined) {
     return "incremental"
   }
@@ -132,7 +108,6 @@ function assistantTextMode(event: CursorRawEvent): "incremental" | "cumulative" 
   return "cumulative"
 }
 
-/** Pull assistant text out of the several shapes cursor-agent can emit. */
 function extractAssistantText(
   event: CursorRawEvent,
 ): { text: string; mode: "incremental" | "cumulative" } | undefined {
@@ -176,7 +151,6 @@ function toolNameFromPayloadKey(key: string): string | undefined {
   return name[0].toLowerCase() + name.slice(1)
 }
 
-/** Normalize both historical flat events and current nested Cursor tool envelopes. */
 function normalizeCursorToolEvent(event: CursorRawEvent): NormalizedCursorToolEvent {
   const envelope = asRecord(event.tool_call) ?? asRecord(event.toolCall) ?? asRecord(event.tool)
   const payloadEntry = envelope
@@ -244,11 +218,6 @@ function nextId(prefix: string): string {
   return `cursor-${prefix}-${idCounter}`
 }
 
-/**
- * Stateful translator. Feed it raw events with `push()`; it returns the
- * `UIMessageChunk`s to emit and accumulates the assistant `parts` + metadata
- * that the router persists to `subChats.messages` on completion.
- */
 export class CursorStreamTranslator {
   private textId: string | null = null
   private accumulatedText = ""
@@ -288,7 +257,6 @@ export class CursorStreamTranslator {
     }
   }
 
-  /** Flush any open text/reasoning blocks. Call once the process closes. */
   finish(): UIMessageChunk[] {
     return this.closeOpenBlocks()
   }
@@ -305,7 +273,6 @@ export class CursorStreamTranslator {
     return this.authErrorSeen
   }
 
-  /** True when the structured stream reports failure, even if the process exits zero. */
   sawError(): boolean {
     return this.errorSeen
   }
@@ -322,20 +289,13 @@ export class CursorStreamTranslator {
     const { text } = assistantText
 
     const chunks: UIMessageChunk[] = []
-    // Close a pending reasoning block before assistant text starts.
     chunks.push(...this.closeReasoning())
 
-    // `--stream-partial-output` may send cumulative text or incremental deltas.
-    // Emit only the newly-added suffix; fall back to the whole chunk on reset.
     let delta = text
     if (assistantText.mode === "cumulative") {
       if (this.emittedText && text.startsWith(this.emittedText)) {
-        // Some Cursor versions emit a cumulative answer for the full run.
         delta = text.slice(this.emittedText.length)
       } else if (this.currentAssistantText && text.startsWith(this.currentAssistantText)) {
-        // Current Cursor emits a cumulative final for only the post-tool model
-        // call. Compare against that segment so pre-tool progress text does not
-        // make the final answer appear new.
         delta = text.slice(this.currentAssistantText.length)
       } else if (
         (this.emittedText && this.emittedText.endsWith(text)) ||
@@ -360,17 +320,10 @@ export class CursorStreamTranslator {
   }
 
   private handleReasoningOutput(event: CursorRawEvent): UIMessageChunk[] {
-    // Keep Cursor's live stream on Track T's provider contract. The emitted AI
-    // SDK chunks remain `reasoning-*` so the existing incremental renderer and
-    // persisted message shape keep working, but an unknown/malformed provider
-    // event can no longer invent display content outside the shared contract.
     const [reasoningOutput] = normalizeCursorReasoningOutput(event)
     if (!reasoningOutput) return []
 
     if (reasoningOutput.phase === "final") {
-      // Some Cursor versions emit only a completed reasoning event. Preserve
-      // that text when no deltas were seen, while avoiding duplicate final text
-      // after an incremental stream.
       const chunks: UIMessageChunk[] = []
       const hadStreamedDeltas = this.reasoningIdsWithDeltas.delete(reasoningOutput.id)
       if (!this.reasoningId && reasoningOutput.text && !hadStreamedDeltas) {
@@ -393,7 +346,6 @@ export class CursorStreamTranslator {
       chunks.push({ type: "reasoning-start", id: this.reasoningId })
     }
     this.reasoningText += text
-    // Track T5 finalizes reasoning-output rendering; emit the documented reasoning delta.
     chunks.push({ type: "reasoning-delta", id: this.reasoningId, delta: text })
     return chunks
   }
@@ -401,7 +353,6 @@ export class CursorStreamTranslator {
   private handleToolCall(event: CursorRawEvent): UIMessageChunk[] {
     const { callId, name, input, output, isResult } = normalizeCursorToolEvent(event)
 
-    // Assistant text/reasoning blocks must close before a tool part.
     const chunks: UIMessageChunk[] = this.closeOpenBlocks()
     this.currentAssistantText = ""
 
@@ -463,9 +414,6 @@ export class CursorStreamTranslator {
 
     const usage = event.usage as Record<string, unknown> | undefined
     if (usage) {
-      // Current cursor-agent emits camelCase fields while older captures used
-      // snake_case. Accept both so persisted run usage stays accurate across
-      // CLI releases.
       this.metadata.inputTokens =
         asNumber(usage.input_tokens) ?? asNumber(usage.inputTokens) ?? this.metadata.inputTokens
       this.metadata.outputTokens =
@@ -474,8 +422,6 @@ export class CursorStreamTranslator {
         asNumber(usage.total_tokens) ?? asNumber(usage.totalTokens) ?? this.metadata.totalTokens
     }
 
-    // A trailing `result` string is the final answer for non-partial output; if
-    // we never streamed text, surface it so the reply is never empty.
     if (resultText && !this.hasEmittedText) {
       const id = nextId("text")
       chunks.push({ type: "text-start", id })

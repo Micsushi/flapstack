@@ -28,7 +28,6 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
 
   const query = part.input?.query || ""
 
-  // Parse results from output
   const results = useMemo(() => {
     if (!part.output?.results) return []
 
@@ -95,7 +94,6 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
         <div className={rowClass}>{summary}</div>
       )}
 
-      {/* Results list - only show when expanded */}
       {isExpanded && hasResults && (
         <div className="px-2 pb-1">
           <div className="space-y-1">

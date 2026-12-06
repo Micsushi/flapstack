@@ -16,10 +16,6 @@ const WorktreeConfigSchema = z.object({
 })
 
 export const worktreeConfigRouter = router({
-  /**
-   * Get worktree config for a project
-   * Detects from .cursor/worktrees.json or .flapstack/worktree.json
-   */
   get: publicProcedure.input(z.object({ projectId: z.string() })).query(async ({ input }) => {
     const db = getDatabase()
     const project = db.select().from(projects).where(eq(projects.id, input.projectId)).get()
@@ -40,9 +36,6 @@ export const worktreeConfigRouter = router({
     }
   }),
 
-  /**
-   * Save worktree config for a project
-   */
   save: publicProcedure
     .input(
       z.object({
@@ -68,9 +61,6 @@ export const worktreeConfigRouter = router({
       return result
     }),
 
-  /**
-   * Get available config paths for a project
-   */
   getAvailablePaths: publicProcedure
     .input(z.object({ projectId: z.string() }))
     .query(async ({ input }) => {

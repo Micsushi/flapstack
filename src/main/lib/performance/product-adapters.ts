@@ -835,7 +835,6 @@ export async function waitForResourceSettlement(
     wait?: (milliseconds: number) => Promise<void>
   },
 ): Promise<RuntimeResourceSnapshot> {
-  // Windows PTY worker resources can release more than 500 ms after their process exits.
   const maximumAttempts = options?.maximumAttempts ?? 60
   const snapshot = options?.snapshot ?? resourceSnapshot
   const wait = options?.wait ?? delay

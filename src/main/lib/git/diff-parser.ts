@@ -1,15 +1,6 @@
 import { decodeGitPath, gitDiffHeaderPaths } from "../../../shared/git-diff-paths"
-/**
- * Diff Parser - Server-side parsing of unified diff format
- *
- * Moved from renderer to main process to:
- * - Avoid blocking UI on large diffs
- * - Single source of truth for diff parsing logic
- * - Enable prefetching file contents in the same request
- */
 
 export interface ParsedDiffFile {
-  /** Full identity of the main-owned diff that supplied this displayed file. */
   observedDiffHash?: string
   key: string
   oldPath: string
@@ -24,9 +15,6 @@ export interface ParsedDiffFile {
   isDeletedFile: boolean
 }
 
-/**
- * Language mapping for syntax highlighting
- */
 const LANG_MAP: Record<string, string> = {
   ts: "typescript",
   tsx: "typescript",
@@ -69,19 +57,12 @@ const LANG_MAP: Record<string, string> = {
   svelte: "svelte",
 }
 
-/**
- * Get language identifier for syntax highlighting
- */
 export function getFileLang(filePath: string): string | null {
   if (!filePath || filePath === "/dev/null") return null
   const ext = filePath.split(".").pop()?.toLowerCase() || ""
   return LANG_MAP[ext] || ext || null
 }
 
-/**
- * Validate if a diff hunk has valid structure
- * This is a lenient validator - only reject clearly malformed diffs
- */
 function validateDiffHunk(diffText: string): { valid: boolean; reason?: string } {
   if (!diffText || diffText.trim().length === 0) {
     return { valid: false, reason: "empty diff" }
@@ -90,21 +71,17 @@ function validateDiffHunk(diffText: string): { valid: boolean; reason?: string }
   const lines = diffText.split("\n")
   const hunkHeaderRegex = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/
 
-  // Find the --- and +++ lines
   const minusLineIdx = lines.findIndex((l) => l.startsWith("--- "))
   const plusLineIdx = lines.findIndex((l) => l.startsWith("+++ "))
 
-  // Must have both header lines
   if (minusLineIdx === -1 || plusLineIdx === -1) {
     return { valid: false, reason: "missing header lines" }
   }
 
-  // +++ must come after ---
   if (plusLineIdx <= minusLineIdx) {
     return { valid: false, reason: "header order wrong" }
   }
 
-  // Check for special cases that don't have hunks
   if (
     diffText.includes("new mode") ||
     diffText.includes("old mode") ||
@@ -115,7 +92,6 @@ function validateDiffHunk(diffText: string): { valid: boolean; reason?: string }
     return { valid: true }
   }
 
-  // Must have at least one hunk header after +++ line
   let hasHunk = false
   for (let i = plusLineIdx + 1; i < lines.length; i++) {
     if (hunkHeaderRegex.test(lines[i]!)) {
@@ -131,9 +107,6 @@ function validateDiffHunk(diffText: string): { valid: boolean; reason?: string }
   return { valid: true }
 }
 
-/**
- * Split a unified diff into separate file diffs
- */
 export function splitUnifiedDiffByFile(diffText: string): ParsedDiffFile[] {
   if (!diffText || !diffText.trim()) {
     return []
@@ -179,8 +152,6 @@ export function splitUnifiedDiffByFile(diffText: string): ParsedDiffFile[] {
 
     for (const line of blockLines) {
       if (line.startsWith("diff --git ")) {
-        // Fallback: parse paths from "diff --git a/path b/path"
-        // Needed for binary files that don't have ---/+++ lines
         const match = gitDiffHeaderPaths(line)
         if (match) {
           if (!oldPath) oldPath = match[0]!

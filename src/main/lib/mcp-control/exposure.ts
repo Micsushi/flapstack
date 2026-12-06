@@ -113,8 +113,6 @@ export function setChatMcpExposure(chatId: string, enabled: boolean): boolean {
           and(eq(mcpApprovalRequests.callerChatId, chatId), isNull(mcpApprovalRequests.decision)),
         )
         .run()
-      // Invalidate launcher-owned child identities in the same durable commit as
-      // exposure. A quick disable/re-enable must not revive an old stdio child.
       const running =
         productRunIds.length === 0
           ? []
@@ -176,10 +174,7 @@ export function revokeActiveProductMcpSessions(chatId: string): number {
     activeProductMcpSessions.delete(key)
     try {
       session.revoke()
-    } catch {
-      // Durable exposure is already disabled. Per-call validation remains the
-      // fail-closed boundary even if harness teardown itself reports an error.
-    }
+    } catch {}
   }
   return matches.length
 }

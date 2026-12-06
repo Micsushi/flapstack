@@ -29,7 +29,6 @@ import { toast } from "sonner"
 import { SleepPreventionSetting } from "./sleep-prevention-setting"
 import { Button } from "../../ui/button"
 
-// Editor icon imports
 import cursorIcon from "../../../assets/app-icons/cursor.svg"
 import vscodeIcon from "../../../assets/app-icons/vscode.svg"
 import vscodeInsidersIcon from "../../../assets/app-icons/vscode-insiders.svg"
@@ -81,7 +80,6 @@ interface EditorOption {
   label: string
 }
 
-// Order matches Superset: editors, terminals, VS Code, JetBrains
 const EDITORS: EditorOption[] = [
   { id: "cursor", label: "Cursor" },
   { id: "zed", label: "Zed" },
@@ -131,6 +129,13 @@ import { Switch } from "../../ui/switch"
 import { trpc } from "../../../lib/trpc"
 import { startProductTour } from "../../../features/onboarding/product-tour"
 import { useIsNarrowScreen } from "./use-is-narrow-screen"
+
+function reportAnalyticsSaveFailure() {
+  toast.error("Could not save analytics preference", {
+    description:
+      "The switch reflects the current session. Retry before restarting to save this choice.",
+  })
+}
 
 export function AgentsPreferencesTab() {
   const trpcUtils = trpc.useUtils()
@@ -214,7 +219,6 @@ export function AgentsPreferencesTab() {
     }
   }, [setAnalyticsOptOut])
 
-  // Co-authored-by setting from Claude settings.json
   const {
     data: includeCoAuthoredBy,
     isLoading: isCoAuthoredByLoading,
@@ -224,7 +228,9 @@ export function AgentsPreferencesTab() {
   } = trpc.claudeSettings.getIncludeCoAuthoredBy.useQuery()
   const setCoAuthoredByMutation = trpc.claudeSettings.setIncludeCoAuthoredBy.useMutation({
     onSuccess: () => {
-      refetchCoAuthoredBy()
+      void refetchCoAuthoredBy().catch(() =>
+        toast.error("Could not refresh Claude commit attribution"),
+      )
     },
   })
 
@@ -232,7 +238,6 @@ export function AgentsPreferencesTab() {
     setCoAuthoredByMutation.mutate({ enabled })
   }
 
-  // Sync opt-out status to main process
   const handleAnalyticsToggle = async (optedOut: boolean) => {
     setAnalyticsOptOut(optedOut)
     if (optedOut) await shutdownAnalytics()
@@ -248,17 +253,13 @@ export function AgentsPreferencesTab() {
       } else {
         await shutdownAnalytics()
       }
-      toast.error("Could not save analytics preference", {
-        description:
-          "The switch reflects the current session. Retry before restarting to save this choice.",
-      })
+      reportAnalyticsSaveFailure()
       console.error("Failed to sync analytics opt-out to main process:", error)
     }
   }
 
   return (
     <div className="p-6 space-y-6">
-      {/* Header - hidden on narrow screens since it's in the navigation bar */}
       {!isNarrowScreen && <h3 className="text-lg font-semibold text-foreground">Preferences</h3>}
 
       <div className="divide-y rounded-lg border">
@@ -302,7 +303,6 @@ export function AgentsPreferencesTab() {
           </Select>
         </div>
       </div>
-      {/* Notifications */}
       <div className="bg-background rounded-lg border border-border overflow-hidden">
         <div
           className="flex items-center justify-between p-4 outline-none"
@@ -347,7 +347,6 @@ export function AgentsPreferencesTab() {
         <div className="space-y-4 pt-2">
           <SleepPreventionSetting />
 
-          {/* Agent Behavior */}
           <div className="bg-background rounded-lg border border-border overflow-hidden">
             <div
               className="flex items-center justify-between p-4 outline-none"
@@ -549,7 +548,6 @@ export function AgentsPreferencesTab() {
             </div>
           </div>
 
-          {/* Navigation */}
           <div className="bg-background rounded-lg border border-border overflow-hidden">
             <div
               className="flex items-center justify-between gap-6 p-4 outline-none"
@@ -795,7 +793,6 @@ export function AgentsPreferencesTab() {
             </div>
           </div>
 
-          {/* Help */}
           <div className="overflow-hidden rounded-lg border border-border bg-background">
             <div
               className="flex items-center justify-between gap-6 p-4 outline-none"
@@ -818,7 +815,6 @@ export function AgentsPreferencesTab() {
             </div>
           </div>
 
-          {/* Developer testing */}
           {runtimeActivityError && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 p-4">
               <p className="text-xs text-destructive" role="alert">
@@ -865,7 +861,6 @@ export function AgentsPreferencesTab() {
           )}
         </div>
       </details>
-      {/* Privacy */}
       <div className="bg-background rounded-lg border border-border overflow-hidden">
         <div
           className="flex items-center justify-between gap-6 p-4 outline-none"
@@ -883,7 +878,9 @@ export function AgentsPreferencesTab() {
           <Switch
             aria-label="Share Usage Analytics"
             checked={!analyticsOptOut}
-            onCheckedChange={(enabled) => handleAnalyticsToggle(!enabled)}
+            onCheckedChange={(enabled) => {
+              void handleAnalyticsToggle(!enabled).catch(reportAnalyticsSaveFailure)
+            }}
           />
         </div>
       </div>

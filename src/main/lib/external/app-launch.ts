@@ -107,11 +107,6 @@ function waitForWrapper(child: ChildProcess): Promise<void> {
   })
 }
 
-/**
- * Launch an external application without passing user paths through a command shell.
- * Windows PATH entries are often .cmd shims, so a UTF-16LE encoded PowerShell wrapper
- * resolves the shim and starts cmd.exe with CREATE_NO_WINDOW.
- */
 export async function spawnExternalCommand(
   platform: NodeJS.Platform,
   command: string,

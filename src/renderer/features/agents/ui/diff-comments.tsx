@@ -65,8 +65,6 @@ export function DiffComments({
   const lineages = useRef(new Map<string, { version: number }>())
   function acceptLocalChange(row: DiffAnnotationDto, previousVersion?: number) {
     const existing = lineages.current.get(row.id)
-    // Only local successors share authority. Observed external edits start a new
-    // lineage, leaving old undo entries stale rather than silently rebasing them.
     const lineage =
       existing && existing.version === previousVersion ? existing : { version: row.version }
     lineage.version = row.version
@@ -365,7 +363,9 @@ export function DiffComments({
           className="my-2 space-y-2"
           onSubmit={(event) => {
             event.preventDefault()
-            void save()
+            void save().catch(() => {
+              setError("Could not finish saving the comment. Refresh to check its status.")
+            })
           }}
         >
           <p className="break-all text-xs text-muted-foreground">

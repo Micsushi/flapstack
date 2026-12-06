@@ -26,11 +26,9 @@ export const AgentToolCall = memo(
     isNested,
     onClick,
   }: AgentToolCallProps) {
-    // Ensure title and subtitle are strings (copied from canvas)
     const titleStr = String(title)
     const subtitleStr = subtitle ? String(subtitle) : undefined
 
-    // Render subtitle with optional tooltip
     const clickableClass = onClick
       ? " cursor-pointer hover:text-muted-foreground transition-colors"
       : ""
@@ -69,12 +67,6 @@ export const AgentToolCall = memo(
       <div
         className={`flex min-w-0 items-start gap-1.5 py-0.5 ${isNested ? "px-2.5" : "rounded-md px-2"}`}
       >
-        {/* Icon container - commented out like canvas, uncomment to show icons */}
-        {/* <div className="flex-shrink-0 flex text-muted-foreground items-start pt-[1px]">
-          <_Icon className="w-3.5 h-3.5" />
-        </div> */}
-
-        {/* Content container - matches canvas exactly */}
         <div className="flex-1 min-w-0 flex items-center gap-1.5">
           <div className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
             <span className="min-w-0 truncate font-medium" title={titleStr}>
@@ -97,7 +89,6 @@ export const AgentToolCall = memo(
     )
   },
   (prevProps, nextProps) => {
-    // Custom comparison for memoization (copied from canvas)
     return (
       prevProps.title === nextProps.title &&
       prevProps.subtitle === nextProps.subtitle &&

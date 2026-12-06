@@ -28,7 +28,6 @@ import { Switch } from "../../ui/switch"
 import { RenameDialog } from "../../rename-dialog"
 import { useIsNarrowScreen } from "./use-is-narrow-screen"
 
-// Account row component
 function AccountRow({
   account,
   isActive,
@@ -101,7 +100,6 @@ function AccountRow({
   )
 }
 
-// Anthropic accounts section component
 function AnthropicAccountsSection() {
   const [renamingAccount, setRenamingAccount] = useState<{
     id: string
@@ -144,7 +142,17 @@ function AnthropicAccountsSection() {
     await Promise.all([refetchList(), refetchActive(), refetchClaudeCodeIntegration()])
   }
 
-  // Auto-migrate legacy account if needed
+  const invalidateAccountReads = (includeIntegration: boolean) => {
+    const refreshes = [
+      trpcUtils.anthropicAccounts.list.invalidate(),
+      trpcUtils.anthropicAccounts.getActive.invalidate(),
+    ]
+    if (includeIntegration) refreshes.push(trpcUtils.claudeCode.getIntegration.invalidate())
+    Promise.all(refreshes).catch(() => {
+      toast.warning("Could not refresh Anthropic account status.")
+    })
+  }
+
   const migrateLegacy = trpc.anthropicAccounts.migrateLegacy.useMutation({
     onSuccess: async () => {
       await refetchList()
@@ -152,7 +160,6 @@ function AnthropicAccountsSection() {
     },
   })
 
-  // Trigger migration if: no accounts, not loading, has legacy connection, not already migrating
   useEffect(() => {
     if (
       !isAccountsLoading &&
@@ -167,9 +174,7 @@ function AnthropicAccountsSection() {
 
   const setActiveMutation = trpc.anthropicAccounts.setActive.useMutation({
     onSuccess: () => {
-      trpcUtils.anthropicAccounts.list.invalidate()
-      trpcUtils.anthropicAccounts.getActive.invalidate()
-      trpcUtils.claudeCode.getIntegration.invalidate()
+      invalidateAccountReads(true)
       toast.success("Account switched")
     },
     onError: (err) => {
@@ -179,8 +184,7 @@ function AnthropicAccountsSection() {
 
   const renameMutation = trpc.anthropicAccounts.rename.useMutation({
     onSuccess: () => {
-      trpcUtils.anthropicAccounts.list.invalidate()
-      trpcUtils.anthropicAccounts.getActive.invalidate()
+      invalidateAccountReads(false)
       toast.success("Account renamed")
     },
     onError: (err) => {
@@ -190,9 +194,7 @@ function AnthropicAccountsSection() {
 
   const removeMutation = trpc.anthropicAccounts.remove.useMutation({
     onSuccess: () => {
-      trpcUtils.anthropicAccounts.list.invalidate()
-      trpcUtils.anthropicAccounts.getActive.invalidate()
-      trpcUtils.claudeCode.getIntegration.invalidate()
+      invalidateAccountReads(true)
       toast.success("Account removed")
     },
     onError: (err) => {
@@ -222,7 +224,6 @@ function AnthropicAccountsSection() {
   const isLoading =
     setActiveMutation.isPending || renameMutation.isPending || removeMutation.isPending
 
-  // Don't show section if no accounts
   if (
     !isAccountsLoading &&
     !isAccountsError &&
@@ -414,7 +415,6 @@ export function AgentsModelsTab() {
         : "Status unavailable"
   const showCodexLoading = isCodexLoading && !hasAppCodexApiKey
 
-  // All models merged into one list for the top section
   const allModels = useMemo(() => {
     const items: { id: string; name: string; provider: "claude" | "codex" | "cursor" }[] = []
     for (const m of CLAUDE_MODELS) {
@@ -446,17 +446,14 @@ export function AgentsModelsTab() {
 
   return (
     <div className="p-6 space-y-6">
-      {/* Header */}
       {!isNarrowScreen && (
         <div className="flex flex-col space-y-1.5 text-center sm:text-left">
           <h3 className="text-sm font-semibold text-foreground">Models</h3>
         </div>
       )}
 
-      {/* ===== Models Section ===== */}
       <div className="space-y-2">
         <div className="bg-background rounded-lg border border-border overflow-hidden">
-          {/* Search */}
           <div className="px-1.5 pt-1.5 pb-0.5">
             <div className="flex items-center gap-1.5 h-7 px-1.5 rounded-md bg-muted/50">
               <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -477,7 +474,6 @@ export function AgentsModelsTab() {
               onCheckedChange={setShowLegacyModels}
             />
           </label>
-          {/* Model list */}
           {cursorModelsError && (
             <div className="flex items-center justify-between gap-3 border-b border-red-500/30 bg-red-500/5 px-4 py-2">
               <p className="text-xs text-destructive" role="alert">
@@ -528,9 +524,7 @@ export function AgentsModelsTab() {
         </div>
       </div>
 
-      {/* ===== Accounts Section ===== */}
       <div className="space-y-2">
-        {/* Anthropic Accounts */}
         <div className="pb-2 flex items-center justify-between">
           <div>
             <h4 className="text-sm font-medium text-foreground">Anthropic Accounts</h4>

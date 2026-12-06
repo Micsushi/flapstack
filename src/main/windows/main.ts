@@ -69,7 +69,6 @@ import {
 } from "../../shared/chat-workbench"
 import { resolveWindowIconPath } from "./window-icon"
 
-// Flag to bypass close confirmation when app.quit() has already been confirmed
 let isQuitting = false
 let windowsTaskbarDetails: Parameters<BrowserWindow["setAppDetails"]>[0] | undefined
 const resolveInitialLaunchPresentation = createInitialLaunchPresentationResolver()
@@ -233,7 +232,6 @@ export function setWindowsTaskbarDetails(details: Parameters<BrowserWindow["setA
   windowsTaskbarDetails = details
 }
 
-// Helper to get window from IPC event
 function getWindowFromEvent(event: Electron.IpcMainInvokeEvent): BrowserWindow | null {
   const webContents = event.sender
   const win = BrowserWindow.fromWebContents(webContents)
@@ -248,7 +246,6 @@ interface DesktopNotificationOptions {
   subChatId?: string
 }
 
-// Register IPC handlers for window operations (only once)
 let ipcHandlersRegistered = false
 
 function registerIpcHandlers(): void {
@@ -265,12 +262,10 @@ function registerIpcHandlers(): void {
     destination.webContents.send("chat-transfer:offer", offer)
   })
 
-  // App info
   ipcMain.handle("app:version", () => app.getVersion())
   ipcMain.handle("app:isPackaged", () => app.isPackaged)
   ipcMain.handle("app:isSandbox", () => isSandboxRuntime(app.isPackaged))
 
-  // Windows: Frame preference persistence
   ipcMain.handle("window:set-frame-preference", (_event, useNativeFrame: boolean) => {
     try {
       const settingsPath = join(app.getPath("userData"), "window-settings.json")
@@ -284,7 +279,6 @@ function registerIpcHandlers(): void {
     }
   })
 
-  // Windows: Get current window frame state
   ipcMain.handle("window:get-frame-state", () => {
     if (process.platform !== "win32") return false
     try {
@@ -293,7 +287,7 @@ function registerIpcHandlers(): void {
         const settings = JSON.parse(readFileSync(settingsPath, "utf-8"))
         return settings.useNativeFrame === true
       }
-      return false // Default: frameless
+      return false
     } catch {
       return false
     }
@@ -304,7 +298,6 @@ function registerIpcHandlers(): void {
     if (process.platform === "darwin") {
       app.dock?.setBadge(count ? String(count) : "")
     } else if (process.platform === "win32" && win) {
-      // Windows: Update title with count as fallback
       if (count !== null && count > 0) {
         win.setTitle(`${app.getName()} (${count})`)
       } else {
@@ -314,7 +307,6 @@ function registerIpcHandlers(): void {
     }
   })
 
-  // Windows: Badge overlay icon
   ipcMain.handle("app:set-badge-icon", (event, imageData: string | null) => {
     const win = getWindowFromEvent(event)
     if (process.platform === "win32" && win) {
@@ -336,8 +328,6 @@ function registerIpcHandlers(): void {
         return
       }
 
-      // On macOS, the app icon is used automatically - no custom icon needed.
-      // On Windows, use .ico; on Linux, use .png.
       let icon: Electron.NativeImage | undefined
       if (process.platform !== "darwin") {
         const ext = process.platform === "win32" ? "icon.ico" : "icon.png"
@@ -372,10 +362,8 @@ function registerIpcHandlers(): void {
     }
   })
 
-  // Flapstack is local-first; no hosted desktop account backend is configured.
   ipcMain.handle("app:get-api-base-url", () => "")
 
-  // Window controls - use event.sender to identify window
   ipcMain.handle("window:minimize", (event) => {
     getWindowFromEvent(event)?.minimize()
   })
@@ -420,11 +408,9 @@ function registerIpcHandlers(): void {
     return true
   })
 
-  // Traffic light visibility control (for hybrid native/custom approach)
   ipcMain.handle("window:set-traffic-light-visibility", (event, visible: boolean) => {
     const win = getWindowFromEvent(event)
     if (win && process.platform === "darwin") {
-      // In fullscreen, always show native traffic lights (don't let React hide them)
       if (win.isFullScreen()) {
         win.setWindowButtonVisibility(true)
       } else {
@@ -433,7 +419,6 @@ function registerIpcHandlers(): void {
     }
   })
 
-  // Zoom controls
   ipcMain.handle("window:zoom-in", (event) => {
     const win = getWindowFromEvent(event)
     if (win) {
@@ -481,9 +466,7 @@ function registerIpcHandlers(): void {
     return persisted && updated
   })
 
-  // New window - optionally open with specific chat/subchat
   ipcMain.handle("window:new", (_event, options?: { chatId?: string; subChatId?: string }) => {
-    // If chatId specified, check ownership atomically via focusChatOwner
     if (options?.chatId && windowManager.focusChatOwner(options.chatId)) {
       return { blocked: true, reason: "already-open" as const }
     }
@@ -494,7 +477,6 @@ function registerIpcHandlers(): void {
 
     const win = creation.window
 
-    // Pre-claim the chat for the new window
     if (options?.chatId) {
       windowManager.claimChat(options.chatId, win.id)
     }
@@ -502,7 +484,6 @@ function registerIpcHandlers(): void {
     return { blocked: false }
   })
 
-  // Chat ownership - prevent same chat open in multiple windows
   ipcMain.handle("chat:claim", (event, chatId: string) => {
     const win = getWindowFromEvent(event)
     if (!win) return { ok: false, ownerStableId: "unknown" }
@@ -876,36 +857,28 @@ function registerIpcHandlers(): void {
     },
   )
 
-  // Set window title
   ipcMain.handle("window:set-title", (event, title: string) => {
     const win = getWindowFromEvent(event)
     if (win) {
-      // Show just the title, or default app name if empty
       win.setTitle(title || app.getName())
     }
   })
 
-  // DevTools - only allowed in dev mode or when unlocked
   ipcMain.handle("window:toggle-devtools", (event) => {
     const win = getWindowFromEvent(event)
-    // Check if devtools are unlocked (or in dev mode)
     const isUnlocked = !app.isPackaged || (global as any).__devToolsUnlocked
     if (win && isUnlocked) {
       win.webContents.toggleDevTools()
     }
   })
 
-  // Unlock DevTools (hidden feature - 5 clicks on Beta tab)
   ipcMain.handle("window:unlock-devtools", () => {
-    // Mark as unlocked locally for IPC check
     ;(global as any).__devToolsUnlocked = true
-    // Call the global function to rebuild menu
     if ((global as any).__unlockDevTools) {
       ;(global as any).__unlockDevTools()
     }
   })
 
-  // Analytics
   ipcMain.handle("analytics:get-consent", async () => {
     const { getAnalyticsConsent } = await import("../lib/analytics")
     return getAnalyticsConsent()
@@ -940,14 +913,11 @@ function registerIpcHandlers(): void {
     await capture(eventName, properties as Record<string, unknown> | undefined)
   })
 
-  // Shell
   ipcMain.handle("shell:open-external", (_event, url: string) => openExternalSafe(url))
 
-  // Clipboard
   ipcMain.handle("clipboard:write", (_event, text: string) => clipboard.writeText(text))
   ipcMain.handle("clipboard:read", () => clipboard.readText())
 
-  // Save file with native dialog
   ipcMain.handle(
     "dialog:save-file",
     async (
@@ -961,7 +931,6 @@ function registerIpcHandlers(): void {
       const win = getWindowFromEvent(event)
       if (!win) return { success: false }
 
-      // Ensure window is focused before showing dialog (required on macOS)
       if (!win.isFocused()) {
         win.focus()
         await sleep(100)
@@ -988,8 +957,6 @@ function registerIpcHandlers(): void {
     },
   )
 
-  // Flapstack does not require a hosted app sign-in; harness-specific auth
-  // remains under Codex/Claude/MCP.
   const validateSender = (event: Electron.IpcMainInvokeEvent): boolean => {
     const senderUrl = event.sender.getURL()
     try {
@@ -1024,10 +991,8 @@ function registerIpcHandlers(): void {
     return null
   })
 
-  // Register git watcher IPC handlers
   registerGitWatcherIPC()
 
-  // Register VS Code theme scanner IPC handlers
   registerThemeScannerIPC()
 }
 
@@ -1035,28 +1000,16 @@ export function showLoginPage(): void {
   console.log("[Main] Hosted login page is disabled in Flapstack")
 }
 
-// Singleton IPC handler (prevents duplicate handlers on macOS window recreation)
 let ipcHandler: ReturnType<typeof createIPCHandler> | null = null
 
-/**
- * Get the focused window reference
- * Used by tRPC procedures that need window access
- */
 export function getWindow(): BrowserWindow | null {
   return windowManager.getFocused()
 }
 
-/**
- * Get all windows
- */
 export function getAllWindows(): BrowserWindow[] {
   return windowManager.getAll()
 }
 
-/**
- * Read window frame preference from settings file (Windows only)
- * Returns true if native frame should be used, false for frameless
- */
 function getUseNativeFramePreference(): boolean {
   if (process.platform !== "win32") return false
 
@@ -1066,7 +1019,7 @@ function getUseNativeFramePreference(): boolean {
       const settings = JSON.parse(readFileSync(settingsPath, "utf-8"))
       return settings.useNativeFrame === true
     }
-    return false // Default: frameless (dark title bar)
+    return false
   } catch {
     return false
   }
@@ -1232,7 +1185,6 @@ function scheduleWorkbenchWindowBoundsPersistence(window: BrowserWindow, stableI
 }
 
 export function createWindow(options?: CreateWindowOptions): BrowserWindow {
-  // Register IPC handlers before creating first window
   registerIpcHandlers()
   const reservation = windowBudget.reserve({
     classification: "workbench",
@@ -1254,7 +1206,6 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   let sessionPersisted = false
 
   try {
-    // Read Windows frame preference
     const useNativeFrame = getUseNativeFramePreference()
     const launchPresentation = resolveInitialLaunchPresentation(
       {
@@ -1273,7 +1224,7 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       width: initialBounds?.width ?? 1400,
       height: initialBounds?.height ?? 900,
       ...(initialBounds ? { x: initialBounds.x, y: initialBounds.y } : {}),
-      minWidth: 500, // Allow narrow mobile-like mode
+      minWidth: 500,
       minHeight: 600,
       show: false,
       title: "Flapstack",
@@ -1291,7 +1242,6 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
             ? "hidden"
             : "default",
       trafficLightPosition: process.platform === "darwin" ? { x: 15, y: 12 } : undefined,
-      // Windows: Use native frame or frameless based on user preference
       ...(process.platform === "win32" && {
         frame: useNativeFrame,
         autoHideMenuBar: true,
@@ -1307,9 +1257,9 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
         preload: join(__dirname, "../preload/index.js"),
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: false, // Required for electron-trpc
+        sandbox: false,
         webSecurity: true,
-        partition: "persist:main", // Use persistent session for cookies
+        partition: "persist:main",
         ...(headlessPerformance ? { offscreen: true, focusOnNavigation: false } : {}),
         ...(headlessPerformance ||
         process.platform === "darwin" ||
@@ -1324,7 +1274,6 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       if (windowsTaskbarDetails) createdWindow.setAppDetails(windowsTaskbarDetails)
     }
 
-    // Register window with manager and get stable ID for localStorage namespacing
     stableWindowId = windowManager.register(createdWindow, options?.stableWindowId)
     createdWindow.webContents.prependListener("render-process-gone", () => {
       chatTransferCoordinator.windowUnavailable(stableWindowId!)
@@ -1356,12 +1305,9 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       `[Main] Created window ${createdWindow.id} with stable ID "${stableWindowId}" (total: ${windowManager.count()})`,
     )
 
-    // Setup tRPC IPC handler (singleton pattern)
     if (ipcHandler) {
-      // Reuse existing handler, just attach new window
       ipcHandler.attachWindow(createdWindow)
     } else {
-      // Create new handler with context
       ipcHandler = createIPCHandler({
         router: createAppRouter(getWindow),
         windows: [createdWindow],
@@ -1371,13 +1317,10 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       })
     }
 
-    // Show window when ready
     createdWindow.on("ready-to-show", () => {
       traceStartupPhase("window-ready-to-show", createdWindow.id)
       if (headlessPerformance) return
       console.log("[Main] Window", createdWindow.id, "ready to show")
-      // Start with traffic lights hidden - the renderer will show them
-      // after hydration based on the persisted sidebar state
       if (process.platform === "darwin") {
         createdWindow.setWindowButtonVisibility(false)
       }
@@ -1395,22 +1338,16 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       }
     })
 
-    // Emit fullscreen change events and manage traffic lights
     createdWindow.on("enter-full-screen", () => {
-      // Always show native traffic lights in fullscreen
       if (process.platform === "darwin") {
         createdWindow.setWindowButtonVisibility(true)
       }
       createdWindow.webContents.send("window:fullscreen-change", true)
     })
     createdWindow.on("leave-full-screen", () => {
-      // Don't force traffic lights visible here - the renderer will
-      // restore the correct visibility based on sidebar state when
-      // it receives the fullscreen-change event
       createdWindow.webContents.send("window:fullscreen-change", false)
     })
 
-    // Emit focus change events
     createdWindow.on("focus", () => {
       windowBudget.markFocused(stableWindowId!)
       safelyPersistWorkbenchWindow((store) => {
@@ -1428,17 +1365,13 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       scheduleWorkbenchWindowBoundsPersistence(createdWindow, stableWindowId!)
     })
 
-    // Disable Cmd+R / Ctrl+R to prevent accidental page refresh
-    // Cmd+Shift+R / Ctrl+Shift+R is allowed but warns if there are active streams
     createdWindow.webContents.on("before-input-event", (event, input) => {
       const isMac = process.platform === "darwin"
       const modifierKey = isMac ? input.meta : input.control
       if (modifierKey && input.key.toLowerCase() === "r") {
         if (!input.shift) {
-          // Block Cmd+R entirely
           event.preventDefault()
         } else if (hasActiveAgentSessions()) {
-          // Cmd+Shift+R with active streams - intercept and confirm
           event.preventDefault()
           dialog
             .showMessageBox(createdWindow, {
@@ -1457,13 +1390,20 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
                 createdWindow.webContents.reloadIgnoringCache()
               }
             })
+            .catch((error: unknown) => {
+              console.warn("[Main] Could not reload the window:", error)
+            })
         }
       }
     })
 
-    // Handle external links
+    const openExternalFromWindow = (url: string) => {
+      openExternalSafe(url).catch(() => {
+        console.warn("[Main] Could not open the external link.")
+      })
+    }
     createdWindow.webContents.setWindowOpenHandler(({ url }) => {
-      void openExternalSafe(url)
+      openExternalFromWindow(url)
       return { action: "deny" }
     })
     const rendererFilePath = join(__dirname, "../renderer/index.html")
@@ -1472,21 +1412,18 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
         return
       }
       event.preventDefault()
-      void openExternalSafe(url)
+      openExternalFromWindow(url)
     }
     createdWindow.webContents.on("will-navigate", guardRendererNavigation)
     createdWindow.webContents.on("will-redirect", guardRendererNavigation)
 
-    // Prevent window close if there are active streaming sessions
     createdWindow.on("close", (event) => {
       if (sessionPersisted && !createdWindow.isDestroyed()) {
         safelyPersistWorkbenchWindow((store) => {
           store.updateBounds(stableWindowId!, persistedBounds(createdWindow))
         })
       }
-      // Skip confirmation if app quit was already confirmed by the user
       if (isQuitting) {
-        // Still abort sessions gracefully so partial state is saved
         abortAllAgentSessions()
         return
       }
@@ -1510,10 +1447,12 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
               createdWindow.destroy()
             }
           })
+          .catch((error: unknown) => {
+            console.warn("[Main] Could not close the window:", error)
+          })
       }
     })
 
-    // Handle window close
     createdWindow.on("closed", () => {
       windowBudget.release(stableWindowId!)
       const pendingBounds = pendingBoundsPersistence.get(createdWindow.id)
@@ -1528,11 +1467,8 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
         setImmediate(() => restoreNextDormantWorkbenchWindow())
       }
       console.log(`[Main] Window ${createdWindow.id} closed`)
-      // windowManager handles cleanup via 'closed' event listener
     })
 
-    // Load the renderer directly. Flapstack is local-first and has no hosted
-    // desktop account gate.
     const devServerUrl = process.env.ELECTRON_RENDERER_URL
     const windowId = windowManager.getStableId(createdWindow)
 
@@ -1551,22 +1487,28 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
       if (options?.skipPaneId) params.set("skipPaneId", options.skipPaneId)
     }
 
+    const reportRendererLoadRejection = () => {
+      if (!createdWindow.isDestroyed()) {
+        console.error("[Main] Renderer load rejected in window", createdWindow.id)
+      }
+    }
     if (devServerUrl) {
       const url = new URL(devServerUrl)
       buildParams(url.searchParams)
-      createdWindow.loadURL(url.toString())
+      createdWindow.loadURL(url.toString()).catch(reportRendererLoadRejection)
       if (!app.isPackaged && windowId === "main" && process.env.FLAPSTACK_OPEN_DEVTOOLS === "1") {
         createdWindow.webContents.openDevTools()
       }
     } else {
       const hashParams = new URLSearchParams()
       buildParams(hashParams)
-      createdWindow.loadFile(rendererFilePath, {
-        hash: hashParams.toString(),
-      })
+      createdWindow
+        .loadFile(rendererFilePath, {
+          hash: hashParams.toString(),
+        })
+        .catch(reportRendererLoadRejection)
     }
 
-    // Log page load - traffic light visibility is managed by the renderer
     createdWindow.webContents.on("did-finish-load", () => {
       traceStartupPhase("renderer-document-loaded", createdWindow.id)
       windowBudget.markAvailable(stableWindowId!)
@@ -1618,9 +1560,6 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
   }
 }
 
-/**
- * Create the main application window (alias for createWindow for backwards compatibility)
- */
 export function createMainWindow(): BrowserWindow {
   return createWindow({ applyInitialLaunchPresentation: true })
 }

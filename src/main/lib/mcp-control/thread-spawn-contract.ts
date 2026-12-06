@@ -41,10 +41,6 @@ export const threadSpawnLaunchSchema = z
   .object({ initialPrompt: z.string().trim().min(1).max(100_000) })
   .strict()
 
-/**
- * Untrusted tool input. It deliberately has no caller or lineage fields: those
- * are derived from the launcher-owned caller snapshot below.
- */
 export const threadSpawnRequestSchema = z
   .object({
     targetHarness: supportedThreadSpawnHarnessSchema,
@@ -57,7 +53,6 @@ export const threadSpawnRequestSchema = z
   })
   .strict()
 
-/** Trusted launcher snapshot, never supplied by the MCP tool caller. */
 export const threadSpawnCallerSchema = z
   .object({
     harness: supportedThreadSpawnHarnessSchema,
@@ -103,11 +98,6 @@ export type ThreadSpawnPlan = {
 export type ThreadSpawnContractResult =
   { ok: true; plan: ThreadSpawnPlan } | { ok: false; error: ThreadSpawnContractError }
 
-/**
- * Validates and resolves the pure contract only. Creation, durable worktree
- * resolution, approvals, launch, auditing, and renderer behavior stay out of
- * this module for their owning tasks.
- */
 export function prepareThreadSpawn(
   requestInput: unknown,
   callerInput: unknown,

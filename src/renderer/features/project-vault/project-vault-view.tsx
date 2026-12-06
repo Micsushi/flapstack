@@ -352,10 +352,7 @@ export function ProjectVaultView() {
               : states
           })
         }
-      } catch {
-        // Keep the draft intact. The persistent error below exposes missing,
-        // unreadable, or unsafe storage without replacing it with a spinner.
-      }
+      } catch {}
       const message =
         error instanceof Error
           ? error.message
@@ -412,11 +409,19 @@ export function ProjectVaultView() {
     }
   }
 
+  const requestSave = (resolution?: VaultDocumentSnapshot) => {
+    void handleSave(resolution).catch(() => {
+      const message = "Vault section could not be saved"
+      setOperationStatus({ kind: "error", message })
+      toast.error(message)
+    })
+  }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault()
-        void handleSave()
+        requestSave()
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
         event.preventDefault()
@@ -455,9 +460,11 @@ export function ProjectVaultView() {
             "Vault metadata failed to load."
           }
           onRetry={() => {
-            void sectionsQuery.refetch()
-            void registryQuery.refetch()
-            void policyQuery.refetch()
+            void Promise.all([
+              sectionsQuery.refetch(),
+              registryQuery.refetch(),
+              policyQuery.refetch(),
+            ]).catch(() => toast.error("Could not refresh project knowledge"))
           }}
         />
       </div>
@@ -794,7 +801,7 @@ export function ProjectVaultView() {
                   <Button
                     size="sm"
                     disabled={!hasVaultEditorChanges(editor) || writeMutation.isPending}
-                    onClick={() => void handleSave()}
+                    onClick={() => requestSave()}
                   >
                     <Save className="mr-2 h-4 w-4" /> Save
                   </Button>
@@ -862,7 +869,7 @@ export function ProjectVaultView() {
                         <Button variant="outline" size="sm" onClick={() => void handleUseCurrent()}>
                           <RefreshCw className="mr-2 h-4 w-4" /> Use current version
                         </Button>
-                        <Button size="sm" onClick={() => void handleSave(editor.conflict!)}>
+                        <Button size="sm" onClick={() => requestSave(editor.conflict!)}>
                           <Save className="mr-2 h-4 w-4" /> Save my draft as next version
                         </Button>
                       </div>

@@ -25,7 +25,6 @@ type Receipt = {
 }
 const stamp = (value: unknown) => sha256Text(canonicalJson(value))
 
-// Receipts retain only local state; immutable versions and historical references are never rewound.
 export class ProfileActionHistory {
   private readonly mutex = new Mutex()
   private readonly receipts = new Map<string, Receipt>()
@@ -67,7 +66,6 @@ export class ProfileActionHistory {
         chain,
         bytes,
         apply: (direction, sequence) => {
-          // Only the most recent committed request can be acknowledged without writing again.
           if (committed?.sequence === sequence && committed.direction === direction)
             return committed
           if (!Number.isSafeInteger(sequence) || sequence !== (committed?.sequence ?? 0) + 1)

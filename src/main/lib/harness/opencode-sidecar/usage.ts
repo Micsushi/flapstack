@@ -6,11 +6,6 @@ const COST_QUALITY_RANK: Record<SidecarCostQuality, number> = {
   "provider-reported": 2,
 }
 
-/**
- * Combine per-message OpenCode usage into one run total. The aggregate keeps
- * the weakest quality in the set: a reported plus estimated total is still an
- * estimate, while any unknown component makes the combined cost unknown.
- */
 export function mergeSidecarUsage(observations: SidecarUsage[]): SidecarUsage {
   const sum = (
     key: "inputTokens" | "outputTokens" | "reasoningTokens" | "totalTokens" | "costUsd",

@@ -118,7 +118,6 @@ export type OpencodeChatTransportConfig = {
   model: string
 }
 
-/** Transport for Flapstack-owned OpenCode sidecar runs. */
 export class OpencodeChatTransport implements ChatTransport<UIMessage> {
   constructor(private config: OpencodeChatTransportConfig) {
     this.config.model = normalizeOpencodeModelId(config.provider, config.model)
@@ -342,8 +341,6 @@ export class OpencodeChatTransport implements ChatTransport<UIMessage> {
   }
 
   async reconnectToStream(): Promise<ReadableStream<UIMessageChunk> | null> {
-    // OpenCode subscriptions are tied to the renderer connection. A fresh
-    // follow-up message resumes the persisted sidecar session instead.
     return null
   }
 

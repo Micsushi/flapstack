@@ -155,7 +155,6 @@ describe("editLatestUserMessage restoration outcome", () => {
       filesRestored: false,
       restoration: "conversation-only",
     })
-    // The rewind still happens; only the file restore is absent.
     expect(state.restored).toEqual([])
     expect(result.messages.map((message: { id: string }) => message.id)).toEqual([
       "assistant-earlier",

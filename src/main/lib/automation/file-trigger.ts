@@ -226,7 +226,9 @@ export class AutomationFileTriggerService {
         throw new Error("Registered automation file-trigger root changed identity.")
       }
     } catch (error) {
-      void this.disableRoot(rootWatch, error)
+      void this.disableRoot(rootWatch, error).catch(() => {
+        console.warn("[Automation] Could not finish disabling the file trigger watcher.")
+      })
       return
     }
 

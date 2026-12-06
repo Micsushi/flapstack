@@ -1,21 +1,8 @@
-/**
- * OpenCode binary resolution (Track E - E2).
- *
- * Resolution strategy (documented update policy per E2): prefer an explicit
- * `FLAPSTACK_OPENCODE_BIN` override, then a resolvable `opencode` on PATH, then
- * fall back to `npx -y opencode-ai@<pinned>`. Pinning the npx version keeps
- * harness behavior reproducible.
- *
- * Scaffolding stage: PATH/override detection is real and testable; the pinned
- * version constant is the single place to bump the engine.
- */
-
 import { existsSync } from "node:fs"
 import { spawn } from "node:child_process"
 import { homedir } from "node:os"
 import { delimiter, join } from "node:path"
 
-/** Pinned OpenCode version used when falling back to npx. Bump deliberately. */
 export const PINNED_OPENCODE_VERSION = "1.17.18"
 
 export type OpencodeBinaryResolution =
@@ -36,8 +23,6 @@ function isExecutableOnPath(binName: string): string | null {
   return null
 }
 
-/** Finder-launched macOS apps inherit a minimal PATH. Search the common package
- * manager and user CLI locations used by OpenCode/Node as explicit fallbacks. */
 export function executableSearchDirs(): string[] {
   const pathDirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean)
   if (process.platform !== "darwin") return [...new Set(pathDirs)]
@@ -55,10 +40,6 @@ export function executableSearchDirs(): string[] {
   ]
 }
 
-/**
- * Resolve how to launch OpenCode. Returns the base command + args to which the
- * launcher appends `serve --hostname 127.0.0.1 --port 0`.
- */
 export function resolveOpencodeBinary(): OpencodeBinaryResolution {
   const override = process.env.FLAPSTACK_OPENCODE_BIN?.trim()
   if (override) {
@@ -109,7 +90,6 @@ export class OpencodeCliTimeoutError extends Error {
   }
 }
 
-/** Run a bounded, short-lived OpenCode capability command. */
 export async function runOpencodeCli(
   args: string[],
   options: { timeoutMs?: number; cwd?: string } = {},
@@ -154,9 +134,7 @@ export async function runOpencodeCli(
         try {
           if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL")
           else child.kill("SIGKILL")
-        } catch {
-          // Already exited.
-        }
+        } catch {}
       }, 1_000)
     }, timeoutMs)
     child.once("error", (error) => {

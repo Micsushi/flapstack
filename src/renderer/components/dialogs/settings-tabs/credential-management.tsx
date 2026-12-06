@@ -481,12 +481,17 @@ export function CredentialManagement() {
           </p>
           <Button
             disabled={refreshing}
-            onClick={async () => {
-              await refresh()
-              requestAnimationFrame(() => {
-                if (document.activeElement === document.body) {
-                  document.getElementById("credential-codex-api-key-secret")?.focus()
-                }
+            onClick={() => {
+              const retryStatus = async () => {
+                await refresh()
+                requestAnimationFrame(() => {
+                  if (document.activeElement === document.body) {
+                    document.getElementById("credential-codex-api-key-secret")?.focus()
+                  }
+                })
+              }
+              void retryStatus().catch(() => {
+                setRefreshError("Credential status could not be refreshed.")
               })
             }}
           >

@@ -1,8 +1,3 @@
-/**
- * VS Code built-in themes available in Shiki
- * These themes are bundled with Shiki and can be used directly
- */
-
 export interface VSCodeTheme {
   id: string
   name: string
@@ -11,10 +6,6 @@ export interface VSCodeTheme {
   source: "builtin" | "vscode-extensions" | "imported"
 }
 
-/**
- * Built-in VS Code themes available in Shiki
- * These are the themes that come pre-bundled with Shiki
- */
 export const VSCODE_BUILTIN_THEMES: VSCodeTheme[] = [
   { id: "dark-plus", name: "Dark+ (default dark)", type: "dark", source: "builtin" },
   { id: "light-plus", name: "Light+ (default light)", type: "light", source: "builtin" },
@@ -42,23 +33,14 @@ export const VSCODE_BUILTIN_THEMES: VSCodeTheme[] = [
   { id: "poimandres", name: "Poimandres", type: "dark", source: "builtin" },
 ]
 
-/**
- * Get all themes filtered by type
- */
 export function getThemesByType(type: "light" | "dark"): VSCodeTheme[] {
   return VSCODE_BUILTIN_THEMES.filter((theme) => theme.type === type)
 }
 
-/**
- * Get theme by ID
- */
 export function getThemeById(id: string): VSCodeTheme | undefined {
   return VSCODE_BUILTIN_THEMES.find((theme) => theme.id === id)
 }
 
-/**
- * Check if theme ID is a built-in theme
- */
 export function isBuiltinTheme(themeId: string): boolean {
   return VSCODE_BUILTIN_THEMES.some((theme) => theme.id === themeId)
 }

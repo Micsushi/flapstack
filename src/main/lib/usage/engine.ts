@@ -1,15 +1,3 @@
-// Stage 2 Track B - U2: shared usage engine.
-//
-// Runs in two modes with the same provider code:
-//   - "app": manual refresh / startup reconcile from the Electron main process.
-//   - "daemon": periodic polling from the background daemon while the app is closed.
-// No Electron renderer dependency so the daemon can import it standalone.
-//
-// The engine iterates enabled providers, polls them, persists samples (dedupe
-// handled by the store), and records honest provider states. A scaffolded
-// provider that throws UsageNotImplementedError is recorded as
-// `source-unavailable` - never as zero usage.
-
 import { getUsageProviders } from "./registry"
 import { redactUsageDiagnostic } from "./diagnostics"
 import { runAlerts } from "./alert-runner"
@@ -38,13 +26,9 @@ export type EngineMode = "app" | "daemon"
 
 export interface EngineDeps {
   db: UsageDb
-  /** Reads a stored secret for a provider (OS credential store). */
   getSecret: (key: string) => Promise<string | null>
-  /** Optional structured logger. Never receives raw secrets. */
   log?: UsageProviderContext["log"]
-  /** Settings loader override (tests). Defaults to file-based settings. */
   loadSettings?: () => UsageSettings
-  /** Provider loader override for deterministic engine tests. */
   loadProviders?: () => UsageProvider[]
 }
 
@@ -85,7 +69,6 @@ export class UsageEngine {
     }
   }
 
-  /** Poll (or reconcile) every enabled provider once. */
   async runOnce(intent: "poll" | "reconcile" = "poll"): Promise<ProviderRunResult[]> {
     const settings = (this.deps.loadSettings ?? getUsageSettings)()
     const results: ProviderRunResult[] = []
@@ -103,7 +86,6 @@ export class UsageEngine {
     return results
   }
 
-  /** Run a single provider by id (manual refresh of one card). */
   async runProviderById(
     id: UsageProviderId,
     intent: "poll" | "reconcile" = "poll",
@@ -143,9 +125,6 @@ export class UsageEngine {
           ? await provider.reconcileSince(ctx, await getLatestSampleAt(this.deps.db, provider.id))
           : await provider.pollLatest(ctx)
       const inserted = await insertSamples(this.deps.db, samples)
-      // Mark reconciliation only after the durable sample write. Exact cost is
-      // terminal; weaker observations use persisted backoff instead of being
-      // hammered on every poll.
       for (const sample of samples) {
         if (sample.providerId === "openrouter" && sample.generationId) {
           await markGenerationReconciliation(
@@ -176,8 +155,6 @@ export class UsageEngine {
           error: failure.detail,
         }
       }
-      // A source that was previously unverified is healthy after a successful
-      // poll, even when it legitimately returns no new samples.
       await upsertProviderState(
         this.deps.db,
         status.status === "source-unavailable"
@@ -191,7 +168,6 @@ export class UsageEngine {
         inserted,
       }
     } catch (err) {
-      // Scaffolded/not-implemented paths degrade to an honest status, not zeros.
       const isScaffold = err instanceof UsageNotImplementedError
       const providerError = err instanceof UsageProviderError ? err : null
       const message = redactUsageDiagnostic(err)

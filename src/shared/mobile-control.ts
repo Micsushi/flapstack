@@ -149,10 +149,6 @@ export type MobileActionCatalogEntry = {
   }
 }
 
-/**
- * Contract-only allowlist. Every service points at a current shared desktop
- * production seam. Later tasks may add actions only after their shared service exists.
- */
 export const mobileActionCatalog = {
   "chat.create": {
     id: "chat.create",

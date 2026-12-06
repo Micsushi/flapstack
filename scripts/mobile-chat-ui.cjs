@@ -1,4 +1,3 @@
-// Owned offscreen preview. All messages are sample data; no live bridge or provider.
 const { resolve } = require("node:path")
 const { mkdirSync, writeFileSync } = require("node:fs")
 const { spawn } = require("node:child_process")

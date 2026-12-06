@@ -22,7 +22,6 @@ function deltaKey({ method, params }: CodexProtocolNotification) {
   return JSON.stringify([params.threadId, params.turnId, params.itemId, stream, index])
 }
 
-/** Only provider-approved text can enter a batch. Lifecycle, tool and private events stay ordered. */
 export async function* coalesceReasoningDeltas(
   source: AsyncIterable<CodexProtocolNotification>,
 ): AsyncIterable<CodexProtocolNotification> {
@@ -86,7 +85,7 @@ export async function* coalesceReasoningDeltas(
     throw error
   } finally {
     clearTimeout(timer)
-    // A pending next() may be waiting for provider output until the App Server closes.
-    void notifications.return?.().catch(() => undefined)
+    const closing = notifications.return?.()
+    if (closing) closing.catch(() => undefined)
   }
 }

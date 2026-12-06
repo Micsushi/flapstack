@@ -113,7 +113,15 @@ function EnabledRuntimeActivityFixtureControls({
         >
           Reset fixture
         </button>
-        <button type="button" disabled={!status.data?.present || busy} onClick={replay}>
+        <button
+          type="button"
+          disabled={!status.data?.present || busy}
+          onClick={() => {
+            replay().catch(() => {
+              console.warn("[runtime-activity-fixture] Could not complete replay.")
+            })
+          }}
+        >
           Replay persisted run
         </button>
         {viewMode && onViewModeChange ? (

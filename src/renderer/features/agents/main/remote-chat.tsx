@@ -86,6 +86,14 @@ const runActionLabel = {
   "run.cancel": "Cancel run",
 } satisfies Record<RunAction["type"], string>
 
+function warnRemoteStatusRefresh() {
+  console.warn("Could not refresh remote chat status")
+}
+
+function warnRemoteConversationRefresh() {
+  console.warn("Could not refresh the remote conversation")
+}
+
 export function useRemoteComputer(
   enabled = true,
   chatOpen = false,
@@ -98,7 +106,9 @@ export function useRemoteComputer(
   trpc.mobileClient.statusChanges.useSubscription(undefined, {
     enabled,
     onData: () => {
-      void utils.mobileClient.status.invalidate(undefined, undefined, { cancelRefetch: false })
+      void utils.mobileClient.status
+        .invalidate(undefined, undefined, { cancelRefetch: false })
+        .catch(warnRemoteStatusRefresh)
     },
   })
   return trpc.mobileClient.status.useQuery(undefined, {
@@ -307,7 +317,7 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
       setTarget({ ...target, chatId: "mobile-" + submission.id })
     }
     setSubmission(null)
-    void utils.mobileClient.conversation.invalidate()
+    void utils.mobileClient.conversation.invalidate().catch(warnRemoteConversationRefresh)
   }, [isOwnReceipt, key, receipt, setDrafts, setSubmission, setTarget, submission, target, utils])
   useLayoutEffect(() => {
     if (followLatest.current && scroll.current && before == null)
@@ -370,9 +380,8 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
       })
       if (result.pending)
         setSubmission({ id: result.pending.commandId, key, text: message, hostKey: target.hostKey })
-      void utils.mobileClient.status.invalidate()
+      void utils.mobileClient.status.invalidate().catch(warnRemoteStatusRefresh)
     } catch {
-      // The mutation reports the error and the draft remains editable.
     } finally {
       sending.current = false
     }
@@ -851,7 +860,7 @@ function RemoteRunControls({
         ? { ...entry, status: receiptStatus }
         : entry,
     )
-    void utils.mobileClient.conversation.invalidate()
+    void utils.mobileClient.conversation.invalidate().catch(warnRemoteConversationRefresh)
   }, [receipt?.commandId, receiptStatus, utils])
   useEffect(() => {
     if (result !== "completed" || !ownSubmission) return
@@ -879,10 +888,8 @@ function RemoteRunControls({
         setConfirm(undefined)
         setInput("")
       }
-      void utils.mobileClient.status.invalidate()
-    } catch {
-      // Keep the form available for an error reported before submission.
-    }
+      void utils.mobileClient.status.invalidate().catch(warnRemoteStatusRefresh)
+    } catch {}
   }
   const status = pending
     ? "Waiting for the host…"
@@ -1018,7 +1025,11 @@ function RemoteRunControls({
                 className="space-y-3"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void submit()
+                  void submit().catch(() =>
+                    toast.error(
+                      "Could not confirm the remote action. Check the host before retrying.",
+                    ),
+                  )
                 }}
               >
                 {action === "run.steer" && (
@@ -1119,9 +1130,12 @@ function RemoteRunActivity({
             onClick={(event) => {
               if (query.isFetching) return
               const button = event.currentTarget
-              void query.refetch().then((result) => {
-                if (result.isSuccess && document.activeElement === button) focusHeading()
-              })
+              void query
+                .refetch()
+                .then((result) => {
+                  if (result.isSuccess && document.activeElement === button) focusHeading()
+                })
+                .catch(() => console.warn("Could not refresh remote run activity"))
             }}
           >
             Retry

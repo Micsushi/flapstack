@@ -20,9 +20,6 @@ export type McpSelfReferenceTarget = {
 
 type SelfReferenceRule = "allow" | "deny"
 
-// Every operation/own-target pair is explicit. Write is allowed here because a
-// worktree write does not itself replace, archive, move, or relaunch a caller.
-// Its permission and approval requirements remain owned by the F3-T1 gate.
 const ownTargetRules: Record<
   McpSelfReferenceOperation,
   Record<McpSelfReferenceTargetKind, SelfReferenceRule>
@@ -64,10 +61,6 @@ export function evaluateMcpSelfReference(input: {
   }
 }
 
-/**
- * Applies self-reference safety after F3-T1. This policy never upgrades a
- * prior denial or approval requirement, and a self-reference denial wins.
- */
 export function evaluateMcpGateWithSelfReference(input: {
   gate: McpGateResult
   caller: McpSelfReferenceCaller

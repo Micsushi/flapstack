@@ -22,7 +22,6 @@ import {
 } from "../../path-safety"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
 
-// Directories to ignore when scanning
 const IGNORED_DIRS = new Set([
   ".git",
   "node_modules",
@@ -50,17 +49,14 @@ function decodeTextPreview(buffer: Buffer) {
   if (buffer.includes(0)) return { ok: false as const, reason: "binary" as const, byteLength }
   if (!isUtf8(buffer))
     return { ok: false as const, reason: "unsupported-encoding" as const, byteLength }
-  // Buffer preserves UTF-8 BOMs and line endings after validation.
   return { ok: true as const, content: buffer.toString("utf8"), byteLength }
 }
 
-// Files to ignore
 const IGNORED_FILES = new Set([".DS_Store", "Thumbs.db", ".gitkeep"])
 
-// File extensions to ignore
 const IGNORED_EXTENSIONS = new Set([
   ".log",
-  ".lock", // We'll handle package-lock.json separately
+  ".lock",
   ".pyc",
   ".pyo",
   ".class",
@@ -72,7 +68,6 @@ const IGNORED_EXTENSIONS = new Set([
   ".dylib",
 ])
 
-// Lock files to keep (not ignore)
 const ALLOWED_LOCK_FILES = new Set([
   "package-lock.json",
   "pnpm-lock.yaml",
@@ -80,16 +75,14 @@ const ALLOWED_LOCK_FILES = new Set([
   "bun.lockb",
 ])
 
-// Entry type for files and folders
 interface FileEntry {
   path: string
   type: "file" | "folder"
 }
 
-// Cache for file and folder listings (bounded LRU)
 const MAX_CACHE_ENTRIES = 20
 const fileListCache = new Map<string, { entries: FileEntry[]; timestamp: number }>()
-const CACHE_TTL = 5000 // 5 seconds
+const CACHE_TTL = 5000
 const MAX_SCAN_ENTRIES = 20_000
 const MAX_SCAN_DURATION_MS = 10_000
 const pendingScans = new Map<
@@ -125,9 +118,6 @@ function validateFileName(name: string): void {
   }
 }
 
-/**
- * Recursively scan a directory and return all file and folder paths
- */
 async function scanDirectory(
   rootPath: string,
   currentPath: string = rootPath,
@@ -162,7 +152,6 @@ async function scanDirectory(
 
   for await (const entry of dirEntries) {
     budget.signal.throwIfAborted()
-    // Partial results must be validated before publication, not only at scan end.
     const liveDirectory = await lstat(currentPath, { bigint: true })
     if (
       liveDirectory.isSymbolicLink() ||
@@ -177,9 +166,7 @@ async function scanDirectory(
     const relativePath = relative(rootPath, fullPath)
 
     if (entry.isDirectory()) {
-      // Skip ignored directories
       if (IGNORED_DIRS.has(entry.name)) continue
-      // Skip hidden directories (except .github, .vscode, etc.)
       if (
         entry.name.startsWith(".") &&
         !entry.name.startsWith(".github") &&
@@ -187,21 +174,16 @@ async function scanDirectory(
       )
         continue
 
-      // Add the folder itself to results
       entries.push({ path: relativePath, type: "folder" })
       budget.onEntry?.(entries[entries.length - 1])
 
-      // Recurse into subdirectory
       const subEntries = await scanDirectory(rootPath, fullPath, depth + 1, maxDepth, budget)
       entries.push(...subEntries)
     } else if (entry.isFile()) {
-      // Skip ignored files
       if (IGNORED_FILES.has(entry.name)) continue
 
-      // Check extension
       const ext = entry.name.includes(".") ? "." + entry.name.split(".").pop()?.toLowerCase() : ""
       if (IGNORED_EXTENSIONS.has(ext)) {
-        // Allow specific lock files
         if (!ALLOWED_LOCK_FILES.has(entry.name)) continue
       }
 
@@ -216,9 +198,6 @@ async function scanDirectory(
   return entries
 }
 
-/**
- * Get cached entry list or scan directory
- */
 async function getEntryList(
   projectPath: string,
   signal?: AbortSignal,
@@ -260,7 +239,6 @@ async function getEntryList(
       .then((entries) => {
         if (pendingScans.get(projectPath) !== created || controller.signal.aborted) return entries
 
-        // Evict oldest entries if cache is full
         if (fileListCache.size >= MAX_CACHE_ENTRIES) {
           let oldest: string | null = null
           let oldestTime = Infinity
@@ -305,9 +283,6 @@ async function getEntryList(
   }
 }
 
-/**
- * Filter and sort entries (files and folders) by query
- */
 function filterEntries(
   entries: FileEntry[],
   query: string,
@@ -316,7 +291,6 @@ function filterEntries(
 ): WorkspaceFileResult[] {
   const queryLower = query.toLowerCase()
 
-  // Filter entries that match the query and optional type filter
   let filtered = [...entries]
   if (typeFilter) {
     filtered = filtered.filter((entry) => entry.type === typeFilter)
@@ -329,47 +303,38 @@ function filterEntries(
     })
   }
 
-  // Sort by relevance (exact match > starts with > shorter match > contains > alphabetical)
-  // Files and folders are treated equally
   filtered.sort((a, b) => {
     const aName = basename(a.path).toLowerCase()
     const bName = basename(b.path).toLowerCase()
 
     if (query) {
-      // Priority 1: Exact name match
       const aExact = aName === queryLower
       const bExact = bName === queryLower
       if (aExact && !bExact) return -1
       if (!aExact && bExact) return 1
 
-      // Priority 2: Name starts with query
       const aStarts = aName.startsWith(queryLower)
       const bStarts = bName.startsWith(queryLower)
       if (aStarts && !bStarts) return -1
       if (!aStarts && bStarts) return 1
 
-      // Priority 3: If both start with query, shorter name = better match
       if (aStarts && bStarts) {
         if (aName.length !== bName.length) {
           return aName.length - bName.length
         }
       }
 
-      // Priority 4: Name contains query (but doesn't start with it)
       const aContains = aName.includes(queryLower)
       const bContains = bName.includes(queryLower)
       if (aContains && !bContains) return -1
       if (!aContains && bContains) return 1
     }
 
-    // Alphabetical by name
     return aName.localeCompare(bName)
   })
 
-  // Limit results
   const limited = filtered.slice(0, Math.min(limit, 5000))
 
-  // Map to expected format with type
   return limited.map((entry) => ({
     id: `${entry.type}:local:${entry.path}`,
     label: basename(entry.path),
@@ -408,54 +373,65 @@ export const filesRouter = router({
         activeSearchStreams += 1
         const controller = new AbortController()
         let disposed = false
-        const publish = (entries: FileEntry[], status: "partial" | "complete") => {
+        const dispose = () => {
           if (disposed) return
-          try {
-            assertRegisteredWorktree(input.projectPath)
-            emit.next({
-              ...identity,
-              status,
-              results: filterEntries(entries, input.query, input.limit, input.typeFilter),
-            })
-          } catch (error) {
-            controller.abort(error)
-          }
-        }
-        void (async () => {
-          try {
-            const root = assertRegisteredWorktree(input.projectPath)
-            const entries = await getEntryList(root.canonicalPath, controller.signal, (partial) =>
-              publish(partial, "partial"),
-            )
-            controller.signal.throwIfAborted()
-            publish(entries, "complete")
-            controller.signal.throwIfAborted()
-          } catch (error) {
-            if (!disposed)
-              emit.next({
-                ...identity,
-                status: "error",
-                code:
-                  error instanceof Error && error.name === "AbortError" ? "cancelled" : "failed",
-                message:
-                  error instanceof Error && error.name === "AbortError"
-                    ? "File discovery was cancelled. Retry to start a fresh search."
-                    : "File discovery failed. Check that the folder is readable and connected, then retry.",
-              })
-          } finally {
-            if (!disposed) emit.complete()
-          }
-        })()
-        return () => {
           disposed = true
           activeSearchStreams -= 1
           controller.abort()
         }
+        const searchResult = (entries: FileEntry[], status: "partial" | "complete") => {
+          assertRegisteredWorktree(input.projectPath)
+          return {
+            ...identity,
+            status,
+            results: filterEntries(entries, input.query, input.limit, input.typeFilter),
+          }
+        }
+        const publishPartial = (entries: FileEntry[]) => {
+          if (disposed) return
+          try {
+            emit.next(searchResult(entries, "partial"))
+          } catch (error) {
+            controller.abort(error)
+          }
+        }
+        const search = async () => {
+          let terminalEvent: WorkspaceFileSearchEvent
+          try {
+            const root = assertRegisteredWorktree(input.projectPath)
+            const entries = await getEntryList(
+              root.canonicalPath,
+              controller.signal,
+              publishPartial,
+            )
+            controller.signal.throwIfAborted()
+            terminalEvent = searchResult(entries, "complete")
+          } catch (error) {
+            const cancelled = error instanceof Error && error.name === "AbortError"
+            terminalEvent = {
+              ...identity,
+              status: "error",
+              code: cancelled ? "cancelled" : "failed",
+              message: cancelled
+                ? "File discovery was cancelled. Retry to start a fresh search."
+                : "File discovery failed. Check that the folder is readable and connected, then retry.",
+            }
+          }
+          if (disposed) return
+          try {
+            emit.next(terminalEvent)
+          } finally {
+            try {
+              if (!disposed) emit.complete()
+            } finally {
+              dispose()
+            }
+          }
+        }
+        search().catch(() => console.warn("[files] File discovery subscriber failed"))
+        return dispose
       }),
     ),
-  /**
-   * Search files and folders in a local project directory
-   */
   search: publicProcedure
     .input(
       z.object({
@@ -475,11 +451,9 @@ export const filesRouter = router({
       try {
         const registeredRoot = assertRegisteredWorktree(projectPath)
 
-        // Get entry list (cached or fresh scan)
         const entries = await getEntryList(registeredRoot.canonicalPath, signal)
         assertRegisteredWorktree(projectPath)
 
-        // Filter and sort by query
         return filterEntries(entries, query, limit, typeFilter)
       } catch (error) {
         if (!signal?.aborted) console.error(`[files] Error searching files:`, error)
@@ -487,9 +461,6 @@ export const filesRouter = router({
       }
     }),
 
-  /**
-   * Clear the file cache for a project (useful when files change)
-   */
   clearCache: publicProcedure.input(z.object({ projectPath: z.string() })).mutation(({ input }) => {
     const registeredRoot = assertRegisteredWorktree(input.projectPath)
     fileListCache.delete(registeredRoot.canonicalPath)
@@ -498,9 +469,6 @@ export const filesRouter = router({
     return { success: true }
   }),
 
-  /**
-   * Read file contents from filesystem
-   */
   readFile: publicProcedure.input(fileTargetInput).query(async ({ input }) => {
     try {
       const target = resolveDurableFileTarget(input)
@@ -524,12 +492,8 @@ export const filesRouter = router({
     }
   }),
 
-  /**
-   * Read a text file with size/binary validation
-   * Returns structured result with error reasons
-   */
   readTextFile: publicProcedure.input(fileTargetInput).query(async ({ input }) => {
-    const MAX_SIZE = 2 * 1024 * 1024 // 2 MB
+    const MAX_SIZE = 2 * 1024 * 1024
 
     try {
       const target = resolveDurableFileTarget(input)
@@ -554,11 +518,8 @@ export const filesRouter = router({
     }
   }),
 
-  /**
-   * Read a binary file as base64 (for images)
-   */
   readBinaryFile: publicProcedure.input(fileTargetInput).query(async ({ input }) => {
-    const MAX_SIZE = 20 * 1024 * 1024 // 20 MB
+    const MAX_SIZE = 20 * 1024 * 1024
 
     try {
       const target = resolveDurableFileTarget(input)
@@ -571,7 +532,6 @@ export const filesRouter = router({
       }
       const ext = extname(target.relativePath).toLowerCase()
 
-      // Determine MIME type
       const mimeMap: Record<string, string> = {
         ".png": "image/png",
         ".jpg": "image/jpeg",
@@ -602,10 +562,6 @@ export const filesRouter = router({
     }
   }),
 
-  /**
-   * Watch for file changes in a project directory
-   * Emits events when files are modified
-   */
   watchChanges: publicProcedure
     .input(z.object({ projectPath: z.string() }))
     .subscription(({ input }) => {
@@ -615,7 +571,19 @@ export const filesRouter = router({
           followSymlinks: false,
           ignoreInitial: true,
         })
+        let closed = false
+        const warnCloseFailure = () => console.warn("[files] Could not close file watcher")
+        const closeWatcher = () => {
+          if (closed) return
+          closed = true
+          try {
+            watcher.close().catch(warnCloseFailure)
+          } catch {
+            warnCloseFailure()
+          }
+        }
         watcher.on("all", (eventType, changedPath) => {
+          if (closed) return
           try {
             assertRegisteredWorktree(input.projectPath)
             const filename = relative(registeredRoot.canonicalPath, changedPath)
@@ -628,22 +596,23 @@ export const filesRouter = router({
               emit.next({ filename, eventType })
             }
           } catch (error) {
-            void watcher.close()
+            closeWatcher()
             emit.error(error instanceof Error ? error : new Error("Registered root changed"))
           }
         })
-        watcher.on("error", (error) => emit.error(error))
+        watcher.on("error", (error) => {
+          if (closed) return
+          try {
+            emit.error(error)
+          } finally {
+            closeWatcher()
+          }
+        })
 
-        return () => {
-          void watcher.close()
-        }
+        return closeWatcher
       })
     }),
 
-  /**
-   * Write pasted text to a file in the session's pasted directory
-   * Used for large text pastes that shouldn't be embedded inline
-   */
   writePastedText: publicProcedure
     .input(
       z.object({
@@ -655,8 +624,6 @@ export const filesRouter = router({
     .mutation(async ({ input }) => {
       const { subChatId, text, filename } = input
 
-      // subChatId is both an ownership key and a path component. Require the
-      // durable row first, then constrain it to one path segment.
       const subChat = getDatabase()
         .select({ id: subChats.id })
         .from(subChats)
@@ -667,10 +634,8 @@ export const filesRouter = router({
 
       const userDataRoot = app.getPath("userData")
 
-      // Generate filename with timestamp
       const finalFilename = filename || `pasted_${Date.now()}.txt`
 
-      // Validate filename doesn't contain path separators or null bytes
       validateFileName(finalFilename)
 
       const { targetPath: filePath } = await writeFileInsideRoot(
@@ -689,9 +654,6 @@ export const filesRouter = router({
       }
     }),
 
-  /**
-   * Rename a file or folder
-   */
   renameFile: publicProcedure
     .input(
       z.object({
@@ -710,9 +672,6 @@ export const filesRouter = router({
       return { success: true, newPath }
     }),
 
-  /**
-   * Delete a file or folder (move to trash)
-   */
   deleteFile: publicProcedure
     .input(
       z.object({

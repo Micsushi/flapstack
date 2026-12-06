@@ -1,4 +1,3 @@
-// Atoms
 export {
   chatSearchOpenAtom,
   chatSearchInputAtom,
@@ -17,7 +16,6 @@ export {
   type HighlightRange,
 } from "./chat-search-atoms"
 
-// Utils
 export {
   extractSearchableText,
   findMatches,
@@ -26,10 +24,8 @@ export {
   type TextSegment,
 } from "./chat-search-utils"
 
-// Components
 export { ChatSearchBar } from "./chat-search-bar"
 
-// Context
 export {
   SearchHighlightProvider,
   useSearchHighlightContext,

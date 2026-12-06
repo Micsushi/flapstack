@@ -710,7 +710,6 @@ function timestamp(value: Date | null | undefined): number {
 
 function runTimestamp(value: Date | null | undefined): number {
   const time = timestamp(value)
-  // Raw automation rows store milliseconds, which Drizzle reads as seconds.
   return value && value.getUTCFullYear() > 9999 ? time / 1_000 : time
 }
 

@@ -1,24 +1,7 @@
-/**
- * useMentionSearch Hook
- *
- * React hook for searching mentions with debouncing, cancellation,
- * and stale-while-revalidate pattern to prevent UI flickering.
- *
- * Key features:
- * - Stale data shown while fetching new results (no flicker)
- * - No loading indicators (search feels instant/local)
- * - Proper abort controller handling
- * - No state updates after unmount
- */
-
 import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { mentionSearchEngine } from "../search"
 import type { MentionItem, AggregatedSearchResult } from "../types"
 
-/**
- * Debounce delay before starting search
- * Matches agents-file-mention.tsx for consistency
- */
 const DEFAULT_DEBOUNCE_MS = 200
 
 export interface UseMentionSearchOptions {
@@ -28,14 +11,8 @@ export interface UseMentionSearchOptions {
    */
   trigger?: string
 
-  /**
-   * Project path for file-based providers
-   */
   projectPath?: string
 
-  /**
-   * Session ID for context
-   */
   sessionId?: string
 
   /**
@@ -50,29 +27,17 @@ export interface UseMentionSearchOptions {
    */
   enabled?: boolean
 
-  /**
-   * Filter to specific provider IDs
-   */
   providerIds?: string[]
 
-  /**
-   * Changed files for context (shown at top of results)
-   */
   changedFiles?: Array<{
     path: string
-    filePath?: string // Alternative field name for compatibility
+    filePath?: string
     additions: number
     deletions: number
   }>
 
-  /**
-   * MCP tools for tools provider (from sessionInfoAtom)
-   */
   mcpTools?: string[]
 
-  /**
-   * MCP servers for tools provider (from sessionInfoAtom)
-   */
   mcpServers?: Array<{
     name: string
     status: "connected" | "connecting" | "disconnected" | "failed"
@@ -80,35 +45,16 @@ export interface UseMentionSearchOptions {
 }
 
 export interface UseMentionSearchResult {
-  /**
-   * Search results (items from all providers)
-   * Uses stale data while fetching to prevent flicker
-   */
   items: MentionItem[]
 
-  /**
-   * Error message if search failed
-   */
   error: string | null
 
-  /**
-   * Whether more results are available
-   */
   hasMore: boolean
 
-  /**
-   * Warnings from providers
-   */
   warnings: string[]
 
-  /**
-   * Full aggregated result (current)
-   */
   result: AggregatedSearchResult | null
 
-  /**
-   * Clear all results and reset state
-   */
   clear: () => void
 }
 
@@ -146,24 +92,19 @@ export function useMentionSearch(
     mcpServers,
   } = options
 
-  // Current result
   const [result, setResult] = useState<AggregatedSearchResult | null>(null)
 
-  // Previous result for stale-while-revalidate
   const [previousResult, setPreviousResult] = useState<AggregatedSearchResult | null>(null)
 
   const [error, setError] = useState<string | null>(null)
 
-  // Refs for cleanup and tracking
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
   const resultRef = useRef<AggregatedSearchResult | null>(null)
 
-  // Keep resultRef in sync with result state
   resultRef.current = result
 
-  // Track mounted state
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -171,13 +112,11 @@ export function useMentionSearch(
     }
   }, [])
 
-  // Clear all results
   const clear = useCallback(() => {
     setResult(null)
     setPreviousResult(null)
     setError(null)
 
-    // Clear timeouts
     if (debounceRef.current) {
       clearTimeout(debounceRef.current)
       debounceRef.current = null
@@ -188,11 +127,10 @@ export function useMentionSearch(
     }
   }, [])
 
-  // Normalize changedFiles to use consistent field name, filter invalid entries
   const normalizedChangedFiles = useMemo(() => {
     if (!changedFiles) return undefined
     return changedFiles
-      .filter((f) => f.filePath || f.path) // Filter out entries without path
+      .filter((f) => f.filePath || f.path)
       .map((f) => ({
         path: f.filePath || f.path,
         additions: f.additions,
@@ -200,79 +138,65 @@ export function useMentionSearch(
       }))
   }, [changedFiles])
 
-  // Perform search
   useEffect(() => {
-    // Clear previous debounce
     if (debounceRef.current) {
       clearTimeout(debounceRef.current)
       debounceRef.current = null
     }
 
-    // Abort previous search
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
     }
 
-    // If disabled, clear and skip
     if (!enabled) {
       clear()
       return
     }
 
-    // Save current result as previous via ref (avoids infinite loop)
     if (resultRef.current) {
       setPreviousResult(resultRef.current)
     }
 
-    // Debounce the search
-    debounceRef.current = setTimeout(async () => {
-      // Create abort controller for this search
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null
       const controller = new AbortController()
       abortRef.current = controller
 
-      try {
-        const searchResult = await mentionSearchEngine.search(
+      mentionSearchEngine
+        .search(
           trigger,
           query,
           {
             projectPath,
             sessionId,
             changedFiles: normalizedChangedFiles,
-            // Pass MCP context for tools provider
             ...(mcpTools && { mcpTools }),
             ...(mcpServers && { mcpServers }),
-          } as any, // Extended context
+          } as any,
           {
             providerIds,
           },
         )
 
-        // Check if aborted or unmounted
-        if (controller.signal.aborted || !mountedRef.current) return
+        .then((searchResult) => {
+          if (controller.signal.aborted || !mountedRef.current) return
 
-        // Update state
-        setResult(searchResult)
-        setError(null)
+          setResult(searchResult)
+          setError(null)
 
-        // Check for warnings when no results
-        if (searchResult.items.length === 0 && searchResult.warnings.length > 0) {
-          setError(searchResult.warnings[0] || null)
-        }
-      } catch (err) {
-        // Ignore abort errors (expected when user types fast)
-        if (err instanceof Error && err.name === "AbortError") return
+          if (searchResult.items.length === 0 && searchResult.warnings.length > 0) {
+            setError(searchResult.warnings[0] || null)
+          }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || !mountedRef.current) return
+          if (error instanceof Error && error.name === "AbortError") return
 
-        // Don't update state if unmounted
-        if (!mountedRef.current) return
-
-        console.error("[useMentionSearch] Error:", err)
-        setError(err instanceof Error ? err.message : "Search failed")
-        // Don't clear result on error - keep stale data visible
-      }
+          setError("Search failed")
+        })
     }, debounceMs)
 
-    // Cleanup on unmount or deps change
     return () => {
       if (debounceRef.current) {
         clearTimeout(debounceRef.current)
@@ -295,11 +219,8 @@ export function useMentionSearch(
     mcpTools,
     mcpServers,
     clear,
-    // NOTE: result intentionally NOT in deps to avoid infinite loop
-    // We use resultRef.current instead
   ])
 
-  // Return items: prefer current result, fall back to previous (stale)
   const items = useMemo(() => {
     return result?.items ?? previousResult?.items ?? []
   }, [result, previousResult])

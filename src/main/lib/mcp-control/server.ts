@@ -23,11 +23,8 @@ import { productMcpAudit } from "./production-audit"
 import { needsDesktopMcp, liveControlInputShapes } from "./live-control-contract"
 import { beginDatabaseOperation, getDatabase } from "../db"
 import { createSqliteMcpApprovalCoordinator } from "./approval-coordinator"
-import { publishProductMcpInvalidation } from "./invalidation-bridge"
-import {
-  invalidationForProductMcpMutation,
-  type ProductMcpRendererInvalidation,
-} from "../../../shared/product-mcp-invalidation"
+import { notifyProductMcpInvalidation } from "./invalidation-bridge"
+import { invalidationForProductMcpMutation } from "../../../shared/product-mcp-invalidation"
 import { FLAPSTACK_MCP_INSTRUCTIONS } from "./guidance"
 import {
   betaFeatureForMcpTool,
@@ -318,11 +315,8 @@ export function createMcpControlServer(
 
 function createOwnerDispatch(resolveCaller: () => McpCallerIdentity) {
   const owner = resolveCaller()
-  const publish = (event: ProductMcpRendererInvalidation) => {
-    void publishProductMcpInvalidation(event)
-  }
   const publishApprovalChange = () =>
-    publish({ version: 1, source: "product-mcp", domains: ["approvals"] })
+    notifyProductMcpInvalidation({ version: 1, source: "product-mcp", domains: ["approvals"] })
   const approvals = new McpApprovalLifecycle(
     createSqliteMcpApprovalCoordinator(getDatabase, publishApprovalChange),
     publishApprovalChange,
@@ -345,12 +339,12 @@ function createOwnerDispatch(resolveCaller: () => McpCallerIdentity) {
           approvalId: () => invocationId,
           invocationId: () => invocationId,
           audit: productMcpAudit(() =>
-            publish({ version: 1, source: "product-mcp", domains: ["audit"] }),
+            notifyProductMcpInvalidation({ version: 1, source: "product-mcp", domains: ["audit"] }),
           ),
           resolveCaller,
         })
         const event = invalidationForProductMcpMutation(name, input, response)
-        if (event) publish(event)
+        if (event) notifyProductMcpInvalidation(event)
         return response
       } finally {
         release()

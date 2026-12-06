@@ -166,8 +166,6 @@ describe("interactive Runtime launch bridge", () => {
       delta: { type: "thinking_delta", thinking: "Checking." },
     })
     stream({ type: "content_block_stop", index: 0 })
-    // Installed Claude emitted the compact snapshot before the raw stop. Each distinct
-    // source block must survive even when the author repeats exactly the same prose.
     for (const index of [1, 3]) {
       if (index === 3) {
         stream({

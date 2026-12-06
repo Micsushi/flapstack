@@ -10,7 +10,6 @@ import {
   type ReactNode,
 } from "react"
 
-// Discriminated union for selection source
 export type TextSelectionSource =
   | { type: "assistant-message" | "user-message"; messageId: string; subChatId?: string }
   | { type: "diff"; filePath: string; lineNumber?: number; lineType?: "old" | "new" }
@@ -65,7 +64,6 @@ export interface TextSelectionState {
 
 interface TextSelectionContextValue extends TextSelectionState {
   clearSelection: () => void
-  // Legacy getters for backwards compatibility
   selectedMessageId: string | null
 }
 
@@ -83,7 +81,6 @@ interface TextSelectionProviderProps {
   children: ReactNode
 }
 
-// Collect all open shadow roots from diffs-container elements
 function getDiffShadowRoots(): ShadowRoot[] {
   const roots: ShadowRoot[] = []
   document.querySelectorAll("diffs-container").forEach((el) => {
@@ -93,10 +90,6 @@ function getDiffShadowRoots(): ShadowRoot[] {
   return roots
 }
 
-/**
- * Convert a StaticRange to a live Range (needed for toString() and getBoundingClientRect()).
- * StaticRange from getComposedRanges doesn't have these methods.
- */
 function toLiveRange(staticRange: StaticRange): Range | null {
   try {
     const range = document.createRange()
@@ -108,19 +101,9 @@ function toLiveRange(staticRange: StaticRange): Range | null {
   }
 }
 
-/**
- * Get the selection range that works across Shadow DOM boundaries.
- * Uses getComposedRanges (Chromium 137+) to resolve nodes inside shadow trees.
- * Falls back to getRangeAt(0) for non-shadow selections.
- *
- * Returns the resolved range, the element at the start, and the extracted text.
- * We extract text here because selection.toString() may be empty/incorrect
- * for selections inside Shadow DOM.
- */
 function getSelectionRange(
   selection: Selection,
 ): { range: Range; element: Element | null; text: string } | null {
-  // Try getComposedRanges first - works across Shadow DOM (Chromium 137+)
   const composedSelection = selection as Selection & {
     getComposedRanges?: (options?: { shadowRoots?: ShadowRoot[] }) => StaticRange[]
   }
@@ -146,12 +129,9 @@ function getSelectionRange(
           element?.getRootNode() instanceof ShadowRoot ? liveRange.toString() : selection.toString()
         return { range: liveRange, element, text }
       }
-    } catch {
-      // Fall through to legacy path
-    }
+    } catch {}
   }
 
-  // Legacy path - works for light DOM selections
   if (selection.rangeCount === 0 || selection.isCollapsed) return null
   const range = selection.getRangeAt(0)
   const container = range.startContainer
@@ -161,7 +141,6 @@ function getSelectionRange(
   return { range, element, text }
 }
 
-// Helper to extract line number from diff selection
 // @pierre/diffs uses data-line and data-line-type attributes on line rows
 function extractDiffLineInfo(element: Element): { lineNumber?: number; lineType?: "old" | "new" } {
   const lineRow = element.closest?.("[data-line]") as HTMLElement | null
@@ -223,9 +202,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
           return
         }
 
-        // Get selection range - works across Shadow DOM via getComposedRanges
-        // We get text from the range directly, not selection.toString(),
-        // because selection.toString() may be empty for Shadow DOM selections
         const result = getSelectionRange(selection)
         if (!result) {
           setState({ selectedText: null, source: null, selectionRect: null })
@@ -239,26 +215,19 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
           return
         }
 
-        // --- Resolve source ---
         let source: TextSelectionSource | null = null
 
         if (element) {
-          // Check for file viewer content
           const fileViewerElement = element.closest?.(
             "[data-file-viewer-path]",
           ) as HTMLElement | null
 
-          // Check for plan sidebar content
           const planElement = element.closest?.("[data-plan-path]") as HTMLElement | null
 
-          // Check for tool-edit (Edit/Write tool in chat)
           const toolEditElement = element.closest?.(
             '[data-part-type="tool-Edit"], [data-part-type="tool-Write"]',
           ) as HTMLElement | null
 
-          // Check for diff - element may be inside Shadow DOM of diffs-container
-          // With getComposedRanges, element is the actual node inside the shadow tree
-          // Walk up through shadow boundaries to find [data-diff-file-path]
           const diffCard = (() => {
             let node: Node | null = element
             while (node) {
@@ -266,7 +235,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
                 const card = node.closest("[data-diff-file-path]")
                 if (card) return card as HTMLElement
               }
-              // Cross shadow boundary
               const root = node.getRootNode()
               if (root instanceof ShadowRoot) {
                 node = root.host
@@ -277,7 +245,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
             return null
           })()
 
-          // Priority: file-viewer > plan > tool-edit > diff > assistant-message
           if (fileViewerElement) {
             const filePath = fileViewerElement.getAttribute("data-file-viewer-path") || "unknown"
             source = { type: "file-viewer", filePath }
@@ -311,7 +278,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
           source ??= readChatSelectionSource(element, range.endContainer) ?? null
         }
 
-        // Selection is not within a supported element
         if (!source) {
           setState({
             selectedText: null,
@@ -321,7 +287,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
           return
         }
 
-        // Get the bounding rect of the selection
         const rect = range.getBoundingClientRect()
         const chip =
           source.type === "assistant-message" || source.type === "user-message"
@@ -340,7 +305,6 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
 
     document.addEventListener("selectionchange", handleSelectionChange)
 
-    // Listen for Monaco editor selection changes (Monaco doesn't fire native selectionchange)
     const handleMonacoSelection = (e: Event) => {
       const detail = (e as CustomEvent).detail as {
         text: string | null
@@ -369,11 +333,9 @@ export function TextSelectionProvider({ children }: TextSelectionProviderProps) 
     }
   }, [])
 
-  // Compute legacy selectedMessageId for backwards compatibility
   const selectedMessageId =
     state.source?.type === "assistant-message" ? state.source.messageId : null
 
-  // Memoize context value to prevent unnecessary re-renders of consumers
   const contextValue = useMemo<TextSelectionContextValue>(
     () => ({
       ...state,

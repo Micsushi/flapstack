@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/
 import { useEffect, useMemo, useRef, useState } from "react"
 import { HiArrowPath, HiChevronDown } from "react-icons/hi2"
 import { LuGitBranch, LuGitPullRequest } from "react-icons/lu"
+import { toast } from "sonner"
 import { trpc } from "../../../../lib/trpc"
 import { cn } from "../../../../lib/utils"
 import { usePRStatus } from "../../../../hooks/usePRStatus"
@@ -51,17 +52,21 @@ export function ChangesPanelHeader({
     { enabled: !!worktreePath },
   )
 
+  const refreshBranches = () => {
+    void refetchBranches({ throwOnError: true }).catch(() =>
+      toast.warning("Could not refresh branches"),
+    )
+  }
+
   const fetchMutation = trpc.changes.fetch.useMutation({
     onSuccess: () => {
       setLastFetchTime(new Date())
-      refetchBranches()
+      refreshBranches()
     },
   })
 
   const checkoutMutation = trpc.changes.checkout.useMutation({
-    onSuccess: () => {
-      refetchBranches()
-    },
+    onSuccess: refreshBranches,
   })
 
   const { pr } = usePRStatus({
@@ -69,7 +74,6 @@ export function ChangesPanelHeader({
     refetchInterval: 30000,
   })
 
-  // Update display time every minute
   useEffect(() => {
     if (!lastFetchTime) return
 
@@ -109,8 +113,6 @@ export function ChangesPanelHeader({
   const branches = branchData?.local ?? []
   const isCompact = layoutMode === "compact"
 
-  // Shape local branches for the shared CreateBranchDialog (reused from the
-  // new-chat branch selector) so there is no second branch-creation UX.
   const dialogBranches = useMemo(
     () =>
       branches.map((b) => ({
@@ -128,7 +130,6 @@ export function ChangesPanelHeader({
         isCompact && "px-1.5 py-1",
       )}
     >
-      {/* Branch selector */}
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -180,16 +181,13 @@ export function ChangesPanelHeader({
         branches={dialogBranches}
         defaultBranch={branchData?.defaultBranch ?? currentBranch}
         switchAfterCreate
-        onBranchCreated={(branchName) => {
+        onBranchCreated={() => {
           setCreateBranchOpen(false)
-          void branchName
-          refetchBranches()
+          refreshBranches()
         }}
       />
 
-      {/* Right side: PR status + Fetch */}
       <div className="flex items-center gap-1">
-        {/* PR Status */}
         {pr && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -214,7 +212,6 @@ export function ChangesPanelHeader({
           </Tooltip>
         )}
 
-        {/* Fetch button */}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

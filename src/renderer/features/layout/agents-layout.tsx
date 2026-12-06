@@ -9,13 +9,9 @@ import {
   agentsSidebarWidthAtom,
   agentsSettingsDialogActiveTabAtom,
   agentsSettingsDialogOpenAtom,
-  apiKeyOnboardingCompletedAtom,
-  billingMethodAtom,
   claudeLoginModalConfigAtom,
-  codexOnboardingCompletedAtom,
   isDesktopAtom,
   isFullscreenAtom,
-  anthropicOnboardingCompletedAtom,
   customHotkeysAtom,
   recordingHotkeyForActionAtom,
 } from "../../lib/atoms"
@@ -50,53 +46,61 @@ import { SettingsSidebar } from "../settings/settings-sidebar"
 import { QuickOpen } from "../search/quick-open"
 import { ProductTour } from "../onboarding/product-tour"
 
-// ============================================================================
-// Constants
-// ============================================================================
-
 const SIDEBAR_MIN_WIDTH = 160
 const SIDEBAR_MAX_WIDTH = MAX_AGENTS_SIDEBAR_WIDTH
 const SIDEBAR_ANIMATION_DURATION = 0
 const NAVIGATION_HISTORY_LIMIT = 100
 const SIDEBAR_CLOSE_HOTKEY = "⌘\\"
 
-// ============================================================================
-// Component
-// ============================================================================
-
 export function AgentsLayout() {
-  // No useHydrateAtoms - desktop doesn't need SSR, atomWithStorage handles persistence
   const isMobile = useIsMobile()
 
-  // Global desktop/fullscreen state - initialized here at root level
   const [isDesktop, setIsDesktop] = useAtom(isDesktopAtom)
   const [isFullscreen, setIsFullscreen] = useAtom(isFullscreenAtom)
 
-  // Initialize isDesktop on mount
   useEffect(() => {
     setIsDesktop(isDesktopApp())
   }, [setIsDesktop])
 
-  // Subscribe to fullscreen changes from Electron
   useEffect(() => {
     if (!isDesktop || typeof window === "undefined" || !window.desktopApi?.windowIsFullscreen)
       return
 
-    // Get initial fullscreen state
-    window.desktopApi.windowIsFullscreen().then(setIsFullscreen)
-
-    // In dev mode, HMR breaks IPC event subscriptions, so we poll instead
-    const isDev = import.meta.env.DEV
-    if (isDev) {
-      const interval = setInterval(() => {
-        window.desktopApi?.windowIsFullscreen?.().then(setIsFullscreen)
-      }, 300)
-      return () => clearInterval(interval)
+    let active = true
+    let revision = 0
+    let appliedRevision = 0
+    const updateFullscreen = (fullscreen: boolean, updateRevision: number) => {
+      if (!active || updateRevision < appliedRevision) return
+      appliedRevision = updateRevision
+      setIsFullscreen(fullscreen)
+    }
+    const readFullscreen = () => {
+      const desktopApi = window.desktopApi
+      if (!desktopApi?.windowIsFullscreen) return
+      const requestRevision = ++revision
+      void desktopApi
+        .windowIsFullscreen()
+        .then((fullscreen) => updateFullscreen(fullscreen, requestRevision))
+        .catch((error) => {
+          if (active && requestRevision >= appliedRevision) {
+            console.warn("[AgentsLayout] Could not read fullscreen state:", error)
+          }
+        })
     }
 
-    // In production, use events (more efficient)
-    const unsubscribe = window.desktopApi.onFullscreenChange?.(setIsFullscreen)
-    return unsubscribe
+    readFullscreen()
+    const isDev = import.meta.env.DEV
+    const interval = isDev ? setInterval(readFullscreen, 300) : undefined
+    const unsubscribe = isDev
+      ? undefined
+      : window.desktopApi.onFullscreenChange?.((fullscreen) => {
+          updateFullscreen(fullscreen, ++revision)
+        })
+    return () => {
+      active = false
+      if (interval !== undefined) clearInterval(interval)
+      unsubscribe?.()
+    }
   }, [isDesktop, setIsFullscreen])
 
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
@@ -110,10 +114,6 @@ export function AgentsLayout() {
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
   const [showNewChatForm, setShowNewChatForm] = useAtom(showNewChatFormAtom)
   const [desktopView, setDesktopView] = useAtom(desktopViewAtom)
-  const setAnthropicOnboardingCompleted = useSetAtom(anthropicOnboardingCompletedAtom)
-  const setApiKeyOnboardingCompleted = useSetAtom(apiKeyOnboardingCompletedAtom)
-  const setCodexOnboardingCompleted = useSetAtom(codexOnboardingCompletedAtom)
-  const setBillingMethod = useSetAtom(billingMethodAtom)
   const claudeLoginModalConfig = useAtomValue(claudeLoginModalConfigAtom)
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -126,7 +126,6 @@ export function AgentsLayout() {
     }
   }, [setSidebarWidth, sidebarWidth])
 
-  // Fetch projects to validate selectedProject exists
   const {
     data: projects,
     isLoading: isLoadingProjects,
@@ -135,7 +134,6 @@ export function AgentsLayout() {
     placeholderData: (previous) => previous,
   })
 
-  // The sidebar list excludes archives; direct navigation may still select one.
   const selectedProjectQuery = trpc.projects.get.useQuery(
     { id: selectedProject?.id ?? "" },
     {
@@ -145,13 +143,9 @@ export function AgentsLayout() {
     },
   )
 
-  // Validated project - only valid if exists in DB
-  // While loading, trust localStorage value to prevent clearing on app restart
   const validatedProject = useMemo(() => {
     if (!selectedProject) return null
-    // While loading, trust localStorage value to prevent flicker and clearing
     if (isLoadingProjects || isProjectsError) return selectedProject
-    // After loading, validate against DB
     if (!projects) return null
     const exists =
       projects.some((p) => p.id === selectedProject.id) ||
@@ -169,24 +163,21 @@ export function AgentsLayout() {
     selectedProjectQuery.error,
   ])
 
-  // Clear invalid project from storage (only after loading completes)
   useEffect(() => {
     if (selectedProject && projects && !isLoadingProjects && !validatedProject) {
       setSelectedProject(null)
     }
   }, [selectedProject, projects, isLoadingProjects, validatedProject, setSelectedProject])
 
-  // Show/hide native traffic lights based on sidebar and fullscreen state
-  // This also re-syncs visibility when leaving fullscreen.
-  // When settings view is active, don't control traffic lights here -
-  // SettingsSidebar manages its own visibility (always hidden).
   const isSettingsView = desktopView === "settings"
   useEffect(() => {
     if (!isDesktop) return
-    if (isSettingsView) return // SettingsSidebar handles its own traffic light state
+    if (isSettingsView) return
     if (typeof window === "undefined" || !window.desktopApi?.setTrafficLightVisibility) return
 
-    window.desktopApi.setTrafficLightVisibility(sidebarOpen)
+    void window.desktopApi.setTrafficLightVisibility(sidebarOpen).catch((error) => {
+      console.warn("[AgentsLayout] Could not update window button visibility:", error)
+    })
   }, [sidebarOpen, isDesktop, isFullscreen, isSettingsView])
 
   const setChatId = useAgentSubChatStore((state) => state.setChatId)
@@ -306,45 +297,19 @@ export function AgentsLayout() {
     return () => window.removeEventListener("mouseup", handleMouseHistory)
   }, [moveInNavigationHistory])
 
-  // Desktop user state
-  const [desktopUser, setDesktopUser] = useState<{
-    id: string
-    email: string
-    name: string | null
-    imageUrl: string | null
-    username: string | null
-  } | null>(null)
-
-  // Fetch desktop user on mount
-  useEffect(() => {
-    async function fetchUser() {
-      if (window.desktopApi?.getUser) {
-        const user = await window.desktopApi.getUser()
-        setDesktopUser(user)
-      }
-    }
-    fetchUser()
-  }, [])
-
-  // Track if this is the initial load - skip auto-open on first load to respect saved state
   const isInitialLoadRef = useRef(true)
 
-  // Auto-open sidebar when project is selected, close when no project
-  // Skip on initial load to preserve user's saved sidebar preference
   useEffect(() => {
-    if (!projects) return // Don't change sidebar state while loading
+    if (!projects) return
 
-    // On initial load, just mark as loaded and don't change sidebar state
     if (isInitialLoadRef.current) {
       isInitialLoadRef.current = false
       return
     }
 
-    // After initial load, react to project changes
     if (validatedProject) setSidebarOpen(true)
   }, [validatedProject, projects, setSidebarOpen])
 
-  // Worktree setup failures from main process
   useEffect(() => {
     if (typeof window === "undefined") return
     const desktopApi = window.desktopApi as any
@@ -377,41 +342,17 @@ export function AgentsLayout() {
     return unsubscribe
   }, [projects, setSelectedProject, setSettingsActiveTab, setSettingsDialogOpen])
 
-  // Handle sign out
-  const handleSignOut = useCallback(async () => {
-    // Reset onboarding/provider selection state on logout.
-    setSelectedProject(null)
-    setSelectedChatId(null)
-    setBillingMethod(null)
-    setAnthropicOnboardingCompleted(false)
-    setApiKeyOnboardingCompleted(false)
-    setCodexOnboardingCompleted(false)
-    if (window.desktopApi?.logout) {
-      await window.desktopApi.logout()
-    }
-  }, [
-    setSelectedProject,
-    setSelectedChatId,
-    setBillingMethod,
-    setAnthropicOnboardingCompleted,
-    setApiKeyOnboardingCompleted,
-    setCodexOnboardingCompleted,
-  ])
-
-  // Clear sub-chat store when no chat is selected
   useEffect(() => {
     if (!selectedChatId) {
       setChatId(null)
     }
   }, [selectedChatId, setChatId])
 
-  // Chat search toggle
   const toggleChatSearch = useSetAtom(toggleSearchAtom)
 
   const customHotkeysConfig = useAtomValue(customHotkeysAtom)
   const recordingHotkeyForAction = useAtomValue(recordingHotkeyForActionAtom)
 
-  // Initialize hotkeys manager
   useAgentsHotkeys(
     {
       setSelectedChatId,
@@ -436,7 +377,6 @@ export function AgentsLayout() {
 
   return (
     <TooltipProvider delayDuration={300}>
-      {/* Global queue processor - handles message queues for all sub-chats */}
       <QueueProcessor />
       <QuickOpen
         actions={{
@@ -460,7 +400,6 @@ export function AgentsLayout() {
       <CodexLoginModal />
       <ProductTour />
       <div className="flex flex-col w-full h-full relative overflow-hidden bg-background select-none">
-        {/* Windows Title Bar (only shown on Windows with frameless window) */}
         <WindowsTitleBar
           canGoBack={navigationIndex > 0}
           canGoForward={navigationIndex < navigationLength - 1}
@@ -470,13 +409,12 @@ export function AgentsLayout() {
         {isSettingsView && isDesktop && (
           <div
             className="h-8 flex-shrink-0 border-b border-border/50 bg-background"
-            style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+            style={{ WebkitAppRegion: "drag" }}
             aria-hidden="true"
             data-settings-title-bar
           />
         )}
         <div className="flex flex-1 overflow-hidden" data-startup-interactive-surface="workbench">
-          {/* Left Sidebar - switches between chat list and settings nav */}
           <ResizableSidebar
             isOpen={!isMobile && (isSettingsView || sidebarOpen)}
             onClose={handleCloseSidebar}
@@ -496,17 +434,10 @@ export function AgentsLayout() {
             {isSettingsView ? (
               <SettingsSidebar />
             ) : (
-              <AgentsSidebar
-                desktopUser={
-                  desktopUser ? { ...desktopUser, name: desktopUser.name ?? undefined } : null
-                }
-                onSignOut={handleSignOut}
-                onToggleSidebar={handleCloseSidebar}
-              />
+              <AgentsSidebar onToggleSidebar={handleCloseSidebar} />
             )}
           </ResizableSidebar>
 
-          {/* Main Content */}
           <div className="flex-1 overflow-hidden flex flex-col min-w-0">
             <AgentsContent />
           </div>

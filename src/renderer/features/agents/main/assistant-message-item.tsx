@@ -65,10 +65,6 @@ import { MemoizedTextPart } from "./memoized-text-part"
 import { formatMessageTimestamp } from "../lib/message-timestamp"
 import { findAnswerPartIndex, lastActivityPartIndex } from "../lib/assistant-text-phase"
 
-// Map first word of an ACP tool title to a canonical Claude Code tool type.
-// Codex tool calls arrive with type = "tool-Read README.md", "tool-Run echo ---",
-// "tool-List /Users/...", "tool-Search *.test.ts in backend", etc.
-// input.toolName contains the full ACP title, input.args the raw codex parameters.
 const ACP_VERB_TO_TOOL_TYPE: Record<string, string> = {
   Read: "Read",
   Run: "Bash",
@@ -94,12 +90,9 @@ const PROVIDER_TOOL_TO_CANONICAL_TYPE: Record<string, string> = {
   write: "Write",
 }
 
-// Check if a part.type looks like an ACP title-based type (e.g. "tool-Read README.md")
-// Returns the verb if matched, null otherwise
 function getAcpVerb(partType: string): string | null {
   if (!partType.startsWith("tool-")) return null
-  const afterTool = partType.slice(5) // strip "tool-"
-  // Check if it starts with a known verb followed by space or end-of-string
+  const afterTool = partType.slice(5)
   for (const verb of Object.keys(ACP_VERB_TO_TOOL_TYPE)) {
     if (afterTool === verb || afterTool.startsWith(verb + " ")) {
       return verb
@@ -108,10 +101,6 @@ function getAcpVerb(partType: string): string | null {
   return null
 }
 
-// Normalize ACP/codex tool parts into canonical types so grouping and rendering work.
-// Handles two formats:
-// 1. Streaming: type="tool-acp.acp_provider_agent_dynamic_tool", input={toolName, args}
-// 2. Persisted/live: type="tool-Read README.md", input={toolName, args}
 function normalizeAcpParts(parts: any[]): any[] {
   return parts.map((part) => {
     if (!part.type?.startsWith("tool-")) return part
@@ -122,9 +111,6 @@ function normalizeAcpParts(parts: any[]): any[] {
       return { ...part, type: `tool-${providerCanonicalType}` }
     }
 
-    // Guard: only process ACP parts, not Claude Code parts.
-    // ACP parts have: input.toolName, or space in type (e.g. "tool-Read README.md"),
-    // or the proxy tool name. Claude Code parts have exact types like "tool-Read".
     const isAcpPart =
       part.input?.toolName ||
       part.type.includes(" ") ||
@@ -134,11 +120,9 @@ function normalizeAcpParts(parts: any[]): any[] {
     const partInput =
       part.input && typeof part.input === "object" ? (part.input as Record<string, any>) : {}
 
-    // Determine the ACP title - either from the type itself or from input.toolName
     let title: string | null = null
     let args: Record<string, any> = {}
 
-    // Case 1: type is already the title-based type (e.g. "tool-Read README.md")
     const verb = getAcpVerb(part.type)
     if (verb) {
       title = partInput.toolName || part.type.slice(5)
@@ -148,7 +132,6 @@ function normalizeAcpParts(parts: any[]): any[] {
           : partInput
     }
 
-    // Case 2: type is the ACP proxy tool name
     if (!verb && part.type === "tool-acp.acp_provider_agent_dynamic_tool") {
       let input = part.input
       if (typeof input === "string") {
@@ -170,7 +153,6 @@ function normalizeAcpParts(parts: any[]): any[] {
 
     if (!title) return part
 
-    // Parse the first word of the title to get canonical tool type
     const spaceIdx = title.indexOf(" ")
     const titleVerb = spaceIdx === -1 ? title : title.slice(0, spaceIdx)
     const detail = spaceIdx === -1 ? "" : title.slice(spaceIdx + 1)
@@ -178,13 +160,11 @@ function normalizeAcpParts(parts: any[]): any[] {
 
     if (!canonicalType) return part
 
-    // Enrich input with fields that the tool registry expects for display
     const enrichedInput: Record<string, any> = { ...args, _acpTitle: title, _acpDetail: detail }
     if (canonicalType === "Read" && !enrichedInput.file_path && detail) {
       enrichedInput.file_path = detail
     }
     if (canonicalType === "Bash") {
-      // Codex passes command as array ['/bin/zsh', '-lc', 'actual command'] - extract shell string
       if (Array.isArray(enrichedInput.command)) {
         enrichedInput.command = enrichedInput.command[enrichedInput.command.length - 1] || detail
       } else if (!enrichedInput.command && detail) {
@@ -207,7 +187,6 @@ function normalizeAcpParts(parts: any[]): any[] {
   })
 }
 
-// Exploring tools - these get grouped when 3+ consecutive
 const EXPLORING_TOOLS = new Set([
   "tool-Read",
   "tool-Grep",
@@ -216,7 +195,6 @@ const EXPLORING_TOOLS = new Set([
   "tool-WebFetch",
 ])
 
-// Task management tools - these get grouped when consecutive
 const TASK_TOOLS = new Set(["tool-TaskCreate", "tool-TaskUpdate", "tool-TaskGet", "tool-TaskList"])
 
 const STREAMING_REASONING_STATES = new Set(["streaming", "in_progress", "input-streaming"])
@@ -291,7 +269,6 @@ function toReasoningOutputPart(part: any, messageId: string | undefined, index: 
   }
 }
 
-// Group consecutive exploring tools into exploring-group
 function groupExploringTools(parts: any[], nestedToolIds: Set<string>): any[] {
   const result: any[] = []
   let currentGroup: any[] = []
@@ -319,7 +296,6 @@ function groupExploringTools(parts: any[], nestedToolIds: Set<string>): any[] {
   return result
 }
 
-// Group consecutive task tools into task-group
 function groupTaskTools(parts: any[], nestedToolIds: Set<string>): any[] {
   const result: any[] = []
   let currentGroup: any[] = []
@@ -426,7 +402,6 @@ function ReasoningActivityGroup({
   )
 }
 
-// Collapsible steps component
 interface ReasoningTimelineProps {
   renderDetails: () => React.ReactNode
   isStreaming: boolean
@@ -517,10 +492,6 @@ function ReasoningTimeline({
   )
 }
 
-// ============================================================================
-// ASSISTANT MESSAGE ITEM - MEMOIZED BY MESSAGE ID + PARTS LENGTH
-// ============================================================================
-
 export interface AssistantMessageItemProps {
   message: any
   isLastMessage: boolean
@@ -532,9 +503,6 @@ export interface AssistantMessageItemProps {
   sandboxSetupStatus?: "cloning" | "ready" | "error"
 }
 
-// Cache for tracking previous message state per sub-chat/message
-// (to detect AI SDK in-place mutations without cross-chat collisions)
-// Stores both text lengths and tool states for complete change detection
 interface MessageStateSnapshot {
   textLengths: number[]
   partStates: (string | undefined)[]
@@ -567,10 +535,6 @@ function getTrackedPartTextLength(part: any): number {
   return -1
 }
 
-// Custom comparison - check if message content actually changed
-// CRITICAL: AI SDK mutates objects in-place! So prev.message.parts[i].text === next.message.parts[i].text
-// even when text HAS changed (they're the same mutated object).
-// Solution: Cache state externally and compare those.
 function areMessagePropsEqual(
   prev: AssistantMessageItemProps,
   next: AssistantMessageItemProps,
@@ -578,12 +542,10 @@ function areMessagePropsEqual(
   const msgId = next.message?.id
   const cacheKey = msgId ? `${next.subChatId}:${msgId}` : null
 
-  // Different message ID = different message
   if (prev.message?.id !== next.message?.id) {
     return false
   }
 
-  // Check other props first (cheap comparisons)
   if (prev.status !== next.status) return false
   if (prev.isStreaming !== next.isStreaming) return false
   if (prev.isLastMessage !== next.isLastMessage) return false
@@ -592,62 +554,52 @@ function areMessagePropsEqual(
   if (prev.chatId !== next.chatId) return false
   if (prev.sandboxSetupStatus !== next.sandboxSetupStatus) return false
 
-  // Get current message state from parts
   const nextParts = next.message?.parts || []
   const lastPart = nextParts[nextParts.length - 1]
 
   const currentState: MessageStateSnapshot = {
     textLengths: nextParts.map((p: any) => getTrackedPartTextLength(p)),
-    // Track ALL part states - critical for detecting Edit plan file streaming!
     partStates: nextParts.map((p: any) => p.state),
-    // Track tool input changes - this is critical for tool streaming!
     lastPartInputJson: lastPart?.input ? JSON.stringify(lastPart.input) : undefined,
     metadataJson: next.message?.metadata ? JSON.stringify(next.message.metadata) : undefined,
   }
 
-  // Get cached state from previous render
   const cachedState = cacheKey ? messageStateCache.get(cacheKey) : undefined
 
-  // If no cache, this is first comparison - cache and allow render
   if (!cachedState) {
     if (cacheKey) messageStateCache.set(cacheKey, currentState)
-    return false // First render - must render
+    return false
   }
 
-  // Compare parts count
   if (cachedState.textLengths.length !== currentState.textLengths.length) {
     messageStateCache.set(cacheKey!, currentState)
-    return false // Parts count changed
+    return false
   }
 
-  // Compare text lengths (detects streaming text changes!)
   for (let i = 0; i < currentState.textLengths.length; i++) {
     if (cachedState.textLengths[i] !== currentState.textLengths[i]) {
       messageStateCache.set(cacheKey!, currentState)
-      return false // Text length changed = content changed
+      return false
     }
   }
 
-  // Compare last part's input (detects tool input streaming!)
   if (cachedState.lastPartInputJson !== currentState.lastPartInputJson) {
     messageStateCache.set(cacheKey!, currentState)
-    return false // Tool input changed
+    return false
   }
 
   if (cachedState.metadataJson !== currentState.metadataJson) {
     messageStateCache.set(cacheKey!, currentState)
-    return false // Model/run metadata changed
+    return false
   }
 
-  // Compare ALL part states (detects Edit plan file streaming!)
   for (let i = 0; i < currentState.partStates.length; i++) {
     if (cachedState.partStates[i] !== currentState.partStates[i]) {
       messageStateCache.set(cacheKey!, currentState)
-      return false // Part state changed
+      return false
     }
   }
 
-  // Nothing changed - skip re-render
   return true
 }
 
@@ -770,9 +722,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
   const reasoningStartedAtRef = useRef(
     getReasoningStartedAt(`${subChatId}:${message.id}`, (message.metadata as any)?.startedAt),
   )
-  // Normalize ACP/codex tool parts into canonical types (e.g. "tool-Read README.md" → "tool-Read").
-  // Note: no useMemo - AI SDK mutates parts in-place, so the array reference
-  // doesn't change and useMemo would return stale results.
   const messageParts = dedupeVisibleReasoningParts(
     normalizeAcpParts(
       (message?.parts || []).map((part: any, sourceIndex: number) => ({
@@ -832,7 +781,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
     }
   }, [messageParts])
 
-  // Collect all plan operations (Write/Edit) for unified handling
   const planOpsSummary = useMemo(() => {
     const operations: Array<{ type: "write" | "edit"; part: any; index: number }> = []
 
@@ -872,8 +820,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
     }
   }, [messageParts])
 
-  // Keep one Codex-style run disclosure. Provider summaries can arrive after the
-  // final answer, so select the final text explicitly instead of relying on order.
   const {
     shouldCollapse,
     hasActivity,
@@ -889,7 +835,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
 
     const hasFinalText = hasActivity && lastTextIndex !== -1
 
-    // Collapse only when there's final text after tools
     const shouldCollapse = hasFinalText
     const collapseBeforeIndex = hasFinalText ? lastTextIndex : -1
 
@@ -938,13 +883,11 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
     orphanFirstToolCallIds,
   ])
 
-  // Check if any plan operation is in collapsed steps (before collapseBeforeIndex)
   const hasPlanInCollapsedSteps = useMemo(() => {
     if (!shouldCollapse || collapseBeforeIndex === -1) return false
     return planOpsSummary.operations.some((op) => op.index < collapseBeforeIndex)
   }, [shouldCollapse, collapseBeforeIndex, planOpsSummary.operations])
 
-  // Get the last plan operation from collapsed steps for showing card
   const lastCollapsedPlanOp = useMemo(() => {
     if (!hasPlanInCollapsedSteps) return null
     const collapsedOps = planOpsSummary.operations.filter((op) => op.index < collapseBeforeIndex)
@@ -1071,13 +1014,9 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
         )
       }
 
-      // Plan files: unified handling
-      // - In collapsed steps: all show mini indicator, last collapsed op's card shown separately after finalParts
-      // - In final parts: all but last show mini indicator, last shows full card
       if (part.type === "tool-Write" || part.type === "tool-Edit") {
         const filePath = part.input?.file_path || ""
         if (isPlanFile(filePath)) {
-          // Use part.toolCallId to find operation since idx may be adjusted for collapsed parts
           const opIndex = planOpsSummary.operations.findIndex(
             (op) => op.part.toolCallId === part.toolCallId,
           )
@@ -1089,14 +1028,10 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
           const isLastCollapsedOp = lastCollapsedPlanOp?.part.toolCallId === part.toolCallId
           const isLastOperation = opIndex === planOpsSummary.operations.length - 1
 
-          // If this is the last collapsed plan op, hide it here (card shown after CollapsibleSteps)
           if (isInCollapsedSteps && isLastCollapsedOp) {
             return null
           }
 
-          // Show mini indicator for:
-          // - All operations in collapsed steps (except last collapsed, handled above)
-          // - All operations except last in final parts
           const showMiniIndicator = isInCollapsedSteps || !isLastOperation
 
           if (showMiniIndicator) {
@@ -1122,7 +1057,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
             )
           }
 
-          // Last operation in final parts: show full card
           return (
             <AgentPlanFileTool
               key={idx}
@@ -1164,7 +1098,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
       if (part.type === "tool-PlanWrite")
         return <AgentPlanTool key={idx} part={part} chatStatus={status} />
 
-      // ExitPlanMode tool is hidden - plan is shown in sidebar instead
       if (part.type === "tool-ExitPlanMode") {
         return null
       }
@@ -1196,7 +1129,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
       if (part.type in AgentToolRegistry) {
         const meta = AgentToolRegistry[part.type]
         const { isPending, isError } = getToolStatus(part, status)
-        // Make Read tool clickable to open file in viewer
         const handleClick =
           part.type === "tool-Read" && onOpenFile && part.input?.file_path
             ? () => onOpenFile(part.input.file_path)
@@ -1215,7 +1147,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
         )
       }
 
-      // MCP tool calls (pattern: tool-mcp__<server>__<tool>)
       const mcpInfo = parseMcpToolType(part.type)
       if (mcpInfo) {
         return <AgentMcpToolCall key={idx} part={part} mcpInfo={mcpInfo} chatStatus={status} />
@@ -1337,7 +1268,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
           )}
 
         {(() => {
-          // Apply both grouping functions: first task tools, then exploring tools
           const taskGrouped = groupTaskTools(finalParts, nestedToolIds)
           const grouped = groupExploringTools(taskGrouped, nestedToolIds)
           return grouped.map((part: any, idx: number) => {
@@ -1374,7 +1304,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
           })
         })()}
 
-        {/* Show plan card after finalParts if any plan operation was in collapsed steps */}
         {shouldCollapse && lastCollapsedPlanOp && (
           <AgentPlanFileTool
             part={lastCollapsedPlanOp.part}
@@ -1459,7 +1388,6 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
         </div>
       )}
 
-      {/* Git activity badges - commit/PR pills */}
       {(!isStreaming || !isLastMessage) && (
         <GitActivityBadges
           parts={messageParts}

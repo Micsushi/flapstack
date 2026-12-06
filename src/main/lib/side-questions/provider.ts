@@ -61,7 +61,6 @@ export async function runCodexSideAnswer(
       clientInfo: { name: "flapstack_side_question", version: "1" },
       capabilities: { experimentalApi: true },
     })
-    // API-key authentication is only used with an owned temporary CODEX_HOME.
     if (apiKey) await client.request("account/login/start", { type: "apiKey", apiKey })
     const config = codexSideQuestionConfig(
       await client.request("config/read", { cwd, includeLayers: true }),
@@ -275,7 +274,6 @@ export const generateSideAnswer: SideQuestionGenerator = async (input) => {
     )
     return completedLocalSideAnswer(value)
   }
-  // Empty, owned working directory prevents project configuration discovery.
   const cwd = await mkdtemp(join(tmpdir(), "flapstack-side-question-"))
   try {
     if (input.provider === "claude") return await claudeSideAnswer(input, cwd)
@@ -293,7 +291,6 @@ export const generateSideAnswer: SideQuestionGenerator = async (input) => {
     const apiKey = getCredentialService().resolve("codex.api-key")?.trim()
     const env = { ...process.env, ...getClaudeShellEnvironment() }
     if (apiKey) {
-      // Provider login may write credentials. Confine those writes to this owned directory.
       env.CODEX_HOME = join(cwd, "codex")
       await mkdir(env.CODEX_HOME)
     }

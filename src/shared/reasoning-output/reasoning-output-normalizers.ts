@@ -1,14 +1,3 @@
-// Provider reasoning normalizers (Stage 2 Track T - T3/T4/T5/T6 scaffolding).
-//
-// Each normalizer is a pure function: it takes ONE raw parsed provider event and
-// returns zero or more `ReasoningOutputEvent`s targeting the shared contract. Live
-// stream wiring (feeding these into the run loops) is the remaining per-provider
-// work; these functions are the seam so that wiring never needs to invent shapes.
-//
-// Provider shapes are documented in the Stage 2 provider behavior matrix and
-// captured in tests/fixtures/reasoning-output/. Every parser is defensive: unknown or
-// absent reasoning yields [] (no visible reasoning output, not an error).
-
 import type { ReasoningOutputEvent, ReasoningOutputProvider } from "./reasoning-output-contract"
 
 function asString(value: unknown): string | undefined {
@@ -27,12 +16,7 @@ function blockId(provider: ReasoningOutputProvider, raw: any, fallback: string):
   return `${provider}-${candidate ?? fallback}`
 }
 
-// ---------------------------------------------------------------------------
-// Claude Code / Anthropic (T3)
-// ---------------------------------------------------------------------------
-
 export function normalizeClaudeReasoningOutput(raw: any): ReasoningOutputEvent[] {
-  // Claude provider content_block_start for a reasoning-output block.
   if (raw?.type === "content_block_start" && raw?.content_block?.type === "thinking") {
     return [
       {
@@ -45,7 +29,6 @@ export function normalizeClaudeReasoningOutput(raw: any): ReasoningOutputEvent[]
     ]
   }
 
-  // Claude provider `thinking_delta`.
   if (raw?.delta?.type === "thinking_delta") {
     const text = asString(raw.delta.thinking)
     return text === undefined
@@ -61,16 +44,12 @@ export function normalizeClaudeReasoningOutput(raw: any): ReasoningOutputEvent[]
         ]
   }
 
-  // Final Claude provider block from the assembled assistant message.
   if (raw?.type === "thinking" && typeof raw.thinking === "string") {
     return [
       {
         provider: "claude-code",
         kind: "reasoning-output",
         phase: "final",
-        // Assistant-message fallback blocks do not carry the streaming index.
-        // Claude emits its reasoning-output block at index zero, so this still
-        // joins the streamed block and lets the accumulator suppress duplicates.
         id: blockId("claude-code", raw, "0"),
         text: raw.thinking,
       },
@@ -80,15 +59,10 @@ export function normalizeClaudeReasoningOutput(raw: any): ReasoningOutputEvent[]
   return []
 }
 
-// ---------------------------------------------------------------------------
-// Codex CLI / OpenAI / ACP (T4)
-// ---------------------------------------------------------------------------
-
 export function normalizeCodexReasoningOutput(raw: any): ReasoningOutputEvent[] {
   const events: ReasoningOutputEvent[] = []
   const id = blockId("codex", raw, "reasoning")
 
-  // ACP AgentThoughtChunk / Codex "Thought" delta.
   const acpType = raw?.sessionUpdate ?? raw?.type
   if (acpType === "agent_thought_chunk" || acpType === "Thought") {
     const text = asString(raw?.content?.text) ?? asString(raw?.text) ?? asString(raw?.thought)
@@ -98,7 +72,6 @@ export function normalizeCodexReasoningOutput(raw: any): ReasoningOutputEvent[] 
     return events
   }
 
-  // Codex/OpenAI reasoning payload (session JSONL or streamed reasoning item).
   if (
     raw?.type === "reasoning" ||
     raw?.type === "agent_reasoning" ||
@@ -146,15 +119,9 @@ function extractCodexSummary(raw: any): string | undefined {
   return undefined
 }
 
-// ---------------------------------------------------------------------------
-// Cursor Agent (T5)
-// ---------------------------------------------------------------------------
-
 export function normalizeCursorReasoningOutput(raw: any): ReasoningOutputEvent[] {
   if (raw?.type !== "thinking") return []
   const id = blockId("cursor", raw, "thinking")
-  // Cursor's captured stream uses `text`, but tolerate the partial-output
-  // envelope too. The CLI has changed this shape between releases.
   const text = asString(raw?.text) ?? asString(raw?.delta?.text)
 
   if (raw?.subtype === "completed") {
@@ -168,21 +135,15 @@ export function normalizeCursorReasoningOutput(raw: any): ReasoningOutputEvent[]
       },
     ]
   }
-  // Default to delta (subtype "delta" or unspecified).
   return text === undefined
     ? []
     : [{ provider: "cursor", kind: "reasoning-output", phase: "delta", id, text }]
 }
 
-// ---------------------------------------------------------------------------
-// OpenRouter direct API (T6)
-// ---------------------------------------------------------------------------
-
 export function normalizeOpenRouterReasoningOutput(raw: any): ReasoningOutputEvent[] {
   const events: ReasoningOutputEvent[] = []
   const id = blockId("openrouter", raw, "reasoning")
 
-  // Streaming chunk: choices[0].delta
   const delta = raw?.choices?.[0]?.delta ?? raw?.delta
   const message = raw?.choices?.[0]?.message ?? raw?.message
 
@@ -264,10 +225,6 @@ function reasoningDetailsToEvents(
   return events
 }
 
-// ---------------------------------------------------------------------------
-// NanoGPT direct API (T6)
-// ---------------------------------------------------------------------------
-
 export function normalizeNanoGptReasoningOutput(raw: any): ReasoningOutputEvent[] {
   const events: ReasoningOutputEvent[] = []
   const id = blockId("nanogpt", raw, "reasoning")
@@ -275,7 +232,6 @@ export function normalizeNanoGptReasoningOutput(raw: any): ReasoningOutputEvent[
   const delta = raw?.choices?.[0]?.delta ?? raw?.delta
   const message = raw?.choices?.[0]?.message ?? raw?.message
 
-  // `reasoning` (current) and `reasoning_content` (legacy) map to the same path.
   const deltaText = asString(delta?.reasoning) ?? asString(delta?.reasoning_content)
   if (deltaText !== undefined) {
     events.push({
@@ -308,16 +264,10 @@ export function normalizeNanoGptReasoningOutput(raw: any): ReasoningOutputEvent[
   return events
 }
 
-// ---------------------------------------------------------------------------
-// Local / open model adapters (T6)
-// ---------------------------------------------------------------------------
-
 export function normalizeLocalReasoningOutput(raw: any): ReasoningOutputEvent[] {
   const part = raw?.properties?.part ?? raw?.part ?? raw
   const id = blockId("local", part, "reasoning")
 
-  // OpenCode SSE wraps updated parts in `properties.part`, with the newly
-  // streamed suffix in `properties.delta`.
   if (part?.type === "reasoning" && typeof raw?.properties?.delta === "string") {
     const text = asString(raw.properties.delta)
     return text === undefined
@@ -325,7 +275,6 @@ export function normalizeLocalReasoningOutput(raw: any): ReasoningOutputEvent[] 
       : [{ provider: "local", kind: "reasoning-output", phase: "delta", id, text }]
   }
 
-  // AI SDK / opencode reasoning parts.
   if (part?.type === "reasoning-delta" || part?.type === "reasoning_delta") {
     const text = asString(part?.text) ?? asString(part?.delta)
     return text === undefined
@@ -342,10 +291,6 @@ export function normalizeLocalReasoningOutput(raw: any): ReasoningOutputEvent[] 
   return []
 }
 
-// ---------------------------------------------------------------------------
-// Dispatcher
-// ---------------------------------------------------------------------------
-
 const NORMALIZERS: Record<ReasoningOutputProvider, (raw: any) => ReasoningOutputEvent[]> = {
   "claude-code": normalizeClaudeReasoningOutput,
   codex: normalizeCodexReasoningOutput,
@@ -355,7 +300,6 @@ const NORMALIZERS: Record<ReasoningOutputProvider, (raw: any) => ReasoningOutput
   local: normalizeLocalReasoningOutput,
 }
 
-/** Normalize one raw provider event into shared reasoning-output events. */
 export function normalizeReasoningOutput(
   provider: ReasoningOutputProvider,
   raw: unknown,
@@ -365,7 +309,6 @@ export function normalizeReasoningOutput(
   try {
     return normalizer(raw)
   } catch {
-    // A malformed reasoning payload must never break the run loop.
     return []
   }
 }

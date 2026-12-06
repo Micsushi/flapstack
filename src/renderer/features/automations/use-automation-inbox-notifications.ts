@@ -3,7 +3,6 @@ import { trpc } from "../../lib/trpc"
 import { useDesktopNotifications } from "../agents/hooks/use-desktop-notifications"
 import { collectNewAutomationInboxNotifications } from "./inbox-state"
 
-/** Runs with the main agent workspace, independent of whether the Inbox view is open. */
 export function useAutomationInboxNotifications(enabled: boolean) {
   const initializedIds = useRef<Set<string> | null>(null)
   const { showNotification } = useDesktopNotifications()

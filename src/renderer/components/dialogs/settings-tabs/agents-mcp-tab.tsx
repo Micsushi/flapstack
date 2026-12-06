@@ -33,7 +33,6 @@ function useRecordMcpAction() {
     const apply = async (direction: "undo" | "redo") => {
       const client = provider === "codex" ? trpcClient.codex : trpcClient.claude
       await client.applyMcpAction.mutate({ actionId: receipt.actionId, direction })
-      // History advances after the confirmed write, even if discovery fails.
       try {
         await client.refreshMcpConfig.mutate()
         const query =
@@ -64,7 +63,6 @@ type ListedServer = {
   server: McpServer
 }
 
-// Status indicator dot - exported for reuse in other components
 export function McpStatusDot({ status, disabled }: { status: string; disabled?: boolean }) {
   if (disabled) {
     return <span className="w-2 h-2 rounded-full bg-muted-foreground/30 shrink-0" />
@@ -86,7 +84,6 @@ export function McpStatusDot({ status, disabled }: { status: string; disabled?: 
   }
 }
 
-// Extract connection info from server config
 function getConnectionInfo(config: Record<string, unknown>) {
   const url = config.url as string | undefined
   const command = config.command as string | undefined
@@ -124,7 +121,6 @@ function isServerDisabled(server: McpServer): boolean {
   return config.disabled === true || config.enabled === false
 }
 
-// --- Detail Panel ---
 function McpServerDetail({
   provider,
   server,
@@ -162,7 +158,6 @@ function McpServerDetail({
   return (
     <div className="h-full overflow-y-auto">
       <div className="max-w-2xl mx-auto p-6 space-y-6">
-        {/* Header */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-semibold text-foreground truncate">{server.name}</h3>
@@ -244,7 +239,6 @@ function McpServerDetail({
             </p>
           )
         )}
-        {/* Enable/Disable Toggle */}
         {isToggleable && onToggleEnabled && (
           <div className="flex items-center justify-between">
             <div>
@@ -262,7 +256,6 @@ function McpServerDetail({
           </div>
         )}
 
-        {/* Connection Section */}
         <div>
           <h5 className="text-xs font-medium text-foreground mb-2">Connection</h5>
           <div className="rounded-md border border-border bg-background overflow-hidden">
@@ -316,7 +309,6 @@ function McpServerDetail({
           </div>
         </div>
 
-        {/* Error Section */}
         {server.error && (
           <div>
             <h5 className="text-xs font-medium text-red-500 mb-2">Error</h5>
@@ -326,7 +318,6 @@ function McpServerDetail({
           </div>
         )}
 
-        {/* Tools Section */}
         {hasTools && (
           <div>
             <h5 className="text-xs font-medium text-foreground mb-3">
@@ -358,7 +349,6 @@ function McpServerDetail({
   )
 }
 
-// Add and edit share a draft pinned to the configuration target opened by the user.
 function CreateMcpServerForm({
   onCreated,
   onCancel,
@@ -460,7 +450,6 @@ function CreateMcpServerForm({
       pending.current = false
       return
     }
-    // A confirmed write is distinct from discovery. Never invite a duplicate add after refresh fails.
     if (mounted.current) {
       setSaved(true)
       setMessage("Configuration saved. Checking discovery…")
@@ -655,7 +644,6 @@ export function AgentsMcpTab() {
     [],
   )
 
-  // Focus search on "/" hotkey
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -762,7 +750,6 @@ export function AgentsMcpTab() {
 
   const totalServers = allListedServers.length
 
-  // Flat list of all server keys for keyboard navigation
   const allServerKeys = useMemo(
     () => filteredListedServers.map((server) => server.key),
     [filteredListedServers],
@@ -776,7 +763,6 @@ export function AgentsMcpTab() {
     },
   })
 
-  // Auto-select first server when data loads (sorted, so connected first)
   useEffect(() => {
     if (isMobile || selectedServerKey || isLoadingConfig) return
     const firstServer = allListedServers[0]
@@ -785,7 +771,6 @@ export function AgentsMcpTab() {
     }
   }, [allListedServers, selectedServerKey, isLoadingConfig, isMobile])
 
-  // Find selected server
   const selectedServer = useMemo<ListedServer | null>(() => {
     if (!selectedServerKey) return null
     return allListedServers.find((server) => server.key === selectedServerKey) || null
@@ -824,6 +809,21 @@ export function AgentsMcpTab() {
     [codexMcpQuery, claudeMcpQuery, refreshCodexMcpMutation, refreshClaudeMcpMutation],
   )
 
+  const refreshFromSettings = () => {
+    const pending = handleRefresh()
+    const request = refreshRequest.current
+    void pending.catch(() => {
+      if (request === refreshRequest.current) setRefreshErrors(["Failed to refresh MCP servers"])
+    })
+  }
+
+  const runServerAction = (pending: Promise<void>, failure: string) => {
+    const request = actionRequest.current
+    void pending.catch(() => {
+      if (request === actionRequest.current) setActionMessage(failure)
+    })
+  }
+
   const handleAuth = async (
     provider: McpProvider,
     serverName: string,
@@ -849,8 +849,6 @@ export function AgentsMcpTab() {
       }
       if (result.success) {
         toast.success(`"${serverName}" is authenticated, refreshing...`)
-        // Plugin servers get promoted to Global after OAuth - update selection
-        // Discovery may relocate a plugin entry; do not overwrite a newer selection.
         await handleRefresh(true, provider)
       } else {
         setActionMessage(result.error || "Authentication failed")
@@ -980,7 +978,6 @@ export function AgentsMcpTab() {
 
   const isEditableServer = (item: ListedServer): boolean => {
     if (item.provider === "codex") {
-      // Codex edit/delete currently supports global scope only.
       return !item.projectPath
     }
     return item.server.managedConfig === true
@@ -994,7 +991,6 @@ export function AgentsMcpTab() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Left sidebar - server list */}
       <ResizableSidebar
         isOpen={!isMobile || (!selectedServer && !showAddForm)}
         className={isMobile ? "!w-full" : undefined}
@@ -1012,7 +1008,6 @@ export function AgentsMcpTab() {
           className="flex flex-col h-full bg-background border-r overflow-hidden"
           style={{ borderRightWidth: "0.5px" }}
         >
-          {/* Search + Add */}
           <div className="px-2 pt-2 flex-shrink-0 flex items-center">
             <input
               ref={searchInputRef}
@@ -1036,9 +1031,7 @@ export function AgentsMcpTab() {
               <Plus className="h-4 w-4" />
             </button>
             <button
-              onClick={() => {
-                void handleRefresh()
-              }}
+              onClick={refreshFromSettings}
               disabled={isRefreshingConfig}
               className="h-7 w-7 shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer"
               title="Refresh MCP servers"
@@ -1058,13 +1051,12 @@ export function AgentsMcpTab() {
                 size="sm"
                 className="shrink-0"
                 disabled={isRefreshingConfig}
-                onClick={() => void handleRefresh()}
+                onClick={refreshFromSettings}
               >
                 <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Retry
               </Button>
             </div>
           )}
-          {/* Server list */}
           <div
             ref={listRef}
             onKeyDown={listKeyDown}
@@ -1181,7 +1173,6 @@ export function AgentsMcpTab() {
         </div>
       </ResizableSidebar>
 
-      {/* Right content - detail panel */}
       <div
         className={cn(
           "flex-1 min-w-0 h-full overflow-hidden flex flex-col",
@@ -1215,7 +1206,7 @@ export function AgentsMcpTab() {
               variant="outline"
               size="sm"
               disabled={isRefreshingConfig}
-              onClick={() => void handleRefresh()}
+              onClick={refreshFromSettings}
             >
               Retry discovery
             </Button>
@@ -1245,16 +1236,25 @@ export function AgentsMcpTab() {
                   : undefined
               }
               onAuth={() =>
-                handleAuth(
-                  selectedServer.provider,
-                  selectedServer.server.name,
-                  selectedServer.projectPath,
+                runServerAction(
+                  handleAuth(
+                    selectedServer.provider,
+                    selectedServer.server.name,
+                    selectedServer.projectPath,
+                  ),
+                  "Authentication failed",
                 )
               }
               onLogout={
                 selectedServer.provider === "codex" && canCodexLogout(selectedServer.server)
                   ? () =>
-                      handleCodexAuthLogout(selectedServer.server.name, selectedServer.projectPath)
+                      runServerAction(
+                        handleCodexAuthLogout(
+                          selectedServer.server.name,
+                          selectedServer.projectPath,
+                        ),
+                        "Logout failed",
+                      )
                   : undefined
               }
               onDelete={
@@ -1272,13 +1272,21 @@ export function AgentsMcpTab() {
               }
               onToggleEnabled={
                 isToggleableServer(selectedServer)
-                  ? (enabled) => handleToggleEnabled(selectedServer, enabled)
+                  ? (enabled) =>
+                      runServerAction(
+                        handleToggleEnabled(selectedServer, enabled),
+                        "Failed to toggle server",
+                      )
                   : undefined
               }
               onApproveProjectConfig={
                 selectedServer.provider === "claude-code" &&
                 selectedServer.server.status === "pending-approval"
-                  ? () => handleApproveProjectConfig(selectedServer)
+                  ? () =>
+                      runServerAction(
+                        handleApproveProjectConfig(selectedServer),
+                        "Failed to approve project MCP config",
+                      )
                   : undefined
               }
               isEditable={isEditableServer(selectedServer)}
@@ -1307,7 +1315,7 @@ export function AgentsMcpTab() {
                 size="sm"
                 className="mt-3"
                 disabled={isRefreshingConfig}
-                onClick={() => void handleRefresh()}
+                onClick={refreshFromSettings}
               >
                 <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                 Retry discovery
@@ -1347,7 +1355,7 @@ export function AgentsMcpTab() {
           if (!open) setDeletingServer(null)
         }}
         serverName={deletingServer?.server.name ?? ""}
-        onConfirm={handleDelete}
+        onConfirm={() => runServerAction(handleDelete(), "Failed to remove server")}
         isDeleting={removeClaudeMcpMutation.isPending || removeCodexMcpMutation.isPending}
       />
     </div>

@@ -74,10 +74,6 @@ import { isDevTestControlEnabled, isPreviewExecutable } from "../../mcp-test-con
 import { isRuntimeActivityFixtureAvailable } from "../../agent-runtime/activity-fixture-settings"
 import { IS_DEV } from "../../../constants"
 
-/**
- * Create the main app router
- * Uses getter pattern to avoid stale window references
- */
 export function createAppRouter(getWindow: () => BrowserWindow | null) {
   configureAgentPersonalityResolutionPort({
     resolve: (ref, profileScope) =>
@@ -172,12 +168,8 @@ export function createAppRouter(getWindow: () => BrowserWindow | null) {
       ? { devRuntimeActivityFixtures: devRuntimeActivityFixturesRouter }
       : {}),
     ...(devTestControlEnabled ? { devMcpTestControl: devMcpTestControlRouter } : {}),
-    // Git operations - named "changes" to match Superset API
     changes: createGitRouter(),
   })
 }
 
-/**
- * Export the router type for client usage
- */
 export type AppRouter = ReturnType<typeof createAppRouter>

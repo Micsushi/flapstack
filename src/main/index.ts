@@ -171,8 +171,6 @@ let orchestrationBetaInitialized = false
 let operationWorkspaceBetaInitialized = false
 let automationBetaTransition = Promise.resolve()
 
-// Deep link protocol (must match package.json build.protocols.schemes)
-// Use different protocol in dev to avoid conflicts with production app
 const IS_PREVIEW = !IS_DEV && isPreviewExecutable()
 const IS_STAGE6_PERFORMANCE = !app.isPackaged && isStage6PerformanceProfile()
 let IS_HEADLESS_PERFORMANCE = false
@@ -284,7 +282,9 @@ function initializeOrchestrationBetaServices(): void {
   const databasePath = getDatabasePath()
   registerMainRuntimeOperations(databasePath, getMainRuntimeLaunchService(databasePath))
   registerWorkflowAgentMaterializer(createLazyAgentProfileWorkflowMaterializerPort(initDatabase))
-  recoverOrchestrationOperations(databasePath)
+  void recoverOrchestrationOperations(databasePath).catch((error) =>
+    console.error("[App] Orchestration recovery failed:", error),
+  )
 }
 
 function initializeOperationWorkspaceBetaServices(): void {
@@ -293,8 +293,6 @@ function initializeOperationWorkspaceBetaServices(): void {
   reconcileOperationWorkspaces(getDatabasePath())
 }
 
-// Set dev mode userData path BEFORE requestSingleInstanceLock()
-// This ensures dev and prod have separate instance locks
 if (IS_CONTROL_DEV) {
   const { join } = require("path")
   const instance = process.env.FLAPSTACK_DEV_INSTANCE?.trim()
@@ -344,11 +342,8 @@ if (IS_CONTROL_DEV) {
   console.log("[Preview] Using separate userData path:", previewUserData)
 }
 
-// Increase V8 old-space limit for renderer/main processes to reduce OOM frequency
-// under heavy multi-chat workloads. Must be set before app readiness/window creation.
 app.commandLine.appendSwitch("js-flags", "--max-old-space-size=8192")
 
-// Flapstack is local-first; no hosted desktop account backend is configured.
 export function getBaseUrl(): string {
   return ""
 }
@@ -357,7 +352,6 @@ export function getAppUrl(): string {
   return process.env.ELECTRON_RENDERER_URL || ""
 }
 
-// Auth manager singleton (use the one from auth-manager module)
 let authManager: AuthManager
 let pendingRunTimer: NodeJS.Timeout | null = null
 let pendingRunDrainActive = false
@@ -365,16 +359,13 @@ let wakePendingRunScheduler: (() => void) | undefined
 let workflowAdvanceActive = false
 
 export function getAuthManager(): AuthManager {
-  // First try to get from module, fallback to local variable for backwards compat
   return getAuthManagerFromModule() || authManager
 }
 
-// Handle auth code from deep link (exported for IPC handlers)
 export async function handleAuthCode(code: string): Promise<void> {
   console.log("[Auth] Ignoring hosted app auth code; desktop sign-in is disabled", Boolean(code))
 }
 
-// Handle deep link
 function handleDeepLink(url: string, source: ProtocolReceiptSource): void {
   if (IS_HEADLESS_PERFORMANCE) return
   const receipt = recordProtocolReceipt(url, PROTOCOL, source)
@@ -386,12 +377,13 @@ function handleDeepLink(url: string, source: ProtocolReceiptSource): void {
     const parsed = new URL(url)
     console.log("[DeepLink] Received protocol callback:", parsed.host || parsed.pathname)
 
-    // Handle MCP OAuth callback: flapstack://mcp-oauth?code=xxx&state=yyy
     if (parsed.pathname === "/mcp-oauth" || parsed.host === "mcp-oauth") {
       const code = parsed.searchParams.get("code")
       const state = parsed.searchParams.get("state")
       if (code && state) {
-        handleMcpOAuthCallback(code, state)
+        void handleMcpOAuthCallback(code, state).catch(() => {
+          console.error("[DeepLink] MCP OAuth callback failed.")
+        })
         return
       }
     }
@@ -400,24 +392,17 @@ function handleDeepLink(url: string, source: ProtocolReceiptSource): void {
   }
 }
 
-// Register protocol BEFORE app is ready
 console.log("[Protocol] ========== PROTOCOL REGISTRATION ==========")
 console.log("[Protocol] Protocol:", PROTOCOL)
 console.log("[Protocol] Is dev mode (process.defaultApp):", process.defaultApp)
 console.log("[Protocol] process.execPath:", process.execPath)
 console.log("[Protocol] process argument count:", process.argv.length)
 
-/**
- * Register the app as the handler for our custom protocol.
- * On macOS, this may not take effect immediately on first install -
- * Launch Services caches protocol handlers and may need time to update.
- */
 function registerProtocol(): boolean {
   if (IS_ISOLATED_VERIFICATION) return false
   let success = false
 
   if (process.defaultApp) {
-    // Dev mode: need to pass execPath and script path
     if (process.argv.length >= 2) {
       success = app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [process.argv[1]!])
       console.log(`[Protocol] Dev mode registration:`, success ? "success" : "failed")
@@ -425,7 +410,6 @@ function registerProtocol(): boolean {
       console.warn("[Protocol] Dev mode: insufficient argv for registration")
     }
   } else {
-    // Production mode
     success = app.setAsDefaultProtocolClient(PROTOCOL)
     console.log(`[Protocol] Production registration:`, success ? "success" : "failed")
   }
@@ -433,10 +417,8 @@ function registerProtocol(): boolean {
   return success
 }
 
-// Store initial registration result (set in app.whenReady())
 let initialRegistration = false
 
-// Verify registration (this checks if OS recognizes us as the handler)
 function verifyProtocolRegistration(): void {
   const isDefault = process.defaultApp
     ? app.isDefaultProtocolClient(PROTOCOL, process.execPath, [process.argv[1]!])
@@ -455,18 +437,12 @@ function verifyProtocolRegistration(): void {
 
 console.log("[Protocol] =============================================")
 
-// Note: app.on("open-url") will be registered in app.whenReady()
-
-// SVG favicon as data URI for auth callback pages (matches web app favicon)
 const FAVICON_SVG = `<svg width="32" height="32" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg"><rect width="1024" height="1024" fill="#0033FF"/><path fill-rule="evenodd" clip-rule="evenodd" d="M800.165 148C842.048 148 876 181.952 876 223.835V686.415C876 690.606 872.606 694 868.415 694H640.915C636.729 694 633.335 697.394 633.335 701.585V868.415C633.335 872.606 629.936 876 625.75 876H223.835C181.952 876 148 842.048 148 800.165V702.59C148 697.262 150.807 692.326 155.376 689.586L427.843 526.1C434.031 522.388 431.956 513.238 425.327 512.118L423.962 512H155.585C151.394 512 148 508.606 148 504.415V337.585C148 333.394 151.394 330 155.585 330H443.75C447.936 330 451.335 326.606 451.335 322.415V155.585C451.335 151.394 454.729 148 458.915 148H800.165ZM458.915 330C454.729 330 451.335 333.394 451.335 337.585V686.415C451.335 690.606 454.729 694 458.915 694H625.75C629.936 694 633.335 690.606 633.335 686.415V337.585C633.335 333.394 629.936 330 625.75 330H458.915Z" fill="#F4F4F4"/></svg>`
 const FAVICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`
 
-// Start local HTTP server for auth callbacks
-// This catches http://localhost:{AUTH_SERVER_PORT}/auth/callback?code=xxx and /callback (for MCP OAuth)
 const server = createServer((req, res) => {
   const url = new URL(req.url || "", `http://localhost:${AUTH_SERVER_PORT}`)
 
-  // Serve favicon
   if (url.pathname === "/favicon.ico" || url.pathname === "/favicon.svg") {
     res.writeHead(200, { "Content-Type": "image/svg+xml" })
     res.end(FAVICON_SVG)
@@ -478,10 +454,10 @@ const server = createServer((req, res) => {
     console.log("[Auth Server] Received hosted auth callback:", Boolean(code))
 
     if (code) {
-      // Handle the auth code
-      handleAuthCode(code)
+      void handleAuthCode(code).catch(() => {
+        console.error("[Auth Server] Hosted auth callback failed.")
+      })
 
-      // Send success response and close the browser tab
       res.writeHead(200, { "Content-Type": "text/html" })
       res.end(`<!DOCTYPE html>
 <html>
@@ -551,16 +527,15 @@ const server = createServer((req, res) => {
       res.end("Missing code parameter")
     }
   } else if (url.pathname === "/callback") {
-    // Handle MCP OAuth callback
     const code = url.searchParams.get("code")
     const state = url.searchParams.get("state")
     console.log("[Auth Server] Received MCP OAuth callback:", Boolean(code && state))
 
     if (code && state) {
-      // Handle the MCP OAuth callback
-      handleMcpOAuthCallback(code, state)
+      void handleMcpOAuthCallback(code, state).catch(() => {
+        console.error("[Auth Server] MCP OAuth callback failed.")
+      })
 
-      // Send success response and close the browser tab
       res.writeHead(200, { "Content-Type": "text/html" })
       res.end(`<!DOCTYPE html>
 <html>
@@ -650,8 +625,6 @@ server.listen(AUTH_SERVER_PORT, "127.0.0.1", () => {
   console.log(`[Auth Server] Listening on http://127.0.0.1:${AUTH_SERVER_PORT}`)
 })
 
-// Clean up stale lock files from crashed instances
-// Returns true if locks were cleaned, false otherwise
 function cleanupStaleLocks(): boolean {
   const userDataPath = app.getPath("userData")
   const lockPath = join(userDataPath, "SingletonLock")
@@ -659,19 +632,15 @@ function cleanupStaleLocks(): boolean {
   if (!existsSync(lockPath)) return false
 
   try {
-    // SingletonLock is a symlink like "hostname-pid"
     const lockTarget = readlinkSync(lockPath)
     const match = lockTarget.match(/-(\d+)$/)
     if (match) {
       const pid = parseInt(match[1], 10)
       try {
-        // Check if process is running (signal 0 doesn't kill, just checks)
         process.kill(pid, 0)
-        // Process exists, lock is valid
         console.log("[App] Lock held by running process:", pid)
         return false
       } catch {
-        // Process doesn't exist, clean up stale locks
         console.log("[App] Cleaning stale locks (pid", pid, "not running)")
         const filesToRemove = ["SingletonLock", "SingletonSocket", "SingletonCookie"]
         for (const file of filesToRemove) {
@@ -693,13 +662,10 @@ function cleanupStaleLocks(): boolean {
   return false
 }
 
-// Prevent multiple instances. Automation launch metadata must come from the
-// incoming process because its environment is not visible to the primary app.
 const singleInstanceLaunchData = buildSingleInstanceLaunchData(process.argv, process.env)
 let gotTheLock = app.requestSingleInstanceLock(singleInstanceLaunchData)
 
 if (!gotTheLock) {
-  // Maybe stale lock - try cleanup and retry once
   const cleaned = cleanupStaleLocks()
   if (cleaned) {
     gotTheLock = app.requestSingleInstanceLock(singleInstanceLaunchData)
@@ -710,13 +676,10 @@ if (!gotTheLock) {
 }
 
 if (gotTheLock) {
-  // Queue a cold-start directory before any renderer can ask to consume it.
   parseLaunchDirectory()
 
-  // Handle second instance launch (also handles deep links on Windows/Linux)
   app.on("second-instance", (_event, commandLine, workingDirectory, additionalData) => {
     if (IS_HEADLESS_PERFORMANCE) return
-    // Check for deep link in command line args
     const url = commandLine.find((arg) => arg.startsWith(`${PROTOCOL}://`))
     if (url) {
       handleDeepLink(url, "second-instance")
@@ -748,8 +711,7 @@ if (gotTheLock) {
     stopSleepPrevention()
   })
 
-  // App ready
-  app.whenReady().then(async () => {
+  const readyStartup = app.whenReady().then(async () => {
     traceStartupPhase("electron-ready")
     try {
       const stopRecords = await startProjectRecordsRuntime({
@@ -760,7 +722,6 @@ if (gotTheLock) {
       })
       app.once("will-quit", stopRecords)
     } catch (error) {
-      // Keep the app usable, but explicit Records mode still blocks legacy writes.
       console.error("[Records] Startup failed; no fallback task store was opened:", error)
     }
     traceStartupPhase("records-settled")
@@ -809,17 +770,14 @@ if (gotTheLock) {
 
     traceStartupPhase("credential-migration-settled")
 
-    // Register protocol handler (must be after app is ready)
     initialRegistration = registerProtocol()
 
-    // Handle deep link on macOS (app already running)
     app.on("open-url", (event, url) => {
       console.log("[Protocol] open-url event received:", url)
       event.preventDefault()
       handleDeepLink(url, "open-url")
     })
 
-    // Keep the Installed launcher and standalone Preview in separate taskbar groups.
     if (process.platform === "win32") {
       app.setAppUserModelId(
         installedWindowsLauncher
@@ -843,11 +801,8 @@ if (gotTheLock) {
 
     console.log(`[App] Starting ${APP_DISPLAY_NAME}...`)
 
-    // Verify protocol registration after app is ready
-    // This helps diagnose first-install issues where the protocol isn't recognized yet
     verifyProtocolRegistration()
 
-    // Get Claude Code version for About panel
     let claudeCodeVersion = "unknown"
     try {
       const isDev = !app.isPackaged
@@ -863,7 +818,6 @@ if (gotTheLock) {
       console.warn("[App] Failed to read Claude Code version:", error)
     }
 
-    // Set About panel options with Claude Code version
     app.setAboutPanelOptions({
       applicationName: APP_DISPLAY_NAME,
       applicationVersion: app.getVersion(),
@@ -871,11 +825,8 @@ if (gotTheLock) {
       copyright: "Copyright © 2026 Flapstack contributors",
     })
 
-    // Track devtools unlock state (hidden feature - 5 clicks on Beta tab)
     let devToolsUnlocked = false
 
-    // Menu icons: PNG template for settings (auto light/dark via "Template" suffix),
-    // macOS native SF Symbol for terminal
     const settingsMenuIcon = nativeImage.createFromPath(
       join(__dirname, "../../build/settingsTemplate.png"),
     )
@@ -884,9 +835,7 @@ if (gotTheLock) {
         ? nativeImage.createFromNamedImage("terminal")?.resize({ width: 12, height: 12 })
         : null
 
-    // Function to build and set application menu
     const buildMenu = () => {
-      // Show devtools menu item only in dev mode or when unlocked
       const showDevTools = !app.isPackaged || devToolsUnlocked
       const sendAppCommand = (command: AppCommand) => {
         const win = BrowserWindow.getFocusedWindow() ?? getWindow()
@@ -915,26 +864,29 @@ if (gotTheLock) {
             {
               label: "External Harness Connections…",
               accelerator: "CmdOrCtrl+Alt+Shift+M",
-              click: async () => {
-                try {
-                  const { manageExternalMcpRegistration } =
-                    await import("./lib/mcp-control/external-registration-menu")
-                  await manageExternalMcpRegistration(
-                    getDatabasePath(),
-                    __dirname,
-                    installedWindowsLauncher
-                      ? {
-                          configPath: join(dirname(installedWindowsLauncher), "launch-config.json"),
-                          profilePath: app.getPath("userData"),
-                        }
-                      : undefined,
+              click: () => {
+                import("./lib/mcp-control/external-registration-menu")
+                  .then(({ manageExternalMcpRegistration }) =>
+                    manageExternalMcpRegistration(
+                      getDatabasePath(),
+                      __dirname,
+                      installedWindowsLauncher
+                        ? {
+                            configPath: join(
+                              dirname(installedWindowsLauncher),
+                              "launch-config.json",
+                            ),
+                            profilePath: app.getPath("userData"),
+                          }
+                        : undefined,
+                    ),
                   )
-                } catch (error) {
-                  dialog.showErrorBox(
-                    "External harness connection",
-                    error instanceof Error ? error.message : "Could not change this connection.",
-                  )
-                }
+                  .catch((error: unknown) => {
+                    dialog.showErrorBox(
+                      "External harness connection",
+                      error instanceof Error ? error.message : "Could not change this connection.",
+                    )
+                  })
               },
             },
             ...(!IS_PREVIEW
@@ -945,41 +897,41 @@ if (gotTheLock) {
                       ? "Uninstall 'flapstack' Command..."
                       : "Install 'flapstack' Command in PATH...",
                     ...(terminalMenuIcon && { icon: terminalMenuIcon }),
-                    click: async () => {
-                      const { dialog } = await import("electron")
-                      if (isCliInstalled()) {
-                        const result = await uninstallCli()
-                        if (result.success) {
-                          dialog.showMessageBox({
-                            type: "info",
-                            message: "CLI command uninstalled",
-                            detail:
-                              "The 'flapstack' command was removed. Any PATH entry that existed before installation was preserved.",
-                          })
-                          buildMenu()
-                        } else {
+                    click: () => {
+                      const updateCli = async () => {
+                        const installed = isCliInstalled()
+                        const result = await (installed ? uninstallCli() : installCli())
+                        if (!result.success) {
                           dialog.showErrorBox(
-                            "Uninstallation Failed",
+                            installed ? "Uninstallation Failed" : "Installation Failed",
                             result.error || "Unknown error",
                           )
+                          return
                         }
-                      } else {
-                        const result = await installCli()
-                        if (result.success) {
-                          dialog.showMessageBox({
+
+                        dialog
+                          .showMessageBox({
                             type: "info",
-                            message: "CLI command installed",
-                            detail:
-                              "Open a new terminal, then use 'flapstack .' to open Flapstack in that directory.",
+                            message: installed
+                              ? "CLI command uninstalled"
+                              : "CLI command installed",
+                            detail: installed
+                              ? "The 'flapstack' command was removed. Any PATH entry that existed before installation was preserved."
+                              : "Open a new terminal, then use 'flapstack .' to open Flapstack in that directory.",
                           })
-                          buildMenu()
-                        } else {
-                          dialog.showErrorBox(
-                            "Installation Failed",
-                            result.error || "Unknown error",
-                          )
-                        }
+                          .catch((error: unknown) => {
+                            console.warn("[Menu] Could not show the CLI confirmation:", error)
+                          })
+                        buildMenu()
                       }
+                      updateCli().catch((error: unknown) => {
+                        dialog.showErrorBox(
+                          "CLI Command Failed",
+                          error instanceof Error
+                            ? error.message
+                            : "Could not change the CLI command.",
+                        )
+                      })
                     },
                   },
                 ] satisfies Electron.MenuItemConstructorOptions[])
@@ -994,23 +946,31 @@ if (gotTheLock) {
             {
               label: "Quit",
               accelerator: "CmdOrCtrl+Q",
-              click: async () => {
+              click: () => {
                 if (hasActiveAgentSessions()) {
-                  const { dialog } = await import("electron")
-                  const { response } = await dialog.showMessageBox({
-                    type: "warning",
-                    buttons: ["Cancel", "Quit Anyway"],
-                    defaultId: 0,
-                    cancelId: 0,
-                    title: "Active Sessions",
-                    message: "There are active agent sessions running.",
-                    detail: "Quitting now will interrupt them. Are you sure you want to quit?",
-                  })
-                  if (response === 1) {
-                    abortAllAgentSessions()
-                    setIsQuitting(true)
-                    app.quit()
-                  }
+                  dialog
+                    .showMessageBox({
+                      type: "warning",
+                      buttons: ["Cancel", "Quit Anyway"],
+                      defaultId: 0,
+                      cancelId: 0,
+                      title: "Active Sessions",
+                      message: "There are active agent sessions running.",
+                      detail: "Quitting now will interrupt them. Are you sure you want to quit?",
+                    })
+                    .then(({ response }) => {
+                      if (response === 1) {
+                        abortAllAgentSessions()
+                        setIsQuitting(true)
+                        app.quit()
+                      }
+                    })
+                    .catch((error: unknown) => {
+                      dialog.showErrorBox(
+                        "Quit Flapstack",
+                        error instanceof Error ? error.message : "Could not quit Flapstack.",
+                      )
+                    })
                 } else {
                   app.quit()
                 }
@@ -1086,8 +1046,6 @@ if (gotTheLock) {
         {
           label: "View",
           submenu: [
-            // Cmd+R is disabled to prevent accidental page refresh
-            // Cmd+Shift+R reloads but warns if there are active streams
             {
               label: "Force Reload",
               accelerator: "CmdOrCtrl+Shift+R",
@@ -1112,12 +1070,17 @@ if (gotTheLock) {
                         win.webContents.reloadIgnoringCache()
                       }
                     })
+                    .catch((error: unknown) => {
+                      dialog.showErrorBox(
+                        "Force Reload",
+                        error instanceof Error ? error.message : "Could not reload this window.",
+                      )
+                    })
                 } else {
                   win.webContents.reloadIgnoringCache()
                 }
               },
             },
-            // Only show DevTools in dev mode or when unlocked via hidden feature
             ...(showDevTools ? [{ role: "toggleDevTools" as const }] : []),
             { type: "separator" },
             { role: "resetZoom" },
@@ -1160,9 +1123,10 @@ if (gotTheLock) {
           submenu: [
             {
               label: "Learn More",
-              click: async () => {
-                const { shell } = await import("electron")
-                await shell.openExternal("https://flapstack.dev")
+              click: () => {
+                void import("electron")
+                  .then(({ shell }) => shell.openExternal("https://flapstack.dev"))
+                  .catch((error) => console.error("[App] Failed to open Flapstack help:", error))
               },
             },
           ],
@@ -1177,7 +1141,6 @@ if (gotTheLock) {
       }
     }
 
-    // macOS: Set dock menu (right-click on dock icon)
     if (process.platform === "darwin") {
       const dockIconPath = join(__dirname, "../../build/icon.png")
       if (existsSync(dockIconPath)) {
@@ -1199,7 +1162,6 @@ if (gotTheLock) {
       app.dock?.setMenu(dockMenu)
     }
 
-    // Unlock devtools and rebuild menu (called from renderer via IPC)
     const unlockDevTools = () => {
       if (!devToolsUnlocked) {
         devToolsUnlocked = true
@@ -1208,23 +1170,18 @@ if (gotTheLock) {
       }
     }
 
-    // Expose unlockDevTools globally for IPC handler
     ;(global as any).__unlockDevTools = unlockDevTools
 
-    // Build initial menu
     buildMenu()
 
-    // Initialize auth manager (uses singleton from auth-manager module)
     authManager = initAuthManager(!!process.env.ELECTRON_RENDERER_URL)
     console.log("[App] Auth manager initialized")
 
-    // Load durable consent before constructing any hosted analytics client.
     loadAnalyticsConsent()
     await initAnalytics().catch((error) => {
       console.warn("[Analytics] Hosted client initialization failed:", error)
     })
 
-    // Track app opened without hosted account identity.
     trackAppOpened()
 
     traceStartupPhase("required-startup-begin")
@@ -1461,24 +1418,28 @@ if (gotTheLock) {
                     pendingRunDrainActive = false
                   }
                 }
-                wakePendingRunScheduler = () => void launchPendingRuns()
+                const wakeScheduler = () => {
+                  void launchPendingRuns().catch((error) =>
+                    console.error("[App] Pending run launch failed:", error),
+                  )
+                }
+                wakePendingRunScheduler = wakeScheduler
                 const resumePendingRunScheduler = () => {
-                  if (!pendingRunTimer)
-                    pendingRunTimer = setInterval(() => void launchPendingRuns(), 500)
+                  if (!pendingRunTimer) pendingRunTimer = setInterval(wakeScheduler, 500)
                 }
                 registerDatabaseMaintenanceParticipant("pending-run-scheduler", {
                   pause: abortAndWaitForAgentSessions,
                   resume: resumePendingRunScheduler,
                 })
                 resumePendingRunScheduler()
-                void launchPendingRuns()
+                wakeScheduler()
               },
             },
             {
               name: "Visual artifact retention cleanup",
               run: () => {
-                const cleanup = () =>
-                  withDatabaseOperation(() =>
+                const cleanup = () => {
+                  void withDatabaseOperation(() =>
                     new VisualArtifactStore(
                       getSqliteDatabase(),
                       join(app.getPath("userData"), "visual-artifacts"),
@@ -1486,13 +1447,14 @@ if (gotTheLock) {
                   ).catch((error) =>
                     console.warn("[Visual Capture] Retention cleanup failed:", error),
                   )
+                }
                 const pause = () => {
                   if (visualRetentionTimer) clearInterval(visualRetentionTimer)
                   visualRetentionTimer = null
                 }
                 const resume = () => {
                   if (!visualRetentionTimer) {
-                    visualRetentionTimer = setInterval(() => void cleanup(), 6 * 60 * 60 * 1_000)
+                    visualRetentionTimer = setInterval(cleanup, 6 * 60 * 60 * 1_000)
                   }
                 }
                 registerDatabaseMaintenanceParticipant("visual-artifact-retention", {
@@ -1500,7 +1462,7 @@ if (gotTheLock) {
                   resume,
                 })
                 resume()
-                void cleanup()
+                cleanup()
               },
             },
             {
@@ -1577,36 +1539,29 @@ if (gotTheLock) {
       )
       .catch(() => {})
 
-    // Hosted auto-update is disabled for local-first Flapstack builds.
+    const warmupMcpConfig = async () => {
+      const results = await Promise.allSettled([
+        getAllMcpConfigHandler(),
+        getAllCodexMcpConfigHandler(),
+      ])
 
-    // Warm up MCP cache 3 seconds after startup (background, non-blocking)
-    // This populates the cache so all future sessions can use filtered MCP servers
-    setTimeout(async () => {
-      if (IS_ISOLATED_VERIFICATION) return
-      try {
-        const results = await Promise.allSettled([
-          getAllMcpConfigHandler(),
-          getAllCodexMcpConfigHandler(),
-        ])
-
-        if (results[0].status === "rejected") {
-          console.error("[App] Claude MCP warmup failed:", results[0].reason)
-        }
-        if (results[1].status === "rejected") {
-          console.error("[App] Codex MCP warmup failed:", results[1].reason)
-        }
-      } catch (error) {
-        console.error("[App] MCP warmup failed:", error)
+      if (results[0].status === "rejected") {
+        console.error("[App] Claude MCP warmup failed:", results[0].reason)
       }
+      if (results[1].status === "rejected") {
+        console.error("[App] Codex MCP warmup failed:", results[1].reason)
+      }
+    }
+    setTimeout(() => {
+      if (IS_ISOLATED_VERIFICATION) return
+      void warmupMcpConfig().catch((error) => console.error("[App] MCP warmup failed:", error))
     }, 3000)
 
-    // Handle deep link from app launch (Windows/Linux)
     const deepLinkUrl = process.argv.find((arg) => arg.startsWith(`${PROTOCOL}://`))
     if (deepLinkUrl) {
       handleDeepLink(deepLinkUrl, "initial-argv")
     }
 
-    // macOS: Re-create window when dock icon is clicked
     app.on("activate", () => {
       if (IS_HEADLESS_PERFORMANCE) return
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -1614,17 +1569,14 @@ if (gotTheLock) {
       }
     })
   })
+  void readyStartup.catch((error) => console.error("[App] Unexpected startup failure:", error))
 
-  // Quit when all windows are closed (except on macOS)
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") {
       app.quit()
     }
   })
 
-  // Electron does not await async event listeners. Hold quit until one guarded
-  // shutdown promise has finished, with SQLite closed only after stream
-  // finalizers and services can no longer write to it.
   installBeforeQuitShutdown({
     app,
     shutdown: () =>
@@ -1666,7 +1618,6 @@ if (gotTheLock) {
     reportError: (error) => console.error("[App] Shutdown error:", error),
   })
 
-  // Handle uncaught exceptions
   process.on("uncaughtException", (error) => {
     console.error("[App] Uncaught exception:", error)
   })

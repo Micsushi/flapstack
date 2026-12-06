@@ -25,7 +25,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/
 import { cn } from "../../../lib/utils"
 import { toast } from "sonner"
 
-// GitHub avatar with loading placeholder
 function GitHubAvatar({
   gitOwner,
   className = "h-4 w-4",
@@ -45,7 +44,6 @@ function GitHubAvatar({
 
   return (
     <div className={cn(className, "relative flex-shrink-0")}>
-      {/* Placeholder background while loading */}
       {!isLoaded && <div className="absolute inset-0 rounded-sm bg-muted" />}
       <img
         src={`https://github.com/${gitOwner}.png?size=64`}
@@ -62,7 +60,6 @@ function GitHubAvatar({
   )
 }
 
-// Format relative time - moved outside component to avoid recreation
 const formatTime = (dateInput: Date | string) => {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput)
   const now = new Date()
@@ -80,7 +77,6 @@ const formatTime = (dateInput: Date | string) => {
   return `${Math.floor(diffDays / 365)}y`
 }
 
-// Normalized chat type for archive popover (works with both local and remote chats)
 interface NormalizedArchivedChat {
   id: string
   name: string | null
@@ -94,7 +90,6 @@ interface NormalizedArchivedChat {
   isRemote: boolean
 }
 
-// Memoized chat item component to prevent unnecessary re-renders
 interface ArchiveChatItemProps {
   chat: NormalizedArchivedChat
   index: number
@@ -124,7 +119,6 @@ const ArchiveChatItem = memo(function ArchiveChatItem({
   setRef,
 }: ArchiveChatItemProps) {
   const branch = chat.branch
-  // For local chats, use projectsMap; for remote chats, use chat properties directly
   const project = chat.projectId ? projectsMap.get(chat.projectId) : null
   const gitOwner = chat.gitOwner || project?.gitOwner
   const gitRepo = chat.repository || project?.gitRepo
@@ -199,7 +193,6 @@ const ArchiveChatItem = memo(function ArchiveChatItem({
           </div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 text-[11px] text-muted-foreground/60 truncate min-w-0">
-              {/* Cloud icon for remote chats */}
               {chat.isRemote && <CloudIcon className="h-2.5 w-2.5 flex-shrink-0" />}
               <span className="truncate">{displayText}</span>
             </div>
@@ -221,8 +214,6 @@ const ArchiveChatItem = memo(function ArchiveChatItem({
   )
 })
 
-// Desktop: uses project info for git owner/provider
-
 interface ArchivePopoverProps {
   trigger: React.ReactNode
 }
@@ -239,10 +230,8 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
   const setChatSourceMode = useSetAtom(chatSourceModeAtom)
   const showWorkspaceIcon = useAtomValue(showWorkspaceIconAtom)
 
-  // Get utils outside of callbacks - hooks must be called at top level
   const utils = trpc.useUtils()
 
-  // Local archived chats (always fetch)
   const { data: localArchivedChats, isLoading: isLocalLoading } = trpc.chats.listArchived.useQuery(
     {},
     {
@@ -252,22 +241,17 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     },
   )
 
-  // Remote archived chats (always fetch)
   const { data: remoteArchivedChats, isLoading: isRemoteLoading } = useRemoteArchivedChats()
 
-  // Loading if either is loading
   const isLoading = isLocalLoading || isRemoteLoading
 
-  // Fetch all projects for git info (for local chats)
   const { data: projects } = trpc.projects.list.useQuery(undefined)
 
-  // Collect chat IDs for file stats query (only local chats)
   const archivedChatIds = useMemo(() => {
     if (!localArchivedChats) return []
     return localArchivedChats.map((chat) => chat.id)
   }, [localArchivedChats])
 
-  // Fetch file stats for archived local chats
   const { data: fileStatsData } = trpc.chats.getFileStats.useQuery(
     { chatIds: archivedChatIds },
     {
@@ -277,13 +261,11 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     },
   )
 
-  // Create map for quick project lookup by id
   const projectsMap = useMemo(() => {
     if (!projects) return new Map()
     return new Map(projects.map((p) => [p.id, p]))
   }, [projects])
 
-  // Create map for quick file stats lookup by chat id
   const fileStatsMap = useMemo(() => {
     if (!fileStatsData) return new Map<string, { additions: number; deletions: number }>()
     return new Map(
@@ -291,11 +273,21 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     )
   }, [fileStatsData])
 
-  // Local restore mutation
+  const refreshArchivedChats = (includeFileStats = false) => {
+    const refreshes = [
+      utils.chats.list.invalidate(),
+      utils.chats.listArchived.invalidate(),
+      utils.chats.archiveSummary.invalidate(),
+    ]
+    if (includeFileStats) refreshes.push(utils.chats.getFileStats.invalidate())
+    Promise.all(refreshes).catch(() => {
+      toast.warning("Archived chat lists could not refresh. Reopen the archive to retry.")
+    })
+  }
+
   const localRestoreMutation = trpc.chats.restore.useMutation({
     onError: (error) => toast.error(error.message || "Failed to restore chat"),
     onSuccess: (restoredChat) => {
-      // Optimistically add restored chat to the main list cache
       if (restoredChat) {
         setSelectedChatId(restoredChat.id)
         setSelectedChatIsRemote(false)
@@ -304,22 +296,15 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
           return upsertChatInSidebarOrder(oldData, restoredChat)
         })
       }
-      // Invalidate both lists to refresh
-      utils.chats.list.invalidate()
-      utils.chats.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
+      refreshArchivedChats()
     },
   })
 
-  // Remote restore mutation
   const remoteRestoreMutation = useRestoreRemoteChat()
 
   const deleteArchivedMutation = trpc.chats.deleteArchived.useMutation({
     onSuccess: ({ deletedCount, failedChatIds }) => {
-      utils.chats.list.invalidate()
-      utils.chats.listArchived.invalidate()
-      utils.chats.archiveSummary.invalidate()
-      utils.chats.getFileStats.invalidate()
+      refreshArchivedChats(true)
       if (failedChatIds.length > 0) {
         toast.warning(
           `Deleted ${deletedCount} archived local ${deletedCount === 1 ? "chat" : "chats"}; ${failedChatIds.length} could not be cleaned up and remain available to retry.`,
@@ -337,11 +322,9 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     },
   })
 
-  // Normalize and merge archived chats from both sources
   const normalizedChats = useMemo((): NormalizedArchivedChat[] => {
     const merged: NormalizedArchivedChat[] = []
 
-    // Add local chats
     if (localArchivedChats) {
       for (const chat of localArchivedChats) {
         merged.push({
@@ -359,7 +342,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
       }
     }
 
-    // Add remote chats with prefixed IDs
     if (remoteArchivedChats) {
       for (const chat of remoteArchivedChats) {
         const meta = chat.meta
@@ -384,11 +366,9 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     return merged
   }, [remoteArchivedChats, localArchivedChats])
 
-  // Filter and sort archived chats (always newest first)
   const filteredChats = useMemo(() => {
     return normalizedChats
       .filter((chat) => {
-        // Search filter by name only
         if (
           searchQuery.trim() &&
           !(chat.name ?? "").toLowerCase().includes(searchQuery.toLowerCase())
@@ -404,7 +384,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
       })
   }, [normalizedChats, searchQuery])
 
-  // Clear search query and sync selected index when popover opens
   useEffect(() => {
     if (open) {
       setSearchQuery("")
@@ -414,16 +393,13 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     }
   }, [open, setSearchQuery])
 
-  // Sync selected index with filtered chats
   useEffect(() => {
     if (open && filteredChats.length > 0) {
-      // Find index of currently selected chat, default to 0 if not found
       const currentIndex = filteredChats.findIndex((chat) => chat.id === selectedChatId)
       setSelectedIndex(currentIndex >= 0 ? currentIndex : 0)
     }
   }, [open, filteredChats, selectedChatId])
 
-  // Keyboard navigation - memoized to prevent recreation
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (filteredChats.length === 0) return
@@ -439,7 +415,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
         const chat = filteredChats[selectedIndex]
         if (chat) {
           if (chat.isRemote) {
-            // Extract original ID from prefixed remote ID
             const originalId = chat.id.replace(/^remote_/, "")
             remoteRestoreMutation.mutate(originalId, {
               onSuccess: () => {
@@ -467,13 +442,11 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     ],
   )
 
-  // Reset selected index and clear refs when search changes
   useEffect(() => {
     setSelectedIndex(0)
     chatItemRefs.current = []
   }, [searchQuery])
 
-  // Scroll selected item into view
   useEffect(() => {
     const selectedElement = chatItemRefs.current[selectedIndex]
     if (selectedElement) {
@@ -484,21 +457,18 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     }
   }, [selectedIndex])
 
-  // Auto-close popover when archive becomes empty
   useEffect(() => {
     if (open && normalizedChats && normalizedChats.length === 0) {
       setOpen(false)
     }
   }, [normalizedChats, open, setOpen])
 
-  // Memoized callbacks for chat items
   const handleSelectChat = useCallback(
     (id: string) => {
       const isRemote = id.startsWith("remote_")
       const originalId = isRemote ? id.replace(/^remote_/, "") : id
       setSelectedChatId(originalId)
       setSelectedChatIsRemote(isRemote)
-      // Sync chatSourceMode for ChatView to load data from correct source
       setChatSourceMode(isRemote ? "sandbox" : "local")
     },
     [setSelectedChatId, setSelectedChatIsRemote, setChatSourceMode],
@@ -506,10 +476,8 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
 
   const handleRestoreChat = useCallback(
     (id: string) => {
-      // Check if this is a remote chat by its prefixed ID
       const isRemote = id.startsWith("remote_")
       if (isRemote) {
-        // Extract original ID from prefixed remote ID
         const originalId = id.replace(/^remote_/, "")
         remoteRestoreMutation.mutate(originalId, {
           onSuccess: () => {
@@ -535,7 +503,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
     chatItemRefs.current[index] = el
   }, [])
 
-  // Memoized search input handler
   const handleSearchChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setSearchQuery(e.target.value)
@@ -575,7 +542,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
         onKeyDown={handleKeyDown}
         tabIndex={-1}
       >
-        {/* Search */}
         <div className="p-1 border-b">
           <div className="relative flex items-center gap-1.5 h-7 px-1.5 rounded-md bg-muted/50">
             <SearchIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -589,7 +555,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
           </div>
         </div>
 
-        {/* Archived Chats List */}
         <div className="flex-1 overflow-y-auto py-1">
           {isLoading ? (
             <div className="flex items-center justify-center p-8 text-muted-foreground text-sm">
@@ -602,7 +567,6 @@ export const ArchivePopover = memo(function ArchivePopover({ trigger }: ArchiveP
             </div>
           ) : (
             filteredChats.map((chat, index) => {
-              // For remote chats, compare without prefix
               const chatOriginalId = chat.isRemote ? chat.id.replace(/^remote_/, "") : chat.id
               const isCurrentChat =
                 selectedChatId === chatOriginalId && selectedChatIsRemote === chat.isRemote

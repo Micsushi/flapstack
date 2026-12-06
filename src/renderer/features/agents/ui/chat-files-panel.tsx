@@ -55,6 +55,10 @@ function formatKind(kind: string) {
   return kind
 }
 
+function warnAttachmentRefresh() {
+  console.warn("Could not refresh attachments")
+}
+
 export function ChatFilesPanel({
   chatId,
   taskId,
@@ -102,9 +106,16 @@ export function ChatFilesPanel({
     const saved = savedFiles.data
     if (!saved?.length || !sentFiles.length) return
     let active = true
-    void findSavedCopies(sentFiles, saved).then((keys) => {
+    const publishMatches = (keys: Set<string>) => {
       if (active) setMatches({ saved, sent: sentFiles, keys })
-    })
+    }
+    void findSavedCopies(sentFiles, saved)
+      .then(publishMatches)
+      .catch(() => {
+        if (!active) return
+        console.warn("Could not match sent files with saved copies")
+        publishMatches(new Set())
+      })
     return () => {
       active = false
     }
@@ -115,8 +126,6 @@ export function ChatFilesPanel({
   const unmatched = matching
     ? []
     : sentFiles.filter((file) => !savedFiles.data?.length || !matches?.keys.has(file.key))
-  // Task artifacts promoted from any chat in this task, so they stay findable
-  // later regardless of which chat is open.
   const { data: sharedTaskArtifacts = [] } = trpc.attachments.listByTask.useQuery(
     { taskId: taskId ?? "" },
     { enabled: !!taskId },
@@ -138,8 +147,10 @@ export function ChatFilesPanel({
   const promoteMutation = trpc.attachments.promoteToTask.useMutation({
     onSuccess: () => {
       toast.success("Attachment added to task")
-      utils.attachments.listByChat.invalidate({ chatId })
-      if (taskId) utils.attachments.listByTask.invalidate({ taskId })
+      void utils.attachments.listByChat.invalidate({ chatId }).catch(warnAttachmentRefresh)
+      if (taskId) {
+        void utils.attachments.listByTask.invalidate({ taskId }).catch(warnAttachmentRefresh)
+      }
     },
     onError: (error) => toast.error(error.message || "Failed to add attachment to task"),
   })
@@ -152,9 +163,15 @@ export function ChatFilesPanel({
   const deleteMutation = trpc.attachments.delete.useMutation({
     onSuccess: (deleted, variables) => {
       deletedIdRef.current = variables.id
-      utils.attachments.listByChat.invalidate({ chatId: variables.chatId })
-      if (deleted?.taskId) utils.attachments.listByTask.invalidate({ taskId: deleted.taskId })
-      utils.attachments.preview.reset({ id: variables.id })
+      void utils.attachments.listByChat
+        .invalidate({ chatId: variables.chatId })
+        .catch(warnAttachmentRefresh)
+      if (deleted?.taskId) {
+        void utils.attachments.listByTask
+          .invalidate({ taskId: deleted.taskId })
+          .catch(warnAttachmentRefresh)
+      }
+      void utils.attachments.preview.reset({ id: variables.id }).catch(warnAttachmentRefresh)
       setDeleteTarget((current) => (current?.id === variables.id ? null : current))
       setPreviewAttachment((current) => (current?.id === variables.id ? null : current))
       toast.success("Saved attachment permanently deleted")

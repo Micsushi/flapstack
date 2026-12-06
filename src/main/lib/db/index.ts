@@ -26,9 +26,6 @@ const maintenanceParticipants = new Map<
   { pause: () => void | Promise<void>; resume: () => void | Promise<void> }
 >()
 
-/**
- * Get the database path in the app's user data directory
- */
 export function getDatabasePath(): string {
   if (maintenanceOwner)
     throw new Error(`Database is paused for bounded maintenance: ${maintenanceOwner}.`)
@@ -38,7 +35,6 @@ export function getDatabasePath(): string {
   const userDataPath = getElectronApp().getPath("userData")
   const dataDir = join(userDataPath, "data")
 
-  // Ensure data directory exists
   if (!existsSync(dataDir)) {
     mkdirSync(dataDir, { recursive: true })
   }
@@ -46,28 +42,18 @@ export function getDatabasePath(): string {
   return join(dataDir, "agents.db")
 }
 
-/**
- * Get the migrations folder path
- * Handles both development and production (packaged) environments
- */
 function getMigrationsPath(): string {
   const app = getElectronApp()
   if (app.isPackaged) {
-    // Production: migrations bundled in resources
     return join(process.resourcesPath, "migrations")
   }
-  // Development: from out/main -> apps/desktop/drizzle
   return join(__dirname, "../../drizzle")
 }
 
-/**
- * Initialize the database with Drizzle ORM
- */
 export function initDatabase() {
   return initializeDatabase()
 }
 
-/** Main-process services that require a better-sqlite3 transaction boundary. */
 export function getSqliteDatabase(): Database.Database {
   initializeDatabase()
   if (!sqlite) throw new Error("Database is not initialized")
@@ -84,18 +70,13 @@ function initializeDatabase(maintenanceLease?: string) {
   const dbPath = maintenanceLease ? getDatabasePathUnsafe() : getDatabasePath()
   console.log(`[DB] Initializing database at: ${dbPath}`)
 
-  // Do not publish either singleton until migrations and recovery succeed.
-  // Callers must never observe a database that has only partially initialized.
   const nextSqlite = new Database(dbPath)
   try {
     nextSqlite.pragma("journal_mode = WAL")
     nextSqlite.pragma("foreign_keys = ON")
-    // The background usage daemon can write this same DB while the app is open.
     nextSqlite.pragma("busy_timeout = 5000")
 
     const nextDb = drizzle(nextSqlite, { schema })
-    // The Electron app owns migrations. Headless MCP children receive its already
-    // migrated database explicitly and must not depend on Electron runtime state.
     if (process.env.FLAPSTACK_DB_PATH && process.type !== "browser") {
       recoverPendingAllChatPermissionChange(nextSqlite)
     } else {
@@ -175,17 +156,12 @@ function backfillFilesystemRootRegistrations(database: Database.Database): void 
           hasIdentity ? info.ino.toString() : null,
           nowEpochSeconds(),
         )
-      } catch {
-        // Missing/inaccessible legacy roots stay unbound and fail closed.
-      }
+      } catch {}
     }
   })
   transaction.immediate()
 }
 
-/**
- * Get the database instance
- */
 export function getDatabase() {
   if (maintenanceOwner)
     throw new Error(`Database is paused for bounded maintenance: ${maintenanceOwner}.`)
@@ -195,9 +171,6 @@ export function getDatabase() {
   return db
 }
 
-/**
- * Close the database connection
- */
 export function closeDatabase(): void {
   if (sqlite) {
     sqlite.close()
@@ -341,5 +314,4 @@ function getElectronApp(): typeof import("electron").app {
   return (require("electron") as typeof import("electron")).app
 }
 
-// Re-export schema for convenience
 export * from "./schema"

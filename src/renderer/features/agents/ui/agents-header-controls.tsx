@@ -26,7 +26,6 @@ export function AgentsHeaderControls({
 }: AgentsHeaderControlsProps) {
   const toggleSidebarHotkey = useResolvedHotkeyDisplay("toggle-sidebar")
 
-  // Only show open button when both sidebars are closed
   if (isSidebarOpen || isSubChatsSidebarOpen) return null
 
   return (
@@ -41,7 +40,6 @@ export function AgentsHeaderControls({
             aria-label="Open sidebar"
           >
             <AlignJustify className="h-4 w-4" />
-            {/* Unseen changes indicator */}
             {hasUnseenChanges && (
               <div className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#307BD0] ring-2 ring-background" />
             )}

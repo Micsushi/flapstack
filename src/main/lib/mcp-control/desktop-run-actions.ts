@@ -77,7 +77,6 @@ async function cancelTarget(target: NonNullable<ReturnType<typeof visibleRun>>) 
     target.resolved_runtime === "flapstack-native" &&
     !runtime.activeRunIds().includes(target.id)
   ) {
-    // Interactive compatibility chats can be owned by the renderer's provider subscription.
     const ids = { subChatId: target.sub_chat_id, runId: target.id }
     switch (target.harness) {
       case "codex":

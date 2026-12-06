@@ -1,7 +1,3 @@
-// App-side usage credential resolver. Direct usage/daemon credentials remain
-// authoritative, but OpenRouter and NanoGPT can reuse the key already entered
-// for their Flapstack chat provider.
-
 import { getProviderKeyAsync } from "../harness/opencode-sidecar/credentials"
 import { getUsageSecret } from "./secrets"
 

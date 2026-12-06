@@ -149,10 +149,9 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   }
 
   prepareConnection(runId: string) {
-    // The client has no workspace, thread, permissions or prompt until startSession.
     const connection = this.openConnection()
     this.connections.set(runId, connection)
-    void connection.catch(() => undefined) // createState receives the original failure on dispatch.
+    void connection.catch(() => undefined)
     return async () => {
       if (this.connections.get(runId) !== connection) return
       this.connections.delete(runId)
@@ -290,7 +289,6 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
           throw resumeError
         }
         try {
-          // Restoring the persisted rollout can outlast ordinary protocol requests.
           await state.client.request("thread/unarchive", { threadId }, 60_000)
         } catch (restoreError) {
           throw new Error(
@@ -400,7 +398,6 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         )
         const turn = record(response.turn)
         state.turnId = requiredString(turn.id, "turn/start did not return turn.id")
-        // Keep only these public request fields. Never copy the input, instructions or response.
         state.acceptedTurnSettings = {
           provider: "flapstack",
           providerThreadId: threadId,
@@ -523,9 +520,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
               (item) => item.type === "agentMessage" && item.phase !== "commentary",
             )
             event.payload.message = string(reply?.text) ?? event.payload.message
-          } catch {
-            // A child can be unavailable until Codex has started its first turn.
-          }
+          } catch {}
         }
         await this.append(context, events)
         for (const event of events) yield event
@@ -769,7 +764,6 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     context: RuntimeAdapterContext,
     operation: "start" | "resume" | "fork",
   ) {
-    // Both paths verify the frozen launch. Neither starts or resumes a provider thread.
     const [connection, authority] = await Promise.allSettled([
       this.createState(context),
       Promise.resolve().then(() => this.options.resolveThreadParams(context, operation)),
@@ -784,7 +778,6 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       await this.failState(state, error)
       throw error
     }
-    // Native thread creation/resume can run configured hooks before the first tool event.
     try {
       await context.waitForWorkspace?.()
       context.signal.throwIfAborted()
@@ -992,9 +985,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     } catch (error) {
       try {
         this.options.onDiagnostic?.(null, `Probe cleanup failed: ${boundedMessage(error)}`)
-      } catch {
-        // Cleanup diagnostics must never replace the typed probe result.
-      }
+      } catch {}
     }
   }
 
@@ -1011,9 +1002,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
           context,
           `Restart reconciliation cleanup failed: ${boundedMessage(error)}`,
         )
-      } catch {
-        // Cleanup diagnostics must never replace the reconciliation result.
-      }
+      } catch {}
     }
   }
 

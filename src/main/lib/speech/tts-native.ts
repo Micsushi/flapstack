@@ -25,8 +25,6 @@ function execFileAsync(
     activeChildren.set(child, requestScopeId)
     child.on("exit", () => activeChildren.delete(child))
     if (input !== undefined) {
-      // Keep arbitrary/large prose out of argv: avoids option-looking text and
-      // the OS argument-size limit. `say` reads stdin when no message arg exists.
       child.stdin?.on("error", () => {})
       child.stdin?.end(input)
     }

@@ -91,8 +91,6 @@ function getElectronUserDataPath(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userDataPath = electron.app?.getPath("userData")
     if (userDataPath) return userDataPath
-  } catch {
-    // Tests can import settings helpers outside Electron.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack")
 }

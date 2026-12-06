@@ -34,7 +34,6 @@ function running(identity: ProcessIdentity | undefined): identity is ProcessIden
   return !!identity && identity.state !== "Z" && identity.state !== "X"
 }
 
-/** Linux PTYs own a new session. Retain identities before the shell can orphan its children. */
 export class LinuxProcessOwnership {
   private identities = new Map<number, ProcessIdentity>()
   private initialError: unknown
@@ -42,7 +41,6 @@ export class LinuxProcessOwnership {
   constructor(private readonly rootPid: number) {
     try {
       const root = readProcess(rootPid)
-      // forkpty can return before its child calls setsid; own that child, not its inherited session.
       if (!root || (root.session !== rootPid && root.parent !== process.pid))
         throw new Error("Linux PTY session ownership is unavailable.")
       this.identities.set(rootPid, root)
@@ -65,7 +63,6 @@ export class LinuxProcessOwnership {
       const current = snapshot.get(identity.pid)
       if (current?.start !== identity.start) continue
       owned.set(current.pid, current)
-      // A descendant may leave our session, but cannot confer ownership of another session.
       if (current.session === this.rootPid || current.session === current.pid)
         sessions.add(current.session)
     }
@@ -80,7 +77,6 @@ export class LinuxProcessOwnership {
           (!parent || BigInt(current.start) < BigInt(parent.start))
         )
           continue
-        // Recheck the ancestry/session anchor before retaining a newly observed identity.
         const anchor =
           parent ?? [...owned.values()].find((entry) => entry.session === current.session)
         if (!anchor || readProcess(anchor.pid)?.start !== anchor.start) continue
@@ -121,7 +117,6 @@ export class LinuxProcessOwnership {
           const current = readProcess(identity.pid)
           if (!running(current) || current.start !== identity.start) continue
           try {
-            // Never signal a process group or an unchecked/reused PID.
             process.kill(identity.pid, signal)
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error

@@ -17,52 +17,28 @@ import { getStatusIndicator } from "../utils/status"
 import type { FileStatus } from "../../../../shared/changes-types"
 
 export interface FileListItemProps {
-  /** File path (relative) */
   filePath: string
-  /** File name (last part of path) */
   fileName: string
-  /** Directory path (without file name) */
   dirPath: string
-  /** File status for indicator color */
   status: FileStatus
-  /** Whether file is selected (highlighted) */
   isSelected?: boolean
-  /** Whether checkbox is checked */
   isChecked: boolean
-  /** Whether file is marked as viewed */
   isViewed: boolean
-  /** Whether file is untracked (affects context menu text) */
   isUntracked: boolean
-  /** Click handler */
   onSelect: () => void
-  /** Double click handler */
   onDoubleClick?: () => void
-  /** Checkbox change handler */
   onCheckboxChange: () => void
-  /** Copy absolute path */
   onCopyPath?: () => void
-  /** Copy relative path */
   onCopyRelativePath?: () => void
-  /** Open in Finder/Explorer */
   onRevealInFinder?: () => void
-  /** Open in file preview sidebar */
   onOpenInFilePreview?: () => void
-  /** Open in preferred editor */
   onOpenInEditor?: () => void
-  /** Label for the preferred editor (e.g. "Cursor", "VS Code") */
   editorLabel?: string
-  /** Toggle viewed state */
   onToggleViewed?: () => void
-  /** Discard changes */
   onDiscard?: () => void
-  /** Whether to show context menu (default true) */
   showContextMenu?: boolean
 }
 
-/**
- * Shared file list item component used in both changes-view and changes-widget
- * Memoized to prevent re-renders
- */
 export const FileListItem = memo(function FileListItem({
   filePath,
   fileName,
@@ -173,17 +149,11 @@ export const FileListItem = memo(function FileListItem({
   )
 })
 
-/**
- * Helper to extract file name from path
- */
 export function getFileName(path: string): string {
   const parts = path.split("/")
   return parts[parts.length - 1] || path
 }
 
-/**
- * Helper to extract directory from path
- */
 export function getFileDir(path: string): string {
   const parts = path.split("/")
   if (parts.length <= 1) return ""

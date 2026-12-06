@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Downloads Claude Code native binaries for bundling with the Electron app.
- *
- * Usage:
- *   node scripts/download-claude-binary.mjs                          # Download for current platform
- *   node scripts/download-claude-binary.mjs --all                    # Download all platforms
- *   node scripts/download-claude-binary.mjs --platform darwin-x64    # Download for specific platform
- *   node scripts/download-claude-binary.mjs --version=2.1.5          # Specific version
- */
 
 import fs from "node:fs"
 import path from "node:path"
@@ -32,11 +23,9 @@ const metadataCacheRoot = process.env.FLAPSTACK_BINARY_METADATA_CACHE
   ? path.resolve(process.env.FLAPSTACK_BINARY_METADATA_CACHE)
   : path.join(ROOT_DIR, "resources", "bin", ".metadata")
 
-// Claude Code distribution base URL
 const DIST_BASE =
   "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases"
 
-// Platform mappings
 const PLATFORMS = {
   "darwin-arm64": { dir: "darwin-arm64", binary: "claude" },
   "darwin-x64": { dir: "darwin-x64", binary: "claude" },
@@ -46,9 +35,6 @@ const PLATFORMS = {
   "win32-x64": { dir: "win32-x64", binary: "claude.exe" },
 }
 
-/**
- * Fetch JSON from URL
- */
 function fetchJson(url) {
   return new Promise((resolve, reject) => {
     https
@@ -77,14 +63,10 @@ function fetchJson(url) {
   })
 }
 
-/**
- * Get latest version from GCS bucket
- */
 async function getLatestVersion() {
   console.log("Fetching latest Claude Code version...")
 
   try {
-    // Fetch from the same endpoint that install.sh uses
     const response = await fetch(
       "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest",
     )
@@ -96,13 +78,9 @@ async function getLatestVersion() {
     console.warn(`Failed to fetch latest version: ${error.message}`)
   }
 
-  // Fallback to known version (should be updated periodically)
   return "2.1.284"
 }
 
-/**
- * Download binary for a specific platform
- */
 export async function downloadPlatform(version, platformKey, manifest, options = {}) {
   const platform = PLATFORMS[platformKey]
   if (!platform) {
@@ -114,12 +92,10 @@ export async function downloadPlatform(version, platformKey, manifest, options =
   const targetDir = path.join(binDirectory, platformKey)
   const targetPath = path.join(targetDir, platform.binary)
 
-  // Create directory
   ensureRealDirectory(binDirectory)
   ensureRealDirectory(targetDir)
   recoverInterruptedFileReplacement(targetPath)
 
-  // Get expected hash from manifest
   const platformManifest = manifest.platforms[platform.dir]
   if (!platformManifest) {
     console.error(`No manifest entry for ${platform.dir}`)
@@ -133,7 +109,6 @@ export async function downloadPlatform(version, platformKey, manifest, options =
   console.log(`  URL: ${downloadUrl}`)
   console.log(`  Size: ${(platformManifest.size / 1024 / 1024).toFixed(1)} MB`)
 
-  // Check if already downloaded with correct hash
   try {
     assertBundledBinary(targetPath, platformKey)
     const existingHash = await sha256File(targetPath)
@@ -177,9 +152,6 @@ export async function downloadPlatform(version, platformKey, manifest, options =
   }
 }
 
-/**
- * Main entry point
- */
 async function main() {
   const args = process.argv.slice(2)
   const downloadAll = args.includes("--all")
@@ -195,11 +167,9 @@ async function main() {
   console.log("Claude Code Binary Downloader")
   console.log("=============================\n")
 
-  // Get version
   const version = specifiedVersion || (await getLatestVersion())
   console.log(`Version: ${version}`)
 
-  // Fetch manifest
   const manifestUrl = `${DIST_BASE}/${version}/manifest.json`
   console.log(`Fetching manifest: ${manifestUrl}`)
 
@@ -220,12 +190,10 @@ async function main() {
     process.exit(1)
   }
 
-  // Determine which platforms to download
   let platformsToDownload
   if (downloadAll) {
     platformsToDownload = Object.keys(PLATFORMS)
   } else if (specifiedPlatforms.length > 0) {
-    // Specific platform requested via --platform
     const unsupportedPlatform = specifiedPlatforms.find((platform) => !PLATFORMS[platform])
     if (unsupportedPlatform) {
       console.error(`Unsupported platform: ${unsupportedPlatform}`)
@@ -234,7 +202,6 @@ async function main() {
     }
     platformsToDownload = [...new Set(specifiedPlatforms)]
   } else {
-    // Current platform only
     const currentPlatform = `${process.platform}-${process.arch}`
     if (!PLATFORMS[currentPlatform]) {
       console.error(`Unsupported platform: ${currentPlatform}`)
@@ -246,10 +213,8 @@ async function main() {
 
   console.log(`\nPlatforms to download: ${platformsToDownload.join(", ")}`)
 
-  // Create bin directory
   ensureRealDirectory(BIN_DIR)
 
-  // Download each platform
   let success = true
   for (const platform of platformsToDownload) {
     const result = await downloadPlatform(version, platform, manifest)

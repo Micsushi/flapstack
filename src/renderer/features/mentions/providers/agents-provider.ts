@@ -1,10 +1,3 @@
-/**
- * Agents Mention Provider
- *
- * Wraps the existing tRPC agents.listEnabled endpoint as a mention provider.
- * Provides agent search with descriptions, tools, and model info.
- */
-
 import { trpcClient } from "../../../lib/trpc"
 import {
   createMentionProvider,
@@ -15,14 +8,8 @@ import {
   sortByRelevance,
 } from "../types"
 
-/**
- * Valid model values for agents
- */
 export type AgentModel = "sonnet" | "opus" | "haiku" | "inherit"
 
-/**
- * Data payload for agent mentions
- */
 export interface AgentData {
   name: string
   description: string
@@ -34,9 +21,6 @@ export interface AgentData {
   path: string
 }
 
-/**
- * Agents provider
- */
 export const agentsProvider = createMentionProvider<AgentData>({
   id: "agents",
   name: "Agents",
@@ -54,18 +38,15 @@ export const agentsProvider = createMentionProvider<AgentData>({
   async search(context: MentionSearchContext): Promise<MentionSearchResult<AgentData>> {
     const startTime = performance.now()
 
-    // Check for abort
     if (context.signal.aborted) {
       return { items: [], hasMore: false, timing: 0 }
     }
 
     try {
-      // Use tRPC to list agents
       const agents = await trpcClient.agents.listEnabled.query({
         cwd: context.projectPath,
       })
 
-      // Map to MentionItem format
       let items: MentionItem<AgentData>[] = agents.map((agent) => ({
         id: `${MENTION_PREFIXES.AGENT}${agent.name}`,
         label: agent.name,
@@ -81,20 +62,17 @@ export const agentsProvider = createMentionProvider<AgentData>({
           source: agent.source,
           path: agent.path,
         },
-        // Project agents have higher priority
         priority: agent.source === "project" ? 10 : 0,
-        keywords: agent.tools, // Also search by tool names
+        keywords: agent.tools,
         metadata: {
           type: "agent" as const,
         },
       }))
 
-      // Apply relevance sorting if there's a query
       if (context.query) {
         items = sortByRelevance(items, context.query)
       }
 
-      // Apply limit
       const limitedItems = items.slice(0, context.limit)
 
       const timing = performance.now() - startTime
@@ -122,12 +100,10 @@ export const agentsProvider = createMentionProvider<AgentData>({
 
   deserialize(token: string): MentionItem<AgentData> | null {
     try {
-      // Check if this token belongs to us
       if (!token.startsWith(MENTION_PREFIXES.AGENT)) {
         return null
       }
 
-      // Parse: agent:name
       const name = token.slice(MENTION_PREFIXES.AGENT.length)
 
       if (!name) {
@@ -143,7 +119,7 @@ export const agentsProvider = createMentionProvider<AgentData>({
           name,
           description: "",
           prompt: "",
-          source: "user", // Default, will be resolved
+          source: "user",
           path: "",
         },
         metadata: {
@@ -156,7 +132,6 @@ export const agentsProvider = createMentionProvider<AgentData>({
     }
   },
 
-  // Agents are always available
   isAvailable() {
     return true
   },

@@ -25,20 +25,13 @@ function formatToolName(toolName: string): string {
     .trim()
 }
 
-/**
- * Get the best icon URL for an MCP server.
- * Prefers SVG, then picks the largest raster icon.
- * Returns null if no icons available.
- */
 function getServerIconUrl(server: MCPServer): string | null {
   const icons = server.serverInfo?.icons
   if (!icons || icons.length === 0) return null
 
-  // Prefer SVG
   const svg = icons.find((i) => i.mimeType === "image/svg+xml")
   if (svg) return svg.src
 
-  // Otherwise pick the one with the largest size, or first available
   let best = icons[0]
   let bestSize = 0
   for (const icon of icons) {
@@ -197,7 +190,6 @@ export const McpWidget = memo(function McpWidget({ chatId }: { chatId: string })
 
         return (
           <div key={server.name}>
-            {/* Server row */}
             <button
               onClick={() => hasTools && toggleServer(server.name)}
               className={cn(
@@ -224,7 +216,6 @@ export const McpWidget = memo(function McpWidget({ chatId }: { chatId: string })
               )}
             </button>
 
-            {/* Tools list */}
             {isExpanded && hasTools && (
               <div className="ml-[18px] py-0.5 flex flex-col gap-px">
                 {tools.map((tool) => {

@@ -107,7 +107,6 @@ const PromptInputTextareaInner = (
   const { value, setValue, maxHeight, onSubmit, disabled } = usePromptInput()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  // Expose internal ref
   useEffect(() => {
     if (!forwardedRef) return
     if (typeof forwardedRef === "function") {
@@ -122,7 +121,6 @@ const PromptInputTextareaInner = (
     if (disableAutosize || !textareaRef.current) return
 
     const textarea = textareaRef.current
-    // Reset height to auto to measure correctly
     textarea.style.height = "auto"
 
     const scrollHeight = textarea.scrollHeight
@@ -135,7 +133,6 @@ const PromptInputTextareaInner = (
   }, [value, disableAutosize, maxHeight])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Prevent submission during IME composition (e.g., Chinese/Japanese/Korean input)
     if (
       e.key === "Enter" &&
       !e.shiftKey &&
@@ -216,7 +213,6 @@ function PromptInputAction({
   )
 }
 
-// Used for displaying context items (components, shapes, etc.) that are added to the chat context
 function PromptInputContextItems() {
   const { contextItems } = usePromptInput()
 
@@ -225,7 +221,6 @@ function PromptInputContextItems() {
   return <>{contextItems}</>
 }
 
-// Used for displaying the selected variant context
 function PromptInputVariantContext() {
   const { selectedVariant } = usePromptInput()
 

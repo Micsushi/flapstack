@@ -64,19 +64,15 @@ export type ProjectVaultDeleteContract = {
 }
 
 export type ProjectVaultDeleteHooks = {
-  /** Test seam for proving metadata and pathname rollback when removal fails. */
   removeStagedRoot?: (targetPath: string) => void
 }
 
 export type ProjectVaultWriteHooks = {
-  /** Test seam for proving content CAS immediately before atomic replace. */
   beforeContentCommit?: () => void | Promise<void>
-  /** Test seam for proving filesystem rollback after a post-write failure. */
   afterContentWrite?: () => void | Promise<void>
 }
 
 export type ProjectVaultRestoreHooks = {
-  /** Test seam for proving missing-file recovery cleanup ownership. */
   afterMissingContentWrite?: () => void | Promise<void>
 }
 
@@ -398,9 +394,7 @@ export async function writeProjectVaultSection(
               maxBytes: MAX_VAULT_SECTION_BYTES,
             }),
           )
-        } catch {
-          // The target is still a conflict even when the replacement cannot be read safely.
-        }
+        } catch {}
         throw new ProjectVaultConflictError(
           "Project vault section changed outside Flapstack.",
           section.version,
@@ -789,18 +783,13 @@ async function removeCreatedVaultRoot(
     await actOnPathInsideRoot(containerRoot, vaultRelativePath, (targetPath) =>
       rm(targetPath, { recursive: true }),
     )
-  } catch {
-    // Preserve the original scaffold failure. Rooted cleanup never follows an
-    // unverified replacement path.
-  }
+  } catch {}
 }
 
 async function removeVaultFile(rootPath: string, relativePath: string): Promise<void> {
   try {
     await actOnPathInsideRoot(rootPath, relativePath, (targetPath) => rm(targetPath))
-  } catch {
-    // Best-effort cleanup only. The typed backup row was not committed.
-  }
+  } catch {}
 }
 
 async function removeVaultFileIfContentMatches(
@@ -819,10 +808,7 @@ async function removeVaultFileIfContentMatches(
         }
       },
     })
-  } catch {
-    // Cleanup is ownership-conditional and best effort. If another process
-    // replaced or changed the recovered file, preserve its content.
-  }
+  } catch {}
 }
 
 async function assertTreeContainsNoSymlinks(rootPath: string): Promise<void> {

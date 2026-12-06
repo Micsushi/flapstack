@@ -182,11 +182,6 @@ function syncHistory(destinationPath: string, sourcePath: string): OnWatchHistor
   }
 }
 
-/**
- * Seed Flapstack's general-usage history from an existing local OnWatch store.
- * The source is opened read-only, imported rows are immutable/deduplicated, and
- * Flapstack's own poller continues the same series after the migration point.
- */
 export async function syncOnWatchUsageHistory(
   destinationPath: string,
 ): Promise<OnWatchHistorySyncResult> {

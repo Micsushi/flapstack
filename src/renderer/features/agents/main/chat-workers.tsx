@@ -200,7 +200,9 @@ export function useChatWorkers({
   )
   const { refetch } = workers
   useEffect(() => {
-    if (enabled && (open || (wasLive.current && !live))) void refetch()
+    if (enabled && (open || (wasLive.current && !live))) {
+      void refetch().catch(() => console.warn("Could not refresh chat workers"))
+    }
     wasLive.current = live
   }, [enabled, live, open, refetch])
   return workers.data ?? []

@@ -1,16 +1,5 @@
-/**
- * Cursor IDE Themes with full color definitions and syntax highlighting
- *
- * These themes are extracted from the official Cursor IDE and include
- * both UI colors and tokenColors for syntax highlighting.
- */
-
 import type { VSCodeFullTheme } from "../atoms"
 
-/**
- * Cursor Dark theme colors and syntax highlighting
- * Official Cursor IDE dark theme (Anysphere)
- */
 export const CURSOR_DARK: VSCodeFullTheme = {
   id: "cursor-dark",
   name: "Cursor Dark",
@@ -139,7 +128,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
     "button.secondaryBackground": "#626262",
     "button.secondaryForeground": "#E4E4E4EB",
     "button.secondaryHoverBackground": "#818181",
-    // Terminal colors
     "terminal.background": "#141414",
     "terminal.foreground": "#E4E4E4EB",
     "terminal.ansiBlack": "#242424",
@@ -332,7 +320,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
     { scope: "token.warn-token", settings: { foreground: "#f8c762" } },
     { scope: "token.error-token", settings: { foreground: "#F14C4C" } },
     { scope: "token.debug-token", settings: { foreground: "#82D2CE" } },
-    // Python
     { scope: "support.type.python", settings: { foreground: "#82d2ce" } },
     {
       scope: "variable.parameter.function.language.special.self.python",
@@ -350,7 +337,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       scope: "keyword.control.import.python, keyword.control.flow.python",
       settings: { fontStyle: "italic" },
     },
-    // C/C++
     {
       scope: "constant.language.false.cpp, constant.language.true.cpp",
       settings: { foreground: "#82d2ce" },
@@ -376,7 +362,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       scope: "punctuation.separator.c, punctuation.separator.cpp",
       settings: { foreground: "#82D2CE" },
     },
-    // Rust
     {
       scope: "storage.modifier.lifetime.rust",
       settings: { foreground: "#d6d6dd" },
@@ -392,7 +377,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       scope: "support.constant.core.rust",
       settings: { foreground: "#f8c762" },
     },
-    // TypeScript/JavaScript
     {
       scope: "entity.name.function.js, support.function.console.js",
       settings: { foreground: "#ebc88d" },
@@ -416,7 +400,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       settings: { foreground: "#e394dc" },
     },
     { scope: "meta.template.expression", settings: { foreground: "#d6d6dd" } },
-    // Java
     {
       scope: "storage.type.annotation.java, storage.type.object.array.java",
       settings: { foreground: "#efb080" },
@@ -435,7 +418,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       scope: "meta.definition.variable.name.java",
       settings: { foreground: "#d6d6dd" },
     },
-    // Go
     { scope: "entity.name.package.go", settings: { foreground: "#efb080" } },
     {
       scope: "keyword.operator.assignment.go",
@@ -445,24 +427,19 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       scope: "keyword.operator.arithmetic.go, keyword.operator.address.go",
       settings: { foreground: "#82D2CE" },
     },
-    // Vue
     {
       scope: "entity.name.tag.template, entity.name.tag.script, entity.name.tag.style",
       settings: { foreground: "#AAA0FA" },
     },
-    // HTML
     { scope: "entity.name.tag.html", settings: { foreground: "#87c3ff" } },
-    // YAML
     {
       scope: "punctuation.definition.block.sequence.item.yaml",
       settings: { foreground: "#d6d6dd" },
     },
-    // Elixir
     {
       scope: "constant.language.symbol.elixir",
       settings: { foreground: "#d6d6dd" },
     },
-    // Diff
     { scope: "markup.changed.diff", settings: { foreground: "#efb080" } },
     {
       scope:
@@ -471,7 +448,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
     },
     { scope: "markup.inserted.diff", settings: { foreground: "#e394dc" } },
     { scope: "markup.deleted.diff", settings: { foreground: "#d6d6dd" } },
-    // PHP
     {
       scope:
         "support.other.namespace.use.php, support.other.namespace.use-as.php, support.other.namespace.php, entity.other.alias.php, meta.interface.php",
@@ -495,7 +471,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
         "support.constant.ext.php, support.constant.std.php, support.constant.core.php, support.constant.parser-token.php",
       settings: { foreground: "#f8c762" },
     },
-    // CSS
     {
       scope: "keyword.operator.css, keyword.operator.scss, keyword.operator.less",
       settings: { foreground: "#d6d6dd" },
@@ -509,7 +484,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
       scope: "punctuation.separator.list.comma.css",
       settings: { foreground: "#d6d6dd" },
     },
-    // C#
     { scope: "storage.type.cs", settings: { foreground: "#efb080" } },
     {
       scope: "entity.name.variable.local.cs",
@@ -520,23 +494,19 @@ export const CURSOR_DARK: VSCodeFullTheme = {
         "entity.name.label.cs, entity.name.scope-resolution.function.call, entity.name.scope-resolution.function.definition",
       settings: { foreground: "#efb080" },
     },
-    // Ruby
     {
       scope: "constant.language.symbol.ruby",
       settings: { foreground: "#d6d6dd" },
     },
-    // Haskell
     {
       scope: "variable.other.generic-type.haskell",
       settings: { foreground: "#82D2CE" },
     },
     { scope: "storage.type.haskell", settings: { foreground: "#f8c762" } },
-    // RegExp
     {
       scope: "keyword.operator.quantifier.regexp",
       settings: { foreground: "#f8c762" },
     },
-    // Misc
     { scope: "support.constant.edge", settings: { foreground: "#82D2CE" } },
     {
       scope: "entity.name.type.module, support.module.node, support.type.object.module",
@@ -577,10 +547,6 @@ export const CURSOR_DARK: VSCodeFullTheme = {
   },
 }
 
-/**
- * Cursor Light theme colors and syntax highlighting
- * Official Cursor IDE light theme
- */
 export const CURSOR_LIGHT: VSCodeFullTheme = {
   id: "cursor-light",
   name: "Cursor Light",
@@ -693,7 +659,6 @@ export const CURSOR_LIGHT: VSCodeFullTheme = {
     "button.secondaryBackground": "#1414141E",
     "button.secondaryForeground": "#141414EB",
     "button.secondaryHoverBackground": "#14141430",
-    // Terminal colors
     "terminal.background": "#F3F3F3",
     "terminal.foreground": "#141414EB",
     "terminal.ansiBlack": "#141414EB",
@@ -886,7 +851,6 @@ export const CURSOR_LIGHT: VSCodeFullTheme = {
     { scope: "token.warn-token", settings: { foreground: "#C08532" } },
     { scope: "token.error-token", settings: { foreground: "#CF2D56" } },
     { scope: "token.debug-token", settings: { foreground: "#6049B3" } },
-    // Python
     { scope: "support.type.python", settings: { foreground: "#6F9BA6" } },
     {
       scope: "variable.parameter.function.language.special.self.python",
@@ -896,7 +860,6 @@ export const CURSOR_LIGHT: VSCodeFullTheme = {
       scope: "keyword.control.import.python, keyword.control.flow.python",
       settings: { fontStyle: "italic" },
     },
-    // C/C++
     {
       scope:
         "storage.type.c, storage.type.cpp, support.type.posix-reserved.c, support.type.posix-reserved.cpp",
@@ -918,13 +881,11 @@ export const CURSOR_LIGHT: VSCodeFullTheme = {
       scope: "punctuation.separator.c, punctuation.separator.cpp",
       settings: { foreground: "#6F9BA6" },
     },
-    // TypeScript/JavaScript
     {
       scope:
         "keyword.other.template.begin, keyword.other.template.end, keyword.other.substitution.begin, keyword.other.substitution.end",
       settings: { foreground: "#9E94D5" },
     },
-    // Java
     {
       scope: "storage.modifier.package, storage.modifier.import, storage.type.java",
       settings: { foreground: "#141414EB" },
@@ -943,24 +904,19 @@ export const CURSOR_LIGHT: VSCodeFullTheme = {
       scope: "storage.modifier.import.java, storage.type.java, storage.type.generic.java",
       settings: { foreground: "#B3003F" },
     },
-    // Go
     { scope: "entity.name.package.go", settings: { foreground: "#B3003F" } },
-    // Vue
     {
       scope: "entity.name.tag.template, entity.name.tag.script, entity.name.tag.style",
       settings: { foreground: "#6049B3" },
     },
-    // YAML
     {
       scope: "punctuation.definition.block.sequence.item.yaml",
       settings: { foreground: "#141414EB" },
     },
-    // Elixir
     {
       scope: "constant.language.symbol.elixir",
       settings: { foreground: "#141414EB" },
     },
-    // Misc
     {
       scope: "constant.character.escape",
       settings: { foreground: "#141414AD" },
@@ -972,10 +928,6 @@ export const CURSOR_LIGHT: VSCodeFullTheme = {
   ],
 }
 
-/**
- * Cursor Dark Midnight theme colors and syntax highlighting
- * Official Cursor IDE dark midnight theme (Nord-inspired)
- */
 export const CURSOR_MIDNIGHT: VSCodeFullTheme = {
   id: "cursor-midnight",
   name: "Cursor Midnight",
@@ -1098,7 +1050,6 @@ export const CURSOR_MIDNIGHT: VSCodeFullTheme = {
     "button.secondaryBackground": "#434c5e",
     "button.secondaryForeground": "#d8dee9",
     "button.secondaryHoverBackground": "#4c566a",
-    // Terminal colors
     "terminal.background": "#191c22",
     "terminal.foreground": "#d8dee9",
     "terminal.ansiBlack": "#272c36",
@@ -1184,7 +1135,6 @@ export const CURSOR_MIDNIGHT: VSCodeFullTheme = {
     { scope: "variable.other", settings: { foreground: "#D8DEE9" } },
     { scope: "variable.language", settings: { foreground: "#81A1C1" } },
     { scope: "variable.parameter", settings: { foreground: "#D8DEE9" } },
-    // Language-specific
     {
       scope: "punctuation.separator.pointer-access.c",
       settings: { foreground: "#81A1C1" },

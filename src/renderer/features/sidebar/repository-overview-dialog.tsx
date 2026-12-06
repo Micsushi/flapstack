@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
+import { toast } from "sonner"
 import { GitBranch, GitCommitHorizontal, RefreshCw, Search, Trees } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../components/ui/dialog"
@@ -66,7 +67,11 @@ export function RepositoryOverviewDialog({
             variant="outline"
             size="sm"
             className="h-8 gap-1.5"
-            onClick={() => overview.refetch()}
+            onClick={() => {
+              void overview
+                .refetch()
+                .catch(() => toast.error("Could not refresh repository overview."))
+            }}
             disabled={overview.isFetching}
           >
             <RefreshCw className={cn("h-3.5 w-3.5", overview.isFetching && "animate-spin")} />

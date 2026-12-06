@@ -15,13 +15,6 @@ const stateStyles: Record<PRState, string> = {
   draft: "text-muted-foreground",
 }
 
-/**
- * Renders a PR icon with color based on state.
- * - open: green pull request icon
- * - merged: purple/violet merge icon
- * - closed: red dot icon
- * - draft: muted pull request icon
- */
 export function PRIcon({ state, className }: PRIconProps) {
   const baseClass = cn(stateStyles[state], className)
 
@@ -33,6 +26,5 @@ export function PRIcon({ state, className }: PRIconProps) {
     return <LuCircleDot className={baseClass} />
   }
 
-  // open or draft
   return <LuGitPullRequest className={baseClass} />
 }

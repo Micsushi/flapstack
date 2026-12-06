@@ -12,8 +12,6 @@ export function patchTrpcElectron(source) {
   const matches = [...source.matchAll(guard)]
   if (matches.length !== 1)
     throw new Error("Unexpected trpc-electron async disposal implementation")
-  // This helper is used only by iteratorResource. Native iterators already own
-  // disposal; replacing it would lose their cleanup or call return twice.
   return source.replace(guard, `if (t[Symbol.asyncDispose]) return t; ${marker}`)
 }
 

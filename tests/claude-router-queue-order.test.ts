@@ -44,7 +44,7 @@ vi.mock("../src/main/lib/claude", () => ({
     },
   getBundledClaudeBinaryPath: () => "/tmp/claude",
   logClaudeEnv: () => undefined,
-  logRawClaudeMessage: () => undefined,
+  logRawClaudeMessage: async () => undefined,
 }))
 
 vi.mock("../src/main/lib/checkpoints", () => ({
@@ -245,7 +245,6 @@ async function launchThroughClaudeRouter(run: QueuedAgentRun): Promise<void> {
   })
   if (stream?.[Symbol.asyncIterator]) {
     for await (const _chunk of stream) {
-      // Drain the real router stream.
     }
     return
   }

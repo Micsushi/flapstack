@@ -1,7 +1,6 @@
 import { forwardRef, type ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 
-/** Shared page structure; feature-specific content and scrolling stay with callers. */
 export function WorkspacePage({ className, ...props }: ComponentProps<"main">) {
   return <main className={cn("beta-surface h-full min-w-0 bg-background", className)} {...props} />
 }
@@ -23,7 +22,6 @@ export function WorkspaceContent({ className, ...props }: ComponentProps<"div">)
   return <div className={cn("mx-auto max-w-5xl px-4 py-5 md:px-6", className)} {...props} />
 }
 
-/** A whole-row action, distinct from a toolbar button. Native props preserve list navigation. */
 export const WorkspaceRow = forwardRef<HTMLButtonElement, ComponentProps<"button">>(
   ({ className, type = "button", ...props }, ref) => (
     <button

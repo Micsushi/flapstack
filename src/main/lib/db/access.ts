@@ -170,8 +170,6 @@ export function canonicalDatabasePath(databasePath: string): string {
 function assertNoLiveMaintenanceOwner(databasePath: string): void {
   if (localMaintenancePaths.has(databasePath))
     throw new Error("Database is paused for bounded maintenance.")
-  // Scan twice around the fixed path. A release atomically moving the fixed
-  // marker into quarantine is visible in at least one half of each pass.
   for (let pass = 0; pass < 2; pass += 1) {
     const ownerPaths = quarantineMarkerPaths(databasePath, "owner")
     const ownerPath = maintenanceOwnerPath(databasePath)
@@ -296,9 +294,6 @@ function removeUnchangedMarker(path: string, expected: AccessMarkerBinding): voi
     JSON.stringify(quarantined.marker) !== JSON.stringify(expected.marker)
   )
     throw new Error("Database access marker changed before atomic quarantine cleanup.")
-  // The quarantine directory is app-private and this unguessable entry was
-  // atomically bound above. A replacement at the shared marker path is never
-  // unlinked. Mismatched quarantine entries remain visible to lease scans.
   rmSync(quarantinePath)
 }
 

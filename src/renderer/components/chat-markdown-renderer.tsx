@@ -1,9 +1,19 @@
 import { cn } from "../lib/utils"
-import { memo, useState, useCallback, useEffect, useMemo } from "react"
+import {
+  memo,
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type MouseEvent,
+} from "react"
 import { Streamdown, parseMarkdownIntoBlocks } from "streamdown"
 import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 import { Copy, Check } from "lucide-react"
+import { toast } from "sonner"
 import { useCodeTheme } from "../lib/hooks/use-code-theme"
 import { highlightCode } from "../lib/themes/shiki-theme-loader"
 import { MermaidBlock } from "./mermaid-block"
@@ -16,8 +26,6 @@ type MarkdownNode = {
   data?: { hProperties: { title: string } }
 }
 
-// Local file references in provider replies are labels. The changed-file card
-// owns opening files inside the registered checkout.
 function localFileLabels(interactive: boolean) {
   const label = (node: MarkdownNode): string =>
     node.value ?? node.children?.map(label).join("") ?? ""
@@ -32,9 +40,7 @@ function localFileLabels(interactive: boolean) {
             try {
               const url = new URL(path)
               path = (url.hostname ? `//${url.hostname}` : "") + decodeURIComponent(url.pathname)
-            } catch {
-              // Preserve the original destination when it is not a standard file URL.
-            }
+            } catch {}
           }
           path = path.replace(/^\/([a-z]:[\\/])/i, "$1")
           return [
@@ -71,31 +77,38 @@ export function looksLikeFilePath(code: string) {
   return /^[\w.@+-]+(?:[\\/][\w.@+-]+)+[\\/]?$|^[\w.@+-]+\.\w+$/.test(path)
 }
 
-// Function to strip emojis from text (only common emojis, preserving markdown symbols)
 export function stripEmojis(text: string): string {
   return text
-    .replace(/[\u{1F600}-\u{1F64F}]/gu, "") // Emoticons
-    .replace(/[\u{1F300}-\u{1F5FF}]/gu, "") // Misc Symbols and Pictographs
-    .replace(/[\u{1F680}-\u{1F6FF}]/gu, "") // Transport and Map
-    .replace(/[\u{1F1E0}-\u{1F1FF}]/gu, "") // Flags
-    .replace(/[\u{1F900}-\u{1F9FF}]/gu, "") // Supplemental Symbols
-    .replace(/[\u{1FA00}-\u{1FAFF}]/gu, "") // Extended-A
-    .replace(/[\u{2700}-\u{27BF}]/gu, "") // Dingbats
+    .replace(/[\u{1F600}-\u{1F64F}]/gu, "")
+    .replace(/[\u{1F300}-\u{1F5FF}]/gu, "")
+    .replace(/[\u{1F680}-\u{1F6FF}]/gu, "")
+    .replace(/[\u{1F1E0}-\u{1F1FF}]/gu, "")
+    .replace(/[\u{1F900}-\u{1F9FF}]/gu, "")
+    .replace(/[\u{1FA00}-\u{1FAFF}]/gu, "")
+    .replace(/[\u{2700}-\u{27BF}]/gu, "")
 }
 
-// Escape HTML special characters for safe rendering
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
 
-// Code block text sizes matching paragraph text sizes
 const codeBlockTextSize = {
   sm: "text-sm",
   md: "text-sm",
   lg: "text-sm",
 }
 
-// Code block with copy button using Shiki
+function openMarkdownLink(event: MouseEvent<HTMLAnchorElement>, href: string | undefined) {
+  event.preventDefault()
+  if (!href) return
+  const reportFailure = () => toast.error("Could not open link")
+  if (!window.desktopApi?.openExternal) {
+    reportFailure()
+    return
+  }
+  void window.desktopApi.openExternal(href).catch(reportFailure)
+}
+
 function CodeBlock({
   language,
   children,
@@ -107,16 +120,40 @@ function CodeBlock({
   themeId: string
   size?: "sm" | "md" | "lg"
 }) {
-  const [copied, setCopied] = useState(false)
+  const [copiedCode, setCopiedCode] = useState<{ text: string } | null>(null)
+  const copyRequest = useRef(0)
+  const copied = copiedCode?.text === children
   const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null)
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(children)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    const clipboard = navigator.clipboard
+    if (!clipboard) {
+      toast.error("Could not copy code")
+      return
+    }
+    const request = ++copyRequest.current
+    void clipboard
+      .writeText(children)
+      .then(() => {
+        if (copyRequest.current === request) setCopiedCode({ text: children })
+      })
+      .catch(() => {
+        if (copyRequest.current === request) toast.error("Could not copy code")
+      })
   }, [children])
 
-  // Only use Shiki for known programming languages, not for plaintext/ASCII art
+  useLayoutEffect(() => {
+    return () => {
+      copyRequest.current++
+    }
+  }, [children])
+
+  useEffect(() => {
+    if (copiedCode === null) return
+    const clear = setTimeout(() => setCopiedCode(null), 2000)
+    return () => clearTimeout(clear)
+  }, [copiedCode])
+
   const shouldHighlight = language && language !== "plaintext" && language !== "text"
 
   useEffect(() => {
@@ -124,26 +161,21 @@ function CodeBlock({
 
     let cancelled = false
 
-    const highlight = async () => {
-      try {
-        const html = await highlightCode(children, language, themeId)
+    void highlightCode(children, language, themeId)
+      .then((html) => {
         if (!cancelled) {
           setHighlightedHtml(html)
         }
-      } catch (error) {
-        console.error("Failed to highlight code:", error)
-      }
-    }
-
-    highlight()
+      })
+      .catch((error) => {
+        if (!cancelled) console.error("Failed to highlight code:", error)
+      })
 
     return () => {
       cancelled = true
     }
   }, [children, language, themeId, shouldHighlight])
 
-  // For plaintext/ASCII art, just escape and render directly (no Shiki)
-  // For code with syntax highlighting, use Shiki output when available
   const htmlContent = shouldHighlight
     ? (highlightedHtml ?? escapeHtml(children))
     : escapeHtml(children)
@@ -179,7 +211,6 @@ function CodeBlock({
           "px-4 py-3",
           "overflow-x-auto",
           "whitespace-pre",
-          // Force all nested elements to preserve whitespace and have no background
           "[&_*]:whitespace-pre [&_*]:bg-transparent",
           "[&_pre]:m-0 [&_code]:m-0",
           "[&_pre]:p-0 [&_code]:p-0",
@@ -201,19 +232,13 @@ type MarkdownSize = "sm" | "md" | "lg"
 
 interface ChatMarkdownRendererProps {
   content: string
-  /** Size variant: sm for compact views, md for normal, lg for fullscreen */
   size?: MarkdownSize
-  /** Additional className for the wrapper */
   className?: string
-  /** Whether to enable syntax highlighting (default: true) */
   syntaxHighlight?: boolean
-  /** Whether content is being streamed */
   isStreaming?: boolean
-  /** Allow long non-path inline code to wrap in a constrained panel. */
   wrapInlineCode?: boolean
 }
 
-// Size-based styles inspired by Notion's spacing
 const sizeStyles: Record<
   MarkdownSize,
   {
@@ -306,7 +331,6 @@ const sizeStyles: Record<
   },
 }
 
-// Custom code component that uses our theme system
 function createCodeComponent(
   codeTheme: string,
   size: MarkdownSize,
@@ -320,15 +344,10 @@ function createCodeComponent(
     const language = match ? match[1] : undefined
     const codeContent = String(children)
 
-    // Check if this is a code block (has language) or inline code
-    // Streamdown wraps code blocks in <pre><code>, inline code is just <code>
     const isCodeBlock = language || (codeContent.includes("\n") && codeContent.length > 100)
 
     if (isCodeBlock) {
-      // Route mermaid blocks to MermaidBlock component
       if (language === "mermaid") {
-        // Pass isStreaming to MermaidBlock
-        // When streaming, MermaidBlock shows a placeholder instead of trying to render
         return (
           <MermaidBlock
             code={codeContent.replace(/\n$/, "")}
@@ -378,11 +397,8 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
   const codeTheme = useCodeTheme()
   const styles = sizeStyles[size]
 
-  // Process content - strip emojis
   const processedContent = useMemo(() => stripEmojis(content), [content])
 
-  // Memoize components object to prevent re-renders
-  // This is critical for Streamdown's block-level memoization to work
   const components = useMemo(
     () => ({
       h1: ({ children, ...props }: any) => (
@@ -438,12 +454,7 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
       a: ({ href, children, ...props }: any) => (
         <a
           href={href}
-          onClick={(e) => {
-            e.preventDefault()
-            if (href) {
-              window.desktopApi.openExternal(href)
-            }
-          }}
+          onClick={(event) => openMarkdownLink(event, href)}
           className="text-blue-600 dark:text-blue-400 no-underline hover:underline hover:decoration-current underline-offset-2 decoration-1 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500/30 focus-visible:rounded-sm"
           {...props}
         >
@@ -508,24 +519,15 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
     <div
       className={cn(
         "prose prose-sm max-w-none dark:prose-invert prose-code:before:content-none prose-code:after:content-none",
-        // Reset prose margins - we use our own compact Notion-like spacing
         "prose-p:my-0 prose-ul:my-0 prose-ol:my-0 prose-li:my-0",
         "prose-ul:pl-0 prose-ol:pl-0 prose-li:pl-0",
-        // Reset prose hr margins - we use our own
         "prose-hr:my-0",
-        // Reset prose table margins - we use our own wrapper with margins
         "prose-table:my-0",
-        // Fix for p inside li - make it inline so numbered list items don't break
         "[&_li>p]:inline [&_li>p]:mb-0",
-        // Prevent horizontal overflow on mobile
         "overflow-hidden break-words",
-        // Global spacing: elements before hr get extra bottom margin (for spacing above divider)
         "[&_p:has(+hr)]:mb-6 [&_ul:has(+hr)]:mb-6 [&_ol:has(+hr)]:mb-6 [&_div:has(+hr)]:mb-6 [&_table:has(+hr)]:mb-6 [&_h1:has(+hr)]:mb-6 [&_h2:has(+hr)]:mb-6 [&_h3:has(+hr)]:mb-6 [&_blockquote:has(+hr)]:mb-6",
-        // Global spacing: elements after hr get extra top margin
         "[&_hr+p]:mt-4 [&_hr+ul]:mt-4 [&_hr+ol]:mt-4",
-        // Global spacing: elements after code blocks get extra top margin
         "[&_div+p]:mt-2 [&_div+ul]:mt-2 [&_div+ol]:mt-2",
-        // Global spacing: elements after tables get extra top margin
         "[&_table+p]:mt-4 [&_table+ul]:mt-4 [&_table+ol]:mt-4",
         className,
       )}
@@ -544,7 +546,6 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
   )
 })
 
-// Convenience exports for specific use cases
 export const CompactMarkdownRenderer = memo(function CompactMarkdownRenderer({
   content,
   className,
@@ -565,41 +566,22 @@ export const FullscreenMarkdownRenderer = memo(function FullscreenMarkdownRender
   return <ChatMarkdownRenderer content={content} size="lg" className={className} />
 })
 
-// ============================================================================
-// MEMOIZED MARKDOWN - Block-level memoization for streaming performance
-// ============================================================================
-// This is the KEY optimization for streaming performance!
-// Instead of re-rendering the entire markdown on each chunk, we:
-// 1. Parse markdown into discrete blocks (paragraphs, headers, code blocks, etc.)
-// 2. Memoize each block individually with content-based keys
-// 3. Only the last (incomplete) block re-renders during streaming
-//
-// Streamdown's internal memoization only works within a single render pass.
-// When the parent component re-renders (due to atom update), Streamdown
-// re-renders all blocks. This external block-level memoization prevents that.
-
-// Simple hash function for content-based keys
-// Using djb2 algorithm - fast and good distribution
 function hashString(str: string): string {
   let hash = 5381
   for (let i = 0; i < str.length; i++) {
     hash = ((hash << 5) + hash) ^ str.charCodeAt(i)
   }
-  // Convert to unsigned 32-bit and then to base36 for shorter keys
   return (hash >>> 0).toString(36)
 }
 
 interface ParsedBlock {
   content: string
-  // Stable key based on: content hash + occurrence index
   key: string
 }
 
 function parseIntoBlocks(markdown: string): ParsedBlock[] {
   try {
-    // Use Streamdown's built-in parser for consistency
     const blocks = parseMarkdownIntoBlocks(markdown)
-    // Track occurrences of each content hash to handle duplicates
     const seen = new Map<string, number>()
     return blocks.map((content) => {
       const baseKey = hashString(content)
@@ -609,12 +591,10 @@ function parseIntoBlocks(markdown: string): ParsedBlock[] {
       return { content, key }
     })
   } catch {
-    // Fallback: return entire content as single block
     return [{ content: markdown, key: `fallback-${hashString(markdown)}` }]
   }
 }
 
-// Individual block - only re-renders when its content changes
 const MemoizedMarkdownBlock = memo(
   function MemoizedMarkdownBlock({
     content,
@@ -627,12 +607,8 @@ const MemoizedMarkdownBlock = memo(
     className?: string
     codeTheme: string
   }) {
-    // Don't render empty blocks
-    if (!content.trim()) return null
-
     const styles = sizeStyles[size]
 
-    // Memoize components object - critical for preventing re-renders
     const components = useMemo(
       () => ({
         h1: ({ children, ...props }: any) => (
@@ -688,12 +664,7 @@ const MemoizedMarkdownBlock = memo(
         a: ({ href, children, ...props }: any) => (
           <a
             href={href}
-            onClick={(e) => {
-              e.preventDefault()
-              if (href) {
-                window.desktopApi.openExternal(href)
-              }
-            }}
+            onClick={(event) => openMarkdownLink(event, href)}
             className="text-blue-600 dark:text-blue-400 no-underline hover:underline hover:decoration-current underline-offset-2 decoration-1 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500/30 focus-visible:rounded-sm"
             {...props}
           >
@@ -754,6 +725,8 @@ const MemoizedMarkdownBlock = memo(
       [styles, codeTheme, size],
     )
 
+    if (!content.trim()) return null
+
     return (
       <Streamdown
         mode="static"
@@ -766,7 +739,6 @@ const MemoizedMarkdownBlock = memo(
     )
   },
   (prevProps, nextProps) => {
-    // Only re-render if content or styling actually changed
     return (
       prevProps.content === nextProps.content &&
       prevProps.size === nextProps.size &&
@@ -778,7 +750,6 @@ const MemoizedMarkdownBlock = memo(
 
 MemoizedMarkdownBlock.displayName = "MemoizedMarkdownBlock"
 
-// Main memoized markdown component - splits into blocks and memoizes each
 export const MemoizedMarkdown = memo(function MemoizedMarkdown({
   content,
   id,
@@ -792,8 +763,6 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
 }) {
   const codeTheme = useCodeTheme()
 
-  // Split into blocks - this recalculates when content changes,
-  // but each block is individually memoized with content-based keys
   const blocks = useMemo(() => parseIntoBlocks(content), [content])
 
   return (

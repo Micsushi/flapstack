@@ -81,7 +81,6 @@ const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 )
 DialogFooter.displayName = "DialogFooter"
 
-// Canvas-styled dialog content with header/content/footer sections
 const CanvasDialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -117,19 +116,16 @@ const CanvasDialogContent = React.forwardRef<
 ))
 CanvasDialogContent.displayName = "CanvasDialogContent"
 
-// Canvas dialog header (no border, just padding)
 const CanvasDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("px-5 py-4", className)} {...props} />
 )
 CanvasDialogHeader.displayName = "CanvasDialogHeader"
 
-// Canvas dialog body (content area)
 const CanvasDialogBody = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("px-5 pb-5", className)} {...props} />
 )
 CanvasDialogBody.displayName = "CanvasDialogBody"
 
-// Canvas dialog footer with muted background
 const CanvasDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
@@ -176,7 +172,6 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
-  // Canvas-styled variants
   CanvasDialogContent,
   CanvasDialogHeader,
   CanvasDialogBody,

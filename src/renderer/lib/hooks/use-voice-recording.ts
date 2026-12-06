@@ -3,7 +3,7 @@ import { useState, useRef, useCallback, useEffect } from "react"
 interface UseVoiceRecordingReturn {
   isRecording: boolean
   error: Error | null
-  audioLevel: number // 0-1 normalized audio level
+  audioLevel: number
   startRecording: () => Promise<void>
   stopRecording: () => Promise<Blob>
   cancelRecording: () => void
@@ -15,20 +15,6 @@ type VoiceRecordingOptions = {
   normalizeRecording?: boolean
 }
 
-/**
- * Hook for managing voice recording using MediaRecorder API
- *
- * Usage:
- * ```tsx
- * const { isRecording, startRecording, stopRecording, error } = useVoiceRecording()
- *
- * // Start recording (e.g., on mouse down)
- * await startRecording()
- *
- * // Stop recording and get audio blob (e.g., on mouse up)
- * const blob = await stopRecording()
- * ```
- */
 export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoiceRecordingReturn {
   const [isRecording, setIsRecording] = useState(false)
   const [error, setError] = useState<Error | null>(null)
@@ -37,11 +23,10 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const streamRef = useRef<MediaStream | null>(null)
-  const isStartingRef = useRef(false) // Prevent race conditions
+  const isStartingRef = useRef(false)
   const startPromiseRef = useRef<Promise<void> | null>(null)
   const startGenerationRef = useRef(0)
 
-  // Audio analysis refs
   const audioContextRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const animationFrameRef = useRef<number | null>(null)
@@ -77,15 +62,12 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
     pcmPendingRef.current = combined.slice(offset)
   }, [])
 
-  // Cleanup function to stop all tracks and reset state
   const cleanup = useCallback(() => {
-    // Stop animation frame
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current)
       animationFrameRef.current = null
     }
 
-    // Clean up audio analysis
     if (analyserRef.current) {
       analyserRef.current.disconnect()
       analyserRef.current = null
@@ -107,9 +89,7 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
       if (mediaRecorderRef.current.state !== "inactive") {
         try {
           mediaRecorderRef.current.stop()
-        } catch {
-          // Ignore errors during cleanup
-        }
+        } catch {}
       }
       mediaRecorderRef.current = null
     }
@@ -119,7 +99,6 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
     setAudioLevel(0)
   }, [])
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       startGenerationRef.current += 1
@@ -129,10 +108,7 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
     }
   }, [cleanup])
 
-  // Cancel recording without returning a blob
   const cancelRecording = useCallback(() => {
-    // getUserMedia cannot be aborted. Invalidate the pending generation so a
-    // late stream is stopped before a MediaRecorder can start.
     startGenerationRef.current += 1
     startPromiseRef.current = null
     cleanup()
@@ -140,7 +116,6 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
   }, [cleanup])
 
   const startRecording = useCallback((): Promise<void> => {
-    // Prevent multiple simultaneous starts
     if (startPromiseRef.current) {
       console.warn("[VoiceRecording] Already recording or starting")
       return startPromiseRef.current
@@ -158,13 +133,11 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
         setError(null)
         pcmErrorRef.current = null
 
-        // Request microphone access. A pending request cannot be aborted, so
-        // cancellation is checked immediately after it resolves.
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
-            sampleRate: 16000, // Whisper works well with 16kHz
+            sampleRate: 16000,
           },
         })
         if (generation !== startGenerationRef.current) {
@@ -174,7 +147,6 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
 
         streamRef.current = stream
 
-        // Set up audio analysis for visualization
         try {
           const audioContext = new AudioContext()
           audioContextRef.current = audioContext
@@ -202,14 +174,12 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
 
           analyserRef.current = analyser
 
-          // Start audio level monitoring (~20fps instead of 60fps to reduce React re-renders)
           const dataArray = new Uint8Array(analyser.frequencyBinCount)
           let frameCount = 0
           const updateLevel = () => {
             if (!analyserRef.current) return
 
             frameCount++
-            // Only update state every 3rd frame (~20fps) - CSS transitions smooth the gaps
             if (frameCount % 3 === 0) {
               analyserRef.current.getByteFrequencyData(dataArray)
 
@@ -229,20 +199,17 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
           updateLevel()
         } catch (err) {
           console.warn("[VoiceRecording] Failed to set up audio analysis:", err)
-          // Continue without audio level - recording still works
         }
 
-        // Determine best supported mime type
         const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
           ? "audio/webm;codecs=opus"
           : MediaRecorder.isTypeSupported("audio/webm")
             ? "audio/webm"
-            : "audio/mp4" // Fallback for Safari
+            : "audio/mp4"
 
         const mediaRecorder = new MediaRecorder(stream, { mimeType })
 
         const failRecording = (message: string) => {
-          // Ignore delayed events from a cancelled or superseded recorder.
           if (mediaRecorderRef.current !== mediaRecorder) return
           cleanup()
           setIsRecording(false)
@@ -262,7 +229,7 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
         }
 
         mediaRecorderRef.current = mediaRecorder
-        mediaRecorder.start(100) // Collect data every 100ms
+        mediaRecorder.start(100)
         setIsRecording(true)
       } catch (err) {
         if (generation !== startGenerationRef.current) return
@@ -285,8 +252,6 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
   }, [cleanup, queuePcm])
 
   const stopRecording = useCallback(async (): Promise<Blob> => {
-    // A hotkey or pointer release can arrive while microphone permission is
-    // still pending. Wait for that exact start before looking for the recorder.
     const generation = startGenerationRef.current
     const pendingStart = startPromiseRef.current
     if (pendingStart) await pendingStart
@@ -303,7 +268,6 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
         return
       }
 
-      // Store mimeType before stopping (some browsers clear it after stop)
       const mimeType = mediaRecorder.mimeType || "audio/webm"
 
       mediaRecorder.onstop = async () => {
@@ -387,11 +351,6 @@ export function float32ToBase64(input: Float32Array) {
   return btoa(binary)
 }
 
-/**
- * Decode Chromium's MediaRecorder output in the renderer and hand the main
- * process a 16 kHz mono PCM WAV. This keeps packaged dictation independent of
- * an FFmpeg installation.
- */
 export async function normalizeRecordingForWhisper(blob: Blob): Promise<Blob> {
   if (blob.type.includes("wav") || blob.size === 0) return blob
   const context = new AudioContext()
@@ -459,15 +418,11 @@ export function toMicrophoneError(error: unknown, platform: string): Error {
   return error
 }
 
-/**
- * Convert a Blob to base64 string
- */
 export async function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onloadend = () => {
       const result = reader.result as string
-      // Remove data URL prefix (e.g., "data:audio/webm;base64,")
       const base64 = result.split(",")[1]
       if (base64) {
         resolve(base64)
@@ -480,14 +435,11 @@ export async function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
-/**
- * Get audio format from mime type
- */
 export function getAudioFormat(mimeType: string): "webm" | "mp3" | "m4a" | "wav" | "ogg" {
   if (mimeType.includes("webm")) return "webm"
   if (mimeType.includes("mp3") || mimeType.includes("mpeg")) return "mp3"
   if (mimeType.includes("mp4") || mimeType.includes("m4a")) return "m4a"
   if (mimeType.includes("wav")) return "wav"
   if (mimeType.includes("ogg")) return "ogg"
-  return "webm" // Default
+  return "webm"
 }

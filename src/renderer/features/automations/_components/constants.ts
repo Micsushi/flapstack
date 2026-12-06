@@ -1,7 +1,3 @@
-// ==============================================================================
-// Trigger Options
-// ==============================================================================
-
 export const GITHUB_TRIGGER_OPTIONS = [
   { value: "pr_opened", label: "Pull Request Opened" },
   { value: "pr_closed", label: "Pull Request Closed" },
@@ -23,18 +19,10 @@ export const LINEAR_TRIGGER_OPTIONS = [
   { value: "linear_issue_state_changed", label: "Issue State Changed" },
 ] as const
 
-// ==============================================================================
-// Tab Options
-// ==============================================================================
-
 export const AUTOMATION_TABS = [
   { value: "active", label: "Automations" },
   { value: "templates", label: "Templates" },
 ] as const
-
-// ==============================================================================
-// Model Options
-// ==============================================================================
 
 export const CLAUDE_MODELS = [
   { id: "opus", name: "Opus auto" },

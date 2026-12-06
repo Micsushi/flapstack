@@ -1,10 +1,17 @@
 import { useEffect, useRef } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 
-/**
- * Hook that listens for file changes from Claude Write/Edit tools
- * and invalidates the git status query to trigger a refetch
- */
+function invalidateWorktreeQueries(queryClient: QueryClient, includeDiff: boolean) {
+  const keys = [
+    ["changes", "getStatus"],
+    ["chats", "resolveWorktreeStatus"],
+  ]
+  if (includeDiff) keys.push(["changes", "getParsedDiff"], ["chats", "getParsedDiff"])
+  void Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] }))).catch(
+    () => console.warn("[Worktree changes] Could not refresh Git status or diff"),
+  )
+}
+
 export function useFileChangeListener(
   worktreePath: string | null | undefined,
   options?: {
@@ -22,22 +29,8 @@ export function useFileChangeListener(
     if (!worktreePath) return
 
     const cleanup = window.desktopApi?.onFileChanged((data) => {
-      // Check if the changed file is within our worktree
       if (data.filePath.startsWith(worktreePath)) {
-        // Invalidate git status queries to trigger refetch
-        queryClient.invalidateQueries({
-          queryKey: [["changes", "getStatus"]],
-        })
-        queryClient.invalidateQueries({
-          queryKey: [["chats", "resolveWorktreeStatus"]],
-        })
-        // Invalidate parsed diff caches for both changes + chats routes
-        queryClient.invalidateQueries({
-          queryKey: [["changes", "getParsedDiff"]],
-        })
-        queryClient.invalidateQueries({
-          queryKey: [["chats", "getParsedDiff"]],
-        })
+        invalidateWorktreeQueries(queryClient, true)
         onChangeRef.current?.(data)
       }
     })
@@ -48,11 +41,6 @@ export function useFileChangeListener(
   }, [worktreePath, queryClient])
 }
 
-/**
- * Hook that subscribes to the GitWatcher for real-time file system monitoring.
- * Uses chokidar on the main process for efficient file watching.
- * Automatically invalidates git status queries when files change.
- */
 export function useGitWatcher(
   worktreePath: string | null | undefined,
   options?: {
@@ -64,7 +52,6 @@ export function useGitWatcher(
   },
 ) {
   const queryClient = useQueryClient()
-  const isSubscribedRef = useRef(false)
   const onChangeRef = useRef(options?.onChange)
   const debounceMsRef = useRef(options?.debounceMs ?? 0)
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
@@ -79,46 +66,27 @@ export function useGitWatcher(
   }, [options?.onChange, options?.debounceMs])
 
   useEffect(() => {
-    if (!worktreePath) return
-
-    // Subscribe to git watcher on main process
-    const subscribe = async () => {
-      try {
-        const result = await window.desktopApi?.subscribeToGitWatcher(worktreePath)
-        isSubscribedRef.current = result?.status === "subscribed"
-        if (result?.status === "blocked") {
+    const api = window.desktopApi
+    if (!worktreePath || !api) return
+    let active = true
+    const leaseId = crypto.randomUUID()
+    void api
+      .subscribeToGitWatcher(worktreePath, leaseId)
+      .then((result) => {
+        if (active && result.status === "blocked") {
           console.warn(`[useGitWatcher] ${result.reason}`)
         }
-      } catch (error) {
-        console.error("[useGitWatcher] Failed to subscribe:", error)
-      }
-    }
+      })
+      .catch(() => {
+        if (active) console.warn("[useGitWatcher] Failed to subscribe")
+      })
 
-    subscribe()
-
-    // Listen for git status changes from the watcher
-    const cleanup = window.desktopApi?.onGitStatusChanged((data) => {
-      if (data.worktreePath === worktreePath) {
-        // Invalidate git status queries to trigger refetch
-        queryClient.invalidateQueries({
-          queryKey: [["changes", "getStatus"]],
-        })
-        queryClient.invalidateQueries({
-          queryKey: [["chats", "resolveWorktreeStatus"]],
-        })
-
-        // Also invalidate parsed diff if files were modified
+    const cleanup = api.onGitStatusChanged((data) => {
+      if (active && data.worktreePath === worktreePath) {
         const hasModifiedFiles = data.changes.some(
           (change) => change.type === "change" || change.type === "add",
         )
-        if (hasModifiedFiles) {
-          queryClient.invalidateQueries({
-            queryKey: [["changes", "getParsedDiff"]],
-          })
-          queryClient.invalidateQueries({
-            queryKey: [["chats", "getParsedDiff"]],
-          })
-        }
+        invalidateWorktreeQueries(queryClient, hasModifiedFiles)
 
         const onChange = onChangeRef.current
         if (onChange) {
@@ -130,10 +98,9 @@ export function useGitWatcher(
             }
             debounceTimerRef.current = setTimeout(() => {
               debounceTimerRef.current = null
-              if (pendingEventRef.current) {
-                onChange(pendingEventRef.current)
-                pendingEventRef.current = null
-              }
+              const pending = pendingEventRef.current
+              pendingEventRef.current = null
+              if (pending) onChangeRef.current?.(pending)
             }, debounceMs)
           } else {
             onChange(data)
@@ -143,20 +110,17 @@ export function useGitWatcher(
     })
 
     return () => {
-      cleanup?.()
+      active = false
+      cleanup()
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current)
         debounceTimerRef.current = null
       }
       pendingEventRef.current = null
 
-      // Unsubscribe from git watcher
-      if (isSubscribedRef.current) {
-        window.desktopApi?.unsubscribeFromGitWatcher(worktreePath).catch((error) => {
-          console.error("[useGitWatcher] Failed to unsubscribe:", error)
-        })
-        isSubscribedRef.current = false
-      }
+      void api.unsubscribeFromGitWatcher(worktreePath, leaseId).catch(() => {
+        console.warn("[useGitWatcher] Failed to unsubscribe")
+      })
     }
   }, [worktreePath, queryClient])
 }

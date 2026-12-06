@@ -5,16 +5,10 @@ import { acquireConfiguredAppDatabaseOperation } from "../db/access"
 import { betaFeatureForTrpcPath, isBetaFeatureEnabled } from "../beta-features/settings"
 import { BETA_FEATURE_REGISTRY, type BetaFeatureId } from "../../../shared/beta-features"
 
-/**
- * Context passed to all tRPC procedures
- */
 export interface Context {
   getWindow: () => BrowserWindow | null
 }
 
-/**
- * Initialize tRPC with context and superjson transformer
- */
 const t = initTRPC.context<Context>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
@@ -28,9 +22,6 @@ const t = initTRPC.context<Context>().create({
   },
 })
 
-/**
- * Export reusable router and procedure helpers
- */
 export const router = t.router
 export const middleware = t.middleware
 export const databaseMaintenanceProcedure = t.procedure
@@ -64,9 +55,6 @@ export const betaProcedure = (feature: BetaFeatureId) =>
     return next()
   })
 
-/**
- * Middleware to log procedure calls
- */
 export const loggerMiddleware = middleware(async ({ path, type, next }) => {
   const start = Date.now()
   const result = await next()
@@ -75,7 +63,4 @@ export const loggerMiddleware = middleware(async ({ path, type, next }) => {
   return result
 })
 
-/**
- * Procedure with logging
- */
 export const loggedProcedure = publicProcedure.use(loggerMiddleware)

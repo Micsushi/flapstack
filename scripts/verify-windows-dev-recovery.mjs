@@ -111,9 +111,7 @@ try {
         after = candidate
         break
       }
-    } catch {
-      // Descriptor removal/replacement is expected during recovery.
-    }
+    } catch {}
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 250))
   }
   if (!after) throw new Error(`Dev did not recover; inspect ${logPath}`)
@@ -158,7 +156,5 @@ try {
 } finally {
   try {
     sentinel.kill()
-  } catch {
-    // Sentinel is verification-only and may already be gone.
-  }
+  } catch {}
 }

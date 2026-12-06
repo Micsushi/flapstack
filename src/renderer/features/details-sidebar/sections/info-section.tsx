@@ -1,7 +1,8 @@
 "use client"
 
-import { memo, useState, useCallback, useEffect, useMemo } from "react"
+import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { useAtomValue } from "jotai"
+import { toast } from "sonner"
 import {
   Bot,
   CalendarDays,
@@ -23,6 +24,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { trpc } from "@/lib/trpc"
 import { preferredEditorAtom } from "@/lib/atoms"
+import { writeClipboardText } from "@/lib/clipboard"
 import { useResolvedHotkeyDisplay } from "@/lib/hotkeys"
 import { getFileManagerName } from "@/lib/utils/platform"
 import { APP_META } from "../../../../shared/external-apps"
@@ -35,7 +37,6 @@ interface InfoSectionProps {
   activeSubChatId?: string | null
   worktreePath: string | null
   isExpanded?: boolean
-  /** Remote chat data for sandbox workspaces */
   remoteInfo?: {
     repository?: string
     branch?: string | null
@@ -43,7 +44,6 @@ interface InfoSectionProps {
   } | null
 }
 
-/** Property row component - Notion-style with icon, label, and value */
 function PropertyRow({
   icon: Icon,
   label,
@@ -59,20 +59,45 @@ function PropertyRow({
   title?: string
   onClick?: () => void
   copyable?: boolean
-  /** Tooltip to show on hover (for clickable items) */
   tooltip?: string
 }) {
-  const [showCopied, setShowCopied] = useState(false)
+  const copyScope = useMemo(() => ({ value, copyable }), [value, copyable])
+  const activeCopy = useRef<{ scope: typeof copyScope } | null>(null)
+  const [copiedRequest, setCopiedRequest] = useState<{ scope: typeof copyScope } | null>(null)
+  const showCopied = copiedRequest?.scope === copyScope
+
+  useLayoutEffect(() => {
+    activeCopy.current = { scope: copyScope }
+    return () => {
+      activeCopy.current = null
+    }
+  }, [copyScope])
+
+  useEffect(() => {
+    if (copiedRequest?.scope !== copyScope) return
+    const timeout = setTimeout(() => {
+      if (activeCopy.current === copiedRequest) setCopiedRequest(null)
+    }, 1500)
+    return () => clearTimeout(timeout)
+  }, [copiedRequest, copyScope])
 
   const handleClick = useCallback(() => {
     if (copyable) {
-      navigator.clipboard.writeText(value)
-      setShowCopied(true)
-      setTimeout(() => setShowCopied(false), 1500)
+      if (activeCopy.current?.scope !== copyScope) return
+      const request = { scope: copyScope }
+      activeCopy.current = request
+      setCopiedRequest(null)
+      writeClipboardText(value)
+        .then(() => {
+          if (activeCopy.current === request) setCopiedRequest(request)
+        })
+        .catch(() => {
+          if (activeCopy.current === request) toast.error("Could not copy to clipboard")
+        })
     } else if (onClick) {
       onClick()
     }
-  }, [copyable, value, onClick])
+  }, [copyScope, copyable, value, onClick])
 
   const isClickable = onClick || copyable
 
@@ -93,12 +118,10 @@ function PropertyRow({
 
   return (
     <div className="flex items-center min-h-[28px]">
-      {/* Label column - fixed width */}
       <div className="flex items-center gap-1.5 w-[100px] flex-shrink-0">
         <Icon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
         <span className="text-xs text-muted-foreground truncate">{label}</span>
       </div>
-      {/* Value column - flexible */}
       <div className="flex-1 min-w-0 pl-2 truncate">
         {copyable ? (
           <Tooltip open={showCopied ? true : undefined}>
@@ -175,11 +198,6 @@ function formatDate(value?: Date | string | null): string {
   return value ? dateFormatter.format(new Date(value)) : "Unknown"
 }
 
-/**
- * Info Section for Details Sidebar
- * Shows workspace info: branch, PR, path
- * Memoized to prevent re-renders when parent updates
- */
 export const InfoSection = memo(function InfoSection({
   chatId,
   activeSubChatId,
@@ -187,18 +205,14 @@ export const InfoSection = memo(function InfoSection({
   isExpanded = false,
   remoteInfo,
 }: InfoSectionProps) {
-  // Extract folder name from path
   const folderName = worktreePath?.split("/").pop() || "Unknown"
 
-  // Preferred editor from settings
   const preferredEditor = useAtomValue(preferredEditorAtom)
   const editorMeta = APP_META[preferredEditor]
 
-  // Mutations
   const openInFinderMutation = trpc.external.openInFinder.useMutation()
   const openInAppMutation = trpc.external.openInApp.useMutation()
 
-  // Check if this is a remote sandbox chat (no local worktree)
   const isRemoteChat = !worktreePath && !!remoteInfo
 
   const { data: chatMetadata, isLoading: isMetadataLoading } = trpc.chats.getMetadata.useQuery(
@@ -226,27 +240,22 @@ export const InfoSection = memo(function InfoSection({
   const model = selectedSubChat?.model ?? chatMetadata?.model
   const totalTokens = chatStats?.totalTokens ?? 0
 
-  // Fetch branch data directly (only for local chats)
   const { data: branchData, isLoading: isBranchLoading } = trpc.changes.getBranches.useQuery(
     { worktreePath: worktreePath || "" },
     { enabled: !!worktreePath },
   )
 
-  // Get PR status for current branch (only for local chats)
   const { data: prStatus } = trpc.chats.getPrStatus.useQuery(
     { chatId },
     {
-      refetchInterval: 30000, // Poll every 30 seconds
-      enabled: !!chatId && !!worktreePath, // Only enable for local chats
+      refetchInterval: 30000,
+      enabled: !!chatId && !!worktreePath,
     },
   )
 
-  // For local chats: use fetched branch data
-  // For remote chats: use remoteInfo from props
   const branchName = isRemoteChat ? remoteInfo?.branch : branchData?.current
   const pr = prStatus?.pr
 
-  // Extract repo name from repository URL (e.g., "owner/repo" from "github.com/owner/repo")
   const repositoryName = remoteInfo?.repository
     ? remoteInfo.repository.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "")
     : null
@@ -266,7 +275,6 @@ export const InfoSection = memo(function InfoSection({
     }
   }, [worktreePath, preferredEditor, openInAppMutation])
 
-  // Listen for ⌘O hotkey event
   useEffect(() => {
     if (!isWorktree) return
     const handler = () => handleOpenInEditor()
@@ -276,7 +284,9 @@ export const InfoSection = memo(function InfoSection({
 
   const handleOpenPr = () => {
     if (pr?.url) {
-      window.desktopApi.openExternal(pr.url)
+      window.desktopApi
+        .openExternal(pr.url)
+        .catch(() => toast.error("Could not open the pull request"))
     }
   }
 
@@ -285,18 +295,21 @@ export const InfoSection = memo(function InfoSection({
       const repoUrl = remoteInfo.repository.startsWith("http")
         ? remoteInfo.repository
         : `https://github.com/${remoteInfo.repository}`
-      window.desktopApi.openExternal(repoUrl)
+      window.desktopApi
+        .openExternal(repoUrl)
+        .catch(() => toast.error("Could not open the repository"))
     }
   }
 
   const handleOpenSandbox = () => {
     if (remoteInfo?.sandboxId) {
       const sandboxUrl = `https://3003-${remoteInfo.sandboxId}.e2b.app`
-      window.desktopApi.openExternal(sandboxUrl)
+      window.desktopApi
+        .openExternal(sandboxUrl)
+        .catch(() => toast.error("Could not open the sandbox"))
     }
   }
 
-  // Show loading state while branch data is loading (only for local chats)
   if (!isRemoteChat && (isBranchLoading || isMetadataLoading)) {
     return (
       <div className="px-2 py-1.5 flex flex-col gap-0.5">
@@ -374,7 +387,6 @@ export const InfoSection = memo(function InfoSection({
           />
         </>
       )}
-      {/* Repository - only for remote chats */}
       {repositoryName && (
         <PropertyRow
           icon={FolderFilledIcon}
@@ -385,11 +397,9 @@ export const InfoSection = memo(function InfoSection({
           tooltip="Open in GitHub"
         />
       )}
-      {/* Branch - for both local and remote */}
       {branchName && (
         <PropertyRow icon={GitBranchFilledIcon} label="Branch" value={branchName} copyable />
       )}
-      {/* PR - only for local chats */}
       {pr && (
         <PropertyRow
           icon={GitPullRequestFilledIcon}
@@ -400,7 +410,6 @@ export const InfoSection = memo(function InfoSection({
           tooltip="Open in GitHub"
         />
       )}
-      {/* Path - only for local chats */}
       {worktreePath && (
         <PropertyRow
           icon={FolderFilledIcon}
@@ -411,7 +420,6 @@ export const InfoSection = memo(function InfoSection({
           tooltip={`Open in ${getFileManagerName()}`}
         />
       )}
-      {/* Open in Editor - only for actual git worktrees (under ~/.flapstack/worktrees/) */}
       {isWorktree && (
         <div className="flex items-center min-h-[28px]">
           <div className="flex items-center gap-1.5 w-[100px] flex-shrink-0">

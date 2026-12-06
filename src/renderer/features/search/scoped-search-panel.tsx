@@ -62,7 +62,6 @@ export function ScopedSearchPanel({
   const trimmedQuery = query.trim()
   const canSearch = trimmedQuery.length > 0 && (scope === "all" || !!scopeId)
 
-  // Reset paging when the search inputs change.
   useEffect(() => {
     setVisibleCount(RESULT_PAGE_SIZE)
   }, [trimmedQuery, scope, scopeId, includeArchived])

@@ -47,7 +47,6 @@ export function describeRequiredStartupFailure(
   }
 }
 
-/** Run optional startup tasks independently so one failure cannot skip later services. */
 export async function runIsolatedStartupTasks(
   tasks: IsolatedStartupTask[],
   report: (name: string, error: unknown) => void,
@@ -61,7 +60,6 @@ export async function runIsolatedStartupTasks(
   }
 }
 
-/** Fail closed: a required startup failure cannot publish a database or window. */
 export async function runRequiredStartup(
   dependencies: RequiredStartupDependencies,
 ): Promise<boolean> {

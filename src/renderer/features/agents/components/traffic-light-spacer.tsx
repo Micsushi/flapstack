@@ -3,11 +3,6 @@
 import { useEffect, useRef, useState } from "react"
 import { cn } from "../../../lib/utils"
 
-/**
- * Invisible no-drag zone over native macOS traffic lights.
- * Prevents the drag region from intercepting clicks on the native buttons.
- * Native traffic lights are always visible (managed by main process).
- */
 export function TrafficLights({
   isFullscreen = null,
   isDesktop = false,
@@ -23,12 +18,10 @@ export function TrafficLights({
     <div
       className={cn("relative", className)}
       style={{
-        // @ts-expect-error - WebKit-specific property
         WebkitAppRegion: "no-drag",
       }}
       data-sidebar-content
     >
-      {/* Invisible hit area matching native traffic light dimensions */}
       <div className="flex items-center gap-2" data-sidebar-content>
         <div className="w-3 h-3" />
         <div className="w-3 h-3" />
@@ -38,15 +31,6 @@ export function TrafficLights({
   )
 }
 
-/**
- * Spacer component for macOS traffic light buttons (close/minimize/maximize)
- * Only renders in Electron desktop app to provide space for the buttons
- * Animates height smoothly when appearing/disappearing (e.g. fullscreen transitions)
- *
- * isFullscreen can be:
- * - null: not initialized yet (no animation, assume not fullscreen)
- * - boolean: initialized (animate only on real changes)
- */
 export function TrafficLightSpacer({
   isFullscreen = null,
   isDesktop = false,
@@ -84,14 +68,10 @@ export function TrafficLightSpacer({
   )
 }
 
-/**
- * Wrapper to make child elements non-draggable within a draggable region
- */
 export function NoDrag({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        // @ts-expect-error - WebKit-specific property
         WebkitAppRegion: "no-drag",
       }}
     >

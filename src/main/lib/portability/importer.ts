@@ -909,7 +909,6 @@ export async function recoverInterruptedImports(
         results.push({ operationId: journal.operationId, action: "none" })
         continue
       }
-      // Callers hold the exclusive portability lock during inspection and recovery.
       if (!lifecycleStarted) {
         await hooks?.beforeApply?.()
         lifecycleStarted = true
@@ -925,7 +924,6 @@ export async function recoverInterruptedImports(
   return results
 }
 
-/** Discovery only: restore still validates every backup's contents and binding. */
 export async function listCompletedImportBackups(input: {
   stateRoot: string
   databasePath: string
@@ -1127,8 +1125,6 @@ const PORTABLE_RECORD_MIGRATORS: Partial<
     Record<number, (record: PortableDatabaseRecord) => PortableDatabaseRecord>
   >
 > = {
-  // Settings v2 formalizes the shared placeholder/category-only secret boundary.
-  // V1 records were already value-free, so their row shape migrates unchanged.
   settings: { 1: (record) => ({ ...record, row: { ...record.row } }) },
 }
 
@@ -1268,7 +1264,6 @@ async function planFileDiffs(input: {
   for (const scope of input.manifest.scopes) {
     const indexPath = join(input.bundleRoot, scope.contentPath, "files.json")
     const rawIndex = await readJsonFile(indexPath)
-    // Each indexed file needs a unique entry in the already bounded checksum document.
     if (Array.isArray(rawIndex) && rawIndex.length > PORTABILITY_LIMITS.checksumEntries) {
       throw new Error(
         `Portable file index exceeds the ${PORTABILITY_LIMITS.checksumEntries}-entry limit.`,

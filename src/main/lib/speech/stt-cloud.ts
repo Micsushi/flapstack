@@ -38,8 +38,6 @@ export function getOpenAIApiKey(): string | null {
     return cachedOpenAIKey
   }
 
-  // Packaged builds don't inherit the user's interactive shell env, so the key
-  // may only exist in their shell rc. Read it via a login shell as a last resort.
   cachedOpenAIKey = readOpenAIKeyFromShell()
   return cachedOpenAIKey
 }

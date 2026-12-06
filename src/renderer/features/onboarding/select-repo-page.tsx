@@ -27,14 +27,11 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
   const cloneInput = useRef<HTMLInputElement>(null)
   const inputId = useId()
 
-  // Get tRPC utils for cache management
   const utils = trpc.useUtils()
 
-  // Open folder mutation
   const openFolder = trpc.projects.openFolder.useMutation({
     onSuccess: (project) => {
       if (project) {
-        // Optimistically update the projects list cache
         utils.projects.list.setData(undefined, (oldData) => {
           if (!oldData) return [project]
           const exists = oldData.some((p) => p.id === project.id)
@@ -59,7 +56,6 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
     },
   })
 
-  // Clone from GitHub mutation
   const cloneFromGitHub = trpc.projects.cloneFromGitHub.useMutation({
     onSuccess: (project) => {
       if (project) {
@@ -131,21 +127,15 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
     requestAnimationFrame(() => cloneButton.current?.focus())
   }
 
-  // Clone from GitHub page
   if (showClonePage) {
     return (
       <div
         className={`${embedded ? "h-full w-full" : "h-screen w-screen"} relative flex flex-col items-center justify-center bg-background select-none`}
       >
-        {/* Draggable title bar area */}
         {!embedded && (
-          <div
-            className="fixed top-0 left-0 right-0 h-10"
-            style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-          />
+          <div className="fixed top-0 left-0 right-0 h-10" style={{ WebkitAppRegion: "drag" }} />
         )}
 
-        {/* Back button */}
         <button
           aria-label="Back to repository selection"
           onClick={handleBack}
@@ -156,7 +146,6 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
         </button>
 
         <div className="w-full max-w-[440px] space-y-8 px-4">
-          {/* Header with dual icons */}
           <div className="text-center space-y-4">
             <div className="flex items-center justify-center gap-2 p-2 mx-auto w-max rounded-full border border-border">
               <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center">
@@ -171,12 +160,11 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
             </div>
           </div>
 
-          {/* Input */}
           <form
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault()
-              void handleCloneFromGitHub()
+              void handleCloneFromGitHub().catch(() => setError("Could not clone the repository."))
             }}
           >
             <Label htmlFor={inputId}>Repository URL or owner/repo</Label>
@@ -223,21 +211,15 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
     )
   }
 
-  // Main select repo page
   return (
     <div
       className={`${embedded ? "h-full w-full" : "h-screen w-screen"} relative flex flex-col items-center justify-center bg-background select-none`}
     >
-      {/* Draggable title bar area */}
       {!embedded && (
-        <div
-          className="fixed top-0 left-0 right-0 h-10"
-          style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-        />
+        <div className="fixed top-0 left-0 right-0 h-10" style={{ WebkitAppRegion: "drag" }} />
       )}
 
       <div className="w-full max-w-[440px] space-y-8 px-4">
-        {/* Header */}
         <div className="text-center space-y-4">
           <div className="flex items-center justify-center mx-auto w-max">
             <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center">
@@ -252,7 +234,6 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
           </div>
         </div>
 
-        {/* Content */}
         <div className="space-y-3">
           {error && (
             <p role="alert" className="text-sm text-red-700 dark:text-red-400 break-words">
@@ -261,7 +242,9 @@ export function SelectRepoPage({ embedded = false }: SelectRepoPageProps) {
           )}
           <button
             ref={folderButton}
-            onClick={handleOpenFolder}
+            onClick={() => {
+              void handleOpenFolder().catch(() => setError("Could not open the repository."))
+            }}
             disabled={openFolder.isPending}
             className="w-full h-8 px-4 bg-primary text-primary-foreground rounded-lg text-sm font-medium transition-[background-color,transform] duration-150 hover:bg-primary/90 active:scale-[0.97] shadow-[0_0_0_0.5px_rgb(23,23,23),inset_0_0_0_1px_rgba(255,255,255,0.14)] dark:shadow-[0_0_0_0.5px_rgb(23,23,23),inset_0_0_0_1px_rgba(255,255,255,0.14)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
           >

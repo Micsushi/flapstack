@@ -27,7 +27,6 @@ export async function startProjectRecordsRuntime(options: {
   try {
     return await startRuntime(options)
   } catch (error) {
-    // OS errors may contain private paths; the console retains those diagnostics.
     startupFailure =
       error instanceof Error && !("code" in error)
         ? error.message
@@ -36,7 +35,6 @@ export async function startProjectRecordsRuntime(options: {
   }
 }
 
-// Only this app's child is stopped. An externally connected service is never owned.
 async function startRuntime(options: {
   userData: string
   snapshotPath: string
@@ -46,7 +44,6 @@ async function startRuntime(options: {
   const endpoint = env.FLAPSTACK_PROJECT_RECORDS_URL
   const token = env.FLAPSTACK_PROJECT_RECORDS_TOKEN
   const tokenFile = env.FLAPSTACK_PROJECT_RECORDS_TOKEN_FILE
-  // Capture before validation so even rejected configurations cannot leak owner auth.
   delete env.FLAPSTACK_PROJECT_RECORDS_TOKEN
   delete env.FLAPSTACK_PROJECT_RECORDS_TOKEN_FILE
   delete env.PROJECT_RECORDS_TOKEN
@@ -54,7 +51,6 @@ async function startRuntime(options: {
   const mode =
     env.FLAPSTACK_PROJECT_RECORDS_MODE ??
     (endpoint || token || tokenFile ? "connected" : "standalone")
-  // Select authority before any startup operation can fail; never fall back to legacy tasks.
   env.FLAPSTACK_PROJECT_RECORDS_MODE = mode
   if (mode === "disabled") {
     if (endpoint || token || tokenFile) {
@@ -201,7 +197,6 @@ async function startRuntime(options: {
     if (!response.ok) throw new Error("Records storage readiness check failed.")
     const storage = (await response.json()) as { backend?: string }
     if (storage.backend !== "sqlite") throw new Error("Standalone Records did not open SQLite.")
-    // Owner credentials stay in main-process memory, never inherited by agent children.
     managedConnections.set(env, { endpoint, tokenFile: desktopTokenFile })
     return stop
   } catch (error) {

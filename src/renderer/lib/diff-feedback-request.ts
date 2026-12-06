@@ -18,7 +18,6 @@ export function readPendingFeedback(
   return request
 }
 
-/** Persist only IDs/versions before any send. Main's version guard also protects cross-window races. */
 export function storePendingFeedback(storage: Storage, request: PendingDiffFeedback) {
   const safe = sendDiffFeedbackSchema.parse(request)
   const existing = readPendingFeedback(storage, safe)

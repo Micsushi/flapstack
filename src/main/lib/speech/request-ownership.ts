@@ -1,5 +1,3 @@
-/** Per-window speech authority. Requests in one Electron window never cancel
- * or invalidate synthesis requested by another window. */
 export class SpeechRequestOwnership {
   private readonly requestIds = new Map<number, number>()
 

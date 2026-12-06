@@ -20,7 +20,6 @@ interface AgentsSlashCommandProps {
   disabledCommands?: string[]
 }
 
-// Memoized to prevent re-renders when parent re-renders
 export const AgentsSlashCommand = memo(function AgentsSlashCommand({
   isOpen,
   onClose,
@@ -35,17 +34,15 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
   const [selectedIndex, setSelectedIndex] = useState(0)
   const placementRef = useRef<"above" | "below" | null>(null)
 
-  // Fetch custom commands from filesystem
   const { data: fileCommands = [], isLoading } = trpc.commands.list.useQuery(
     { projectPath },
     {
       enabled: isOpen,
-      staleTime: 30_000, // Cache for 30 seconds
+      staleTime: 30_000,
       refetchOnWindowFocus: false,
     },
   )
 
-  // Transform FileCommand to SlashCommandOption
   const customCommands: SlashCommandOption[] = useMemo(() => {
     return fileCommands.map((cmd) => ({
       id: `custom:${cmd.source}:${cmd.name}`,
@@ -58,55 +55,66 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
     }))
   }, [fileCommands])
 
-  // State for loading command content
   const [isLoadingContent, setIsLoadingContent] = useState(false)
+  const selectionRequest = useRef(0)
 
-  // tRPC utils for fetching command content
   const trpcUtils = trpc.useUtils()
 
-  // Handle command selection - fetch content for custom commands
-  const handleSelect = useCallback(
+  useLayoutEffect(() => {
+    setIsLoadingContent(false)
+    return () => {
+      selectionRequest.current += 1
+    }
+  }, [isOpen, projectPath, searchText])
+
+  const dismiss = useCallback(() => {
+    selectionRequest.current += 1
+    setIsLoadingContent(false)
+    onClose()
+  }, [onClose])
+
+  const selectCommand = useCallback(
     async (option: SlashCommandOption) => {
-      // For builtin commands, call onSelect directly
-      if (option.category === "builtin") {
+      const request = ++selectionRequest.current
+      if (option.category === "builtin" || !option.path) {
+        setIsLoadingContent(false)
         onSelect(option)
         return
       }
 
-      // For custom commands, fetch the prompt content from filesystem
-      if (option.path) {
-        setIsLoadingContent(true)
-        try {
-          const result = await trpcUtils.commands.getContent.fetch({
-            path: option.path,
-            projectPath,
-          })
-
-          // Call onSelect with the fetched prompt
+      setIsLoadingContent(true)
+      try {
+        const result = await trpcUtils.commands.getContent.fetch({ path: option.path, projectPath })
+        if (selectionRequest.current === request) {
           onSelect({
             ...option,
             prompt: result.content,
           })
-        } catch (error) {
-          console.error("Failed to fetch slash command content:", error)
-          // Still close the dropdown even on error
-          onClose()
-        } finally {
+        }
+      } catch {
+        if (selectionRequest.current === request) {
+          console.error("Could not load the repository command")
+          dismiss()
+        }
+      } finally {
+        if (selectionRequest.current === request) {
           setIsLoadingContent(false)
         }
-      } else {
-        // Fallback - just call onSelect without prompt
-        onSelect(option)
       }
     },
-    [onSelect, onClose, trpcUtils],
+    [dismiss, onSelect, projectPath, trpcUtils],
   )
 
-  // Combine builtin and repository commands, filtered by search
+  const handleSelect = useCallback(
+    (option: SlashCommandOption) => {
+      void selectCommand(option).catch(() => console.error("Could not select the slash command"))
+    },
+    [selectCommand],
+  )
+
   const options: SlashCommandOption[] = useMemo(() => {
     let builtinFiltered = filterSlashCommands(BUILTIN_SLASH_COMMANDS, searchText)
 
-    // Hide the command for the active work mode.
     if (mode !== undefined) {
       builtinFiltered = builtinFiltered.filter((cmd) => {
         if ((mode === "plan" || mode === "planner") && cmd.name === "plan") return false
@@ -116,7 +124,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
       })
     }
 
-    // Filter out disabled commands
     if (disabledCommands?.length) {
       builtinFiltered = builtinFiltered.filter((cmd) => !disabledCommands.includes(cmd.name))
     }
@@ -126,38 +133,30 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
     return rankSlashCommands([...customFiltered, ...builtinFiltered], searchText)
   }, [searchText, customCommands, mode, disabledCommands])
 
-  // Track previous values for smarter selection reset
   const prevIsOpenRef = useRef(isOpen)
   const prevSearchRef = useRef(searchText)
 
-  // CONSOLIDATED: Single useLayoutEffect for selection management
   useLayoutEffect(() => {
     const didJustOpen = isOpen && !prevIsOpenRef.current
     const didSearchChange = searchText !== prevSearchRef.current
 
-    // Reset to 0 when opening or search changes
     if (didJustOpen || didSearchChange) {
       setSelectedIndex(0)
-    }
-    // Clamp to valid range if options shrunk
-    else if (options.length > 0 && selectedIndex >= options.length) {
+    } else if (options.length > 0 && selectedIndex >= options.length) {
       setSelectedIndex(Math.max(0, options.length - 1))
     }
 
-    // Update refs
     prevIsOpenRef.current = isOpen
     prevSearchRef.current = searchText
   }, [isOpen, searchText, options.length, selectedIndex])
 
-  // Reset placement when closed
   useEffect(() => {
     if (!isOpen) {
       placementRef.current = null
     }
   }, [isOpen])
 
-  // Keyboard navigation
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -166,7 +165,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
           e.preventDefault()
           e.stopPropagation()
           e.stopImmediatePropagation()
-          // Guard against modulo by zero when no options
           if (options.length > 0) {
             setSelectedIndex((prev) => (prev + 1) % options.length)
           }
@@ -175,7 +173,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
           e.preventDefault()
           e.stopPropagation()
           e.stopImmediatePropagation()
-          // Guard against modulo by zero when no options
           if (options.length > 0) {
             setSelectedIndex((prev) => (prev - 1 + options.length) % options.length)
           }
@@ -193,7 +190,7 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
           e.preventDefault()
           e.stopPropagation()
           e.stopImmediatePropagation()
-          onClose()
+          dismiss()
           break
         case "Tab":
           e.preventDefault()
@@ -208,9 +205,8 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
 
     window.addEventListener("keydown", handleKeyDown, { capture: true })
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true })
-  }, [isOpen, options, selectedIndex, handleSelect, onClose])
+  }, [isOpen, options, selectedIndex, handleSelect, dismiss])
 
-  // Auto-scroll selected item into view
   useEffect(() => {
     if (!isOpen || !dropdownRef.current) return
 
@@ -226,41 +222,36 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
     }
   }, [selectedIndex, isOpen])
 
-  // Click outside
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return
 
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        onClose()
+        dismiss()
       }
     }
 
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
-  }, [isOpen, onClose])
+  }, [dismiss, isOpen])
 
   if (!isOpen) return null
 
-  // Calculate dropdown dimensions (matching file mention style)
   const dropdownWidth = 320
-  const itemHeight = 28 // h-7 = 28px to match file mention
+  const itemHeight = 28
   const headerHeight = 24
-  // Single "Commands" header for all options
   const headersCount = options.length > 0 ? 1 : 0
   const requestedHeight = Math.min(
     options.length * itemHeight + headersCount * headerHeight + 8,
-    200, // Match file mention maxHeight
+    200,
   )
   const gap = 8
 
-  // Decide placement like Radix Popover (auto-flip top/bottom)
   const safeMargin = 10
   const caretOffsetBelow = 20
   const availableBelow = window.innerHeight - (position.top + caretOffsetBelow) - safeMargin
   const availableAbove = position.top - safeMargin
 
-  // Compute desired placement, but lock it for the duration of the open state
   if (placementRef.current === null) {
     const condition1 = availableAbove >= requestedHeight && availableBelow < requestedHeight
     const condition2 = availableAbove > availableBelow && availableAbove >= requestedHeight
@@ -269,14 +260,11 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
   }
   const placeAbove = placementRef.current === "above"
 
-  // Compute final top based on placement
   let finalTop = placeAbove ? position.top - gap : position.top + gap + caretOffsetBelow
 
-  // Slight left bias to better align with '/'
   const leftOffset = -4
   let finalLeft = position.left + leftOffset
 
-  // Adjust horizontal overflow
   if (finalLeft + dropdownWidth > window.innerWidth - safeMargin) {
     finalLeft = window.innerWidth - dropdownWidth - safeMargin
   }
@@ -284,7 +272,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
     finalLeft = safeMargin
   }
 
-  // Compute actual maxHeight based on available space on the chosen side
   const computedMaxHeight = Math.max(
     80,
     Math.min(requestedHeight, placeAbove ? availableAbove - gap : availableBelow - gap),
@@ -307,7 +294,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
         } as React.CSSProperties
       }
     >
-      {/* All commands in one section - custom first, then builtin */}
       {options.length > 0 && (
         <>
           <div className="px-2.5 py-1.5 mx-1 text-xs font-medium text-muted-foreground">
@@ -346,7 +332,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
         </>
       )}
 
-      {/* Loading state for repository commands */}
       {isLoading && (
         <div className="flex items-center gap-1.5 h-7 px-1.5 mx-1 text-xs text-muted-foreground">
           <IconSpinner className="h-3.5 w-3.5" />
@@ -354,7 +339,6 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
         </div>
       )}
 
-      {/* Empty state */}
       {!isLoading && options.length === 0 && (
         <div className="h-7 px-1.5 mx-1 flex items-center text-xs text-muted-foreground">
           {searchText ? `No commands matching "${searchText}"` : "No commands available"}

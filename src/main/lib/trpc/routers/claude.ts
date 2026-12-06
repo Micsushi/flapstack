@@ -81,7 +81,7 @@ import {
   prependStartupContext,
 } from "../../harness/launch-context"
 import { getAgentInputCapability } from "../../harness/input-capabilities"
-import type { AgentInputRequest, AgentInputResolution } from "../../../../shared/agent-input"
+import type { AgentInputRequest } from "../../../../shared/agent-input"
 import {
   applyChatModeInstruction,
   CHAT_MODES,
@@ -156,16 +156,6 @@ import { AgentProfileChatBindingService } from "../../agent-profiles/chat-bindin
 type RunCompletionStatus = "success" | "failure" | "cancelled"
 const HARNESS = "claude-code" as const
 
-/**
- * Parse @[agent:name], @[skill:name], and @[tool:servername] mentions from prompt text
- * Returns the cleaned prompt and lists of mentioned agents/skills/MCP servers
- *
- * File mention formats:
- * - @[file:local:relative/path] - file inside project (relative path)
- * - @[file:external:/absolute/path] - file outside project (absolute path)
- * - @[file:owner/repo:path] - legacy web format (repo:path)
- * - @[folder:local:path] or @[folder:external:path] - folder mentions
- */
 function parseMentions(prompt: string): {
   cleanedPrompt: string
   agentMentions: string[]
@@ -180,7 +170,6 @@ function parseMentions(prompt: string): {
   const folderMentions: string[] = []
   const toolMentions: string[] = []
 
-  // Match @[prefix:name] pattern
   const mentionRegex = /@\[(file|folder|skill|agent|tool):([^\]]+)\]/g
   let match
 
@@ -200,7 +189,6 @@ function parseMentions(prompt: string): {
         folderMentions.push(name)
         break
       case "tool":
-        // Validate: server name (alphanumeric, underscore, hyphen) or full tool id (mcp__server__tool)
         if (/^[a-zA-Z0-9_-]+$/.test(name) || /^mcp__[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]+$/.test(name)) {
           toolMentions.push(name)
         }
@@ -208,33 +196,24 @@ function parseMentions(prompt: string): {
     }
   }
 
-  // Clean agent/skill/tool mentions from prompt (they will be added as context or hints)
-  // Keep file/folder mentions as they are useful context
   let cleanedPrompt = prompt
     .replace(/@\[agent:[^\]]+\]/g, "")
     .replace(/@\[skill:[^\]]+\]/g, "")
     .replace(/@\[tool:[^\]]+\]/g, "")
     .trim()
 
-  // Transform file mentions to readable paths for the agent
-  // @[file:local:path] -> path (relative to project)
-  // @[file:external:/abs/path] -> /abs/path (absolute)
   cleanedPrompt = cleanedPrompt
     .replace(/@\[file:local:([^\]]+)\]/g, "$1")
     .replace(/@\[file:external:([^\]]+)\]/g, "$1")
     .replace(/@\[folder:local:([^\]]+)\]/g, "$1")
     .replace(/@\[folder:external:([^\]]+)\]/g, "$1")
 
-  // Add usage hints for mentioned MCP servers or individual tools
-  // Names are already validated to contain only safe characters
   if (toolMentions.length > 0) {
     const toolHints = toolMentions
       .map((t) => {
         if (t.startsWith("mcp__")) {
-          // Individual tool mention (from MCP widget): "Use the mcp__server__tool tool"
           return `Use the ${t} tool for this request.`
         }
-        // Server mention (from @ dropdown): "Use tools from the X MCP server"
         return `Use tools from the ${t} MCP server for this request.`
       })
       .join(" ")
@@ -251,9 +230,6 @@ function parseMentions(prompt: string): {
   }
 }
 
-/**
- * Decrypt token using Electron's safeStorage
- */
 function decryptToken(encrypted: string, migrateLegacy: (encrypted: string) => void): string {
   return decryptClaudeCredential(encrypted, safeStorage, migrateLegacy)
 }
@@ -361,7 +337,6 @@ async function createClaudeAgentRun(input: {
     .where(eq(subChats.id, input.subChatId))
     .run()
 
-  // Keep the chat-level identity chip in sync with the latest run
   db.update(chats)
     .set({
       harness: HARNESS,
@@ -405,16 +380,10 @@ async function completeClaudeAgentRun(
   })
 }
 
-/**
- * Get Claude Code OAuth token from local SQLite
- * Uses multi-account system first (active account), falls back to legacy table
- * Returns null if not connected
- */
 function getClaudeCodeToken(): string | null {
   return resolveClaudeAccountToken(getDatabase(), decryptToken, getExistingClaudeToken)
 }
 
-// Dynamic import for ESM module - CACHED to avoid re-importing on every message
 let cachedClaudeQuery: typeof import("@anthropic-ai/claude-agent-sdk").query | null = null
 const getClaudeQuery = async () => {
   if (cachedClaudeQuery) {
@@ -425,8 +394,6 @@ const getClaudeQuery = async () => {
   return cachedClaudeQuery
 }
 
-// Active sessions for cancellation (onAbort handles stash + abort + restore)
-// Active sessions for cancellation
 type ActiveClaudeSession = {
   runId: string
   controller: AbortController
@@ -436,12 +403,10 @@ type ActiveClaudeSession = {
 
 const activeSessions = new Map<string, ActiveClaudeSession>()
 
-/** Check if there are any active Claude streaming sessions */
 export function hasActiveClaudeSessions(): boolean {
   return activeSessions.size > 0
 }
 
-/** Abort all active Claude sessions so their cleanup saves partial state */
 export function abortAllClaudeSessions(): void {
   for (const [subChatId, session] of activeSessions) {
     console.log(`[claude] Aborting session ${subChatId} before reload`)
@@ -453,8 +418,6 @@ export function abortAllClaudeSessions(): void {
       "Application reload cancelled the pending question.",
     )
   }
-  // Keep ownership until each async finalizer persists cancellation and removes
-  // its own entry. App shutdown waits for that durable boundary before DB close.
 }
 
 export function cancelActiveClaudeSession(input: { subChatId: string; runId?: string }): {
@@ -477,21 +440,15 @@ export function cancelActiveClaudeSession(input: { subChatId: string; runId?: st
   }
 }
 
-// In-memory cache of working MCP server names (resets on app restart)
-// Key: "scope::serverName" where scope is "__global__" or projectPath
-// Value: true if working (has tools), false if failed
 export const workingMcpServers = new Map<string, boolean>()
 
-// Helper to build scoped cache key
 const GLOBAL_SCOPE = "__global__"
 function mcpCacheKey(scope: string | null, serverName: string): string {
   return `${scope ?? GLOBAL_SCOPE}::${serverName}`
 }
 
-// Cache for symlinks (track which subChatIds have already set up symlinks)
 const symlinksCreated = new Set<string>()
 
-// Cache for MCP config (avoid re-reading ~/.claude.json on every message)
 const mcpConfigCache = new Map<
   string,
   {
@@ -500,7 +457,6 @@ const mcpConfigCache = new Map<
   }
 >()
 
-// Cache for .mcp.json files (avoid re-reading on every message)
 const projectMcpJsonCache = new Map<
   string,
   {
@@ -509,9 +465,6 @@ const projectMcpJsonCache = new Map<
   }
 >()
 
-/**
- * Read .mcp.json with mtime-based caching
- */
 async function readProjectMcpJsonCached(
   projectPath: string,
 ): Promise<Record<string, McpServerConfig>> {
@@ -538,15 +491,9 @@ async function readProjectMcpJsonCached(
 
 const PLAN_MODE_BLOCKED_TOOLS = new Set(["Bash", "NotebookEdit"])
 
-const clearPendingApprovals = (message: string, subChatId?: string) => {
-  if (subChatId) agentInputLifecycle.cancelByChat(subChatId, message)
-  else agentInputLifecycle.dispose(message)
-}
-
-// Image attachment schema
 const imageAttachmentSchema = z.object({
   base64Data: z.string(),
-  mediaType: z.string(), // e.g. "image/png", "image/jpeg"
+  mediaType: z.string(),
   filename: z.string().optional(),
 })
 
@@ -564,9 +511,6 @@ const vaultContextGraphSelectionSchema = z.object({
 
 export type ImageAttachment = z.infer<typeof imageAttachmentSchema>
 
-/**
- * Clear all performance caches (for testing/debugging)
- */
 export function clearClaudeCaches() {
   cachedClaudeQuery = null
   symlinksCreated.clear()
@@ -575,53 +519,33 @@ export function clearClaudeCaches() {
   console.log("[claude] All caches cleared")
 }
 
-/**
- * Determine server status based on config
- * - If authType is "none" -> "connected" (no auth required)
- * - If has Authorization header -> "connected" (OAuth completed, SDK can use it)
- * - If has _oauth but no headers -> "needs-auth" (legacy config, needs re-auth to migrate)
- * - If HTTP server (has URL) with explicit authType -> "needs-auth"
- * - HTTP server without authType -> "connected" (assume public)
- * - Local stdio server -> "connected"
- */
 function getServerStatusFromConfig(serverConfig: McpServerConfig): string {
   const headers = serverConfig.headers as Record<string, string> | undefined
   const { _oauth: oauth, authType } = serverConfig
 
-  // If authType is explicitly "none", no auth required
   if (authType === "none") {
     return "connected"
   }
 
-  // If has Authorization header, it's ready for SDK to use
   if (headers?.Authorization) {
     return "connected"
   }
 
-  // If has _oauth but no headers, this is a legacy config that needs re-auth
-  // (old format that SDK can't use)
   if (oauth?.accessToken && !headers?.Authorization) {
     return "needs-auth"
   }
 
-  // If HTTP server with explicit authType (oauth/bearer), needs auth
   if (serverConfig.url && ["oauth", "bearer"].includes(authType ?? "")) {
     return "needs-auth"
   }
 
-  // HTTP server without authType - assume no auth required (public endpoint)
-  // Local stdio server - also connected
   return "connected"
 }
 
-/**
- * Handler for getAllMcpConfig - exported so it can be called on app startup
- */
 export async function getAllMcpConfigHandler() {
   try {
     const totalStart = Date.now()
 
-    // Clear cache before repopulating
     workingMcpServers.clear()
 
     const config = await readClaudeConfig()
@@ -663,9 +587,7 @@ export async function getAllMcpConfigHandler() {
                 const baseUrl = getMcpBaseUrl(resolvedConfig.url)
                 const metadata = await fetchOAuthMetadata(baseUrl)
                 needsAuth = !!metadata && !!metadata.authorization_endpoint
-              } catch {
-                // If probe fails, assume no auth needed
-              }
+              } catch {}
             } else if (
               resolvedConfig.authType === "oauth" ||
               resolvedConfig.authType === "bearer"
@@ -676,7 +598,6 @@ export async function getAllMcpConfigHandler() {
             if (needsAuth && !headers?.Authorization) {
               status = "needs-auth"
             } else {
-              // No tools and doesn't need auth - server failed to connect or has no tools
               status = "failed"
             }
           }
@@ -688,7 +609,6 @@ export async function getAllMcpConfigHandler() {
       return results
     }
 
-    // Build list of all groups to process with timing
     const groupTasks: Array<{
       groupName: string
       projectPath: string | null
@@ -704,15 +624,11 @@ export async function getAllMcpConfigHandler() {
       }>
     }> = []
 
-    // Read ~/.claude/.claude.json once for reuse across global + project merging
     let claudeDirConfig: ClaudeConfig = {}
     try {
       claudeDirConfig = await readClaudeDirConfig()
-    } catch {
-      /* ignore */
-    }
+    } catch {}
 
-    // Global MCPs (merged from ~/.claude.json + ~/.claude/.claude.json + ~/.claude/mcp.json)
     const mergedGlobalServers = await getMergedGlobalMcpServers(config, claudeDirConfig)
     if (Object.keys(mergedGlobalServers).length > 0) {
       groupTasks.push({
@@ -721,7 +637,7 @@ export async function getAllMcpConfigHandler() {
         promise: (async () => {
           const start = Date.now()
           const freshServers = await ensureMcpTokensFresh(mergedGlobalServers, GLOBAL_MCP_PATH)
-          const mcpServers = await convertServers(freshServers, null) // null = global scope
+          const mcpServers = await convertServers(freshServers, null)
           return { mcpServers, duration: Date.now() - start }
         })(),
       })
@@ -733,8 +649,6 @@ export async function getAllMcpConfigHandler() {
       })
     }
 
-    // Project MCPs from ~/.claude.json + ~/.claude/.claude.json (per-project configs)
-    // Collect all known project paths from both configs
     const allProjectPaths = new Set<string>()
     if (config.projects) {
       for (const p of Object.keys(config.projects)) allProjectPaths.add(p)
@@ -750,7 +664,6 @@ export async function getAllMcpConfigHandler() {
         claudeDirConfig,
       )
 
-      // Also read .mcp.json from project root
       const projectMcpJsonServers = await readProjectMcpJsonCached(projectPath)
       const projectMcpApproved = isProjectMcpConfigApproved(
         projectPath,
@@ -758,7 +671,6 @@ export async function getAllMcpConfigHandler() {
         approvedProjectMcpConfigs,
       )
 
-      // Merge: per-project config servers override .mcp.json
       const allProjectServers = {
         ...(projectMcpApproved ? projectMcpJsonServers : {}),
         ...mergedProjectServers,
@@ -796,7 +708,6 @@ export async function getAllMcpConfigHandler() {
       }
     }
 
-    // DB project discovery: find projects with .mcp.json that aren't in configs
     try {
       const db = getDatabase()
       const dbProjects = db.select({ path: projectsTable.path }).from(projectsTable).all()
@@ -831,10 +742,8 @@ export async function getAllMcpConfigHandler() {
       console.error("[MCP] DB project discovery error:", dbErr)
     }
 
-    // Process all groups in parallel
     const results = await Promise.all(groupTasks.map((t) => t.promise))
 
-    // Build groups with timing info
     const groupsWithTiming = groupTasks.map((task, i) => ({
       groupName: task.groupName,
       projectPath: task.projectPath,
@@ -849,7 +758,6 @@ export async function getAllMcpConfigHandler() {
       duration: results[i].duration,
     }))
 
-    // Log performance (sorted by duration DESC)
     const totalDuration = Date.now() - totalStart
     const workingCount = [...workingMcpServers.values()].filter((v) => v).length
     const sortedByDuration = [...groupsWithTiming].sort((a, b) => b.duration - a.duration)
@@ -863,14 +771,12 @@ export async function getAllMcpConfigHandler() {
       }
     }
 
-    // Return groups without timing info
     const groups = groupsWithTiming.map(({ groupName, projectPath, mcpServers }) => ({
       groupName,
       projectPath,
       mcpServers,
     }))
 
-    // Plugin MCPs (from installed plugins)
     const [enabledPluginSources, pluginMcpConfigs, approvedServers] = await Promise.all([
       getEnabledPlugins(),
       discoverPluginMcpServers(),
@@ -878,7 +784,6 @@ export async function getAllMcpConfigHandler() {
     ])
 
     for (const pluginConfig of pluginMcpConfigs) {
-      // Only show MCP servers from enabled plugins
       if (!enabledPluginSources.includes(pluginConfig.pluginSource)) continue
 
       const globalServerNames = Object.keys(mergedGlobalServers)
@@ -886,7 +791,6 @@ export async function getAllMcpConfigHandler() {
         const pluginMcpServers = (
           await Promise.all(
             Object.entries(pluginConfig.mcpServers).map(async ([name, serverConfig]) => {
-              // Skip servers that have been promoted to ~/.claude.json (e.g., after OAuth)
               if (globalServerNames.includes(name)) return null
 
               const configObj = sanitizeMcpServerConfig(serverConfig)
@@ -905,7 +809,6 @@ export async function getAllMcpConfigHandler() {
                 }
               }
 
-              // Try to get status and tools for approved servers
               let status = getServerStatusFromConfig(serverConfig)
               const headers = serverConfig.headers as Record<string, string> | undefined
               let tools: McpToolInfo[] = []
@@ -920,15 +823,12 @@ export async function getAllMcpConfigHandler() {
               if (tools.length > 0) {
                 status = "connected"
               } else {
-                // Same OAuth detection logic as regular MCP servers
                 if (serverConfig.url) {
                   try {
                     const baseUrl = getMcpBaseUrl(serverConfig.url)
                     const metadata = await fetchOAuthMetadata(baseUrl)
                     needsAuth = !!metadata && !!metadata.authorization_endpoint
-                  } catch {
-                    // If probe fails, assume no auth needed
-                  }
+                  } catch {}
                 } else if (
                   serverConfig.authType === "oauth" ||
                   serverConfig.authType === "bearer"
@@ -972,9 +872,6 @@ export async function getAllMcpConfigHandler() {
 }
 
 export const claudeRouter = router({
-  /**
-   * Explicit compatibility surface for historical Flapstack Native and offline sessions.
-   */
   compatibilityChat: publicProcedure
     .input(
       z.object({
@@ -985,17 +882,17 @@ export const claudeRouter = router({
         chatId: z.string(),
         prompt: z.string(),
         cwd: z.string(),
-        projectPath: z.string().optional(), // Original project path for MCP config lookup
+        projectPath: z.string().optional(),
         mode: z.enum(CHAT_MODES).default("write"),
         sessionId: z.string().optional(),
         model: z.string().optional(),
         effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
         reasoningEnabled: z.boolean().default(true),
         outputSchema: z.record(z.string(), z.unknown()).nullable().optional(),
-        images: z.array(imageAttachmentSchema).optional(), // Image attachments
+        images: z.array(imageAttachmentSchema).optional(),
         historyEnabled: z.boolean().optional(),
-        offlineModeEnabled: z.boolean().optional(), // Whether offline mode (Ollama) is enabled in settings
-        enableTasks: z.boolean().optional(), // Enable task management tools (TodoWrite, Task agents)
+        offlineModeEnabled: z.boolean().optional(),
+        enableTasks: z.boolean().optional(),
         vaultContextSectionIds: z.array(z.enum(projectVaultSectionIds)).optional(),
         vaultContextGraphSelection: vaultContextGraphSelectionSchema.optional(),
       }),
@@ -1021,8 +918,6 @@ export const claudeRouter = router({
           throw new Error("The selected Claude runtime requires a direct session. Send again.")
       }
       return observable<UIMessageChunk>((emit) => {
-        // Abort any existing session for this subChatId before starting a new one
-        // This prevents race conditions if two messages are sent in quick succession
         const existingSession = activeSessions.get(input.subChatId)
         if (existingSession) {
           existingSession.cancelRequested = true
@@ -1048,15 +943,11 @@ export const claudeRouter = router({
           cancelRequestedByUser: false,
         })
 
-        // Stream debug logging
-        const subId = input.subChatId.slice(-8) // Short ID for logs
+        const subId = input.subChatId.slice(-8)
         const streamStart = Date.now()
         let chunkCount = 0
         let lastChunkType = ""
-        // Shared sessionId for cleanup to save on abort
         let currentSessionId: string | null = null
-        // A queued launch owns its durable run before any provider preflight starts.
-        // Keep that identity even when offline/SDK setup exits before createClaudeAgentRun.
         let agentRunId: string | null = launchRunId
         let rollbackMessageUuid: string | null = null
         const timing = legacyRunTimer(getDatabase, () => agentRunId)
@@ -1064,10 +955,8 @@ export const claudeRouter = router({
         let runCompletionPromise: Promise<void> | null = null
         console.log(`[SD] M:START sub=${subId} stream=${streamId.slice(-8)} mode=${input.mode}`)
 
-        // Track if observable is still active (not unsubscribed)
         let isObservableActive = true
 
-        // Helper to safely emit (no-op if already unsubscribed)
         const safeEmit = (chunk: UIMessageChunk) => {
           if (!isObservableActive) return false
           try {
@@ -1080,16 +969,15 @@ export const claudeRouter = router({
           }
         }
 
-        // Helper to safely complete (no-op if already closed)
+        let observableCompleted = false
         const safeComplete = () => {
+          if (observableCompleted) return
+          observableCompleted = true
           try {
             emit.complete()
-          } catch {
-            // Already completed or closed
-          }
+          } catch {}
         }
 
-        // Helper to emit error to frontend
         const emitError = (error: unknown, context: string) => {
           const errorMessage = error instanceof Error ? error.message : String(error)
           const errorStack = error instanceof Error ? error.stack : undefined
@@ -1097,11 +985,9 @@ export const claudeRouter = router({
           console.error(`[claude] ${context}:`, errorMessage)
           if (errorStack) console.error("[claude] Stack:", errorStack)
 
-          // Send detailed error to frontend (safely)
           safeEmit({
             type: "error",
             errorText: `${context}: ${errorMessage}`,
-            // Include extra debug info
             ...(process.env.NODE_ENV !== "production" && {
               debugInfo: {
                 context,
@@ -1137,7 +1023,7 @@ export const claudeRouter = router({
           return runCompletionPromise
         }
 
-        ;(async () => {
+        void (async () => {
           try {
             const db = getDatabase()
             const chatProfile = new AgentProfileChatBindingService(db).materializeForRun({
@@ -1154,7 +1040,6 @@ export const claudeRouter = router({
               chatProfile?.launch.reasoningEffort ?? input.effort,
             )
 
-            // 1. Get existing messages from DB
             const existing = db
               .select()
               .from(subChats)
@@ -1192,8 +1077,6 @@ export const claudeRouter = router({
               })
             }
 
-            // Get resumeSessionAt UUID only if shouldResume flag was set (by rollbackToMessage)
-            // or shouldForkResume flag was set (by forkSubChat)
             const lastAssistantMsg = [...existingMessages]
               .reverse()
               .find((m: any) => m.role === "assistant")
@@ -1206,7 +1089,6 @@ export const claudeRouter = router({
               : null
             const historyEnabled = input.historyEnabled === true
 
-            // Clear shouldForkResume flag after reading (consumed once) and persist to DB
             if (shouldForkResume) {
               for (const m of existingMessages) {
                 if (m.metadata?.shouldForkResume) {
@@ -1219,8 +1101,6 @@ export const claudeRouter = router({
                 .run()
             }
 
-            // A durable identity outranks text equality. Legacy callers without
-            // an identity retain the last-message fallback.
             const lastMsg = existingMessages[existingMessages.length - 1]
             const lastMsgText = lastMsg?.parts?.find((p: any) => p.type === "text")?.text
             const promptMessageId = input.promptMessageId ?? queuedPromptMessageId
@@ -1238,7 +1118,6 @@ export const claudeRouter = router({
               throw new Error("Prompt message identity was reused with different content.")
             }
 
-            // 2. Create user message and save BEFORE streaming (skip if duplicate)
             let userMessage: any
             let messagesToSave: any[]
 
@@ -1282,8 +1161,6 @@ export const claudeRouter = router({
                 .run()
             }
 
-            // 2.5. AUTO-FALLBACK: Check internet and switch to Ollama if offline
-            // Only check if offline mode is enabled in settings
             const customCredentialStatus = getCredentialService().status("claude.custom-api-token")
             const customToken = getCredentialService().resolve("claude.custom-api-token")
             const secureCustomConfig =
@@ -1300,8 +1177,8 @@ export const claudeRouter = router({
             const offlineResult = await checkOfflineFallback(
               secureCustomConfig,
               claudeCodeToken,
-              undefined, // selectedOllamaModel - will be read from customConfig if present
-              input.offlineModeEnabled ?? false, // Pass offline mode setting
+              undefined,
+              input.offlineModeEnabled ?? false,
             )
 
             if (offlineResult.error) {
@@ -1310,26 +1187,19 @@ export const claudeRouter = router({
               return
             }
 
-            // Use offline config if available
             const finalCustomConfig = offlineResult.config || secureCustomConfig
             const isUsingOllama = offlineResult.isUsingOllama
 
-            // Track connection method for analytics
-            let connectionMethod = "claude-subscription" // default (Claude Code OAuth)
+            let connectionMethod = "claude-subscription"
             if (isUsingOllama) {
               connectionMethod = "offline-ollama"
             } else if (finalCustomConfig) {
-              // Has custom config = either API key or custom model
               const isDefaultAnthropicUrl =
                 !finalCustomConfig.baseUrl || finalCustomConfig.baseUrl.includes("anthropic.com")
               connectionMethod = isDefaultAnthropicUrl ? "api-key" : "custom-model"
             }
             setConnectionMethod(connectionMethod)
 
-            // Offline status is shown in sidebar, no need to emit message here
-            // (emitting text-delta without text-start breaks UI text rendering)
-
-            // 3. Get Claude SDK
             let claudeQuery
             try {
               claudeQuery = await getClaudeQuery()
@@ -1345,36 +1215,28 @@ export const claudeRouter = router({
               isUsingOllama,
             })
 
-            // 4. Setup accumulation state
             const parts: any[] = []
             let currentText = ""
             let metadata: any = { startedAt: streamStart }
 
-            // Capture stderr from Claude process for debugging
             const stderrLines: string[] = []
 
-            // Parse mentions from prompt (agents, skills, files, folders)
             const { cleanedPrompt, agentMentions, skillMentions } = parseMentions(input.prompt)
 
-            // Build agents option for SDK (proper registration via options.agents)
             const agentsOption = await buildAgentsOption(agentMentions, input.cwd)
 
-            // Log if agents were mentioned
             if (agentMentions.length > 0) {
               console.log(`[claude] Registering agents via SDK:`, Object.keys(agentsOption))
             }
 
-            // Log if skills were mentioned
             if (skillMentions.length > 0) {
               console.log(`[claude] Skills mentioned:`, skillMentions)
             }
 
-            // Build final prompt with skill instructions if needed
             let finalPrompt = chatProfile
               ? `${chatProfile.instructions}\n\nUser request:\n${cleanedPrompt}`
               : cleanedPrompt
 
-            // Handle empty prompt when only mentions are present
             if (!finalPrompt.trim()) {
               if (agentMentions.length > 0 && skillMentions.length > 0) {
                 finalPrompt = `Use the ${agentMentions.join(", ")} agent(s) and invoke the "${skillMentions.join('", "')}" skill(s) using the Skill tool for this task.`
@@ -1384,7 +1246,6 @@ export const claudeRouter = router({
                 finalPrompt = `Invoke the "${skillMentions.join('", "')}" skill(s) using the Skill tool for this task.`
               }
             } else if (skillMentions.length > 0) {
-              // Append skill instruction to existing prompt
               finalPrompt = `${finalPrompt}\n\nUse the "${skillMentions.join('", "')}" skill(s) for this task.`
             }
 
@@ -1471,12 +1332,9 @@ export const claudeRouter = router({
                 .join("\n\n"),
             )
 
-            // Build prompt: if there are images, create an AsyncIterable<SDKUserMessage>
-            // Otherwise use simple string prompt
             const buildPrompt = (contextualText: string): string | AsyncIterable<any> => {
               if (!input.images || input.images.length === 0) return contextualText
 
-              // Create message content array with images first, then text
               const messageContent: any[] = [
                 ...input.images.map((img) => ({
                   type: "image" as const,
@@ -1488,7 +1346,6 @@ export const claudeRouter = router({
                 })),
               ]
 
-              // Add text if present
               if (contextualText.trim()) {
                 messageContent.push({
                   type: "text" as const,
@@ -1496,7 +1353,6 @@ export const claudeRouter = router({
                 })
               }
 
-              // Create an async generator that yields a single SDKUserMessage
               async function* createPromptWithImages() {
                 yield {
                   type: "user" as const,
@@ -1512,7 +1368,6 @@ export const claudeRouter = router({
             }
             let prompt: string | AsyncIterable<any> = buildPrompt(contextualPrompt)
 
-            // Build full environment for Claude SDK (includes HOME, PATH, etc.)
             const claudeEnv = buildClaudeEnv({
               ...(finalCustomConfig && {
                 customEnv: {
@@ -1523,31 +1378,21 @@ export const claudeRouter = router({
               enableTasks: input.enableTasks ?? true,
             })
 
-            // Debug logging in dev
             if (process.env.NODE_ENV !== "production") {
               logClaudeEnv(claudeEnv, `[${input.subChatId}] `)
             }
 
-            // Create isolated config directory per subChat to prevent session contamination
-            // The Claude binary stores sessions in ~/.claude/ based on cwd, which causes
-            // cross-chat contamination when multiple chats use the same project folder
-            // For Ollama: use chatId instead of subChatId so all messages in the same chat share history
             const isolatedConfigDir = path.join(
               app.getPath("userData"),
               "claude-sessions",
               isUsingOllama ? input.chatId : input.subChatId,
             )
 
-            // MCP servers to pass to SDK (read from ~/.claude.json)
             let mcpServersForSdk: Record<string, any> | undefined
 
-            // Ensure isolated config dir exists and symlink selected ~/.claude/ assets
-            // This is needed because SDK looks for these under $CLAUDE_CONFIG_DIR/
-            // OPTIMIZATION: Only create symlinks once per subChatId (cached)
             try {
               await fs.mkdir(isolatedConfigDir, { recursive: true })
 
-              // Only create symlinks if not already created for this config dir
               const cacheKey = isUsingOllama ? input.chatId : input.subChatId
               if (!symlinksCreated.has(cacheKey)) {
                 const homeClaudeDir = path.join(os.homedir(), ".claude")
@@ -1591,7 +1436,6 @@ export const claudeRouter = router({
                       }
                     }
 
-                    // Keep rechecking on next request when source is not created yet.
                     if (!sourceExists && !targetExists) {
                       symlinkSetupComplete = false
                     }
@@ -1618,10 +1462,6 @@ export const claudeRouter = router({
                 }
               }
 
-              // Read MCP servers from all sources for the original project path
-              // These will be passed directly to the SDK via options.mcpServers
-              // Sources: ~/.claude.json, ~/.claude/.claude.json, ~/.claude/mcp.json, .mcp.json
-              // OPTIMIZATION: Cache configs by file mtime to avoid re-parsing on every message
               const claudeJsonSource = path.join(os.homedir(), ".claude.json")
               try {
                 const stats = await fs.stat(claudeJsonSource).catch(() => null)
@@ -1629,7 +1469,6 @@ export const claudeRouter = router({
                 const cached = mcpConfigCache.get(claudeJsonSource)
                 const lookupPath = input.projectPath || input.cwd
 
-                // Get or refresh cached config
                 let claudeConfig: any
                 if (cached && cached.mtime === currentMtime && currentMtime > 0) {
                   claudeConfig = cached.config
@@ -1643,28 +1482,22 @@ export const claudeRouter = router({
                   claudeConfig = {}
                 }
 
-                // Read ~/.claude/.claude.json once for reuse
                 let chatClaudeDirConfig: ClaudeConfig = {}
                 try {
                   chatClaudeDirConfig = await readClaudeDirConfig()
-                } catch {
-                  /* ignore */
-                }
+                } catch {}
 
-                // Merge global servers from all user-level sources
                 const globalServers = await getMergedGlobalMcpServers(
                   claudeConfig,
                   chatClaudeDirConfig,
                 )
 
-                // Merge per-project servers from config files
                 const projectConfigServers = await getMergedLocalProjectMcpServers(
                   lookupPath,
                   claudeConfig,
                   chatClaudeDirConfig,
                 )
 
-                // Read .mcp.json from project root (with mtime caching)
                 const discoveredProjectMcpJsonServers = await readProjectMcpJsonCached(lookupPath)
                 const approvedProjectMcpConfigs = new Set(await getApprovedProjectMcpConfigs())
                 const projectMcpJsonServers = approvedProjectMcpConfigs.has(
@@ -1673,10 +1506,8 @@ export const claudeRouter = router({
                   ? discoveredProjectMcpJsonServers
                   : {}
 
-                // Per-project config servers override .mcp.json
                 const projectServers = { ...projectMcpJsonServers, ...projectConfigServers }
 
-                // Load plugin MCP servers (filtered by enabled plugins and approval)
                 const [enabledPluginSources, pluginMcpConfigs, approvedServers] = await Promise.all(
                   [getEnabledPlugins(), discoverPluginMcpServers(), getApprovedPluginMcpServers()],
                 )
@@ -1695,7 +1526,6 @@ export const claudeRouter = router({
                   }
                 }
 
-                // Priority: project > global > plugin
                 const allServers = {
                   ...pluginServers,
                   ...globalServers,
@@ -1724,18 +1554,13 @@ export const claudeRouter = router({
                   allServers[FLAPSTACK_MCP_SERVER_NAME] = registration
                 }
 
-                // Filter to only working MCPs using scoped cache keys
                 if (workingMcpServers.size > 0) {
                   const filtered: Record<string, any> = {}
-                  // Resolve worktree path to original project path to match cache keys
                   const resolvedProjectPath =
                     resolveProjectPathFromWorktree(lookupPath) || lookupPath
                   for (const [name, srvConfig] of Object.entries(allServers)) {
-                    // Use resolved project scope if server is from project, otherwise global
                     const scope = name in projectServers ? resolvedProjectPath : null
                     const cacheKey = mcpCacheKey(scope, name)
-                    // Include server if it's marked working, or if it's not in cache at all
-                    // (plugin servers won't be in the cache yet)
                     if (
                       workingMcpServers.get(cacheKey) === true ||
                       !workingMcpServers.has(cacheKey)
@@ -1758,9 +1583,6 @@ export const claudeRouter = router({
               console.error(`[claude] Failed to setup isolated config dir:`, mkdirErr)
             }
 
-            // Check if user has existing API key or proxy configured in their shell environment
-            // If so, use that instead of OAuth (allows using custom API proxies)
-            // Based on PR #29 by @sa4hnd
             const hasExistingApiConfig = !!(
               claudeEnv.ANTHROPIC_API_KEY ||
               claudeEnv.ANTHROPIC_AUTH_TOKEN ||
@@ -1774,19 +1596,15 @@ export const claudeRouter = router({
               )
             }
 
-            // Build final env - only add OAuth token if we have one AND no existing API config
-            // Existing CLI config takes precedence over OAuth
             const finalEnv: Record<string, string | undefined> = {
               ...claudeEnv,
               ...(claudeCodeToken &&
                 !hasExistingApiConfig && {
                   CLAUDE_CODE_OAUTH_TOKEN: claudeCodeToken,
                 }),
-              // Re-enable CLAUDE_CONFIG_DIR now that we properly map MCP configs
               CLAUDE_CONFIG_DIR: isolatedConfigDir,
             }
 
-            // Log auth method being used
             console.log("[claude-auth] ========== AUTH METHOD USED ==========")
             console.log("[claude-auth] hasExistingApiConfig:", hasExistingApiConfig)
             console.log("[claude-auth] claudeCodeToken available:", !!claudeCodeToken)
@@ -1805,7 +1623,6 @@ export const claudeRouter = router({
             )
             console.log("[claude-auth] ============================================")
 
-            // Get bundled Claude binary path
             const claudeBinaryPath = getBundledClaudeBinaryPath()
 
             if (input.sessionId && input.sessionId !== existingSessionId) {
@@ -1879,7 +1696,6 @@ export const claudeRouter = router({
               return true
             }
 
-            // DEBUG: Session resume path tracing
             const expectedSanitizedCwd = input.cwd.replace(/[/.]/g, "-")
             const expectedSessionPath = path.join(
               isolatedConfigDir,
@@ -1992,7 +1808,6 @@ export const claudeRouter = router({
               runId: agentRunId,
             }
 
-            // DEBUG: If using Ollama, test if it's actually responding
             if (isUsingOllama && finalCustomConfig) {
               console.log("[Ollama Debug] Testing Ollama connectivity...")
               try {
@@ -2023,15 +1838,12 @@ export const claudeRouter = router({
               }
             }
 
-            // Skip MCP servers entirely in offline mode (Ollama) - they slow down initialization by 60+ seconds
-            // Otherwise pass all MCP servers - the SDK will handle connection
             let mcpServersFiltered: Record<string, any> | undefined
 
             if (isUsingOllama) {
               console.log("[Ollama] Skipping MCP servers to speed up initialization")
               mcpServersFiltered = undefined
             } else {
-              // Ensure MCP tokens are fresh (refresh if within 5 min of expiry)
               if (mcpServersForSdk && Object.keys(mcpServersForSdk).length > 0) {
                 const lookupPath = input.projectPath || input.cwd
                 mcpServersFiltered = await ensureMcpTokensFresh(mcpServersForSdk, lookupPath)
@@ -2044,7 +1856,6 @@ export const claudeRouter = router({
               extensionContext.launchPolicy,
             )
 
-            // Log SDK configuration for debugging
             if (isUsingOllama) {
               console.log("[Ollama Debug] SDK Configuration:", {
                 model: resolvedModel,
@@ -2061,26 +1872,20 @@ export const claudeRouter = router({
               })
             }
 
-            // For Ollama: embed context AND history directly in prompt
-            // Ollama doesn't have server-side sessions, so we must include full history
             let finalQueryPrompt: string | AsyncIterable<any> = prompt
             if (isUsingOllama && typeof prompt === "string") {
-              // Format conversation history from existingMessages (excluding current message)
-              // IMPORTANT: Include tool calls info so model knows what files were read/edited
               const importedHistory = fullContinuationHistory(existingMessages)
               let historyText = ""
               if (existingMessages.length > 0) {
                 const historyParts: string[] = []
                 for (const msg of existingMessages.slice(importedHistory ? 1 : 0)) {
                   if (msg.role === "user") {
-                    // Extract text from user message parts
                     const textParts =
                       msg.parts?.filter((p: any) => p.type === "text").map((p: any) => p.text) || []
                     if (textParts.length > 0) {
                       historyParts.push(`User: ${textParts.join("\n")}`)
                     }
                   } else if (msg.role === "assistant") {
-                    // Extract text AND tool calls from assistant message parts
                     const parts = msg.parts || []
                     const textParts: string[] = []
                     const toolSummaries: string[] = []
@@ -2089,10 +1894,8 @@ export const claudeRouter = router({
                       if (p.type === "text" && p.text) {
                         textParts.push(p.text)
                       } else if (p.type === "tool_use" || p.type === "tool-use") {
-                        // Include brief tool call info - this is critical for context!
                         const toolName = p.name || p.tool || "unknown"
                         const toolInput = p.input || {}
-                        // Extract key info based on tool type
                         let toolInfo = `[Used ${toolName}`
                         if (toolName === "Read" && (toolInput.file_path || toolInput.file)) {
                           toolInfo += `: ${toolInput.file_path || toolInput.file}`
@@ -2113,7 +1916,6 @@ export const claudeRouter = router({
                       }
                     }
 
-                    // Combine text and tool summaries
                     let assistantContent = ""
                     if (textParts.length > 0) {
                       assistantContent = textParts.join("\n")
@@ -2131,7 +1933,6 @@ export const claudeRouter = router({
                   }
                 }
                 if (historyParts.length > 0) {
-                  // Limit history to last ~10000 chars to avoid context overflow
                   let history = historyParts.join("\n\n")
                   if (history.length > 10000) {
                     history = "...(earlier messages truncated)...\n\n" + history.slice(-10000)
@@ -2171,8 +1972,6 @@ ${prompt}
               console.log("[Ollama] Context prefix added to prompt")
             }
 
-            // Keep provider-native settings enabled for skills and CLAUDE.md.
-            // Flapstack supplies AGENTS.md once through the structured context bundle.
             const systemPromptConfig = {
               type: "preset" as const,
               preset: "claude_code" as const,
@@ -2182,16 +1981,13 @@ ${prompt}
             const queryOptions = {
               prompt: finalQueryPrompt,
               options: {
-                abortController, // Must be inside options!
+                abortController,
                 cwd: input.cwd,
                 systemPrompt: systemPromptConfig,
-                // Register mentioned agents with SDK via options.agents (skip for Ollama - not supported)
                 ...(!isUsingOllama &&
                   Object.keys(agentsOption).length > 0 && {
                     agents: agentsOption,
                   }),
-                // Always suppress SDK config discovery. Offline mode intentionally passes
-                // an empty set so repository-controlled .mcp.json commands cannot self-load.
                 ...strictClaudeMcpSdkOptions(mcpServersFiltered),
                 env: childHarnessEnvironment(finalEnv),
                 permissionMode: sdkPermission.sdkPermissionMode,
@@ -2202,7 +1998,6 @@ ${prompt}
                 ...(input.outputSchema
                   ? { outputFormat: { type: "json_schema" as const, schema: input.outputSchema } }
                   : {}),
-                // Load skills from project and user directories (skip for Ollama - not supported)
                 ...(!isUsingOllama && {
                   settingSources: ["project" as const, "user" as const],
                 }),
@@ -2221,28 +2016,22 @@ ${prompt}
                       message: `Tool ${toolName} is outside the frozen Agent Profile allowlist.`,
                     }
                   }
-                  // Fix common parameter mistakes from Ollama models
-                  // Local models often use slightly wrong parameter names
                   if (isUsingOllama) {
-                    // Read: "file" -> "file_path"
                     if (toolName === "Read" && toolInput.file && !toolInput.file_path) {
                       toolInput.file_path = toolInput.file
                       delete toolInput.file
                       console.log("[Ollama] Fixed Read tool: file -> file_path")
                     }
-                    // Write: "file" -> "file_path", "content" is usually correct
                     if (toolName === "Write" && toolInput.file && !toolInput.file_path) {
                       toolInput.file_path = toolInput.file
                       delete toolInput.file
                       console.log("[Ollama] Fixed Write tool: file -> file_path")
                     }
-                    // Edit: "file" -> "file_path"
                     if (toolName === "Edit" && toolInput.file && !toolInput.file_path) {
                       toolInput.file_path = toolInput.file
                       delete toolInput.file
                       console.log("[Ollama] Fixed Edit tool: file -> file_path")
                     }
-                    // Glob: "path" might be passed as "directory" or "dir"
                     if (toolName === "Glob") {
                       if (toolInput.directory && !toolInput.path) {
                         toolInput.path = toolInput.directory
@@ -2255,7 +2044,6 @@ ${prompt}
                         console.log("[Ollama] Fixed Glob tool: dir -> path")
                       }
                     }
-                    // Grep: "query" -> "pattern", "directory" -> "path"
                     if (toolName === "Grep") {
                       if (toolInput.query && !toolInput.pattern) {
                         toolInput.pattern = toolInput.query
@@ -2268,7 +2056,6 @@ ${prompt}
                         console.log("[Ollama] Fixed Grep tool: directory -> path")
                       }
                     }
-                    // Bash: "cmd" -> "command"
                     if (toolName === "Bash" && toolInput.cmd && !toolInput.command) {
                       toolInput.command = toolInput.cmd
                       delete toolInput.cmd
@@ -2348,37 +2135,17 @@ ${prompt}
                       expiresAt: createdAt + 15 * 60_000,
                     }
 
-                    safeEmit({
-                      type: "agent-input-request",
-                      request,
-                    } as UIMessageChunk)
-
                     const resolution = await agentInputLifecycle.create(request, {
                       timeoutMs: 15 * 60_000,
                       signal: abortController.signal,
+                      onChunk: safeEmit,
                     })
 
-                    safeEmit({
-                      type: "agent-input-status",
-                      event: {
-                        requestId: request.requestId,
-                        chatId: request.chatId,
-                        runId: request.runId,
-                        status: resolution.status,
-                        at: Date.now(),
-                        ...(resolution.status === "answered"
-                          ? { response: resolution.response }
-                          : { message: resolution.message }),
-                      },
-                    } as UIMessageChunk)
-
-                    // Find the tool part in accumulated parts
                     const askToolPart = parts.find(
                       (p) => p.toolCallId === toolUseID && p.type === "tool-AskUserQuestion",
                     )
 
                     if (resolution.status !== "answered") {
-                      // Update the tool part with error result for skipped/denied
                       const errorMessage = resolution.message
                       if (askToolPart) {
                         askToolPart.result = errorMessage
@@ -2390,7 +2157,6 @@ ${prompt}
                       }
                     }
 
-                    // Update the tool part with answers result for approved
                     const answers = formatClaudeInputAnswers(questions, resolution.response.answers)
                     const answerResult = { answers }
                     if (askToolPart) {
@@ -2437,42 +2203,19 @@ ${prompt}
                         createdAt,
                         expiresAt: createdAt + 15 * 60_000,
                       }
-                      if (!safeEmit({ type: "agent-input-request", request } as UIMessageChunk)) {
-                        return false
-                      }
-                      let resolution: AgentInputResolution
-                      try {
-                        resolution = await agentInputLifecycle.create(request, {
-                          timeoutMs: 15 * 60_000,
-                          signal: abortController.signal,
-                        })
-                      } catch (error) {
-                        safeEmit({
-                          type: "agent-input-status",
-                          event: {
-                            requestId: request.requestId,
-                            chatId: request.chatId,
-                            runId: request.runId,
-                            status: "interrupted",
-                            at: Date.now(),
-                            message: "Tool approval bridge was unavailable.",
-                          },
-                        } as UIMessageChunk)
-                        throw error
-                      }
-                      safeEmit({
-                        type: "agent-input-status",
-                        event: {
-                          requestId: request.requestId,
-                          chatId: request.chatId,
-                          runId: request.runId,
-                          status: resolution.status,
-                          at: Date.now(),
-                          ...(resolution.status === "answered"
-                            ? { response: resolution.response }
-                            : { message: resolution.message }),
+                      if (!isObservableActive) return false
+                      const resolution = await agentInputLifecycle.create(request, {
+                        timeoutMs: 15 * 60_000,
+                        signal: abortController.signal,
+                        onChunk: (chunk) => {
+                          if (!safeEmit(chunk) && chunk.type === "agent-input-request") {
+                            agentInputLifecycle.interrupt(
+                              request.requestId,
+                              "Tool approval bridge was unavailable.",
+                            )
+                          }
                         },
-                      } as UIMessageChunk)
+                      })
                       return (
                         resolution.status === "answered" &&
                         resolution.response.answers.permission?.[0] === "Allow once"
@@ -2489,10 +2232,7 @@ ${prompt}
                     console.error("[claude stderr]", data)
                   }
                 },
-                // Use bundled binary
                 pathToClaudeCodeExecutable: claudeBinaryPath,
-                // Session handling: For Ollama, use resume with session ID to maintain history
-                // For Claude API, use resume with rollback/fork support
                 ...buildClaudeSessionResumeOptions({
                   resumeSessionId,
                   shouldForkResume,
@@ -2513,7 +2253,6 @@ ${prompt}
               },
             }
 
-            // Auto-retry for transient API errors (e.g., false-positive USAGE_POLICY_VIOLATION)
             const MAX_POLICY_RETRIES = 2
             let policyRetryCount = 0
             let policyRetryNeeded = false
@@ -2522,14 +2261,12 @@ ${prompt}
             let messageCount = 0
             let pendingFinishChunk: UIMessageChunk | null = null
 
-            // eslint-disable-next-line no-constant-condition
             while (true) {
               policyRetryNeeded = false
               sessionRecoveryRetryNeeded = false
               messageCount = 0
               pendingFinishChunk = null
 
-              // 5. Run Claude SDK
               let stream
               try {
                 timing.once("spawn-start")
@@ -2544,12 +2281,9 @@ ${prompt}
 
               let lastError: Error | null = null
               let firstMessageReceived = false
-              // Track last assistant message UUID for rollback support
-              // Only assigned to metadata AFTER the stream completes (not during generation)
               let lastAssistantUuid: string | null = null
               const streamIterationStart = Date.now()
 
-              // Plan mode: track ExitPlanMode to stop after plan is complete
               let exitPlanModeToolCallId: string | null = null
 
               if (isUsingOllama) {
@@ -2568,7 +2302,6 @@ ${prompt}
 
                   messageCount++
 
-                  // Extra logging for Ollama to diagnose issues
                   if (isUsingOllama) {
                     const msgAnyPreview = msg as any
                     console.log(`[Ollama] ===== MESSAGE #${messageCount} =====`)
@@ -2593,7 +2326,6 @@ ${prompt}
                     }
                   }
 
-                  // Warn if SDK initialization is slow (MCP delay)
                   if (!firstMessageReceived) {
                     firstMessageReceived = true
                     const timeToFirstMessage = Date.now() - streamIterationStart
@@ -2607,10 +2339,10 @@ ${prompt}
                     }
                   }
 
-                  // Log raw message for debugging
-                  logRawClaudeMessage(input.chatId, msg)
+                  void logRawClaudeMessage(input.chatId, msg).catch(() => {
+                    console.warn("[claude] Could not write a raw diagnostic message")
+                  })
 
-                  // Check for error messages from SDK (error can be embedded in message payload!)
                   const msgAny = msg as any
                   const missingSessionMessage = findMissingClaudeSessionMessage(
                     msgAny.errors,
@@ -2644,14 +2376,11 @@ ${prompt}
                   }
 
                   if (msgAny.type === "error" || msgAny.error) {
-                    // Extract detailed error text from message content if available
-                    // This is where the actual error description lives (e.g., "API Error: Claude Code is unable to respond...")
                     const messageText = msgAny.message?.content?.[0]?.text
                     const sdkError =
                       messageText || msgAny.error || msgAny.message || "Unknown SDK error"
                     lastError = new Error(sdkError)
 
-                    // Detailed SDK error logging in main process
                     console.error(`[CLAUDE SDK ERROR] ========================================`)
                     console.error(`[CLAUDE SDK ERROR] Raw error: ${sdkError}`)
                     console.error(`[CLAUDE SDK ERROR] Message type: ${msgAny.type}`)
@@ -2673,20 +2402,15 @@ ${prompt}
                     )
                     console.error(`[CLAUDE SDK ERROR] ========================================`)
 
-                    // Categorize SDK-level errors
-                    // Use the raw error code (e.g., "invalid_request") for category matching
                     const rawErrorCode = msgAny.error || ""
                     const limitKind = classifyProviderLimitError(String(sdkError), rawErrorCode)
                     let errorCategory = "SDK_ERROR"
-                    // Default errorContext to the full error text (which may include detailed message)
                     let errorContext = sdkError
 
                     if (
                       rawErrorCode === "authentication_failed" ||
                       sdkError.includes("authentication")
                     ) {
-                      // Show OAuth reconnect only when OAuth auth is actually in use.
-                      // If API-key auth is active, treat as API auth failure instead.
                       const isApiKeyAuthMode = Boolean(finalCustomConfig || hasExistingApiConfig)
                       if (isApiKeyAuthMode) {
                         errorCategory = "AUTH_FAILURE"
@@ -2717,7 +2441,6 @@ ${prompt}
                       errorCategory = "USAGE_POLICY_VIOLATION"
                     }
 
-                    // Auto-retry on false-positive policy violations (gateway-level rejections)
                     if (
                       errorCategory === "USAGE_POLICY_VIOLATION" &&
                       policyRetryCount < MAX_POLICY_RETRIES &&
@@ -2728,10 +2451,9 @@ ${prompt}
                       console.log(
                         `[claude] USAGE_POLICY_VIOLATION - silent retry (attempt ${policyRetryCount}/${MAX_POLICY_RETRIES})`,
                       )
-                      break // break for-await loop to retry
+                      break
                     }
 
-                    // Emit auth-error for authentication failures, regular error otherwise
                     if (errorCategory === "AUTH_FAILED_SDK") {
                       safeEmit({
                         type: "auth-error",
@@ -2755,7 +2477,7 @@ ${prompt}
                     )
                     console.error(`[SD] SDK Error details:`, {
                       errorCategory,
-                      errorContext: errorContext.slice(0, 200), // Truncate for log readability
+                      errorContext: errorContext.slice(0, 200),
                       rawErrorCode,
                       sessionId: msgAny.session_id,
                       messageId: msgAny.message?.id,
@@ -2765,20 +2487,15 @@ ${prompt}
                     return
                   }
 
-                  // Track sessionId for rollback support (available on all messages)
                   if (msgAny.session_id) {
                     metadata.sessionId = msgAny.session_id
-                    currentSessionId = msgAny.session_id // Share with cleanup
+                    currentSessionId = msgAny.session_id
                   }
 
-                  // Track UUID from assistant messages for resumeSessionAt
                   if (msgAny.type === "assistant" && msgAny.uuid) {
                     lastAssistantUuid = msgAny.uuid
                   }
 
-                  // Capture the resolved (versioned) model id the SDK actually
-                  // runs with, so aliases like "opus" persist as e.g.
-                  // "claude-opus-4-8" for display in model chips.
                   {
                     const observedModel =
                       msgAny.type === "system" && msgAny.subtype === "init"
@@ -2789,7 +2506,7 @@ ${prompt}
                     if (
                       typeof observedModel === "string" &&
                       observedModel.trim() &&
-                      !observedModel.startsWith("<") && // skip "<synthetic>"
+                      !observedModel.startsWith("<") &&
                       observedModel !== metadata.model &&
                       isAuthoritativeRun()
                     ) {
@@ -2807,8 +2524,6 @@ ${prompt}
                     }
                   }
 
-                  // When result arrives, assign the last assistant UUID to metadata
-                  // It will be emitted as part of the merged message-metadata chunk below
                   if (
                     msgAny.type === "result" &&
                     historyEnabled &&
@@ -2818,9 +2533,7 @@ ${prompt}
                     metadata.sdkMessageUuid = lastAssistantUuid
                   }
 
-                  // Debug: Log system messages from SDK
                   if (msgAny.type === "system") {
-                    // Full log to see all fields including MCP errors
                     console.log(
                       `[SD] SYSTEM message: subtype=${msgAny.subtype}`,
                       JSON.stringify(
@@ -2837,13 +2550,10 @@ ${prompt}
                     )
                   }
 
-                  // Transform and emit + accumulate
                   for (const chunk of transform(msg)) {
                     chunkCount++
                     lastChunkType = chunk.type
 
-                    // For message-metadata, inject sdkMessageUuid before emitting
-                    // so the frontend receives the full merged metadata in one chunk
                     if (chunk.type === "message-metadata" && metadata.sdkMessageUuid) {
                       chunk.messageMetadata = {
                         ...chunk.messageMetadata,
@@ -2851,24 +2561,18 @@ ${prompt}
                       }
                     }
 
-                    // IMPORTANT: Defer the protocol "finish" chunk until after DB persistence.
-                    // If we emit finish early, the UI can send the next user message before
-                    // this assistant message is written, and the next save overwrites it.
                     if (chunk.type === "finish") {
                       pendingFinishChunk = chunk
                       continue
                     }
 
-                    // Use safeEmit to prevent throws when observer is closed
                     if (!safeEmit(chunk)) {
-                      // Observer closed (user clicked Stop), break out of loop
                       console.log(
                         `[SD] M:EMIT_CLOSED sub=${subId} type=${chunk.type} n=${chunkCount}`,
                       )
                       break
                     }
 
-                    // Accumulate based on chunk type
                     switch (chunk.type) {
                       case "text-delta":
                         currentText += chunk.delta
@@ -2880,12 +2584,10 @@ ${prompt}
                         }
                         break
                       case "tool-input-available":
-                        // DEBUG: Log tool calls
                         console.log(
                           `[SD] M:TOOL_CALL sub=${subId} toolName="${chunk.toolName}" mode=${input.mode} callId=${chunk.toolCallId}`,
                         )
 
-                        // Track ExitPlanMode toolCallId so we can stop when it completes
                         if (input.mode === "plan" && chunk.toolName === "ExitPlanMode") {
                           console.log(
                             `[SD] M:PLAN_TOOL_DETECTED sub=${subId} callId=${chunk.toolCallId}`,
@@ -2908,10 +2610,9 @@ ${prompt}
                         )
                         if (toolPart) {
                           toolPart.result = chunk.output
-                          toolPart.output = chunk.output // Backwards compatibility for the UI that relies on output field
+                          toolPart.output = chunk.output
                           toolPart.state = "result"
 
-                          // Notify renderer about file changes for Write/Edit tools
                           if (toolPart.type === "tool-Write" || toolPart.type === "tool-Edit") {
                             const filePath = toolPart.input?.file_path
                             if (filePath) {
@@ -2932,14 +2633,12 @@ ${prompt}
                         break
                     }
                   }
-                  // Break from stream loop if observer closed (user clicked Stop)
                   if (!isObservableActive) {
                     console.log(`[SD] M:OBSERVER_CLOSED_STREAM sub=${subId}`)
                     break
                   }
                 }
 
-                // Warn if stream yielded no messages (offline mode issue)
                 const streamDuration = Date.now() - streamIterationStart
                 if (isUsingOllama) {
                   console.log(`[Ollama] ===== STREAM COMPLETED =====`)
@@ -2978,7 +2677,6 @@ ${prompt}
                   )
                 }
               } catch (streamError) {
-                // This catches errors during streaming (like process exit)
                 const err = streamError as Error
                 const stderrOutput = stderrLines.join("\n")
 
@@ -2992,7 +2690,6 @@ ${prompt}
                   }
                 }
 
-                // Build detailed error message with category
                 let errorContext = "Claude streaming error"
                 let errorCategory = "UNKNOWN"
                 const limitKind = classifyProviderLimitError(err.message ?? "")
@@ -3046,7 +2743,6 @@ ${prompt}
                   errorCategory = "NETWORK_ERROR"
                 }
 
-                // Send error with stderr output to frontend (only if not aborted by user)
                 if (!abortController.signal.aborted) {
                   safeEmit({
                     type: "error",
@@ -3063,7 +2759,6 @@ ${prompt}
                   } as UIMessageChunk)
                 }
 
-                // ALWAYS save accumulated parts before returning (even on abort/error)
                 console.log(
                   `[SD] M:CATCH_SAVE sub=${subId} aborted=${abortController.signal.aborted} parts=${parts.length}`,
                 )
@@ -3088,7 +2783,6 @@ ${prompt}
                       .run()
                   }
 
-                  // Reuse the run’s completion checkpoint for SDK rewind.
                   if (historyEnabled && metadata.sdkMessageUuid && input.cwd) {
                     rollbackMessageUuid = metadata.sdkMessageUuid
                   }
@@ -3107,8 +2801,6 @@ ${prompt}
                 continue
               }
 
-              // Retry if policy violation detected (transient false positive)
-              // Escalating delay: 3s first retry, 6s second retry
               if (policyRetryNeeded) {
                 const delayMs = policyRetryCount <= 1 ? 3000 : 6000
                 console.log(
@@ -3118,9 +2810,8 @@ ${prompt}
                 continue
               }
               break
-            } // end policyRetryLoop
+            }
 
-            // 6. Check if we got any response
             if (messageCount === 0 && !abortController.signal.aborted) {
               emitError(new Error("No response received from Claude"), "Empty response")
               console.log(`[SD] M:END sub=${subId} reason=no_response n=${chunkCount}`)
@@ -3128,13 +2819,10 @@ ${prompt}
               return
             }
 
-            // 7. Save final messages to DB
-            // ALWAYS save accumulated parts, even on abort (so user sees partial responses after reload)
             console.log(
               `[SD] M:SAVE sub=${subId} aborted=${abortController.signal.aborted} parts=${parts.length}`,
             )
 
-            // Flush any remaining text
             if (currentText.trim()) {
               parts.push({ type: "text", text: currentText })
             }
@@ -3154,11 +2842,9 @@ ${prompt}
 
               persistMessagesForRun([...messagesToSave, assistantMessage], savedSessionId)
             } else {
-              // No assistant response - just clear streamId
               clearStreamForRun(savedSessionId)
             }
 
-            // Update parent chat timestamp
             if (isAuthoritativeRun()) {
               db.update(chats)
                 .set({ updatedAt: new Date() })
@@ -3166,7 +2852,6 @@ ${prompt}
                 .run()
             }
 
-            // Reuse the run’s completion checkpoint for SDK rewind.
             if (historyEnabled && metadata.sdkMessageUuid && input.cwd) {
               rollbackMessageUuid = metadata.sdkMessageUuid
             }
@@ -3185,7 +2870,6 @@ ${prompt}
                 },
               })
             } else {
-              // Keep protocol invariant for consumers that wait for finish.
               safeEmit({
                 type: "finish",
                 messageMetadata: {
@@ -3217,12 +2901,17 @@ ${prompt}
               safeComplete()
             }
           }
-        })()
+        })().catch(() => {
+          console.warn("[claude] Stream cleanup failed")
+          if (activeSessions.get(input.subChatId)?.controller === abortController) {
+            activeSessions.delete(input.subChatId)
+          }
+          safeComplete()
+        })
 
-        // Cleanup on unsubscribe
         return () => {
           console.log(`[SD] M:CLEANUP sub=${subId} sessionId=${currentSessionId || "none"}`)
-          isObservableActive = false // Prevent emit after unsubscribe
+          isObservableActive = false
           abortController.abort()
           releaseProductMcpSession()
           const isCurrentSession =
@@ -3230,12 +2919,6 @@ ${prompt}
           if (isCurrentSession) {
             activeSessions.delete(input.subChatId)
           }
-          clearPendingApprovals("Session ended.", input.subChatId)
-
-          // Clear streamId since we're no longer streaming.
-          // sessionId is NOT saved here - the save block in the async function
-          // handles it (saves on normal completion, clears on abort). This avoids
-          // a redundant DB write that the cancel mutation would then overwrite.
           if (isCurrentSession) {
             const db = getDatabase()
             clearClaudeStreamIfOwned(db, { subChatId: input.subChatId, streamId })
@@ -3244,11 +2927,6 @@ ${prompt}
       })
     }),
 
-  /**
-   * Get MCP servers configuration for a project
-   * This allows showing MCP servers in UI before starting a chat session
-   * NOTE: Does NOT fetch OAuth metadata here - that's done lazily when user clicks Auth
-   */
   getMcpConfig: publicProcedure
     .input(z.object({ projectPath: z.string() }))
     .query(async ({ input }) => {
@@ -3256,30 +2934,25 @@ ${prompt}
         const config = await readClaudeConfig()
         const dirConfig = await readClaudeDirConfig()
 
-        // Merged global servers from all user-level sources
         const globalServers = await getMergedGlobalMcpServers(config, dirConfig)
 
-        // Per-project servers from config files
         const projectConfigServers = await getMergedLocalProjectMcpServers(
           input.projectPath,
           config,
           dirConfig,
         )
 
-        // .mcp.json from project root
         const projectMcpJsonServers = await readProjectMcpJsonCached(input.projectPath)
         const projectMcpApproved = new Set(await getApprovedProjectMcpConfigs()).has(
           getProjectMcpConfigApprovalId(input.projectPath, projectMcpJsonServers),
         )
 
-        // Merge: project config > .mcp.json > global
         const merged = {
           ...globalServers,
           ...projectMcpJsonServers,
           ...projectConfigServers,
         }
 
-        // Add plugin MCP servers (enabled + approved only)
         const [enabledPluginSources, pluginMcpConfigs, approvedServers] = await Promise.all([
           getEnabledPlugins(),
           discoverPluginMcpServers(),
@@ -3298,7 +2971,6 @@ ${prompt}
           }
         }
 
-        // Convert to array format - determine status from config (no caching)
         const mcpServers = Object.entries(merged).map(([name, serverConfig]) => {
           const configObj = sanitizeMcpServerConfig(serverConfig)
           const requiresProjectApproval =
@@ -3326,11 +2998,6 @@ ${prompt}
       }
     }),
 
-  /**
-   * Get ALL MCP servers configuration (global + all projects)
-   * Returns grouped data for display in settings
-   * Also populates the workingMcpServers cache
-   */
   getAllMcpConfig: publicProcedure.query(getAllMcpConfigHandler),
 
   refreshMcpConfig: publicProcedure.mutation(() => {
@@ -3340,16 +3007,10 @@ ${prompt}
     return { success: true }
   }),
 
-  /**
-   * Cancel active session
-   */
   cancel: publicProcedure
     .input(z.object({ subChatId: z.string(), runId: z.string().optional() }))
     .mutation(({ input }) => cancelActiveClaudeSession(input)),
 
-  /**
-   * Check if session is active
-   */
   isActive: publicProcedure
     .input(z.object({ subChatId: z.string() }))
     .query(({ input }) => activeSessions.has(input.subChatId)),
@@ -3398,10 +3059,6 @@ ${prompt}
       }
     }),
 
-  /**
-   * Start MCP OAuth flow for a server
-   * Fetches OAuth metadata internally when needed
-   */
   startMcpOAuth: publicProcedure
     .input(
       z.object({
@@ -3413,9 +3070,6 @@ ${prompt}
       return startMcpOAuth(input.serverName, input.projectPath)
     }),
 
-  /**
-   * Get MCP auth status for a server
-   */
   getMcpAuthStatus: publicProcedure
     .input(
       z.object({
@@ -3670,7 +3324,6 @@ ${prompt}
         getApprovedPluginMcpServers(),
       ])
 
-      // Read global/project servers from all sources for conflict check
       const config = await readClaudeConfig()
       const dirConfig = await readClaudeDirConfig()
       const globalServers = await getMergedGlobalMcpServers(config, dirConfig)

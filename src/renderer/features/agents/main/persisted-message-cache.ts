@@ -17,9 +17,7 @@ export function createPersistedMessageCache<T>({
       try {
         const value = parse(raw)
         if (Array.isArray(value)) parsed = value
-      } catch {
-        // Invalid legacy payloads hydrate as an empty transcript.
-      }
+      } catch {}
       const messages = normalize(parsed)
       entries.set(id, { raw, messages })
       return messages

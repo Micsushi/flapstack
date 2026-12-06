@@ -1,3 +1,4 @@
+import { useCallback } from "react"
 import type { GitHubStatus } from "../../../main/lib/git/github/types"
 import { trpc } from "../../lib/trpc"
 
@@ -15,10 +16,6 @@ interface UsePRStatusResult {
   refetch: () => void
 }
 
-/**
- * Hook to fetch and manage GitHub PR status for a worktree.
- * Returns PR info, loading state, and refetch function.
- */
 export function usePRStatus({
   worktreePath,
   enabled = true,
@@ -36,11 +33,15 @@ export function usePRStatus({
     },
   )
 
+  const refreshStatus = useCallback(() => {
+    void refetch().catch(() => console.warn("Could not refresh pull request status."))
+  }, [refetch])
+
   return {
     pr: githubStatus?.pr ?? null,
     repoUrl: githubStatus?.repoUrl ?? null,
     branchExistsOnRemote: githubStatus?.branchExistsOnRemote ?? false,
     isLoading,
-    refetch,
+    refetch: refreshStatus,
   }
 }

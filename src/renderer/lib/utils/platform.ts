@@ -1,21 +1,8 @@
-/**
- * Platform detection utilities for Agents Desktop
- *
- * Detects whether the app is running in Electron desktop app
- * and provides platform-specific shortcuts
- */
-
-/**
- * Check if running inside Electron desktop app
- */
 export function isDesktopApp(): boolean {
   if (typeof window === "undefined") return false
   return !!window.desktopApi
 }
 
-/**
- * Get the current platform
- */
 export function getPlatform(): "darwin" | "win32" | "linux" | "unknown" {
   if (typeof window !== "undefined" && window.desktopApi?.platform) {
     return window.desktopApi.platform as "darwin" | "win32" | "linux"
@@ -23,30 +10,18 @@ export function getPlatform(): "darwin" | "win32" | "linux" | "unknown" {
   return "unknown"
 }
 
-/**
- * Check if running on macOS
- */
 export function isMacOS(): boolean {
   return getPlatform() === "darwin"
 }
 
-/**
- * Check if running on Windows
- */
 export function isWindows(): boolean {
   return getPlatform() === "win32"
 }
 
-/**
- * Check if running on Linux
- */
 export function isLinux(): boolean {
   return getPlatform() === "linux"
 }
 
-/**
- * Get the user-facing name for the platform file manager.
- */
 export function getFileManagerName(
   platform: ReturnType<typeof getPlatform> = getPlatform(),
 ): string {
@@ -77,10 +52,6 @@ export function getHotkey(webHotkey: string, desktopHotkey: string): string {
   return isDesktopApp() ? desktopHotkey : webHotkey
 }
 
-/**
- * Shortcut mappings for common actions
- * Each entry has both web and desktop variants
- */
 export const SHORTCUTS = {
   newAgent: {
     web: { hotkey: "opt+cmd+n", display: "⌥⌘N" },
@@ -146,34 +117,20 @@ export const SHORTCUTS = {
 
 export type ShortcutKey = keyof typeof SHORTCUTS
 
-/**
- * Get shortcut info for the current platform
- */
 export function getShortcut(key: ShortcutKey): { hotkey: string; display: string } {
   const shortcut = SHORTCUTS[key]
   return isDesktopApp() ? shortcut.desktop : shortcut.web
 }
 
-/**
- * Get shortcut display string for the current platform
- */
 export function getShortcutKey(key: ShortcutKey): string {
   return getShortcut(key).display
 }
 
-/**
- * Get hotkey string for the current platform
- */
 export function getShortcutHotkey(key: ShortcutKey): string {
   return getShortcut(key).hotkey
 }
 
-/**
- * React hook to get platform-aware shortcut (re-renders on mount)
- */
 export function useShortcut(key: ShortcutKey): { hotkey: string; display: string } {
-  // This will be correct after hydration
-  // SSR will use web variant, then client will update if desktop
   if (typeof window === "undefined") {
     return SHORTCUTS[key].web
   }

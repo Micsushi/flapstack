@@ -57,9 +57,6 @@ export function extractMessageTexts(messagesJson: string): IndexedMessageText[] 
       })
       .filter((entry): entry is IndexedMessageText => entry !== null)
   } catch {
-    // Older rows can contain plain text instead of JSON. Keep those searchable,
-    // but never index malformed JSON because metadata and hidden tool inputs are
-    // outside the user-visible search contract.
     return /^[\[{]/.test(messagesJson.trim()) ? [] : [{ text: messagesJson }]
   }
 }
@@ -185,7 +182,6 @@ export const searchRouter = router({
         })
       }
 
-      // Match decoded visible text, not its JSON spelling (quotes, newlines and Unicode escapes).
       const messageConditions: SQL[] = []
       if (input.scope === "chat" && input.scopeId)
         messageConditions.push(eq(subChats.chatId, input.scopeId))

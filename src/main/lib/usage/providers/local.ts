@@ -5,8 +5,6 @@ import type {
   UsageSampleInput,
 } from "../types"
 
-/** Local usage is emitted by completed Ollama runs. It has no account-wide,
- * daemon-polled source and never requires a cloud credential. */
 export function createLocalUsageProvider(): UsageProvider {
   return {
     id: "local",

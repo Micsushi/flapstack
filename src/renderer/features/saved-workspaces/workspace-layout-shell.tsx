@@ -302,9 +302,7 @@ function WorkspaceTabGroup({
         toGroupId: node.id,
         toIndex,
       })
-    } catch {
-      // Ignore external or malformed drags.
-    }
+    } catch {}
   }
 
   return (

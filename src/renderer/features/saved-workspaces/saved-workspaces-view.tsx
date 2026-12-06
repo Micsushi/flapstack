@@ -3,6 +3,7 @@ import { NativeSelect } from "../../components/ui/native-select"
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
 } from "react"
 import { Archive, Copy, PanelsTopLeft, RotateCcw, Save, Trash2 } from "lucide-react"
+import { toast } from "sonner"
 import type {
   SavedWorkspaceLayout,
   SavedWorkspaceLayoutNode,
@@ -137,7 +139,7 @@ export function SavedWorkspacesView({
     !list.data.some((workspace) => workspace.id === initialWorkspaceId),
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     workspaceGeneration.current += 1
     loadedWorkspaceId.current = null
     currentWorkspaceId.current = null
@@ -154,6 +156,9 @@ export function SavedWorkspacesView({
     setSelectedWorkspaceId(
       initialWorkspaceId ?? (projectId ? readSavedWorkspaceSelection(projectId) : null),
     )
+    return () => {
+      workspaceGeneration.current += 1
+    }
   }, [initialWorkspaceId, projectId])
 
   useEffect(() => {
@@ -311,6 +316,9 @@ export function SavedWorkspacesView({
     const nextName = renameValue.trim()
     if (!workspace || !nextName || nextName === workspace.name || dirty || saving || recovering)
       return
+    const generation = workspaceGeneration.current
+    const ownsSelection = () =>
+      generation === workspaceGeneration.current && workspace.id === currentWorkspaceId.current
     setStatus("Renaming workspace…")
     try {
       const result = await renameMutation.mutateAsync({
@@ -318,13 +326,17 @@ export function SavedWorkspacesView({
         expectedVersion: workspace.version,
         name: nextName,
       })
-      loadedWorkspaceId.current = result.workspace.id
-      latestVersion.current = result.workspace.version
-      setRenameValue(result.workspace.name)
-      setStatus("Workspace renamed.")
+      if (ownsSelection()) {
+        loadedWorkspaceId.current = result.workspace.id
+        latestVersion.current = result.workspace.version
+        savedName.current = result.workspace.name
+        setRenameValue((current) => (current === renameValue ? result.workspace.name : current))
+        setStatus("Workspace renamed.")
+      }
       await invalidateWorkspace(result.workspace.id)
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Workspace rename failed.")
+      if (ownsSelection())
+        setStatus(error instanceof Error ? error.message : "Workspace rename failed.")
     }
   }
 
@@ -607,6 +619,10 @@ export function SavedWorkspacesView({
       return
     }
     if (!projectId || !initialChatId || !name.trim()) return
+    const generation = workspaceGeneration.current
+    const revision = layoutRevision.current
+    const ownsSelection = () =>
+      generation === workspaceGeneration.current && revision === layoutRevision.current
     setStatus("Creating workspace…")
     try {
       const result = await createMutation.mutateAsync({
@@ -617,6 +633,10 @@ export function SavedWorkspacesView({
           paneId: uniqueId("pane"),
         }),
       })
+      if (!ownsSelection()) {
+        await utils.savedWorkspaces.list.invalidate()
+        return
+      }
       loadedWorkspaceId.current = result.workspace.id
       workspaceGeneration.current += 1
       currentWorkspaceId.current = result.workspace.id
@@ -631,9 +651,14 @@ export function SavedWorkspacesView({
       setCopiedRevision(null)
       setStatus("Workspace created and saved.")
       writeSavedWorkspaceSelection(projectId, result.workspace.id)
-      await utils.savedWorkspaces.list.invalidate()
+      const createdGeneration = workspaceGeneration.current
+      await utils.savedWorkspaces.list.invalidate().catch(() => {
+        if (createdGeneration === workspaceGeneration.current)
+          setStatus("Workspace created. Refresh the workspace list to see the latest data.")
+      })
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Workspace creation failed.")
+      if (ownsSelection())
+        setStatus(error instanceof Error ? error.message : "Workspace creation failed.")
     }
   }
 
@@ -942,7 +967,11 @@ export function SavedWorkspacesView({
               </summary>
               <form
                 className="mt-2 flex min-w-0 flex-wrap items-center gap-2"
-                onSubmit={createWorkspace}
+                onSubmit={(event) => {
+                  void createWorkspace(event).catch(() =>
+                    toast.error("Could not create the workspace"),
+                  )
+                }}
               >
                 <label className="sr-only" htmlFor="saved-workspace-name">
                   New workspace name
@@ -1036,7 +1065,14 @@ export function SavedWorkspacesView({
             className="mt-2 flex flex-wrap items-center gap-2"
             aria-label="Workspace lifecycle"
           >
-            <form className="flex min-w-64 flex-1 items-center gap-2" onSubmit={renameWorkspace}>
+            <form
+              className="flex min-w-64 flex-1 items-center gap-2"
+              onSubmit={(event) => {
+                void renameWorkspace(event).catch(() =>
+                  toast.error("Could not rename the workspace"),
+                )
+              }}
+            >
               <label className="sr-only" htmlFor="saved-workspace-rename">
                 Workspace name
               </label>

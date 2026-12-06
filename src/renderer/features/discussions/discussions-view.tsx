@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { toast } from "sonner"
 import type { DiscussionScope, DiscussionTopic } from "../../../shared/discussions"
 import { Button } from "../../components/ui/button"
 import { cn } from "../../lib/utils"
@@ -15,6 +16,11 @@ const statuses = {
   blocked: "Blocked",
   done: "Done",
 } as const
+
+function reportDiscussionActionFailure() {
+  toast.error("Could not finish this action. Refresh your topics before retrying.")
+}
+
 export function DiscussionsView({
   scope,
   onOpenRecords,
@@ -124,7 +130,7 @@ function DiscussionsContent({
           className="space-y-3 border-b p-4"
           onSubmit={(event) => {
             event.preventDefault()
-            void capture()
+            void capture().catch(reportDiscussionActionFailure)
           }}
         >
           <label className="block text-sm space-y-1">
@@ -409,9 +415,7 @@ export function TopicDetail({
                     localStorage.getItem(discussionDraftKey(scope, `summary:${topic.id}`)) === null
                   )
                     setSummary(topic.summary)
-                } catch {
-                  /* Retain the in-memory draft when storage is unavailable. */
-                }
+                } catch {}
                 setEditingSummary(topic)
               }}
             >
@@ -423,12 +427,15 @@ export function TopicDetail({
             className="space-y-2"
             onSubmit={(event) => {
               event.preventDefault()
-              void store.change(editingSummary, { type: "summary", summary }).then((result) => {
-                if (result) {
-                  clearSummary(summary, result.summary)
-                  setEditingSummary(null)
-                }
-              })
+              void store
+                .change(editingSummary, { type: "summary", summary })
+                .then((result) => {
+                  if (result) {
+                    clearSummary(summary, result.summary)
+                    setEditingSummary(null)
+                  }
+                })
+                .catch(reportDiscussionActionFailure)
             }}
           >
             {summary !== topic.summary && (
@@ -518,6 +525,7 @@ export function TopicDetail({
               .then((result) => {
                 if (result) setDraft((current) => (current === draft ? "" : current))
               })
+              .catch(reportDiscussionActionFailure)
           }}
         >
           <label className="block space-y-1 text-sm">
@@ -573,6 +581,7 @@ export function TopicDetail({
                   setChoices((current) => (current === choices ? "" : current))
                 }
               })
+              .catch(reportDiscussionActionFailure)
           }}
         >
           <label className="block text-sm space-y-1">

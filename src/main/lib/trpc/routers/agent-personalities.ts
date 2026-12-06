@@ -310,7 +310,9 @@ export function createAgentPersonalityStore(): AgentPersonalityStore {
       return join(policy.vaultPath, "personalities")
     },
     observeRoot: (root) => {
-      void personalityRootWatcher.observe(root)
+      void personalityRootWatcher
+        .observe(root)
+        .catch(() => console.warn("Could not watch the agent personalities directory"))
     },
   })
 }
@@ -324,9 +326,7 @@ function changed<T>(result: T): T {
     if (window.isDestroyed() || window.webContents.isDestroyed()) continue
     try {
       window.webContents.send(AGENT_PERSONALITIES_CHANGED_EVENT)
-    } catch {
-      // One failed renderer must not turn a committed local change into an apparent failure.
-    }
+    } catch {}
   }
   return result
 }

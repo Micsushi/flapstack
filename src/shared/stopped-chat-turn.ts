@@ -13,7 +13,6 @@ export function latestStoppedChatPromptId(messages: readonly TurnMessage[]): str
   return null
 }
 
-/** Attach a terminal state to the actual turn, including turns with no assistant output. */
 export function markStoppedChatTurns<T extends TurnMessage>(
   messages: T[],
   stoppedPrompts: ReadonlySet<string>,
@@ -27,7 +26,6 @@ export function markStoppedChatTurns<T extends TurnMessage>(
     for (let next = index + 1; next < messages.length && messages[next].role !== "user"; next++) {
       if (messages[next].role === "assistant") target = next
     }
-    // An older cancelled run does not tell us who stopped a partial reply.
     if (target !== index && !stoppedByUser) continue
     const message = messages[target]
     const key = target === index ? "responseStopped" : "stoppedByUser"

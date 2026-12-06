@@ -481,9 +481,7 @@ export class AgentPersonalityStore {
     mkdirSync(quarantine, { recursive: true, mode: 0o700 })
     try {
       renameSync(path, join(quarantine, `${basename(directory)}-${basename(path)}-${Date.now()}`))
-    } catch {
-      // The original remains unavailable because the read already failed closed.
-    }
+    } catch {}
   }
 
   private assertDirectory(path: string): void {

@@ -16,7 +16,6 @@ import {
 } from "./ui/dropdown-menu"
 import { ChevronDown, Copy, FolderOpen } from "lucide-react"
 
-// ─── Icon imports ───────────────────────────────────────────────────────────
 import cursorIcon from "../assets/app-icons/cursor.svg"
 import zedIcon from "../assets/app-icons/zed.png"
 import sublimeIcon from "../assets/app-icons/sublime.svg"
@@ -40,8 +39,6 @@ import datagripIcon from "../assets/app-icons/datagrip.svg"
 import appcodeIcon from "../assets/app-icons/appcode.svg"
 import fleetIcon from "../assets/app-icons/fleet.svg"
 import rustroverIcon from "../assets/app-icons/rustrover.svg"
-
-// ─── App option structure ───────────────────────────────────────────────────
 
 interface AppOption {
   id: ExternalApp
@@ -105,8 +102,6 @@ function AppOptionIcon({ app }: { app: AppOption }) {
   return <img src={app.icon} alt="" className="size-4 object-contain" />
 }
 
-// ─── Component ──────────────────────────────────────────────────────────────
-
 export interface OpenInButtonProps {
   path: string | undefined
   label?: string
@@ -153,7 +148,6 @@ export function OpenInButton({ path, label }: OpenInButtonProps) {
     openInAppMutation.mutate({ path, app: effectiveLastUsedApp })
   }, [path, effectiveLastUsedApp, openInAppMutation])
 
-  // Keyboard shortcut: Cmd/Ctrl+Shift+C - copy path
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (!path) return

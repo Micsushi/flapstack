@@ -497,9 +497,7 @@ async function fetchRemotePreview(
 async function deleteReviewedRemoteRef(git: SimpleGit): Promise<void> {
   try {
     await git.raw(["update-ref", "-d", REVIEWED_REMOTE_REF])
-  } catch {
-    // Missing preview refs are already clean.
-  }
+  } catch {}
 }
 
 async function readRemoteOid(git: SimpleGit, config: PrivateSyncConfig): Promise<string | null> {

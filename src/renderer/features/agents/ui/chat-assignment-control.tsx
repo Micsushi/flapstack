@@ -194,7 +194,16 @@ export function ChatAssignmentControl({ subChatId }: { subChatId: string }) {
               >
                 Cancel
               </Button>
-              <Button type="button" size="sm" onClick={save} disabled={busy || unchanged}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  void save().catch(() =>
+                    setError("Could not save the assignment. Your draft is retained."),
+                  )
+                }}
+                disabled={busy || unchanged}
+              >
                 {busy ? "Saving…" : "Save assignment"}
               </Button>
             </div>

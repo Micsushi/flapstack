@@ -49,7 +49,6 @@ const StepStatusIcon = ({
   status: PlanStep["status"]
   isPending?: boolean
 }) => {
-  // During loading, show spinner for in_progress items
   if (isPending && status === "in_progress") {
     return (
       <div
@@ -110,7 +109,7 @@ const ComplexityBadge = ({ complexity }: { complexity?: "low" | "medium" | "high
 }
 
 export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: AgentPlanToolProps) {
-  const [isExpanded, setIsExpanded] = useState(false) // Collapsed by default
+  const [isExpanded, setIsExpanded] = useState(false)
   const { isPending } = getToolStatus(part, chatStatus)
 
   const plan = part.input?.plan
@@ -125,7 +124,6 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
   const inProgressCount = steps.filter((s) => s.status === "in_progress").length
   const totalSteps = steps.length
 
-  // Determine header title based on action and status
   const getHeaderTitle = () => {
     if (isPending) {
       if (action === "create") return "Creating plan..."
@@ -140,7 +138,6 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
     return plan.title
   }
 
-  // Progress text
   const getProgressText = () => {
     if (totalSteps === 0) return null
     if (completedCount === totalSteps) {
@@ -154,7 +151,6 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
 
   return (
     <div className="rounded-lg border border-border bg-muted/30 overflow-hidden mx-2">
-      {/* Header - click anywhere to expand/collapse */}
       <div
         className="flex items-center justify-between px-2.5 py-2 cursor-pointer hover:bg-muted/50 transition-colors duration-150"
         onClick={() => setIsExpanded(!isExpanded)}
@@ -176,18 +172,15 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
           </div>
         </div>
 
-        {/* Right side */}
         <div className="flex items-center gap-2 flex-shrink-0 ml-2">
           {isPending && <IconSpinner className="w-3 h-3" />}
 
-          {/* Progress indicator */}
           {totalSteps > 0 && !isPending && (
             <span className="text-xs text-muted-foreground">
               {completedCount}/{totalSteps}
             </span>
           )}
 
-          {/* Expand/Collapse icon */}
           <div className="relative w-4 h-4">
             <ExpandIcon
               className={cn(
@@ -205,17 +198,14 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
         </div>
       </div>
 
-      {/* Expanded content */}
       {isExpanded && (
         <div className="border-t border-border">
-          {/* Summary */}
           {plan.summary && (
             <div className="px-2.5 py-2 text-xs text-muted-foreground border-b border-border/50">
               {plan.summary}
             </div>
           )}
 
-          {/* Progress bar */}
           {totalSteps > 0 && (
             <div className="px-2.5 py-2 border-b border-border/50">
               <div className="flex items-center justify-between mb-1.5">
@@ -230,7 +220,6 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
             </div>
           )}
 
-          {/* Steps list */}
           <div className="max-h-[300px] overflow-y-auto">
             {steps.map((step, idx) => (
               <div
@@ -262,7 +251,6 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
                       </p>
                     )}
 
-                    {/* Files */}
                     {step.files && step.files.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1.5">
                         {step.files.map((file, fileIdx) => (
@@ -282,7 +270,6 @@ export const AgentPlanTool = memo(function AgentPlanTool({ part, chatStatus }: A
             ))}
           </div>
 
-          {/* Plan status footer */}
           {plan.status === "awaiting_approval" && (
             <div className="px-2.5 py-2 border-t border-border bg-muted/50">
               <span className="text-xs text-muted-foreground">

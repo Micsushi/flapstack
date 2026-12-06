@@ -163,43 +163,32 @@ const CUSTOM_PERMISSION_LABELS: Record<(typeof customPermissionCapabilityKeys)[n
 }
 
 export interface ChatInputAreaProps {
-  // Editor ref - passed from parent for external access
   editorRef: React.RefObject<AgentsMentionsEditorHandle | null>
-  // File input ref - for attachment button
   fileInputRef: React.RefObject<HTMLInputElement | null>
-  // Core callbacks
-  onSend: (inputValueOverride?: string, intent?: "queue" | "steer") => void
+  onSend: (inputValueOverride?: string, intent?: "queue" | "steer") => void | Promise<void>
   onResume?: () => void
-  onForceSend: () => void // Opt+Enter: stop stream and send immediately, bypassing queue
+  onForceSend: () => void
   onStop: () => Promise<void>
   onCompact?: () => void
   onModeChange?: (newMode: AgentMode) => void
-  // State from parent
   isStreaming: boolean
   isCompacting: boolean
-  // File uploads
   images: UploadedImage[]
   files: UploadedFile[]
-  onAddAttachments: (files: File[]) => void
-  onPersistAttachments?: (files: File[]) => void
+  onAddAttachments: (files: File[]) => void | Promise<void>
+  onPersistAttachments?: (files: File[]) => void | Promise<Map<File, string>>
   onRemoveImage: (id: string) => void
   onRemoveFile: (id: string) => void
   isUploading: boolean
-  // Text context from selected assistant message text
   textContexts: SelectedTextContext[]
   onRemoveTextContext: (id: string) => void
-  // Diff text context from selected diff sidebar text
   diffTextContexts?: DiffTextContext[]
   onRemoveDiffTextContext?: (id: string) => void
-  // Pasted text files (large pasted text saved as files)
   pastedTexts?: PastedTextFile[]
   onAddPastedText?: (text: string) => Promise<void>
   onRemovePastedText?: (id: string) => void
-  // Callback to cache file content for dropped text files (content added to prompt on send)
   onCacheFileContent?: (mentionId: string, content: string) => void
-  // Pre-computed token data for context indicator (avoids passing messages array)
   messageTokenData: MessageTokenData
-  // Context
   subChatId: string
   parentChatId: string
   provider?: AgentProviderId
@@ -212,32 +201,29 @@ export interface ChatInputAreaProps {
   sandboxId?: string
   projectPath?: string
   changedFiles: SubChatFileChange[]
-  // Mobile
   isMobile?: boolean
-  // Queue - for sending from queue when input is empty
   queueLength?: number
-  onSendFromQueue?: (itemId: string) => void
+  onSendFromQueue?: (itemId: string) => void | Promise<void>
   firstQueueItemId?: string
-  // Callback to notify parent when input has content (for custom text with questions)
   onInputContentChange?: (hasContent: boolean) => void
-  // Callback to send message with question answer (Enter sends immediately, not to queue)
-  onSubmitWithQuestionAnswer?: () => void
-  // Callback to switch provider for brand new (empty) sub-chats
+  onSubmitWithQuestionAnswer?: () => void | Promise<void>
   onProviderChange?: (provider: AgentProviderId) => void
-  // Callback to continue chat with a different provider (creates new sub-chat with history)
   onContinueWithProvider?: ContinueWithProvider
-  // Callback to delegate a bounded task to a distinct provider child Chat.
   onDelegateWithProvider?: (provider: AgentProviderId, targetModel: string) => void
-  // Whether this sub-chat tab is the active/visible one (prevents window-level hotkeys in background tabs)
   isActive?: boolean
 }
 
-/**
- * Custom comparison for memo to prevent re-renders from unstable array references.
- * Compares messages by length and last message id, changedFiles by length and paths.
- */
+function reportInputFailure(failure: string, error: unknown): void {
+  toast.error(failure, {
+    description: error instanceof Error ? error.message : String(error),
+  })
+}
+
+function handleInputAction(result: void | Promise<unknown>, failure: string): void {
+  Promise.resolve(result).catch((error: unknown) => reportInputFailure(failure, error))
+}
+
 function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaProps): boolean {
-  // Compare primitives and stable references first (fast path)
   if (
     prevProps.isStreaming !== nextProps.isStreaming ||
     prevProps.isCompacting !== nextProps.isCompacting ||
@@ -260,7 +246,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     return false
   }
 
-  // Compare refs by identity (they should be stable)
   if (
     prevProps.editorRef !== nextProps.editorRef ||
     prevProps.fileInputRef !== nextProps.fileInputRef
@@ -268,7 +253,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     return false
   }
 
-  // Compare callbacks by identity (they should be memoized in parent)
   if (
     prevProps.onSend !== nextProps.onSend ||
     prevProps.onResume !== nextProps.onResume ||
@@ -295,7 +279,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     return false
   }
 
-  // Compare textContexts array - by length and ids
   if (!prevProps.textContexts || !nextProps.textContexts) {
     return prevProps.textContexts === nextProps.textContexts
   }
@@ -308,7 +291,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     }
   }
 
-  // Compare diffTextContexts array - by length and ids
   const prevDiff = prevProps.diffTextContexts || []
   const nextDiff = nextProps.diffTextContexts || []
   if (prevDiff.length !== nextDiff.length) {
@@ -320,7 +302,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     }
   }
 
-  // Compare images array - by length and ids
   if (!prevProps.images || !nextProps.images) {
     return prevProps.images === nextProps.images
   }
@@ -333,7 +314,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     }
   }
 
-  // Compare files array - by length and ids
   if (!prevProps.files || !nextProps.files) {
     return prevProps.files === nextProps.files
   }
@@ -346,7 +326,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     }
   }
 
-  // Compare pastedTexts array - by length and ids
   const prevPasted = prevProps.pastedTexts || []
   const nextPasted = nextProps.pastedTexts || []
   if (prevPasted.length !== nextPasted.length) {
@@ -358,8 +337,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     }
   }
 
-  // Compare messageTokenData - only re-render when token counts actually change
-  // This is much more stable than comparing messages array reference
   if (
     prevProps.messageTokenData.totalInputTokens !== nextProps.messageTokenData.totalInputTokens ||
     prevProps.messageTokenData.totalOutputTokens !== nextProps.messageTokenData.totalOutputTokens ||
@@ -374,7 +351,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
     return false
   }
 
-  // Compare changedFiles - by length and filePaths
   if (!prevProps.changedFiles || !nextProps.changedFiles) {
     return prevProps.changedFiles === nextProps.changedFiles
   }
@@ -390,20 +366,6 @@ function arePropsEqual(prevProps: ChatInputAreaProps, nextProps: ChatInputAreaPr
   return true
 }
 
-/**
- * ChatInputArea - Isolated input component to prevent re-renders of parent
- *
- * This component manages its own state for:
- * - hasContent (whether input has text)
- * - isFocused (editor focus state)
- * - isDragOver (drag/drop state)
- * - Mention dropdown state (showMentionDropdown, mentionSearchText, etc.)
- * - Slash command dropdown state
- * - Mode dropdown state
- * - Model dropdown state
- *
- * When user types, only this component re-renders, not the entire ChatViewInner.
- */
 export const ChatInputArea = memo(function ChatInputArea({
   editorRef,
   fileInputRef,
@@ -455,7 +417,6 @@ export const ChatInputArea = memo(function ChatInputArea({
   isActive = true,
 }: ChatInputAreaProps) {
   const subChatStore = useAgentSubChatStoreApi()
-  // Local state - changes here don't re-render parent
   const [hasContent, setHasContent] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -590,23 +551,19 @@ export const ChatInputArea = memo(function ChatInputArea({
     [onTargetWorktreePathChange, setStoredTargetWorktreePath, subChatId],
   )
 
-  // Mention dropdown state
   const [showMentionDropdown, setShowMentionDropdown] = useState(false)
   const [mentionSearchText, setMentionSearchText] = useState("")
   const [mentionPosition, setMentionPosition] = useState({ top: 0, left: 0 })
 
-  // Mention dropdown subpage navigation state
   const [showingFilesList, setShowingFilesList] = useState(false)
   const [showingSkillsList, setShowingSkillsList] = useState(false)
   const [showingAgentsList, setShowingAgentsList] = useState(false)
   const [showingToolsList, setShowingToolsList] = useState(false)
 
-  // Slash command dropdown state
   const [showSlashDropdown, setShowSlashDropdown] = useState(false)
   const [slashSearchText, setSlashSearchText] = useState("")
   const [slashPosition, setSlashPosition] = useState({ top: 0, left: 0 })
 
-  // Model dropdown state
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false)
   const subChatModelIdAtom = useMemo(() => subChatModelIdAtomFamily(subChatId), [subChatId])
   const [selectedSubChatModelId, setSelectedSubChatModelId] = useAtom(subChatModelIdAtom)
@@ -707,7 +664,6 @@ export const ChatInputArea = memo(function ChatInputArea({
   const hiddenModels = useAtomValue(hiddenModelsAtom)
   const enabledCursorModels = useAtomValue(enabledCursorModelsAtom)
 
-  // Connection status for providers
   const { data: claudeCodeIntegration } = trpc.claudeCode.getIntegration.useQuery(undefined, {
     enabled: isModelDropdownOpen || provider === "claude-code",
     staleTime: 60_000,
@@ -754,7 +710,10 @@ export const ChatInputArea = memo(function ChatInputArea({
   const cursorLoginMutation = trpc.cursor.startLogin.useMutation({
     onSuccess: () => {
       toast.info("Complete Cursor login in the browser, then reopen this menu.")
-      void trpcUtils.cursor.getIntegration.invalidate()
+      handleInputAction(
+        trpcUtils.cursor.getIntegration.invalidate(),
+        "Could not refresh Cursor login status",
+      )
     },
     onError: (error) => toast.error(`Could not start Cursor login: ${error.message}`),
   })
@@ -805,7 +764,6 @@ export const ChatInputArea = memo(function ChatInputArea({
   const hasCustomClaudeConfig = customClaudeCredentialStatus?.configured === true
   const isClaudeConnected = Boolean(claudeCodeIntegration?.isConnected) || hasCustomClaudeConfig
 
-  // Determine current Ollama model (selected or recommended)
   const currentOllamaModel =
     selectedOllamaModel || availableModels.recommendedModel || availableModels.ollamaModels[0]
 
@@ -933,16 +891,21 @@ export const ChatInputArea = memo(function ChatInputArea({
     onSuccess: (result) => {
       setRequestedPermissionMode(result.mode)
       setPendingPermissionMode(null)
-      trpcUtils.permissions.getPreferences.invalidate()
-      trpcUtils.permissions.getGlobalDefault.invalidate()
-      trpcUtils.permissions.listChatModes.invalidate()
-      trpcUtils.permissions.resolveForChat.invalidate()
-      trpcUtils.chats.list.invalidate()
-      trpcUtils.chats.listArchived.invalidate()
-      trpcUtils.projects.list.invalidate()
-      trpcUtils.projects.listArchived.invalidate()
-      trpcUtils.tasks.list.invalidate()
-      trpcUtils.tasks.listArchived.invalidate()
+      handleInputAction(
+        Promise.all([
+          trpcUtils.permissions.getPreferences.invalidate(),
+          trpcUtils.permissions.getGlobalDefault.invalidate(),
+          trpcUtils.permissions.listChatModes.invalidate(),
+          trpcUtils.permissions.resolveForChat.invalidate(),
+          trpcUtils.chats.list.invalidate(),
+          trpcUtils.chats.listArchived.invalidate(),
+          trpcUtils.projects.list.invalidate(),
+          trpcUtils.projects.listArchived.invalidate(),
+          trpcUtils.tasks.list.invalidate(),
+          trpcUtils.tasks.listArchived.invalidate(),
+        ]),
+        "Permissions saved, but the view could not refresh",
+      )
       toast.success(
         result.scope === "all-chats" ? "Permission updated for all chats" : "Permission updated",
       )
@@ -957,29 +920,27 @@ export const ChatInputArea = memo(function ChatInputArea({
     setRequestedPermissionMode(resolvedPermissionMode)
   }, [parentChatId, resolvedPermissionMode])
 
-  const applyPermissionMode = useCallback(
+  const permissionModeInput = useCallback(
     (
       mode: RunPermissionMode,
       scope: "all-chats" | "current-chat",
       rememberBehavior?: "all-chats" | "current-chat",
       customPermissions?: CustomPermissionCapabilities,
-    ) => {
-      return setChatPermissionModeMutation.mutateAsync({
-        chatId: parentChatId,
-        mode,
-        scope,
-        ...(rememberBehavior ? { rememberBehavior } : {}),
-        ...(mode === "custom"
-          ? {
-              customPermissions:
-                customPermissions ??
-                permissionResolution?.customPermissions ??
-                disabledCustomPermissions,
-            }
-          : {}),
-      })
-    },
-    [parentChatId, permissionResolution?.customPermissions, setChatPermissionModeMutation],
+    ) => ({
+      chatId: parentChatId,
+      mode,
+      scope,
+      ...(rememberBehavior ? { rememberBehavior } : {}),
+      ...(mode === "custom"
+        ? {
+            customPermissions:
+              customPermissions ??
+              permissionResolution?.customPermissions ??
+              disabledCustomPermissions,
+          }
+        : {}),
+    }),
+    [parentChatId, permissionResolution?.customPermissions],
   )
 
   const handlePermissionModeChange = useCallback(
@@ -1004,14 +965,14 @@ export const ChatInputArea = memo(function ChatInputArea({
         return
       }
 
-      void applyPermissionMode(mode, behavior)
+      setChatPermissionModeMutation.mutate(permissionModeInput(mode, behavior))
     },
     [
-      applyPermissionMode,
+      permissionModeInput,
       permissionPreferences?.changeBehavior,
       permissionResolution?.customPermissions,
       requestedPermissionMode,
-      setChatPermissionModeMutation.isPending,
+      setChatPermissionModeMutation,
     ],
   )
 
@@ -1019,19 +980,22 @@ export const ChatInputArea = memo(function ChatInputArea({
     if (!pendingPermissionMode || permissionConfirmationInFlightRef.current) return
     permissionConfirmationInFlightRef.current = true
     try {
-      await applyPermissionMode(
-        pendingPermissionMode,
-        pendingPermissionScope,
-        rememberPermissionScope ? pendingPermissionScope : undefined,
-        pendingPermissionMode === "custom" ? pendingCustomPermissions : undefined,
+      await setChatPermissionModeMutation.mutateAsync(
+        permissionModeInput(
+          pendingPermissionMode,
+          pendingPermissionScope,
+          rememberPermissionScope ? pendingPermissionScope : undefined,
+          pendingPermissionMode === "custom" ? pendingCustomPermissions : undefined,
+        ),
       )
     } catch {
-      // The mutation's onError handler restores the selector and reports the failure.
+      // Why: The mutation already reports failures and restores the selected mode.
     } finally {
       permissionConfirmationInFlightRef.current = false
     }
   }, [
-    applyPermissionMode,
+    permissionModeInput,
+    setChatPermissionModeMutation,
     pendingCustomPermissions,
     pendingPermissionMode,
     pendingPermissionScope,
@@ -1114,9 +1078,14 @@ export const ChatInputArea = memo(function ChatInputArea({
       setNewWorktreeName("")
       setNewWorktreeParentDirectory(null)
       updateTargetWorktreePath(chat.worktreePath ?? null)
-      trpcUtils.chats.list.invalidate()
-      trpcUtils.chats.get.invalidate({ id: parentChatId })
-      trpcUtils.chats.listWorktreeOptions.invalidate({ id: parentChatId })
+      handleInputAction(
+        Promise.all([
+          trpcUtils.chats.list.invalidate(),
+          trpcUtils.chats.get.invalidate({ id: parentChatId }),
+          trpcUtils.chats.listWorktreeOptions.invalidate({ id: parentChatId }),
+        ]),
+        "Worktree created, but the view could not refresh",
+      )
       toast.success("Worktree created", {
         description: chat.worktreePath ?? undefined,
       })
@@ -1344,6 +1313,40 @@ export const ChatInputArea = memo(function ChatInputArea({
     updateTargetWorktreePath,
   ])
 
+  const validateCustomWorktree = useCallback(async () => {
+    const requestedPath = trimmedCustomWorktree
+    const requestId = ++customWorktreeValidationRef.current
+    setIsValidatingCustomWorktree(true)
+    setCustomWorktreeError(null)
+    try {
+      const result = await trpcUtils.chats.validateCustomWorktreePath.fetch({
+        path: trimmedCustomWorktree,
+      })
+      if (customWorktreeValidationRef.current !== requestId) return
+      if (!result.valid) {
+        setCustomWorktreeError(result.error)
+        return
+      }
+      if (result.path !== requestedPath && customWorktreeInput.trim() !== requestedPath) return
+      await persistTargetWorktreePath(result.path)
+      setCustomWorktreeInput("")
+    } catch (error) {
+      if (customWorktreeValidationRef.current !== requestId) return
+      setCustomWorktreeError(
+        error instanceof Error ? error.message : "Could not validate this checkout.",
+      )
+    } finally {
+      if (customWorktreeValidationRef.current === requestId) {
+        setIsValidatingCustomWorktree(false)
+      }
+    }
+  }, [
+    customWorktreeInput,
+    persistTargetWorktreePath,
+    trimmedCustomWorktree,
+    trpcUtils.chats.validateCustomWorktreePath,
+  ])
+
   const chooseWorktreeLocation = useCallback(async () => {
     try {
       const selectedDirectory = await chooseWorktreeParentDirectoryMutation.mutateAsync()
@@ -1369,7 +1372,6 @@ export const ChatInputArea = memo(function ChatInputArea({
   const hasStartedChat = runtimeChat?.hasProviderIntent ?? messageTokenData.messageCount > 0
   const canSwitchProvider = !hasStartedChat && !isStreaming && !sandboxId
 
-  // MCP status - from getAllMcpConfig query (provides global/local grouping)
   const setSettingsOpen = useSetAtom(agentsSettingsDialogOpenAtom)
   const setSettingsTab = useSetAtom(agentsSettingsDialogActiveTabAtom)
   const handleOpenVoiceSettings = useCallback(() => {
@@ -1401,7 +1403,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     }
   }, [refetchMcp])
 
-  // Extract global MCPs and project-specific MCPs
   const mcpGroups = useMemo(() => {
     if (!allMcpConfig?.groups) return { global: [], local: [] }
 
@@ -1426,11 +1427,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     setSettingsOpen(true)
   }, [setSettingsTab, setSettingsOpen])
 
-  // Auto-switch model based on network status (only if offline features enabled)
-  // Note: When offline, we show Ollama models selector instead of Claude models
-  // The selectedOllamaModel atom is used to track which Ollama model is selected
-
-  // Plan mode - per-subChat using atomFamily
   const subChatModeAtom = useMemo(() => subChatModeAtomFamily(subChatId), [subChatId])
   const [subChatMode, setSubChatMode] = useAtom(subChatModeAtom)
   const effectivePermissionMode = resolveChatModePermission(subChatMode, requestedPermissionMode)
@@ -1474,7 +1470,6 @@ export const ChatInputArea = memo(function ChatInputArea({
         : null,
   })
 
-  // Helper to update mode (atomFamily + Zustand store sync)
   const updateMode = useCallback(
     (newMode: AgentMode) => {
       if (onModeChange) {
@@ -1487,13 +1482,10 @@ export const ChatInputArea = memo(function ChatInputArea({
     [onModeChange, setSubChatMode, subChatId],
   )
 
-  // Toggle mode helper
   const toggleMode = useCallback(() => {
     updateMode(getNextMode(subChatMode))
   }, [subChatMode, updateMode])
 
-  // Voice capture lives above chat navigation. This composer supplies an
-  // immutable origin and remains only a view over that origin-owned draft.
   const currentDraftTextRef = useRef<string>("")
   const dictationTargetKey = `chat:${parentChatId}:${subChatId}`
   const dictation = useDictationSession()
@@ -1533,15 +1525,11 @@ export const ChatInputArea = memo(function ChatInputArea({
     })
   }, [dictationTargetKey, editorRef, isActive, parentChatId, subChatId])
 
-  // Get resolved voice input hotkey
-
-  // Refs for draft saving
   const currentSubChatIdRef = useRef<string>(subChatId)
   const currentChatIdRef = useRef<string | null>(parentChatId)
   currentSubChatIdRef.current = subChatId
   currentChatIdRef.current = parentChatId
 
-  // Keyboard shortcut: Cmd+/ to open model selector
   useEffect(() => {
     if (!isActive) return
 
@@ -1560,7 +1548,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     return () => window.removeEventListener("keydown", handleKeyDown, true)
   }, [hasCustomClaudeConfig, provider, isActive])
 
-  // Voice input handlers
   const handleVoiceMouseDown = useCallback(async () => {
     if (isTranscribing || isVoiceStarting || isVoiceRecording) return
     if (!isVoiceReady) {
@@ -1615,25 +1602,31 @@ export const ChatInputArea = memo(function ChatInputArea({
     if (ownsDictation) await dictation.stop()
   }, [dictation, ownsDictation])
 
+  const startVoiceInput = useCallback(() => {
+    handleInputAction(handleVoiceMouseDown(), "Could not start voice input")
+  }, [handleVoiceMouseDown])
+
+  const stopVoiceInput = useCallback(() => {
+    handleInputAction(handleVoiceMouseUp(), "Could not stop voice input")
+  }, [handleVoiceMouseUp])
+
   useVoiceInputHotkey({
     enabled: isActive,
     isRecording: isVoiceRecording,
     isStarting: isVoiceStarting,
     isTranscribing,
     ownsDictation,
-    onStart: handleVoiceMouseDown,
-    onStop: handleVoiceMouseUp,
+    onStart: startVoiceInput,
+    onStop: stopVoiceInput,
   })
 
-  // Save draft on blur (with attachments and text contexts)
-  const handleEditorBlur = useCallback(async () => {
+  const handleEditorBlur = useCallback(() => {
     setIsFocused(false)
 
     const draft = editorRef.current?.getValue() || ""
     const chatId = currentChatIdRef.current
     const subChatIdValue = currentSubChatIdRef.current
 
-    // Update ref for unmount save
     currentDraftTextRef.current = draft
 
     if (!chatId) return
@@ -1646,20 +1639,23 @@ export const ChatInputArea = memo(function ChatInputArea({
       (diffTextContexts?.length ?? 0) > 0
 
     if (hasContent) {
-      await saveSubChatDraftWithAttachments(chatId, subChatIdValue, draft, {
-        images,
-        files,
-        textContexts,
-      })
+      handleInputAction(
+        saveSubChatDraftWithAttachments(chatId, subChatIdValue, draft, {
+          images,
+          files,
+          textContexts,
+        }).then((result) => {
+          if (!result.success) toast.error("Could not save the draft")
+        }),
+        "Could not save the draft",
+      )
     } else {
       clearSubChatDraft(chatId, subChatIdValue)
     }
   }, [editorRef, images, files, textContexts, diffTextContexts])
 
-  // Content change handler
   const handleContentChange = useCallback(
     (newHasContent: boolean) => {
-      // Sync the draft text ref for unmount save
       const draft = editorRef.current?.getValue() || ""
       const hasText = newHasContent && draft.trim().length > 0
       setHasContent(hasText)
@@ -1670,8 +1666,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     [editorRef, onInputContentChange, parentChatId, subChatId],
   )
 
-  // Terminal-style input history: ArrowUp recalls previously sent messages,
-  // ArrowDown walks back toward the newest and then restores the blank/stashed draft.
   const historyIndexRef = useRef<number | null>(null)
   const historyStashedDraftRef = useRef("")
   const historyLastSetValueRef = useRef<string | null>(null)
@@ -1693,7 +1687,6 @@ export const ChatInputArea = memo(function ChatInputArea({
         .join("\n")
         .trim()
       if (!text) continue
-      // Collapse consecutive duplicates like shell history
       if (entries[entries.length - 1] === text) continue
       entries.push(text)
     }
@@ -1705,7 +1698,6 @@ export const ChatInputArea = memo(function ChatInputArea({
       const editor = editorRef.current
       if (!editor) return false
       const value = editor.getValue()
-      // Any manual edit since the last recall exits browsing mode
       const isBrowsing =
         historyIndexRef.current !== null && value === historyLastSetValueRef.current
 
@@ -1714,13 +1706,12 @@ export const ChatInputArea = memo(function ChatInputArea({
         if (entries.length === 0) return false
         if (isBrowsing) {
           const nextIndex = Math.min(historyIndexRef.current!, entries.length) - 1
-          if (nextIndex < 0) return true // already at oldest; swallow like a shell
+          if (nextIndex < 0) return true
           historyIndexRef.current = nextIndex
           historyLastSetValueRef.current = entries[nextIndex]
           editor.setValue(entries[nextIndex])
           return true
         }
-        // Only engage from an empty input so ArrowUp still moves the caret while typing
         if (value.trim().length > 0) return false
         historyStashedDraftRef.current = value
         historyIndexRef.current = entries.length - 1
@@ -1733,7 +1724,6 @@ export const ChatInputArea = memo(function ChatInputArea({
       const entries = getSentMessageHistory()
       const nextIndex = historyIndexRef.current! + 1
       if (nextIndex >= entries.length) {
-        // Walked past the newest message: restore whatever was there before browsing
         historyIndexRef.current = null
         historyLastSetValueRef.current = null
         editor.setValue(historyStashedDraftRef.current)
@@ -1748,8 +1738,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     [editorRef, getSentMessageHistory],
   )
 
-  // Editor submit handler - handles Enter key with queue logic
-  // If input is empty and queue has items, stop stream and send first from queue
   const steerOnEnter =
     isStreaming && (resolvedRuntime === "codex" || resolvedRuntime === "claude-code")
   const handleEditorSubmit = useCallback(
@@ -1795,8 +1783,6 @@ export const ChatInputArea = memo(function ChatInputArea({
         return
       }
 
-      // Capture the chat-bound callback before transcription finishes. The input can
-      // unmount while the user navigates, but this send must keep its original target.
       const sendToCapturedChat = onSend
       await finishVoiceBeforeSend()
       const inputValue = editorRef.current?.getValue() || currentDraftTextRef.current
@@ -1809,11 +1795,10 @@ export const ChatInputArea = memo(function ChatInputArea({
         pastedTexts.length > 0
 
       if (!hasText && !hasAttachments && queueLength > 0 && onSendFromQueue && firstQueueItemId) {
-        // Input empty, queue has items - stop stream and send from queue
         await onStop()
-        onSendFromQueue(firstQueueItemId)
+        await onSendFromQueue(firstQueueItemId)
       } else {
-        sendToCapturedChat(
+        await sendToCapturedChat(
           inputValue,
           intent === "queue" ? "queue" : steerOnEnter ? "steer" : undefined,
         )
@@ -1849,10 +1834,8 @@ export const ChatInputArea = memo(function ChatInputArea({
     ],
   )
 
-  // Mention select handler
   const handleMentionSelect = useCallback(
     (mention: FileMentionOption) => {
-      // Category navigation - enter subpage instead of inserting mention
       if (mention.type === "category") {
         if (mention.id === "files") {
           setShowingFilesList(true)
@@ -1872,10 +1855,8 @@ export const ChatInputArea = memo(function ChatInputArea({
         }
       }
 
-      // Otherwise: insert mention as normal
       editorRef.current?.insertMention(mention)
       setShowMentionDropdown(false)
-      // Reset subpage state
       setShowingFilesList(false)
       setShowingSkillsList(false)
       setShowingAgentsList(false)
@@ -1884,7 +1865,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     [editorRef],
   )
 
-  // Slash command handlers
   const handleSlashTrigger = useCallback(
     ({ searchText, rect }: { searchText: string; rect: DOMRect }) => {
       setSlashSearchText(searchText)
@@ -1900,11 +1880,9 @@ export const ChatInputArea = memo(function ChatInputArea({
 
   const handleSlashSelect = useCallback(
     (command: SlashCommandOption) => {
-      // Clear the slash command text from editor
       editorRef.current?.clearSlashCommand()
       setShowSlashDropdown(false)
 
-      // Handle builtin commands that change app state (no text input needed)
       if (command.category === "builtin") {
         switch (command.name) {
           case "clear":
@@ -1922,26 +1900,38 @@ export const ChatInputArea = memo(function ChatInputArea({
             updateMode("reviewer")
             return
           case "compact":
-            // Trigger context compaction
             onCompact?.()
             return
         }
       }
 
-      // For all other commands (builtin prompts and custom):
-      // insert the command and let user add arguments or press Enter to send
       editorRef.current?.setValue(`/${command.name} `)
     },
     [subChatMode, updateMode, onCompact, editorRef],
   )
 
-  // Paste handler for images, plain text, and large text (saved as files)
-  const handlePaste = useCallback(
-    (e: React.ClipboardEvent) => handlePasteEvent(e, onAddAttachments, onAddPastedText),
-    [onAddAttachments, onAddPastedText],
+  const addInputAttachments = useCallback(
+    (files: File[]) => {
+      handleInputAction(onAddAttachments(files), "Could not add attachments")
+    },
+    [onAddAttachments],
   )
 
-  // Drag/drop handlers
+  const handlePaste = useCallback(
+    (e: React.ClipboardEvent) =>
+      handlePasteEvent(
+        e,
+        addInputAttachments,
+        onAddPastedText
+          ? (text) =>
+              onAddPastedText(text).catch((error: unknown) =>
+                reportInputFailure("Could not attach pasted text", error),
+              )
+          : undefined,
+      ),
+    [addInputAttachments, onAddPastedText],
+  )
+
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(true)
@@ -1952,9 +1942,7 @@ export const ChatInputArea = memo(function ChatInputArea({
     setIsDragOver(false)
   }, [])
 
-  // Text file extensions that should have content read and attached
   const TEXT_FILE_EXTENSIONS = new Set([
-    // Code
     ".ts",
     ".tsx",
     ".js",
@@ -1991,7 +1979,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     ".v",
     ".vhdl",
     ".zig",
-    // Config/Data
     ".json",
     ".yaml",
     ".yml",
@@ -2003,7 +1990,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     ".cfg",
     ".properties",
     ".plist",
-    // Web
     ".html",
     ".htm",
     ".css",
@@ -2013,15 +1999,12 @@ export const ChatInputArea = memo(function ChatInputArea({
     ".vue",
     ".svelte",
     ".astro",
-    // Documentation
     ".md",
     ".mdx",
     ".rst",
     ".txt",
     ".text",
-    // Graphics (text-based)
     ".svg",
-    // Shell/Scripts
     ".sh",
     ".bash",
     ".zsh",
@@ -2029,7 +2012,6 @@ export const ChatInputArea = memo(function ChatInputArea({
     ".ps1",
     ".bat",
     ".cmd",
-    // Other
     ".sql",
     ".graphql",
     ".gql",
@@ -2043,9 +2025,8 @@ export const ChatInputArea = memo(function ChatInputArea({
     ".prettierrc",
   ])
 
-  const MAX_FILE_SIZE_FOR_CONTENT = 100 * 1024 // 100KB - files larger than this only get path mention
+  const MAX_FILE_SIZE_FOR_CONTENT = 100 * 1024
 
-  // Image extensions that should be handled as attachments (base64)
   const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"])
 
   const handleDrop = useCallback(
@@ -2054,7 +2035,6 @@ export const ChatInputArea = memo(function ChatInputArea({
       setIsDragOver(false)
       const droppedFiles = Array.from(e.dataTransfer.files)
 
-      // Separate images from other files
       const imageFiles: File[] = []
       const otherFiles: File[] = []
 
@@ -2068,15 +2048,13 @@ export const ChatInputArea = memo(function ChatInputArea({
       }
 
       if (otherFiles.length > 0) {
-        onPersistAttachments?.(otherFiles)
+        handleInputAction(onPersistAttachments?.(otherFiles), "Could not save dropped attachments")
       }
 
-      // Handle images via existing attachment system (base64)
       if (imageFiles.length > 0) {
-        onAddAttachments(imageFiles)
+        addInputAttachments(imageFiles)
       }
 
-      // Process other files - for text files, read content and add as file mention
       for (const file of otherFiles) {
         const filePath: string | undefined =
           window.webUtils?.getPathForFile?.(file) || (file as File & { path?: string }).path
@@ -2085,31 +2063,24 @@ export const ChatInputArea = memo(function ChatInputArea({
         let mentionPath: string
 
         if (projectPath && filePath && filePath.startsWith(projectPath)) {
-          // File is inside project - use relative path
           const relativePath = filePath.slice(projectPath.length).replace(/^\//, "")
           mentionId = `file:local:${relativePath}`
           mentionPath = relativePath
         } else if (filePath) {
-          // External file - use absolute path
           mentionId = `file:external:${filePath}`
           mentionPath = filePath
         } else {
-          // No path available (shouldn't happen in Electron) - use filename
           mentionId = `file:external:${file.name}`
           mentionPath = file.name
         }
 
         const fileName = file.name
         const ext = fileName.includes(".") ? "." + fileName.split(".").pop()?.toLowerCase() : ""
-        // Files without extension are likely directories or special files - skip content reading
         const hasExtension = ext !== ""
         const isTextFile = hasExtension && TEXT_FILE_EXTENSIONS.has(ext)
         const isSmallEnough = file.size <= MAX_FILE_SIZE_FOR_CONTENT
 
-        // For text files that are small enough, read content and cache it
-        // Show file chip, content will be added to prompt on send
         if (isTextFile && isSmallEnough && filePath) {
-          // Add file chip for visual representation
           editorRef.current?.insertMention({
             id: mentionId,
             label: fileName,
@@ -2118,17 +2089,13 @@ export const ChatInputArea = memo(function ChatInputArea({
             type: "file",
           })
 
-          // Read and cache content (will be added to prompt on send)
           try {
             const content = await file.text()
             onCacheFileContent?.(mentionId, content)
           } catch (err) {
-            // If reading fails, chip is still there - agent can try to read via path
             console.error(`[handleDrop] Failed to read file content ${filePath}:`, err)
           }
         } else {
-          // For binary files, large files - add as mention only
-          // mentionPath contains full absolute path for external files
           editorRef.current?.insertMention({
             id: mentionId,
             label: fileName,
@@ -2139,15 +2106,30 @@ export const ChatInputArea = memo(function ChatInputArea({
         }
       }
 
-      // Focus after state update - use double rAF to wait for React render
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           editorRef.current?.focus()
         })
       })
     },
-    [editorRef, projectPath, onCacheFileContent, onAddAttachments, onPersistAttachments, trpcUtils],
+    [editorRef, projectPath, onCacheFileContent, addInputAttachments, onPersistAttachments],
   )
+
+  const submitEditor = useCallback(() => {
+    handleInputAction(handleEditorSubmit(), "Could not send the message")
+  }, [handleEditorSubmit])
+
+  const queueEditor = useCallback(() => {
+    handleInputAction(handleEditorSubmit("queue"), "Could not queue the message")
+  }, [handleEditorSubmit])
+
+  const submitQuestionAnswer = useCallback(() => {
+    handleInputAction(onSubmitWithQuestionAnswer?.(), "Could not send the answer")
+  }, [onSubmitWithQuestionAnswer])
+
+  const stopChat = useCallback(() => {
+    handleInputAction(onStop(), "Could not stop the run")
+  }, [onStop])
 
   const hasComposerContent =
     hasContent ||
@@ -2225,7 +2207,7 @@ export const ChatInputArea = memo(function ChatInputArea({
           className="relative w-full"
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
+          onDrop={(event) => handleInputAction(handleDrop(event), "Could not add dropped files")}
         >
           <div
             className="relative w-full cursor-text"
@@ -2246,7 +2228,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                   !isDragOver &&
                   "border-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.18)]",
               )}
-              onSubmit={handleEditorSubmit}
+              onSubmit={submitEditor}
               contextItems={
                 images.length > 0 ||
                 files.length > 0 ||
@@ -2255,7 +2237,6 @@ export const ChatInputArea = memo(function ChatInputArea({
                 pastedTexts.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-[6px]">
                     {(() => {
-                      // Build allImages array for gallery navigation
                       const allImages = images
                         .filter(
                           (img): img is typeof img & { url: string } => !!img.url && !img.isLoading,
@@ -2274,7 +2255,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                           url={img.url || ""}
                           isLoading={img.isLoading}
                           onRemove={() => onRemoveImage(img.id)}
-                          onAttachMarked={(file) => onAddAttachments([file])}
+                          onAttachMarked={(file) => addInputAttachments([file])}
                           allImages={allImages}
                           imageIndex={idx}
                         />
@@ -2333,7 +2314,6 @@ export const ChatInputArea = memo(function ChatInputArea({
               <ChatComposerEditor
                 ref={editorRef}
                 onTrigger={({ searchText, rect }) => {
-                  // Desktop: use projectPath for local file search
                   if (projectPath || repository) {
                     setMentionSearchText(searchText)
                     setMentionPosition({ top: rect.top, left: rect.left })
@@ -2342,7 +2322,6 @@ export const ChatInputArea = memo(function ChatInputArea({
                 }}
                 onCloseTrigger={() => {
                   setShowMentionDropdown(false)
-                  // Reset subpage state when closing
                   setShowingFilesList(false)
                   setShowingSkillsList(false)
                   setShowingAgentsList(false)
@@ -2351,8 +2330,8 @@ export const ChatInputArea = memo(function ChatInputArea({
                 onSlashTrigger={handleSlashTrigger}
                 onCloseSlashTrigger={handleCloseSlashTrigger}
                 onContentChange={handleContentChange}
-                onSubmit={onSubmitWithQuestionAnswer || handleEditorSubmit}
-                onQueueSubmit={isStreaming ? () => void handleEditorSubmit("queue") : undefined}
+                onSubmit={onSubmitWithQuestionAnswer ? submitQuestionAnswer : submitEditor}
+                onQueueSubmit={isStreaming ? queueEditor : undefined}
                 onForceSubmit={isUploading ? undefined : onForceSend}
                 onShiftTab={toggleMode}
                 onHistoryNavigate={handleHistoryNavigate}
@@ -2550,7 +2529,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                     <RuntimeSelector
                       harness={provider}
                       preference={resolvedRuntimePreference}
-                      onSelectDefault={() => void handleRuntimeChange(productRuntime(provider))}
+                      onSelectDefault={() =>
+                        handleInputAction(
+                          handleRuntimeChange(productRuntime(provider)),
+                          "Could not change runtime",
+                        )
+                      }
                       disabled={isStreaming || setRuntimePreferenceMutation.isPending}
                       started={hasStartedChat}
                     />
@@ -2630,7 +2614,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                                         ...capabilities,
                                         [key]: !enabled,
                                       }
-                                      void setChatPermissionModeMutation.mutateAsync({
+                                      setChatPermissionModeMutation.mutate({
                                         chatId: parentChatId,
                                         mode: "custom",
                                         scope: "current-chat",
@@ -2657,12 +2641,17 @@ export const ChatInputArea = memo(function ChatInputArea({
                         onOpenChange={(open) => {
                           setIsWorktreeMenuOpen(open)
                           if (open) {
-                            void trpcUtils.chats.listWorktreeOptions.invalidate({
-                              id: parentChatId,
-                            })
-                            void trpcUtils.chats.resolveWorktreeStatus.invalidate({
-                              id: parentChatId,
-                            })
+                            handleInputAction(
+                              Promise.all([
+                                trpcUtils.chats.listWorktreeOptions.invalidate({
+                                  id: parentChatId,
+                                }),
+                                trpcUtils.chats.resolveWorktreeStatus.invalidate({
+                                  id: parentChatId,
+                                }),
+                              ]),
+                              "Could not refresh checkouts",
+                            )
                           }
                         }}
                       >
@@ -2697,7 +2686,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                                   repairUnavailableCheckoutMutation.isPending ||
                                   reconnectReplacedCheckoutMutation.isPending
                                 }
-                                onClick={() => void repairUnavailableCheckout()}
+                                onClick={() =>
+                                  handleInputAction(
+                                    repairUnavailableCheckout(),
+                                    "Could not fix checkout",
+                                  )
+                                }
                                 className="items-start gap-3"
                               >
                                 <RefreshCw
@@ -2726,7 +2720,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 disabled={chooseReplacementCheckoutMutation.isPending}
-                                onClick={() => void chooseReplacementCheckout()}
+                                onClick={() =>
+                                  handleInputAction(
+                                    chooseReplacementCheckout(),
+                                    "Could not reconnect repository",
+                                  )
+                                }
                                 className="items-start gap-3"
                               >
                                 <div className="min-w-0 pl-6">
@@ -2743,7 +2742,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                             <>
                               <DropdownMenuItem
                                 disabled={chooseReplacementCheckoutMutation.isPending}
-                                onClick={() => void chooseReplacementCheckout()}
+                                onClick={() =>
+                                  handleInputAction(
+                                    chooseReplacementCheckout(),
+                                    "Could not reconnect repository",
+                                  )
+                                }
                                 className="items-start gap-3"
                               >
                                 <div className="min-w-0">
@@ -2759,7 +2763,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                           {worktreeOptions.map((option) => (
                             <DropdownMenuItem
                               key={option.path}
-                              onClick={() => void persistTargetWorktreePath(option.path)}
+                              onClick={() =>
+                                handleInputAction(
+                                  persistTargetWorktreePath(option.path),
+                                  "Could not select checkout",
+                                )
+                              }
                               className="items-start justify-between gap-3"
                             >
                               <div className="min-w-0">
@@ -2857,7 +2866,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                                 <button
                                   type="button"
                                   disabled={chooseWorktreeParentDirectoryMutation.isPending}
-                                  onClick={() => void chooseWorktreeLocation()}
+                                  onClick={() =>
+                                    handleInputAction(
+                                      chooseWorktreeLocation(),
+                                      "Could not choose worktree location",
+                                    )
+                                  }
                                   className="h-7 shrink-0 rounded-md border border-border px-2 text-xs hover:bg-muted/50 disabled:opacity-50"
                                 >
                                   {chooseWorktreeParentDirectoryMutation.isPending
@@ -2899,7 +2913,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                               <button
                                 type="button"
                                 disabled={chooseCheckoutMutation.isPending}
-                                onClick={() => void browseExistingCheckout()}
+                                onClick={() =>
+                                  handleInputAction(
+                                    browseExistingCheckout(),
+                                    "Could not use checkout",
+                                  )
+                                }
                                 className="h-7 shrink-0 rounded-md border border-border px-2 text-xs hover:bg-muted/50 disabled:opacity-50"
                               >
                                 {chooseCheckoutMutation.isPending ? "Choosing..." : "Browse..."}
@@ -2907,41 +2926,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                               <button
                                 type="button"
                                 disabled={!isValidCustomWorktree || isValidatingCustomWorktree}
-                                onClick={async () => {
-                                  const requestedPath = trimmedCustomWorktree
-                                  const requestId = ++customWorktreeValidationRef.current
-                                  setIsValidatingCustomWorktree(true)
-                                  setCustomWorktreeError(null)
-                                  try {
-                                    const result =
-                                      await trpcUtils.chats.validateCustomWorktreePath.fetch({
-                                        path: trimmedCustomWorktree,
-                                      })
-                                    if (customWorktreeValidationRef.current !== requestId) return
-                                    if (!result.valid) {
-                                      setCustomWorktreeError(result.error)
-                                      return
-                                    }
-                                    if (
-                                      result.path !== requestedPath &&
-                                      customWorktreeInput.trim() !== requestedPath
-                                    )
-                                      return
-                                    await persistTargetWorktreePath(result.path)
-                                    setCustomWorktreeInput("")
-                                  } catch (error) {
-                                    if (customWorktreeValidationRef.current !== requestId) return
-                                    setCustomWorktreeError(
-                                      error instanceof Error
-                                        ? error.message
-                                        : "Could not validate this checkout.",
-                                    )
-                                  } finally {
-                                    if (customWorktreeValidationRef.current === requestId) {
-                                      setIsValidatingCustomWorktree(false)
-                                    }
-                                  }
-                                }}
+                                onClick={() =>
+                                  handleInputAction(
+                                    validateCustomWorktree(),
+                                    "Could not validate checkout",
+                                  )
+                                }
                                 className="h-7 shrink-0 rounded-md border border-border px-2 text-xs hover:bg-muted/50 disabled:opacity-50"
                               >
                                 {isValidatingCustomWorktree ? "Checking..." : "Use"}
@@ -2964,7 +2954,6 @@ export const ChatInputArea = memo(function ChatInputArea({
                   </ProgressiveOverflowRow>
                 </div>
 
-                {/* Hidden file input - accepts any files */}
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -2972,7 +2961,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                   multiple
                   onChange={(e) => {
                     const inputFiles = Array.from(e.target.files || [])
-                    onAddAttachments(inputFiles)
+                    addInputAttachments(inputFiles)
                     e.target.value = ""
                   }}
                 />
@@ -3070,8 +3059,8 @@ export const ChatInputArea = memo(function ChatInputArea({
                       voiceInputReady={isVoiceReady}
                       voiceStatusLabel={voiceStatusLabel}
                       onUnavailableClick={showVoiceSetup}
-                      onStart={() => void handleVoiceMouseDown()}
-                      onStop={() => void handleVoiceMouseUp()}
+                      onStart={startVoiceInput}
+                      onStop={stopVoiceInput}
                     />
                   )}
                   {(isStreaming || isCompacting) && !sendButtonShowsStop && (
@@ -3080,7 +3069,7 @@ export const ChatInputArea = memo(function ChatInputArea({
                       className="!bg-muted hover:!bg-muted/80 !text-foreground"
                       onClick={() => {
                         editorRef.current?.focus()
-                        void onStop()
+                        stopChat()
                       }}
                     />
                   )}
@@ -3101,12 +3090,15 @@ export const ChatInputArea = memo(function ChatInputArea({
                       if (sendButtonShowsResume) {
                         onResume?.()
                       } else if (!hasComposerContent && onSendFromQueue && firstQueueItemId) {
-                        onSendFromQueue(firstQueueItemId)
+                        handleInputAction(
+                          onSendFromQueue(firstQueueItemId),
+                          "Could not send the queued message",
+                        )
                       } else {
-                        void handleEditorSubmit()
+                        submitEditor()
                       }
                     }}
-                    onStop={onStop}
+                    onStop={stopChat}
                     mode={subChatMode}
                   />
                 </ChatComposerTools>
@@ -3130,8 +3122,12 @@ export const ChatInputArea = memo(function ChatInputArea({
                   className="underline"
                   onClick={() => {
                     if (provider === "claude-code") availableModels.retry()
-                    else if (provider === "codex") void codexCatalog.refetch()
-                    else antigravity.retry()
+                    else if (provider === "codex") {
+                      handleInputAction(
+                        codexCatalog.refetch({ throwOnError: true }),
+                        "Could not refresh Codex models",
+                      )
+                    } else antigravity.retry()
                   }}
                 >
                   Refresh models
@@ -3160,7 +3156,9 @@ export const ChatInputArea = memo(function ChatInputArea({
                     repairUnavailableCheckoutMutation.isPending ||
                     reconnectReplacedCheckoutMutation.isPending
                   }
-                  onClick={() => void repairUnavailableCheckout()}
+                  onClick={() =>
+                    handleInputAction(repairUnavailableCheckout(), "Could not fix checkout")
+                  }
                   className="shrink-0 rounded border border-amber-500/40 px-1.5 py-0.5 font-medium hover:bg-amber-500/10 disabled:opacity-50"
                 >
                   {repairUnavailableCheckoutMutation.isPending ||
@@ -3181,7 +3179,9 @@ export const ChatInputArea = memo(function ChatInputArea({
                 <button
                   type="button"
                   disabled={chooseReplacementCheckoutMutation.isPending}
-                  onClick={() => void chooseReplacementCheckout()}
+                  onClick={() =>
+                    handleInputAction(chooseReplacementCheckout(), "Could not reconnect repository")
+                  }
                   className="shrink-0 rounded border border-amber-500/40 px-1.5 py-0.5 font-medium hover:bg-amber-500/10 disabled:opacity-50"
                 >
                   {chooseReplacementCheckoutMutation.isPending
@@ -3194,13 +3194,10 @@ export const ChatInputArea = memo(function ChatInputArea({
         </div>
       </div>
 
-      {/* File mention dropdown */}
-      {/* Desktop: use projectPath for local file search */}
       <AgentsFileMention
         isOpen={showMentionDropdown && (!!projectPath || !!repository || !!sandboxId)}
         onClose={() => {
           setShowMentionDropdown(false)
-          // Reset subpage state when closing
           setShowingFilesList(false)
           setShowingSkillsList(false)
           setShowingAgentsList(false)
@@ -3215,14 +3212,12 @@ export const ChatInputArea = memo(function ChatInputArea({
         projectPath={projectPath}
         skillScope={{ subChatId }}
         changedFiles={changedFiles}
-        // Subpage navigation state
         showingFilesList={showingFilesList}
         showingSkillsList={showingSkillsList}
         showingAgentsList={showingAgentsList}
         showingToolsList={showingToolsList}
       />
 
-      {/* Slash command dropdown */}
       <AgentsSlashCommand
         isOpen={showSlashDropdown}
         onClose={handleCloseSlashTrigger}
@@ -3259,7 +3254,12 @@ export const ChatInputArea = memo(function ChatInputArea({
             </AlertDialogCancel>
             <Button
               type="button"
-              onClick={() => void confirmRuntimeContinuation()}
+              onClick={() =>
+                handleInputAction(
+                  confirmRuntimeContinuation(),
+                  "Could not continue with this runtime",
+                )
+              }
               disabled={continueWithRuntimeMutation.isPending}
             >
               {continueWithRuntimeMutation.isPending
@@ -3391,7 +3391,12 @@ export const ChatInputArea = memo(function ChatInputArea({
             </AlertDialogCancel>
             <Button
               type="button"
-              onClick={() => void handleConfirmPermissionModeChange()}
+              onClick={() =>
+                handleInputAction(
+                  handleConfirmPermissionModeChange(),
+                  "Could not update permissions",
+                )
+              }
               disabled={
                 setChatPermissionModeMutation.isPending ||
                 (pendingPermissionMode === "custom" && !pendingCustomReviewed)

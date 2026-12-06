@@ -1,10 +1,10 @@
-import { getToolOutcome } from "../../../shared/local-tool-outcome"
+import { getToolOutcome } from "./local-tool-outcome"
 import type {
   AgentActivityDisplayClass,
   AgentActivityKind,
   AgentActivityPayloadByKind,
   AgentActivityPhase,
-} from "../../../shared/agent-activity"
+} from "./agent-activity"
 
 export type LegacyActivityProjection = {
   persisted: false
@@ -21,11 +21,6 @@ export type LegacyActivityProjection = {
   payload: AgentActivityPayloadByKind[AgentActivityKind]
 }
 
-/**
- * Projects already-persisted Stage 3 message parts for the shared renderer.
- * The projection is deliberately pure and carries no provider identity. It
- * never appends rows or pretends locally generated IDs came from a provider.
- */
 export function projectLegacyActivity(messagesValue: unknown): LegacyActivityProjection[] {
   if (!Array.isArray(messagesValue)) return []
   const output: LegacyActivityProjection[] = []

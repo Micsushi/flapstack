@@ -1,8 +1,6 @@
 import { useState, useEffect } from "react"
 
-// Module-level cache for local file icons: projectId → blob URL
 const fileIconCache = new Map<string, string>()
-// Deduplicate concurrent fetches
 const pendingFetches = new Map<string, Promise<string | null>>()
 
 async function fetchFileIcon(projectId: string, fileUrl: string): Promise<string | null> {
@@ -31,10 +29,6 @@ async function fetchFileIcon(projectId: string, fileUrl: string): Promise<string
   return promise
 }
 
-/**
- * Invalidate a project's cached icon (call after upload/remove).
- * Revokes the blob URL and removes the cache entry so the hook re-fetches.
- */
 export function invalidateProjectIcon(projectId: string) {
   const cached = fileIconCache.get(projectId)
   if (cached) {
@@ -52,18 +46,11 @@ interface ProjectIconData {
 }
 
 interface UseProjectIconResult {
-  /** URL to use as img src - blob URL for local icons, direct URL for GitHub avatars */
   src: string | null
   isLoading: boolean
   hasError: boolean
 }
 
-/**
- * Hook that returns a URL for a project's icon.
- * - Custom local icons: fetched once and cached as blob URLs (avoids re-reading file)
- * - GitHub avatars: returns direct URL (browser <img> handles caching, no CSP issue)
- * - No icon: returns null
- */
 export function useProjectIcon(project: ProjectIconData | null | undefined): UseProjectIconResult {
   const [src, setSrc] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -80,7 +67,6 @@ export function useProjectIcon(project: ProjectIconData | null | undefined): Use
     let cancelled = false
 
     if (project.iconPath) {
-      // Local file icon - fetch and cache as blob URL
       const cached = fileIconCache.get(project.id)
       if (cached) {
         setSrc(cached)
@@ -93,7 +79,7 @@ export function useProjectIcon(project: ProjectIconData | null | undefined): Use
       setHasError(false)
 
       const fileUrl = `file://${project.iconPath}?t=${project.updatedAt}`
-      fetchFileIcon(project.id, fileUrl).then((blobUrl) => {
+      const finish = (blobUrl: string | null) => {
         if (cancelled) return
         if (blobUrl) {
           setSrc(blobUrl)
@@ -103,9 +89,11 @@ export function useProjectIcon(project: ProjectIconData | null | undefined): Use
           setHasError(true)
         }
         setIsLoading(false)
-      })
+      }
+      fetchFileIcon(project.id, fileUrl)
+        .then(finish)
+        .catch(() => finish(null))
     } else if (project.gitOwner && project.gitProvider === "github") {
-      // GitHub avatar - return direct URL, <img> handles loading/caching
       setSrc(`https://github.com/${project.gitOwner}.png?size=64`)
       setIsLoading(false)
       setHasError(false)

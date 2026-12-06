@@ -61,9 +61,7 @@ export function writeWorkbenchScrollPosition(
       SCROLL_STORAGE_KEY,
       JSON.stringify({ version: 1, positionsByChat: boundedChats } satisfies ScrollAnchorStore),
     )
-  } catch {
-    // Session restoration is best-effort when browser storage is unavailable.
-  }
+  } catch {}
 }
 
 export function readWorkbenchScrollPosition(

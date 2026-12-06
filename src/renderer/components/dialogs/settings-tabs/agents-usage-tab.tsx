@@ -1,9 +1,3 @@
-// Stage 2 Track B - U11: Usage dashboard + settings tab.
-//
-// DB-first reads so the panel renders instantly before any refresh. Shows
-// per-provider state, daemon health, samples, and settings toggles. Provider
-// polling records explicit capability/error states rather than fake zero usage.
-
 import { Badge } from "../../ui/badge"
 import { Progress } from "../../ui/progress"
 import { Tabs, TabsList, TabsTrigger } from "../../ui/tabs"
@@ -1053,6 +1047,12 @@ function AllProvidersOverview({
   )
 }
 
+function handleRefreshErrors(...requests: Promise<unknown>[]) {
+  void Promise.all(requests).catch(() => {
+    console.warn("Could not refresh the Usage settings view.")
+  })
+}
+
 export function AgentsUsageTab() {
   const utils = trpc.useUtils()
   const [providerFilter, setProviderFilter] = useState<ProviderId | typeof ALL_PROVIDERS>(
@@ -1110,21 +1110,23 @@ export function AgentsUsageTab() {
 
   const refresh = trpc.usage.refresh.useMutation({
     onSettled: () => {
-      void utils.usage.listProviderStates.invalidate()
-      void utils.usage.listSamples.invalidate()
-      void utils.usage.listCurrentSamples.invalidate()
-      void utils.usage.listCycles.invalidate()
-      void utils.usage.listAlertEvents.invalidate()
+      handleRefreshErrors(
+        utils.usage.listProviderStates.invalidate(),
+        utils.usage.listSamples.invalidate(),
+        utils.usage.listCurrentSamples.invalidate(),
+        utils.usage.listCycles.invalidate(),
+        utils.usage.listAlertEvents.invalidate(),
+      )
     },
   })
   const setProviderEnabled = trpc.usage.setProviderEnabled.useMutation({
-    onSettled: () => void utils.usage.getSettings.invalidate(),
+    onSettled: () => handleRefreshErrors(utils.usage.getSettings.invalidate()),
   })
   const setSettings = trpc.usage.setSettings.useMutation({
-    onSettled: () => void utils.usage.getSettings.invalidate(),
+    onSettled: () => handleRefreshErrors(utils.usage.getSettings.invalidate()),
   })
   const setOrganizationScope = trpc.usage.setOrganizationScope.useMutation({
-    onSettled: () => void utils.usage.getSettings.invalidate(),
+    onSettled: () => handleRefreshErrors(utils.usage.getSettings.invalidate()),
   })
   const setSecret = trpc.usage.setSecret.useMutation({
     onSuccess: (_result, { key, value }) => {
@@ -1133,7 +1135,7 @@ export function AgentsUsageTab() {
       }
     },
     onSettled: (_result, _error, { key }) => {
-      void utils.usage.getSecretPresence.invalidate()
+      handleRefreshErrors(utils.usage.getSecretPresence.invalidate())
       requestAnimationFrame(() => {
         const input = document.getElementById(`usage-credential-${key}`)
         if (!credentialsRef.current?.contains(input)) return
@@ -1150,14 +1152,18 @@ export function AgentsUsageTab() {
   })
   const installDaemon = trpc.usage.installDaemon.useMutation({
     onSettled: () => {
-      void utils.usage.getDaemonStatus.invalidate()
-      void utils.usage.getSettings.invalidate()
+      handleRefreshErrors(
+        utils.usage.getDaemonStatus.invalidate(),
+        utils.usage.getSettings.invalidate(),
+      )
     },
   })
   const uninstallDaemon = trpc.usage.uninstallDaemon.useMutation({
     onSettled: () => {
-      void utils.usage.getDaemonStatus.invalidate()
-      void utils.usage.getSettings.invalidate()
+      handleRefreshErrors(
+        utils.usage.getDaemonStatus.invalidate(),
+        utils.usage.getSettings.invalidate(),
+      )
     },
   })
 
@@ -1609,7 +1615,6 @@ export function AgentsUsageTab() {
           </span>
         </summary>
         <div className="space-y-6 border-t border-border p-4">
-          {/* Global settings */}
           {settingsQuery.isLoading && (
             <p className="text-xs text-muted-foreground">Loading usage settings…</p>
           )}
@@ -1796,7 +1801,6 @@ export function AgentsUsageTab() {
             </div>
           )}
 
-          {/* Provider cards */}
           <div className="space-y-2" data-dev-usage-section="provider-states">
             <h4 className="text-sm font-medium text-foreground">Providers</h4>
             {capabilitiesQuery.isLoading ? (
@@ -1990,7 +1994,6 @@ export function AgentsUsageTab() {
             )}
           </div>
 
-          {/* Recent samples */}
           <div className="space-y-2" data-dev-usage-section="samples">
             <h4 className="text-sm font-medium text-foreground">Recent samples</h4>
             {samplesQuery.isLoading ? (

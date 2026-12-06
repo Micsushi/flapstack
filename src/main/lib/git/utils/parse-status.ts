@@ -78,15 +78,12 @@ export function parseGitLog(logOutput: string): CommitInfo[] {
   for (const line of lines) {
     if (!line.trim()) continue
 
-    // Format: hash|shortHash|message|description|author|date
-    // Use slice to preserve '|' characters in commit messages/descriptions
     const parts = line.split("|")
     if (parts.length < 6) continue
 
     const hash = parts[0]?.trim()
     const shortHash = parts[1]?.trim()
     const message = parts[2]?.trim()
-    // Description is between message and last 2 parts (author, date)
     const description = parts.slice(3, -2).join("|").trim()
     const author = parts[parts.length - 2]?.trim()
     const dateStr = parts[parts.length - 1]?.trim()
@@ -123,8 +120,6 @@ export function parseDiffNumstat(
   for (const line of numstatOutput.trim().split("\n")) {
     if (!line.trim()) continue
 
-    // Format: additions\tdeletions\tfilepath
-    // For renames: additions\tdeletions\toldpath => newpath
     const [addStr, delStr, ...pathParts] = line.split("\t")
     const rawPath = pathParts.join("\t")
     if (!rawPath) continue
@@ -153,7 +148,6 @@ export function parseNameStatus(nameStatusOutput: string): ChangedFile[] {
   for (const line of nameStatusOutput.trim().split("\n")) {
     if (!line.trim()) continue
 
-    // Format: status\tfilepath (or status\toldpath\tnewpath for renames)
     const parts = line.split("\t")
     const statusCode = parts[0]
     if (!statusCode) continue

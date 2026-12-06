@@ -8,7 +8,6 @@ export function trackRecordsTaskApproval(id: string, approvals: McpApprovalLifec
   return () => active.delete(id)
 }
 
-// Only the owner-facing approvals query receives these details. SQLite and MCP reads stay redacted.
 export function withRecordsTaskApprovalDisplay<
   T extends {
     id: string
@@ -33,7 +32,6 @@ export function withRecordsTaskApprovalDisplay<
   const parsed = projectActionSchemas.create_task.safeParse(pending.input)
   if (!parsed.success || !parsed.data.records) return view
   const { name, records } = parsed.data
-  // Escape controls in owner-supplied labels so display order and line breaks remain unambiguous.
   const label = (value: string) =>
     value.replace(
       /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu,

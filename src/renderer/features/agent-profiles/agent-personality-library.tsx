@@ -68,9 +68,11 @@ export function AgentPersonalityLibrary(props: { projectId: string; onBack: () =
         details.data?.metadata.id !== selectedId ||
         details.data?.metadata.version !== selected?.currentVersion ||
         loadedVersion === null))
-  const retryReads = async () => {
-    await list.refetch()
-    if (selected) await details.refetch()
+  const retryReads = () => {
+    void list
+      .refetch()
+      .then(() => (selected ? details.refetch() : undefined))
+      .catch(() => setStatus("Could not refresh the personality library"))
   }
   const [status, setStatus] = useState("")
   const [bundle, setBundle] = useState("")
@@ -108,8 +110,10 @@ export function AgentPersonalityLibrary(props: { projectId: string; onBack: () =
   useEffect(
     () =>
       window.desktopApi.onAgentPersonalitiesChanged(() => {
-        void utils.agentPersonalities.list.invalidate()
-        void utils.agentPersonalities.get.invalidate()
+        void Promise.all([
+          utils.agentPersonalities.list.invalidate(),
+          utils.agentPersonalities.get.invalidate(),
+        ]).catch(() => console.warn("Could not refresh saved personalities"))
       }),
     [utils.agentPersonalities.get, utils.agentPersonalities.list],
   )
@@ -225,6 +229,26 @@ export function AgentPersonalityLibrary(props: { projectId: string; onBack: () =
     setStatus("")
   }
 
+  const exportSelected = () => {
+    if (!selected) return
+    setExporting(true)
+    void trpcClient.agentPersonalities.exportMarkdown
+      .query({
+        ref: {
+          personalityId: selected.personalityId,
+          version: selected.currentVersion,
+        },
+        scope: selected.scope,
+      })
+      .then((result) => {
+        setBundle(result.source)
+        setStatus("Exact immutable personality version exported.")
+      })
+      .catch((error) => setStatus(error instanceof Error ? error.message : String(error)))
+      .finally(() => setExporting(false))
+      .catch(() => setStatus("Could not finish exporting the personality"))
+  }
+
   return (
     <fieldset
       ref={editorElement}
@@ -311,7 +335,7 @@ export function AgentPersonalityLibrary(props: { projectId: string; onBack: () =
             <Button
               variant="outline"
               disabled={list.isFetching || details.isFetching}
-              onClick={() => void retryReads()}
+              onClick={retryReads}
             >
               Retry reads
             </Button>
@@ -331,7 +355,7 @@ export function AgentPersonalityLibrary(props: { projectId: string; onBack: () =
             onClick={() => {
               if (!leaveDraft()) return
               resetEditor()
-              void retryReads()
+              retryReads()
             }}
           >
             Reload saved version
@@ -444,29 +468,7 @@ export function AgentPersonalityLibrary(props: { projectId: string; onBack: () =
               placeholder="Exported personality Markdown or a file to preview"
             />
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={!selected}
-                onClick={async () => {
-                  if (!selected) return
-                  setExporting(true)
-                  try {
-                    const result = await trpcClient.agentPersonalities.exportMarkdown.query({
-                      ref: {
-                        personalityId: selected.personalityId,
-                        version: selected.currentVersion,
-                      },
-                      scope: selected.scope,
-                    })
-                    setBundle(result.source)
-                    setStatus("Exact immutable personality version exported.")
-                  } catch (error) {
-                    setStatus(error instanceof Error ? error.message : String(error))
-                  } finally {
-                    setExporting(false)
-                  }
-                }}
-              >
+              <Button variant="outline" disabled={!selected} onClick={exportSelected}>
                 Export selected
               </Button>
               <Button

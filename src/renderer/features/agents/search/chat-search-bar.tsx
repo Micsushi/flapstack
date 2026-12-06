@@ -22,7 +22,7 @@ import type { Message } from "../stores/message-store"
 interface ChatSearchBarProps {
   messages: Message[]
   className?: string
-  topOffset?: string // e.g., "52px" when sub-chat selector is open
+  topOffset?: string
 }
 
 export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarProps) {
@@ -41,11 +41,8 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Record the exact query completed by the debounce callback. Deriving completion
-  // from the current input can briefly pair a new query with the previous result.
   const [completedQuery, setCompletedQuery] = useState<string | null>(null)
 
-  // Focus input when search opens
   useEffect(() => {
     if (isOpen && inputRef.current) {
       inputRef.current.focus()
@@ -53,7 +50,6 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
     }
   }, [isOpen])
 
-  // Handle select all event (when Cmd+F is pressed while search is already open)
   useEffect(() => {
     const handleSelectAll = () => {
       if (inputRef.current) {
@@ -66,7 +62,6 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
     return () => window.removeEventListener("chat-search-select-all", handleSelectAll)
   }, [])
 
-  // Debounced search
   useEffect(() => {
     setCompletedQuery(null)
 
@@ -84,7 +79,6 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
         return
       }
 
-      // Extract and search
       const matches = findMatches(searchableText, inputValue)
 
       setMatches(matches)
@@ -111,7 +105,6 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
     setTargetMessageId,
   ])
 
-  // Keyboard navigation
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -138,9 +131,7 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
     [closeSearch, goToNext, goToPrev],
   )
 
-  // Focus input when clicking on container (but not on buttons)
   const handleContainerClick = useCallback((e: React.MouseEvent) => {
-    // Only focus if clicking directly on container or non-interactive elements
     const target = e.target as HTMLElement
     if (!target.closest("button")) {
       inputRef.current?.focus()
@@ -158,13 +149,12 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
         "flex items-center gap-1 px-2 py-1.5",
         "bg-popover border border-border rounded-lg shadow-lg",
         "animate-in fade-in-0 slide-in-from-top-2 duration-150",
-        "max-w-[340px] ml-auto cursor-text", // Max width, but can shrink; ml-auto pushes to right
+        "max-w-[340px] ml-auto cursor-text",
         className,
       )}
       style={{ top: topOffset ? topOffset : "0px" }}
       onClick={handleContainerClick}
     >
-      {/* Search input - grows to fill space, shrinks on narrow screens */}
       <input
         ref={inputRef}
         data-chat-search-input
@@ -188,7 +178,6 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
         spellCheck={false}
       />
 
-      {/* Results area - fixed width: shows counter+arrows OR "No results" */}
       <div className="w-[128px] flex items-center justify-end shrink-0">
         {countInfo.total > 0 ? (
           <>
@@ -226,7 +215,6 @@ export function ChatSearchBar({ messages, className, topOffset }: ChatSearchBarP
         )}
       </div>
 
-      {/* Close button - fixed width */}
       <button
         type="button"
         className="h-6 w-6 shrink-0 flex items-center justify-center rounded-md cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted active:scale-95 transition-all duration-150 ease-out"

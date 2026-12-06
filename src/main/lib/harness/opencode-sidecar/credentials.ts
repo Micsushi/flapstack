@@ -1,5 +1,3 @@
-/** Secure provider credential adapter for OpenCode-backed harnesses. */
-
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
@@ -20,9 +18,6 @@ const daemonWarnings = new Map<OpencodeProviderId, string>()
 const providerOperations = new Map<OpencodeProviderId, Promise<void>>()
 const providerGenerations = new Map<OpencodeProviderId, number>()
 const providerMutationRevisions = new Map<OpencodeProviderId, number>()
-// Desired records invocation order; applied is the last main-store mutation
-// that completed. Failed requests roll desired back to applied before any
-// older async OS-store completion can reconcile.
 const providerDesiredMutations = new Map<OpencodeProviderId, ProviderMutation>()
 const providerAppliedMutations = new Map<OpencodeProviderId, ProviderMutation>()
 
@@ -182,8 +177,6 @@ function setRetiredProviderSettings(provider: OpencodeProviderId, baseUrl?: stri
 function retireLegacyProvider(provider: OpencodeProviderId): void {
   const legacyPath = join(getOpencodeStorageDir(), legacyCredentialsFileName)
   if (process.env.NODE_ENV === "test" && !existsSync(settingsPath()) && !existsSync(legacyPath)) {
-    // Unit tests that do not own an isolated profile must not create repo-local
-    // app data. Dedicated production-mode migration tests cover the tombstone.
     return
   }
   const settings = readSettings()
@@ -228,9 +221,7 @@ function migrateLegacyFile(provider: OpencodeProviderId): string | null {
     if (process.env.NODE_ENV !== "test") {
       try {
         setUsageSecret(legacyProviderSecretKey(provider), null)
-      } catch {
-        // The durable tombstone prevents this stale source from being imported.
-      }
+      } catch {}
     }
   }
   return secret
@@ -261,8 +252,6 @@ function setMainProviderKey(provider: OpencodeProviderId, apiKey: string, baseUr
 }
 
 function retireLegacyFileSource(provider: OpencodeProviderId): void {
-  // Write the durable tombstone before best-effort physical deletion. A locked
-  // Keychain or damaged legacy file must never resurrect an accepted replacement.
   retireLegacyProvider(provider)
   try {
     clearLegacyFileProvider(provider)
@@ -333,8 +322,6 @@ function applyMainMutation(provider: OpencodeProviderId, mutation: ProviderMutat
   bumpGeneration(provider)
   if (mutation.apiKey) {
     const previousSettings = readSettings()
-    // Persist the retirement marker before accepting the replacement. A crash
-    // can then lose a session-only replacement, but cannot revive stale legacy data.
     setRetiredProviderSettings(provider, mutation.baseUrl)
     try {
       setMainProviderKey(provider, mutation.apiKey, mutation.baseUrl)
@@ -353,8 +340,6 @@ function applyMainMutation(provider: OpencodeProviderId, mutation: ProviderMutat
     return
   }
 
-  // Clear every legacy durable source before the current store. A crash can
-  // then leave the credential still configured, but cannot resurrect legacy data.
   retireLegacyProvider(provider)
   clearLegacyFileProvider(provider)
   setBaseUrl(provider)
@@ -414,9 +399,7 @@ export function getProviderKey(provider: OpencodeProviderId): string | null {
       if (process.env.NODE_ENV !== "test") {
         try {
           setUsageSecret(legacyProviderSecretKey(provider), null)
-        } catch {
-          // The durable tombstone prevents this stale source from being imported.
-        }
+        } catch {}
       }
     }
     return legacyKeychainValue
@@ -454,9 +437,7 @@ export async function getProviderKeyAsync(provider: OpencodeProviderId): Promise
         if (process.env.NODE_ENV !== "test") {
           try {
             await setUsageSecretAsync(legacyProviderSecretKey(provider), null)
-          } catch {
-            // The durable tombstone prevents this stale source from being imported.
-          }
+          } catch {}
         }
       }
       return legacyKeychainValue
@@ -548,8 +529,6 @@ export function getOpencodeStorageDir(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userDataPath = electron.app?.getPath("userData")
     if (userDataPath) return join(userDataPath, "data")
-  } catch {
-    // Node-only tests do not load Electron.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack", "data")
 }

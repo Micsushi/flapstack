@@ -34,7 +34,6 @@ export type ExternalApp = z.infer<typeof externalAppSchema>
 
 export interface AppMeta {
   label: string
-  /** macOS application name used with `open -a` */
   macAppName: string
 }
 

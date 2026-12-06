@@ -59,7 +59,6 @@ const dto = (row: Row): WorktreeDeclarationRevision => {
   return { runId: row.run_id, revision: row.revision, declaration }
 }
 
-/** Manual intentions, not permission changes, execution leases or filesystem locks. */
 export class WorktreeDeclarationService {
   constructor(private readonly db: Database.Database) {}
   private scope(scope: Scope) {
@@ -290,9 +289,7 @@ export class WorktreeDeclarationService {
             groups.set(key, group)
           }
         }
-      } catch {
-        /* Invalid historical or current metadata cannot establish active ownership. */
-      }
+      } catch {}
       declarations.push({ ...revision, taskId: row.task_id, activity })
     }
     return {

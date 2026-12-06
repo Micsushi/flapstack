@@ -1,23 +1,15 @@
-/**
- * API bridge for desktop app
- * Wraps real tRPC calls and provides stubs for web-only features
- */
-
 import { useMemo } from "react"
 import { normalizeCodexToolPart } from "../../shared/codex-tool-normalizer"
 import type { ChatMode } from "../../shared/chat-mode"
 import { trpc, trpcClient } from "./trpc"
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyFn = (...args: any[]) => any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyObj = Record<string, any>
 
 export const api = {
   agents: {
     getAgentChats: {
       useQuery: (_args?: AnyObj, _opts?: AnyObj) => {
-        // Use real tRPC
         const result = trpc.chats.list.useQuery({})
         return {
           data: result.data ?? [],
@@ -38,26 +30,21 @@ export const api = {
           },
         )
 
-        // Memoize transformation to prevent infinite re-renders
         const transformedData = useMemo(() => {
           if (!result.data) return null
           return {
             ...result.data,
-            // Desktop uses worktrees, not sandboxes
             sandbox_id: null,
             meta: null,
-            // Map subChats to expected format
             subChats: result.data.subChats?.map((sc: AnyObj) => {
               let parsedMessages = []
               try {
                 parsedMessages = sc.messages ? JSON.parse(sc.messages) : []
-                // Transform old tool-invocation parts to new tool-{toolName} format
                 parsedMessages = parsedMessages.map((msg: AnyObj) => {
                   if (!msg.parts) return msg
                   return {
                     ...msg,
                     parts: msg.parts.map((part: AnyObj) => {
-                      // Migrate old "tool-invocation" type to "tool-{toolName}"
                       if (part.type === "tool-invocation" && part.toolName) {
                         return {
                           ...part,
@@ -66,8 +53,6 @@ export const api = {
                           input: part.input || part.args,
                         }
                       }
-                      // Normalize Codex MCP wrapper shape (e.g. tool-Tool: notion/notion-search)
-                      // to canonical tool-mcp__{server}__{tool} so MCP renderer can parse it.
                       if (
                         part.type?.startsWith("tool-Tool:") ||
                         part.toolName?.startsWith("Tool:") ||
@@ -92,8 +77,6 @@ export const api = {
                           return normalizedMcpPart
                         }
                       }
-                      // Normalize ACP/codex tool types (e.g. "tool-Read README.md" → "tool-Read")
-                      // Detects ACP parts by: title-based type with space, or proxy tool name, or input.toolName present
                       if (
                         part.type?.startsWith("tool-") &&
                         (part.input?.toolName ||
@@ -155,7 +138,6 @@ export const api = {
                             unwrapped.input.pattern = detail
                           if (toolType === "Glob" && !unwrapped.input.pattern && detail)
                             unwrapped.input.pattern = detail
-                          // State normalization
                           if (unwrapped.state) {
                             let normalizedState = unwrapped.state
                             if (unwrapped.state === "result") {
@@ -173,16 +155,12 @@ export const api = {
                           return unwrapped
                         }
                       }
-                      // Normalize state field from DB format to AI SDK format
-                      // DB stores: "result", "call" -> AI SDK expects: "output-available", "call"
                       if (part.type?.startsWith("tool-") && part.state) {
                         let normalizedState = part.state
                         if (part.state === "result") {
-                          // Check if it was an error result
                           normalizedState =
                             part.result?.success === false ? "output-error" : "output-available"
                         }
-                        // Also add output field from result if present (for diff display)
                         return {
                           ...part,
                           state: normalizedState,
@@ -350,11 +328,9 @@ export const api = {
         }
       },
     },
-    // Desktop stubs - not needed for local development
     createAgentPr: {
       useMutation: (opts?: { onSuccess?: AnyFn; onError?: AnyFn }) => ({
         mutate: (_args?: AnyObj, callbacks?: { onSuccess?: AnyFn }) => {
-          // Desktop: PR creation not implemented yet
           opts?.onError?.(new Error("PR creation not available in desktop app"))
         },
         mutateAsync: async (_args?: AnyObj) => {
@@ -382,7 +358,6 @@ export const api = {
   usage: {
     getUserUsage: {
       useQuery: (_args?: AnyObj, _opts?: AnyObj) => ({
-        // Desktop: no usage limits
         data: {
           usage: 0,
           limit: Infinity,
@@ -401,7 +376,6 @@ export const api = {
           cancel: async () => utils.chats.list.cancel(),
           getData: () => utils.chats.list.getData({}),
           setData: (keyOrUpdater?: unknown, updater?: unknown) => {
-            // Handle both signatures
             if (typeof keyOrUpdater === "function") {
               utils.chats.list.setData({}, keyOrUpdater as AnyFn)
             } else if (updater) {
@@ -422,9 +396,6 @@ export const api = {
           },
           invalidate: async () => utils.chats.listArchived.invalidate(),
         },
-        // Must target the same query `getAgentChat.useQuery` reads (getMetadata).
-        // Pointing these at `chats.get` made every optimistic update and
-        // invalidation a no-op against a cache entry nothing observes.
         getAgentChat: {
           cancel: async (args?: { chatId: string }) => {
             if (args?.chatId) await utils.chats.getMetadata.cancel({ id: args.chatId })
@@ -472,7 +443,6 @@ export const api = {
       },
     }
   },
-  // Stubs for features not needed in desktop
   teams: {
     getUserTeams: { useQuery: () => ({ data: [], isLoading: false }) },
     getTeam: { useQuery: () => ({ data: null, isLoading: false }) },
@@ -541,7 +511,6 @@ export const api = {
         },
         opts?: AnyObj,
       ) => {
-        // Use real tRPC to search local files
         const result = trpc.files.search.useQuery(
           {
             projectPath: args?.projectPath || "",

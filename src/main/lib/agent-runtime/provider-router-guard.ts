@@ -16,11 +16,6 @@ export class RuntimeProviderRouterError extends Error {
   }
 }
 
-/**
- * Stage 3 provider routers are the Flapstack Native delegation only. A direct
- * Runtime snapshot must never fall through to them, even through a stale UI or
- * an internal caller that bypasses renderer release controls.
- */
 export function assertFlapstackNativeProviderRouter(input: {
   harness: string
   snapshot: RuntimeSnapshotColumns

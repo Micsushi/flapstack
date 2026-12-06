@@ -14,10 +14,8 @@ export function AgentsDebugTab() {
   const [showMessageJson, setShowMessageJson] = useAtom(showMessageJsonAtom)
   const isNarrowScreen = useIsNarrowScreen()
 
-  // Keep destructive diagnostics out of packaged builds.
   const isDev = import.meta.env.DEV
 
-  // Fetch system info
   const {
     data: systemInfo,
     isLoading: isLoadingSystem,
@@ -26,16 +24,20 @@ export function AgentsDebugTab() {
     refetch: refetchSystem,
   } = trpc.debug.getSystemInfo.useQuery()
 
-  // Offline simulation state
   const {
     data: offlineSimulation,
     isFetching: isFetchingOfflineSimulation,
     error: offlineSimulationError,
     refetch: refetchOfflineSimulation,
   } = trpc.debug.getOfflineSimulation.useQuery()
+  const refreshOfflineSimulation = () => {
+    void refetchOfflineSimulation().catch(() =>
+      toast.error("Could not refresh offline simulation status."),
+    )
+  }
   const setOfflineSimulationMutation = trpc.debug.setOfflineSimulation.useMutation({
     onSuccess: (data) => {
-      refetchOfflineSimulation()
+      refreshOfflineSimulation()
       toast.success(data.enabled ? "Offline simulation enabled" : "Offline simulation disabled", {
         description: data.enabled
           ? "App will behave as if offline"
@@ -45,7 +47,6 @@ export function AgentsDebugTab() {
     onError: (error) => toast.error(error.message),
   })
 
-  // Fetch DB stats
   const {
     data: dbStats,
     isLoading: isLoadingDb,
@@ -54,11 +55,10 @@ export function AgentsDebugTab() {
     refetch: refetchDb,
   } = trpc.debug.getDbStats.useQuery()
 
-  // Mutations
   const clearChatsMutation = trpc.debug.clearChats.useMutation({
     onSuccess: () => {
       toast.success("All chats cleared")
-      refetchDb()
+      void refetchDb().catch(() => toast.error("Could not refresh database statistics."))
     },
     onError: (error) => toast.error(error.message),
   })
@@ -104,18 +104,21 @@ export function AgentsDebugTab() {
   }
 
   const handleOpenDevTools = () => {
-    window.desktopApi?.toggleDevTools()
+    const desktopApi = window.desktopApi
+    if (!desktopApi?.toggleDevTools) return
+    void desktopApi.toggleDevTools().catch(() => toast.error("Could not open DevTools."))
   }
 
   const isLoading = isLoadingSystem || isLoadingDb
   const isRefreshing = isFetchingSystem || isFetchingDb || isFetchingOfflineSimulation
-  const retryDiagnostics = async () => {
-    await Promise.all([refetchSystem(), refetchDb()])
+  const retryDiagnostics = () => {
+    void Promise.all([refetchSystem(), refetchDb()]).catch(() =>
+      toast.error("Could not refresh debug information."),
+    )
   }
 
   return (
     <div className="p-6 space-y-6">
-      {/* Header - hidden on narrow screens since it's in the navigation bar */}
       {!isNarrowScreen && (
         <div>
           <h3 className="text-lg font-semibold mb-1">Debug</h3>
@@ -135,14 +138,13 @@ export function AgentsDebugTab() {
             size="sm"
             className="shrink-0"
             disabled={isRefreshing}
-            onClick={() => void retryDiagnostics()}
+            onClick={retryDiagnostics}
           >
             <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Retry diagnostics
           </Button>
         </div>
       )}
 
-      {/* System Info */}
       <div className="space-y-3">
         <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
           System Info
@@ -187,7 +189,11 @@ export function AgentsDebugTab() {
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6"
-                onClick={handleCopyPath}
+                onClick={() => {
+                  void handleCopyPath().catch(() =>
+                    toast.error("Could not copy the userData path."),
+                  )
+                }}
                 disabled={!systemInfo?.userDataPath || Boolean(systemError)}
               >
                 {copiedPath ? (
@@ -201,7 +207,6 @@ export function AgentsDebugTab() {
         </div>
       </div>
 
-      {/* DB Stats */}
       <div className="space-y-3">
         <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
           Database
@@ -228,7 +233,6 @@ export function AgentsDebugTab() {
         </div>
       </div>
 
-      {/* Developer Tools (dev mode only) */}
       {isDev && (
         <div className="space-y-3">
           <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
@@ -246,7 +250,7 @@ export function AgentsDebugTab() {
                   size="sm"
                   className="shrink-0"
                   disabled={isFetchingOfflineSimulation}
-                  onClick={() => void refetchOfflineSimulation()}
+                  onClick={refreshOfflineSimulation}
                 >
                   <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Retry
                 </Button>
@@ -288,7 +292,6 @@ export function AgentsDebugTab() {
         </div>
       )}
 
-      {/* Quick Actions */}
       <div className="space-y-3">
         <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
           Quick Actions
@@ -311,7 +314,16 @@ export function AgentsDebugTab() {
             <RefreshCw className="h-4 w-4 mr-2" />
             Reload
           </Button>
-          <Button variant="outline" size="sm" onClick={handleCopyDebugInfo} disabled={isLoading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void handleCopyDebugInfo().catch(() =>
+                toast.error("Could not copy debug information."),
+              )
+            }}
+            disabled={isLoading}
+          >
             {copiedInfo ? (
               <Check className="h-4 w-4 mr-2 text-green-500" />
             ) : (
@@ -322,7 +334,6 @@ export function AgentsDebugTab() {
         </div>
       </div>
 
-      {/* Toast Testing */}
       <div className="space-y-3">
         <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
           Toast Testing
@@ -389,7 +400,6 @@ export function AgentsDebugTab() {
         </div>
       </div>
 
-      {/* Data Management */}
       <div className="space-y-3">
         <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
           Data Management
@@ -437,7 +447,6 @@ export function AgentsDebugTab() {
   )
 }
 
-// Helper component for info rows
 function InfoRow({
   label,
   value,

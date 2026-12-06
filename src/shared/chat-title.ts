@@ -1,4 +1,3 @@
-/** Legacy rows do not distinguish an intentional placeholder name from a default. */
 export function isUntitledChatName(name: string | null | undefined): boolean {
   return !name?.trim() || name.trim().toLowerCase() === "new chat"
 }

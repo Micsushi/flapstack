@@ -24,16 +24,13 @@ export function QuickCommentInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Auto-focus on mount
   useEffect(() => {
-    // Small delay to ensure portal is mounted
     const timer = setTimeout(() => {
       inputRef.current?.focus()
     }, 10)
     return () => clearTimeout(timer)
   }, [])
 
-  // Handle click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -41,7 +38,6 @@ export function QuickCommentInput({
       }
     }
 
-    // Add with slight delay to prevent immediate trigger from the button click
     const timer = setTimeout(() => {
       document.addEventListener("mousedown", handleClickOutside)
     }, 100)
@@ -73,18 +69,15 @@ export function QuickCommentInput({
     [handleSubmit, onCancel],
   )
 
-  // Calculate position - below the selection by default, above if not enough space
   const viewportWidth = window.innerWidth
   const viewportHeight = window.innerHeight
   const inputWidth = 320
   const inputHeight = 90
 
-  // Center horizontally on the selection
   let left = rect.left + rect.width / 2
   left = Math.max(inputWidth / 2 + 16, Math.min(left, viewportWidth - inputWidth / 2 - 16))
   const centeredLeft = left - inputWidth / 2
 
-  // Position below by default, above if not enough space below
   const spaceBelow = viewportHeight - rect.bottom
   const showBelow = spaceBelow > inputHeight + 8
 
@@ -95,19 +88,16 @@ export function QuickCommentInput({
     top,
     left: centeredLeft,
     width: inputWidth,
-    zIndex: 100001, // Above popover
+    zIndex: 100001,
   }
 
-  // Create preview text
   const preview = selectedText.length > 60 ? selectedText.slice(0, 60) + "..." : selectedText
 
-  // Get source label
   const sourceLabel =
     source.type === "diff" || source.type === "tool-edit"
       ? `${source.filePath.split("/").pop()}${source.type === "diff" && source.lineNumber ? `:${source.lineNumber}` : ""}`
       : "from chat"
 
-  // Animation: scale from direction of selection
   const animationClass = showBelow
     ? "animate-in fade-in-0 zoom-in-95 origin-top duration-100"
     : "animate-in fade-in-0 zoom-in-95 origin-bottom duration-100"
@@ -115,7 +105,6 @@ export function QuickCommentInput({
   const content = (
     <div ref={containerRef} style={style} className={animationClass}>
       <div className="rounded-md bg-popover border border-border shadow-lg overflow-hidden">
-        {/* Preview of selected text */}
         <div className="px-2.5 py-1.5 border-b border-border bg-muted/30">
           <div className="flex items-center gap-1 text-[10px] text-muted-foreground mb-0.5">
             <span>Replying to</span>
@@ -124,7 +113,6 @@ export function QuickCommentInput({
           <div className="text-xs text-muted-foreground font-mono line-clamp-2">{preview}</div>
         </div>
 
-        {/* Input area */}
         <div className="p-1.5">
           <div className="flex items-center gap-1.5">
             <input

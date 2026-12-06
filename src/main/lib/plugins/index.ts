@@ -10,8 +10,8 @@ export interface PluginInfo {
   version: string
   description?: string
   path: string
-  source: string // e.g., "marketplace:plugin-name"
-  marketplace: string // e.g., "claude-plugins-official"
+  source: string
+  marketplace: string
   category?: string
   homepage?: string
   tags?: string[]
@@ -33,30 +33,20 @@ interface MarketplaceJson {
 }
 
 export interface PluginMcpConfig {
-  pluginSource: string // e.g., "ccsetup:ccsetup"
+  pluginSource: string
   mcpServers: Record<string, McpServerConfig>
 }
 
-// Cache for plugin discovery results
 let pluginCache: { plugins: PluginInfo[]; timestamp: number } | null = null
 let mcpCache: { configs: PluginMcpConfig[]; timestamp: number } | null = null
-const CACHE_TTL_MS = 30000 // 30 seconds - plugins don't change often during a session
+const CACHE_TTL_MS = 30000
 
-/**
- * Clear plugin caches (for testing/manual invalidation)
- */
 export function clearPluginCache() {
   pluginCache = null
   mcpCache = null
 }
 
-/**
- * Discover all installed plugins from ~/.claude/plugins/marketplaces/
- * Returns array of plugin info with paths to their component directories
- * Results are cached for 30 seconds to avoid repeated filesystem scans
- */
 export async function discoverInstalledPlugins(): Promise<PluginInfo[]> {
-  // Return cached result if still valid
   if (pluginCache && Date.now() - pluginCache.timestamp < CACHE_TTL_MS) {
     return pluginCache.plugins
   }
@@ -103,10 +93,8 @@ export async function discoverInstalledPlugins(): Promise<PluginInfo[]> {
       }
 
       for (const plugin of marketplaceJson.plugins) {
-        // Validate plugin.source exists
         if (!plugin.source) continue
 
-        // source can be a string path or an object { source: "url", url: "..." }
         const sourcePath = typeof plugin.source === "string" ? plugin.source : null
         if (!sourcePath) continue
 
@@ -125,22 +113,15 @@ export async function discoverInstalledPlugins(): Promise<PluginInfo[]> {
             homepage: plugin.homepage,
             tags: plugin.tags,
           })
-        } catch {
-          // Plugin directory not found, skip
-        }
+        } catch {}
       }
-    } catch {
-      // No marketplace.json, skip silently (expected for non-plugin directories)
-    }
+    } catch {}
   }
 
   pluginCache = { plugins, timestamp: Date.now() }
   return plugins
 }
 
-/**
- * Get component paths for a plugin (commands, skills, agents directories)
- */
 export function getPluginComponentPaths(plugin: PluginInfo) {
   return {
     commands: path.join(plugin.path, "commands"),
@@ -149,13 +130,7 @@ export function getPluginComponentPaths(plugin: PluginInfo) {
   }
 }
 
-/**
- * Discover MCP server configs from all installed plugins
- * Reads .mcp.json from each plugin directory
- * Results are cached for 30 seconds to avoid repeated filesystem scans
- */
 export async function discoverPluginMcpServers(): Promise<PluginMcpConfig[]> {
-  // Return cached result if still valid
   if (mcpCache && Date.now() - mcpCache.timestamp < CACHE_TTL_MS) {
     return mcpCache.configs
   }
@@ -174,9 +149,6 @@ export async function discoverPluginMcpServers(): Promise<PluginMcpConfig[]> {
         continue
       }
 
-      // Support two formats:
-      // Format A (flat): { "server-name": { "command": "...", ... } }
-      // Format B (nested): { "mcpServers": { "server-name": { ... } } }
       const serversObj =
         parsed.mcpServers &&
         typeof parsed.mcpServers === "object" &&
@@ -197,12 +169,9 @@ export async function discoverPluginMcpServers(): Promise<PluginMcpConfig[]> {
           mcpServers: validServers,
         })
       }
-    } catch {
-      // No .mcp.json file, skip silently (this is expected for most plugins)
-    }
+    } catch {}
   }
 
-  // Cache the result
   mcpCache = { configs, timestamp: Date.now() }
   return configs
 }

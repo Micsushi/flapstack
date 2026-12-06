@@ -153,7 +153,7 @@ function AutomationDetailEditor() {
       if (event.key === "Escape" && !uiState.pendingMutation) back()
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault()
-        void requestSave()
+        requestSave()
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -174,8 +174,16 @@ function AutomationDetailEditor() {
     dispatch({ type: "preview", preview })
   }
 
-  async function requestSave() {
+  function requestSave() {
     const request = ++previewRequest.current
+    void prepareSavePreview(request).catch(() => {
+      if (active.current && previewRequest.current === request) {
+        dispatch({ type: "error", message: "Could not prepare the automation preview. Try again." })
+      }
+    })
+  }
+
+  async function prepareSavePreview(request: number) {
     if (
       archived ||
       uiState.status === "saving" ||
@@ -412,14 +420,22 @@ function AutomationDetailEditor() {
               <LifecycleActions
                 record={record!}
                 requestPreview={requestPreview}
-                dryRun={runDryRun}
+                dryRun={() => {
+                  void runDryRun().catch(() => {
+                    if (active.current)
+                      dispatch({
+                        type: "error",
+                        message: "Could not finish the automation dry run.",
+                      })
+                  })
+                }}
               />
             )}
             <Button
               variant="default"
               size="workspace"
               type="button"
-              onClick={() => void requestSave()}
+              onClick={requestSave}
               disabled={
                 archived ||
                 uiState.status === "saving" ||

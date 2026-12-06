@@ -229,7 +229,6 @@ export interface PerformanceResultInput {
   runtimeBuildIdentity?: ElectronPerformanceBuildIdentity
   runtimeBuildIdentities?: ElectronPerformanceBuildIdentity[]
   runtimeRendererProcessIds?: number[]
-  /** Rejected on live creation; retained only to produce a clear legacy escalation error. */
   provenance?: z.input<typeof provenanceInputSchema>
   exception?: PerformanceException
   exceptionEvidenceBytes?: Buffer

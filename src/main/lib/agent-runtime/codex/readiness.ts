@@ -20,8 +20,6 @@ async function identity(command: string, layers: string[]) {
     const cwd = process.cwd(),
       home = resolve(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"))
     const hash = createHmac("sha256", secret)
-    // Environment keys include account selection, proxy, and provider endpoints.
-    // Only this ephemeral digest is retained. No credential contents are opened.
     hash.update(JSON.stringify(Object.entries(process.env).sort(([a], [b]) => a.localeCompare(b))))
     hash.update(JSON.stringify([cwd, await realpath(home)]))
     const files = new Set([command, join(home, "auth.json"), join(home, "config.toml"), ...layers])
@@ -61,9 +59,9 @@ export class CodexReadinessConnection {
   dispose() {
     this.disposed = true
     clearTimeout(this.expiry)
-    const current = this.slot
+    const client = this.slot?.client
     this.slot = undefined
-    void current?.client?.close().catch(() => {})
+    if (client) client.close().catch(() => {})
   }
 
   serialize<T>(operation: () => Promise<T>) {

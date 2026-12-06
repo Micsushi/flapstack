@@ -46,7 +46,6 @@ export type PerformanceDiagnosticsBridge = {
 }
 
 declare global {
-  // Available only in explicitly profiled renderer builds.
   var __flapstackPerformanceDiagnostics: PerformanceDiagnosticsBridge | undefined
 }
 

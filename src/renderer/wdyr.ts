@@ -2,32 +2,24 @@
 import React from "react"
 import whyDidYouRender from "@welldone-software/why-did-you-render"
 
-// ============================================================================
-// WDYR (Why Did You Render) - React Re-render Debugging
-// ============================================================================
-// Set to true to enable re-render tracking and infinite loop detection.
-// See DEBUG-WDYR.md for usage instructions.
-// ============================================================================
 const WDYR_ENABLED = false
 
 if (import.meta.env.DEV && WDYR_ENABLED) {
-  // Track render counts per component to detect infinite loops
   const renderCounts: Record<string, { count: number; lastTime: number }> = {}
-  const THRESHOLD = 10 // Max renders before triggering debugger
-  const TIME_WINDOW = 1000 // Time window in ms
+  const THRESHOLD = 10
+  const TIME_WINDOW = 1000
 
   whyDidYouRender(React, {
     trackAllPureComponents: true,
     trackHooks: true,
-    logOwnerReasons: true, // Shows parent chain causing re-renders
-    logOnDifferentValues: true, // Log ALL re-renders
+    logOwnerReasons: true,
+    logOnDifferentValues: true,
     collapseGroups: true,
 
     notifier: (info) => {
       const name = info.displayName || (info.Component as any)?.name || "Unknown"
       const now = Date.now()
 
-      // Reset count if outside time window
       if (!renderCounts[name] || now - renderCounts[name].lastTime > TIME_WINDOW) {
         renderCounts[name] = { count: 0, lastTime: now }
       }
@@ -35,7 +27,6 @@ if (import.meta.env.DEV && WDYR_ENABLED) {
       renderCounts[name].count++
       renderCounts[name].lastTime = now
 
-      // Log every render with prop names (safely handle different data types)
       const getDiffNames = (diff: any) => {
         if (!diff) return []
         if (Array.isArray(diff)) return diff.map((d: any) => d?.pathString || d?.name || "unknown")
@@ -51,7 +42,6 @@ if (import.meta.env.DEV && WDYR_ENABLED) {
         hooks: hookNames.length > 0 ? hookNames : false,
       })
 
-      // Trigger debugger before crash if threshold exceeded
       if (renderCounts[name].count >= THRESHOLD) {
         console.error(
           `🔴 INFINITE LOOP DETECTED: ${name} rendered ${THRESHOLD}+ times in ${TIME_WINDOW}ms`,
@@ -60,7 +50,7 @@ if (import.meta.env.DEV && WDYR_ENABLED) {
         console.error("Props diff:", info.reason?.propsDifferences)
         console.error("State diff:", info.reason?.stateDifferences)
         console.error("Hook diff:", info.reason?.hookDifferences)
-        debugger // Pause here - inspect call stack!
+        debugger
       }
     },
   })

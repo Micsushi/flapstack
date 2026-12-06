@@ -720,7 +720,6 @@ export function AgentModelSelector({
     const provider = getItemProvider(item)
     if (!provider) return false
     if (canSelectProvider(provider)) return false
-    // When onContinueWithProvider is available, cross-provider items are clickable (not disabled)
     if (onContinueWithProvider || onDelegateWithProvider) return false
     return true
   }
@@ -752,7 +751,6 @@ export function AgentModelSelector({
 
     if (!provider) return
 
-    // Cross-provider click → show confirmation or continue directly
     if (!canSelectProvider(provider) && (onContinueWithProvider || onDelegateWithProvider)) {
       const targetModelId = getItemModelId(item)
       if (!targetModelId) return
@@ -855,7 +853,6 @@ export function AgentModelSelector({
       const saved = previous?.[group.id]
       const all = [...new Set([...(Array.isArray(saved) ? saved : []), ...catalog.map(getItemKey)])]
       const visibleKeys = new Set(visible)
-      // Replace only visible positions so search and hidden models keep their order.
       let next = 0
       return {
         ...previous,

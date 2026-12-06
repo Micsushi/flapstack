@@ -67,7 +67,6 @@ export class DiffAnnotationService {
     try {
       currentHash = (await this.current(input)).diffHash
     } catch {
-      // Offline/replaced roots cannot verify anchors, but must not hide drafts.
       this.scope(input)
       error = "Current diff is unavailable. Saved comments are unverified; refresh before editing."
     }
@@ -197,8 +196,6 @@ export class DiffAnnotationService {
     if (committed) {
       if (committed.creationHash !== creationHash)
         throw new Error("Comment request identity was reused with different content")
-      // A lost response must remain retryable after a diff change or disconnection.
-      // Return the current draft, including later edits/deletion, without a write.
       return this.dto(committed)
     }
     const current = await this.current(input)

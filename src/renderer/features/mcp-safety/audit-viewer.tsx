@@ -48,10 +48,6 @@ const emptyFilters: McpAuditFilters = {
   to: "",
 }
 
-/**
- * Read-only renderer for the deliberately redacted F4 audit DTO. It never
- * receives raw invocation payloads and target navigation is user initiated.
- */
 export function McpAuditViewer({
   initialCallerChatId,
   onOpenChat,

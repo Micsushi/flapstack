@@ -86,8 +86,8 @@ export function UsageProviderSettingsForm({
       return
     }
     busy.current = true
-    setPending(true)
     try {
+      setPending(true)
       const { cadenceSecondsOverride, thresholds } = submitted.base
       const before = { cadenceSecondsOverride, thresholds }
       const result = await trpcClient.usage.setProviderSettings.mutate({
@@ -118,9 +118,33 @@ export function UsageProviderSettingsForm({
     }
   }
 
+  async function discardDraft() {
+    const discarded = draft
+    if (busy.current) return
+    busy.current = true
+    try {
+      setPending(true)
+      await utils.usage.getSettings.fetch()
+      setDraft((current) => (current === discarded ? null : current))
+      setError(null)
+      setSavedMessage(false)
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Saved settings could not load. Your draft is retained.",
+      )
+    } finally {
+      busy.current = false
+      setPending(false)
+    }
+  }
+
   return (
     <form
-      onSubmit={save}
+      onSubmit={(event) => {
+        void save(event).catch(() => setError("Could not finish saving settings. Try again."))
+      }}
       className="mt-3 space-y-2"
       aria-label={`${providerId} alert settings`}
       aria-busy={pending}
@@ -169,26 +193,10 @@ export function UsageProviderSettingsForm({
             type="button"
             disabled={pending}
             className="rounded border border-border px-2 py-1 text-xs disabled:opacity-50"
-            onClick={async () => {
-              const discarded = draft
-              if (busy.current) return
-              busy.current = true
-              setPending(true)
-              try {
-                await utils.usage.getSettings.fetch()
-                setDraft((current) => (current === discarded ? null : current))
-                setError(null)
-                setSavedMessage(false)
-              } catch (cause) {
-                setError(
-                  cause instanceof Error
-                    ? cause.message
-                    : "Saved settings could not load. Your draft is retained.",
-                )
-              } finally {
-                busy.current = false
-                setPending(false)
-              }
+            onClick={() => {
+              void discardDraft().catch(() =>
+                setError("Could not finish reloading saved settings."),
+              )
             }}
           >
             Discard draft and reload

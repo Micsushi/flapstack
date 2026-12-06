@@ -63,7 +63,11 @@ export function AgentInputDialog({
     ownsDictation && (dictation?.isStarting || dictation?.isRecording || dictation?.isTranscribing)
   useEffect(
     () => () => {
-      if (dictationRef.current?.activeTargetKey === dictationKey) void dictationRef.current.cancel()
+      if (dictationRef.current?.activeTargetKey === dictationKey) {
+        void dictationRef.current.cancel().catch((error: unknown) => {
+          console.warn("Could not cancel question dictation", error)
+        })
+      }
     },
     [dictationKey, open],
   )
@@ -245,19 +249,24 @@ export function AgentInputDialog({
                       ownsDictation && dictation.isRecording ? "Stop dictation" : "Dictate answer"
                     }
                     onClick={() => {
-                      if (ownsDictation && dictation.isRecording) {
-                        void dictation.stop()
-                        return
-                      }
-                      void dictation.start({
-                        key: dictationKey,
-                        chatId: request.parentChatId,
-                        subChatId: request.subChatId,
-                        projectLabel: "Question",
-                        chatLabel: question.header || "Your answer",
-                        getText: () => custom,
-                        commitText: (text) => updateCustom(text.slice(0, 4000)),
-                        showText: () => customAnswerRef.current?.focus(),
+                      setError(null)
+                      const action =
+                        ownsDictation && dictation.isRecording
+                          ? dictation.stop()
+                          : dictation.start({
+                              key: dictationKey,
+                              chatId: request.parentChatId,
+                              subChatId: request.subChatId,
+                              projectLabel: "Question",
+                              chatLabel: question.header || "Your answer",
+                              getText: () => custom,
+                              commitText: (text) => updateCustom(text.slice(0, 4000)),
+                              showText: () => customAnswerRef.current?.focus(),
+                            })
+                      void action.catch((error: unknown) => {
+                        setError(
+                          error instanceof Error ? error.message : "Dictation failed. Try again.",
+                        )
                       })
                     }}
                   >
@@ -295,7 +304,20 @@ export function AgentInputDialog({
                 <Button variant="ghost" onClick={onAnswerInChat} disabled={submitting}>
                   Answer in chat
                 </Button>
-                <Button variant="ghost" onClick={onSkip} disabled={submitting}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setError(null)
+                    void Promise.resolve()
+                      .then(onSkip)
+                      .catch((error: unknown) => {
+                        setError(
+                          error instanceof Error ? error.message : "Could not skip. Try again.",
+                        )
+                      })
+                  }}
+                  disabled={submitting}
+                >
                   Skip all
                 </Button>
               </>
@@ -321,7 +343,18 @@ export function AgentInputDialog({
                 Next <ChevronRight className="ml-1 h-4 w-4" />
               </Button>
             ) : (
-              <Button onClick={submit} disabled={!allAnswered || submitting || dictationBusy}>
+              <Button
+                onClick={() => {
+                  void submit().catch((error: unknown) => {
+                    setError(
+                      error instanceof Error
+                        ? error.message
+                        : "Could not send your answer. Try again.",
+                    )
+                  })
+                }}
+                disabled={!allAnswered || submitting || dictationBusy}
+              >
                 {submitting ? "Sending..." : permission ? "Confirm" : "Send answer"}
               </Button>
             )}

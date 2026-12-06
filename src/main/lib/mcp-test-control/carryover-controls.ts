@@ -267,10 +267,6 @@ export async function createCarryoverRunFixture(input: {
     await git.commit("Initialize carryover fixture")
 
     const db = getDatabase()
-    // The product exposes one canonical conversation per sidebar chat. Keep the
-    // primary evidence row strictly earlier than the legacy background row so
-    // second-resolution SQLite timestamps cannot make canonical selection depend
-    // on generated IDs.
     const primaryCreatedAt = new Date(Date.now() - 2_000)
     const backgroundCreatedAt = new Date(Date.now() - 1_000)
     const created = db.transaction((tx) => {

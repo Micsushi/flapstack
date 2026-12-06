@@ -1,9 +1,3 @@
-/**
- * Mention Hooks
- *
- * React hooks for the mention system.
- */
-
 export {
   useMentionSearch,
   type UseMentionSearchOptions,

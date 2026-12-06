@@ -14,7 +14,6 @@ export const discussionImageLimits = {
 } as const
 const unavailable = (reason: string): DiscussionImagePreview => ({ available: false, reason })
 
-/** Embedded bytes only. No remote URLs, filesystem paths, SVG, or animated frames. */
 export async function cropDiscussionImage(
   raw: unknown,
   target: Extract<DiscussionSource["target"], { kind: "image" }>,
@@ -79,7 +78,6 @@ export async function cropDiscussionImage(
       (metadata.pages ?? 1) > 1
     )
       return unavailable("Unsupported image format or animated image.")
-    // Orient before interpreting the normalized region, matching normal image display.
     const oriented = await image.rotate().toBuffer({ resolveWithObject: true })
     const { width, height } = oriented.info,
       region = target.region
@@ -120,7 +118,6 @@ export async function cropDiscussionImage(
 
 export class DiscussionImagePreparationError extends Error {}
 
-/** Enlarge only the model input. Nearest-neighbor sampling adds no surrounding image context. */
 export async function prepareDiscussionModelImage(
   snapshot: DiscussionImageSnapshot,
 ): Promise<DiscussionImageSnapshot> {

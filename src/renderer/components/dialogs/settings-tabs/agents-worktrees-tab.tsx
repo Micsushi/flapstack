@@ -19,7 +19,6 @@ import { useIsNarrowScreen } from "./use-is-narrow-screen"
 export function AgentsWorktreesTab() {
   const isNarrowScreen = useIsNarrowScreen()
 
-  // Get projects list
   const {
     data: projects,
     isLoading: isLoadingProjects,
@@ -29,7 +28,6 @@ export function AgentsWorktreesTab() {
   } = trpc.projects.list.useQuery()
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
 
-  // Get config for selected project
   const {
     data: configData,
     isLoading: isLoadingConfig,
@@ -41,18 +39,16 @@ export function AgentsWorktreesTab() {
     { enabled: !!selectedProjectId },
   )
 
-  // Save mutation
   const saveMutation = trpc.worktreeConfig.save.useMutation({
     onSuccess: () => {
       toast.success("Worktree config saved")
-      refetchConfig()
+      void refetchConfig().catch(() => toast.error("Could not refresh the saved worktree config"))
     },
     onError: (err) => {
       toast.error(`Failed to save: ${err.message}`)
     },
   })
 
-  // For "Fill with AI" - create chat and close settings
   const setSettingsDialogOpen = useSetAtom(agentsSettingsDialogOpenAtom)
   const setSelectedChatId = useSetAtom(selectedAgentChatIdAtom)
   const utils = trpc.useUtils()
@@ -71,7 +67,6 @@ export function AgentsWorktreesTab() {
     },
   })
 
-  // Local state
   const [saveTarget, setSaveTarget] = useState<"cursor" | "flapstack">("flapstack")
   const [commands, setCommands] = useState<string[]>([""])
   const [unixCommands, setUnixCommands] = useState<string[]>([])
@@ -80,14 +75,12 @@ export function AgentsWorktreesTab() {
   const [fillProfileSelection, setFillProfileSelection] =
     useState<NewChatAgentProfileSelectionState>(null)
 
-  // Auto-select first project
   useEffect(() => {
     if (projects && projects.length > 0 && !selectedProjectId) {
       setSelectedProjectId(projects[0].id)
     }
   }, [projects, selectedProjectId])
 
-  // Sync from server data
   useEffect(() => {
     if (configData) {
       if (configData.source === "cursor") {
@@ -97,18 +90,15 @@ export function AgentsWorktreesTab() {
       }
 
       if (configData.config) {
-        // Generic commands
         const generic = configData.config["setup-worktree"]
         setCommands(Array.isArray(generic) ? [...generic, ""] : generic ? [generic, ""] : [""])
 
-        // Platform-specific
         const unix = configData.config["setup-worktree-unix"]
         const win = configData.config["setup-worktree-windows"]
 
         setUnixCommands(Array.isArray(unix) ? unix : unix ? [unix] : [])
         setWindowsCommands(Array.isArray(win) ? win : win ? [win] : [])
 
-        // Show platform section if any platform-specific commands exist
         if (unix || win) {
           setShowPlatformSpecific(true)
         }
@@ -170,7 +160,6 @@ export function AgentsWorktreesTab() {
 
   return (
     <div className="p-6 space-y-6">
-      {/* Header */}
       {!isNarrowScreen && (
         <div className="flex flex-col space-y-1.5 text-center sm:text-left">
           <h3 className="text-sm font-semibold text-foreground">Worktrees</h3>
@@ -180,7 +169,6 @@ export function AgentsWorktreesTab() {
         </div>
       )}
 
-      {/* Project Selection */}
       <div className="space-y-2">
         <div className="pb-2">
           <h4 className="text-sm font-medium text-foreground">Project</h4>
@@ -233,7 +221,6 @@ export function AgentsWorktreesTab() {
 
       {selectedProjectId && (
         <>
-          {/* Config Location */}
           <div className="space-y-2">
             <div className="pb-2">
               <h4 className="text-sm font-medium text-foreground">Config Location</h4>
@@ -291,7 +278,6 @@ export function AgentsWorktreesTab() {
             </div>
           </div>
 
-          {/* Setup Commands - Main */}
           <div className="space-y-2">
             <div className="pb-2 flex items-start justify-between gap-3">
               <div>
@@ -397,7 +383,6 @@ export function AgentsWorktreesTab() {
                 </Button>
               </div>
 
-              {/* Platform-specific toggle */}
               <div className="border-t">
                 <button
                   type="button"
@@ -414,7 +399,6 @@ export function AgentsWorktreesTab() {
 
                 {showPlatformSpecific && (
                   <div className="p-4 pt-0 space-y-4">
-                    {/* Unix Commands */}
                     <div className="space-y-2">
                       <span className="text-xs font-medium text-muted-foreground">
                         macOS / Linux
@@ -458,7 +442,6 @@ export function AgentsWorktreesTab() {
                       </Button>
                     </div>
 
-                    {/* Windows Commands */}
                     <div className="space-y-2">
                       <span className="text-xs font-medium text-muted-foreground">Windows</span>
                       {windowsCommands.length === 0 ? (

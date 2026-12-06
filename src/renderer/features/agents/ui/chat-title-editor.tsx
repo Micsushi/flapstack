@@ -17,6 +17,7 @@ import {
 import { ChatAssignmentControl } from "./chat-assignment-control"
 import { cn } from "../../../lib/utils"
 import { Folder, GitBranch } from "lucide-react"
+import { toast } from "sonner"
 import { ProviderChipIcon } from "../components/provider-chip-icon"
 import { OpenInButton } from "../../../components/open-in-button"
 import { ProgressiveOverflowRow } from "../../../components/progressive-overflow-row"
@@ -69,7 +70,6 @@ function flattenOverflowChildren(node: ReactNode): ReactNode[] {
   })
 }
 
-// Custom comparison to prevent re-renders during streaming
 function areTitlePropsEqual(prev: ChatTitleEditorProps, next: ChatTitleEditorProps): boolean {
   return (
     prev.name === next.name &&
@@ -127,6 +127,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState(name)
   const [isSaving, setIsSaving] = useState(false)
+  const saveInFlight = useRef(false)
   const [tagLayout, setTagLayout] = useState<ChatHeaderTagLayout>({
     mode: "full",
     visibleAuxiliaryTagCount: auxiliaryTagCount,
@@ -137,14 +138,12 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
   const fullTagsMeasureRef = useRef<HTMLDivElement>(null)
   const compactTagsMeasureRef = useRef<HTMLDivElement>(null)
 
-  // Sync editValue when name changes externally
   useEffect(() => {
     if (!isEditing) {
       setEditValue(name)
     }
   }, [name, isEditing])
 
-  // Auto-focus and select text when editing starts
   useEffect(() => {
     if (isEditing && inputRef.current) {
       const timeoutId = setTimeout(() => {
@@ -158,44 +157,47 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
   }, [isEditing])
 
   const handleSave = useCallback(async () => {
+    if (saveInFlight.current) return
     const trimmedValue = editValue.trim()
 
-    // If empty or unchanged, just cancel
     if (!trimmedValue || trimmedValue === name) {
       setEditValue(name)
       setIsEditing(false)
       return
     }
 
-    setIsSaving(true)
+    saveInFlight.current = true
     try {
+      setIsSaving(true)
       await onSave(trimmedValue)
       setIsEditing(false)
     } catch {
-      // On error, revert to original name
       setEditValue(name)
       setIsEditing(false)
     } finally {
+      saveInFlight.current = false
       setIsSaving(false)
     }
   }, [editValue, name, onSave])
+
+  const requestSave = useCallback(() => {
+    void handleSave().catch(() => toast.error("Could not save the chat title."))
+  }, [handleSave])
 
   const handleCancel = useCallback(() => {
     setEditValue(name)
     setIsEditing(false)
   }, [name])
 
-  // Handle clicks outside to save
   useEffect(() => {
     if (!isEditing) return
 
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        handleSave()
+        requestSave()
       }
     }
 
-    // Add delay to avoid immediate trigger
     const timeoutId = setTimeout(() => {
       document.addEventListener("mousedown", handleClickOutside)
     }, 100)
@@ -204,13 +206,13 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
       clearTimeout(timeoutId)
       document.removeEventListener("mousedown", handleClickOutside)
     }
-  }, [isEditing, handleSave])
+  }, [isEditing, requestSave])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault()
       e.stopPropagation()
-      handleSave()
+      requestSave()
     } else if (e.key === "Escape") {
       e.preventDefault()
       e.stopPropagation()
@@ -220,13 +222,11 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
 
   const hasRealName = name && name !== placeholder
   const handleClick = () => {
-    // Don't allow editing if disabled or if it's a placeholder (not saved to DB yet)
     if (!disabled && !isEditing && hasRealName) {
       setIsEditing(true)
     }
   }
 
-  // Fixed height to prevent layout shift when switching between view/edit modes
   const heightClass = isMobile ? "h-7" : "h-8"
   const hasHeaderTags = Boolean(projectLabel) || auxiliaryTagCount > 0
   const headerActionItems = flattenOverflowChildren(headerActions)
@@ -428,7 +428,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
             isMobile ? "text-base" : "text-lg",
             "font-medium leading-normal text-foreground",
           )}
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          style={{ WebkitAppRegion: "no-drag" }}
         />
       ) : (
         <div
@@ -440,7 +440,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
             "font-medium leading-none",
             hasRealName ? "text-foreground cursor-pointer" : "cursor-default",
           )}
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          style={{ WebkitAppRegion: "no-drag" }}
         >
           <span
             className={cn(
@@ -457,7 +457,7 @@ export const ChatTitleEditor = memo(function ChatTitleEditor({
         <div
           ref={headerTailRef}
           className="relative flex h-full min-w-[min(var(--chat-header-min-tail,0px),calc(100%-3rem))] flex-1 items-center gap-2 leading-none"
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          style={{ WebkitAppRegion: "no-drag" }}
         >
           <ProgressiveOverflowRow
             usageRatio={1}

@@ -1,14 +1,3 @@
-// Stage 2 Track B - U7: Cursor usage source #1 (internal app endpoints).
-//
-// Ports onWatch `internal/api/cursor_client.go` + `cursor_types.go`. Uses the
-// undocumented Connect RPC endpoint that Cursor's own app calls, plus the OAuth
-// refresh endpoint. Token rotation is persisted atomically to Cursor SQLite and
-// a combined Flapstack Keychain fallback. Admin/CLI sources remain explicit
-// fallback slots until their contracts are verified.
-//
-// Uses the undocumented endpoint best-effort. Endpoint drift and local-token
-// failures remain explicit provider states.
-
 import { detectCursorCredentials, detectCursorToken, persistCursorCredentials } from "./token"
 import { UsageProviderError, type UsageProviderContext, type UsageSampleInput } from "../../types"
 import { fetchProviderResponse, readProviderJson } from "../http"
@@ -79,7 +68,6 @@ export interface CursorSourceResult {
   samples: UsageSampleInput[]
 }
 
-/** Probe whether source #1 can run right now (local token present). */
 export function probeInternalSource(manualToken?: string | null): CursorSourceResult {
   if (manualToken?.trim()) {
     return {

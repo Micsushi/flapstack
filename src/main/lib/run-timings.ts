@@ -105,7 +105,6 @@ export function readRunTimings(db: Database.Database, runId: string) {
     length(json_extract(payload_json,'$.text')) > 0 AS has_text
     FROM agent_activity_events WHERE run_id=? AND kind IN ('lifecycle','agent-text','tool','command','reasoning-summary','provider-visible-reasoning')
     ORDER BY sequence`)
-  // The provider can label an item as commentary on completion, after its first delta.
   const text = new Map<string, { phase: string | null; first: number | null }>()
   let firstOutputWasDelta: boolean | null = null
   for (const e of events.iterate(runId) as Iterable<{

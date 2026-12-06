@@ -122,7 +122,6 @@ const chatTagColorSchema = z.enum(CHAT_TAG_COLORS)
 const chatTagIconSchema = z.enum(CHAT_TAG_ICONS)
 
 async function stopChatTerminals(chat: { id: string; branch: string | null }): Promise<void> {
-  // Local-mode terminals are shared across chats on the same project path.
   if (!chat.branch) return
   try {
     const result = await terminalManager.killByWorkspaceId(chat.id)
@@ -241,8 +240,6 @@ async function persistChatCheckout(input: {
   const target = await validateCustomWorktreePath(input.requestedPath)
   if (!target.valid) throw new Error(target.error)
 
-  // A selected checkout becomes a durable run root, so bind its filesystem
-  // identity before persisting it. Later replacement or symlink swaps fail closed.
   bindFilesystemRootIdentity(target.path)
 
   let affected = [{ id: chat.id }]
@@ -348,7 +345,6 @@ async function generateCommitMessageWithOllama(
       return null
     }
 
-    // Use provided model, or recommended, or first available
     const modelToUse = model || ollamaStatus.recommendedModel || ollamaStatus.models[0]
     if (!modelToUse) {
       console.error("[Ollama] No model available")
@@ -388,7 +384,6 @@ Commit message:`
     const data = await response.json()
     const result = data.response?.trim()
     if (result) {
-      // Clean up - get just the first line
       const firstLine = result.split("\n")[0]?.trim()
       if (firstLine && firstLine.length > 0 && firstLine.length < 100) {
         return firstLine
@@ -411,10 +406,24 @@ async function filesystemEntryExists(filePath: string): Promise<boolean> {
   }
 }
 
+function assertExpectedDiffWorktree(
+  actualPath: string | null | undefined,
+  expectedPath: string | undefined,
+) {
+  if (expectedPath !== undefined && actualPath !== expectedPath) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "The chat worktree changed. Refresh the chat and try again.",
+    })
+  }
+}
+
+const diffWorktreeInput = z.object({
+  chatId: z.string(),
+  expectedWorktreePath: z.string().optional(),
+})
+
 export const chatsRouter = router({
-  /**
-   * List all non-archived chats (optionally filter by project)
-   */
   list: publicProcedure
     .input(
       z.object({
@@ -438,9 +447,6 @@ export const chatsRouter = router({
         .all()
     }),
 
-  /**
-   * List archived chats (optionally filter by project)
-   */
   listArchived: publicProcedure
     .input(
       z.object({
@@ -531,7 +537,6 @@ export const chatsRouter = router({
               ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1
             )
           END`,
-          // Older local runs could finish without clearing the cached running status.
           runStatus: sql<string | null>`CASE
             WHEN ${subChats.harness} = 'local'
               AND ${subChats.runStatus} = 'running'
@@ -549,7 +554,6 @@ export const chatsRouter = router({
     }
   }),
 
-  /** Acknowledge a failed wait so its badge stops being surfaced. */
   dismissAgentWait: publicProcedure
     .input(z.object({ waitId: z.string().min(1) }))
     .mutation(({ input }) => {
@@ -633,9 +637,6 @@ export const chatsRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Get a single chat with all sub-chats
-   */
   get: publicProcedure.input(z.object({ id: z.string() })).query(({ input }) => {
     const db = getDatabase()
     const chat = db.select().from(chats).where(eq(chats.id, input.id)).get()
@@ -760,7 +761,6 @@ export const chatsRouter = router({
         ),
         workerReplyRepairs,
       }
-      // Older clients could save only the user prompt after an early Stop.
       const stopped = getSqliteDatabase()
         .prepare(
           `SELECT r.prompt_message_id AS prompt FROM agent_runs r
@@ -1003,9 +1003,6 @@ export const chatsRouter = router({
       })
     }),
 
-  /**
-   * Create a new chat with optional git worktree
-   */
   create: publicProcedure
     .input(
       z.object({
@@ -1031,7 +1028,6 @@ export const chatsRouter = router({
                   base64Data: z.string().optional(),
                 }),
               }),
-              // Hidden file content - sent to agent but not displayed in UI
               z.object({
                 type: z.literal("file-content"),
                 filePath: z.string(),
@@ -1040,9 +1036,9 @@ export const chatsRouter = router({
             ]),
           )
           .optional(),
-        baseBranch: z.string().optional(), // Branch to base the worktree off
-        branchType: z.enum(["local", "remote"]).optional(), // Whether baseBranch is local or remote
-        useWorktree: z.boolean().default(true), // If false, work directly in project dir
+        baseBranch: z.string().optional(),
+        branchType: z.enum(["local", "remote"]).optional(),
+        useWorktree: z.boolean().default(true),
         mode: z.enum(CHAT_MODES).default("write"),
         agentProfile: agentProfileVersionRefSchema.optional(),
         confirmedAgentProfileDigest: z
@@ -1132,7 +1128,6 @@ export const chatsRouter = router({
         }
       }
 
-      // Create chat (fast path)
       const chat = db
         .insert(chats)
         .values({
@@ -1154,8 +1149,6 @@ export const chatsRouter = router({
         .get()
       console.log(`[chats.create] created chat ${chat.id}`)
 
-      // Create initial sub-chat with user message (AI SDK format)
-      // If initialMessageParts is provided, use it; otherwise fallback to text-only message
       let initialMessages = "[]"
       const initialMetadata =
         input.model || input.harness
@@ -1219,7 +1212,6 @@ export const chatsRouter = router({
         }
       }
 
-      // Worktree creation result (will be set if useWorktree is true)
       let worktreeResult: {
         worktreePath?: string
         branch?: string
@@ -1236,7 +1228,6 @@ export const chatsRouter = router({
         worktreeStrategy === "attached-branch" ||
         (worktreeStrategy === "inherit" && input.useWorktree)
 
-      // Apply the exact profile worktree strategy before the Chat can launch.
       if (input.scope === "global") {
         console.log("[chats.create] global scope - no worktree")
       } else if (useTaskPrimary && task) {
@@ -1304,12 +1295,10 @@ export const chatsRouter = router({
             message: result.error || "Worktree creation failed.",
             projectId: project.id,
           })
-          // Fallback to project path
           db.update(chats).set({ worktreePath: project.path }).where(eq(chats.id, chat.id)).run()
           worktreeResult = { worktreePath: project.path }
         }
       } else if (project && worktreeStrategy !== "none") {
-        // Local mode: use project path directly, no branch info
         console.log("[chats.create] local mode - using project path directly")
         db.update(chats).set({ worktreePath: project.path }).where(eq(chats.id, chat.id)).run()
         worktreeResult = { worktreePath: project.path }
@@ -1327,7 +1316,6 @@ export const chatsRouter = router({
         globalRuntimePath,
       }
 
-      // Track workspace created
       trackWorkspaceCreated({
         id: chat.id,
         projectId: project?.id ?? null,
@@ -1342,9 +1330,6 @@ export const chatsRouter = router({
       }
     }),
 
-  /**
-   * Rename a chat
-   */
   rename: publicProcedure
     .input(
       z.object({ id: z.string(), name: z.string().min(1), expectedName: z.string().optional() }),
@@ -1416,10 +1401,6 @@ export const chatsRouter = router({
     )
     .mutation(({ input }) => moveStoredChat(getSqliteDatabase(), input)),
 
-  /**
-   * Archive a chat (also kills any terminal processes in the workspace).
-   * Worktrees are kept until archived chats are explicitly deleted.
-   */
   archive: publicProcedure
     .input(
       z.object({
@@ -1429,7 +1410,6 @@ export const chatsRouter = router({
     .mutation(async ({ input }) => {
       const db = getDatabase()
 
-      // Get chat to check for worktree (before archiving)
       const chat = db.select().from(chats).where(eq(chats.id, input.id)).get()
 
       if (chat) await stopChatTerminals(chat)
@@ -1441,10 +1421,8 @@ export const chatsRouter = router({
         .returning()
         .get()
 
-      // Track workspace archived
       trackWorkspaceArchived(input.id)
 
-      // Invalidate git cache for this worktree
       if (chat?.worktreePath) {
         gitCache.invalidateStatus(chat.worktreePath)
         gitCache.invalidateParsedDiff(chat.worktreePath)
@@ -1453,9 +1431,6 @@ export const chatsRouter = router({
       return result
     }),
 
-  /**
-   * Restore an archived chat
-   */
   restore: publicProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => {
     const db = getDatabase()
     const chat = db.select().from(chats).where(eq(chats.id, input.id)).get()
@@ -1485,9 +1460,6 @@ export const chatsRouter = router({
       .get()
   }),
 
-  /**
-   * Archive multiple chats at once (also kills terminal processes in each workspace)
-   */
   archiveBatch: publicProcedure
     .input(z.object({ chatIds: z.array(z.string()) }))
     .mutation(async ({ input }) => {
@@ -1519,18 +1491,13 @@ export const chatsRouter = router({
         .all()
     }),
 
-  /**
-   * Delete a chat permanently (with worktree cleanup)
-   */
   delete: publicProcedure.input(z.object({ id: z.string() })).mutation(async ({ input }) => {
     const db = getDatabase()
 
-    // Get chat before deletion
     const chat = db.select().from(chats).where(eq(chats.id, input.id)).get()
 
     if (chat) await stopChatTerminals(chat)
 
-    // Cleanup worktree if it was created (has branch = was a real worktree, not just project path)
     if (chat?.worktreePath && chat?.branch) {
       const project = chat.projectId
         ? db.select().from(projects).where(eq(projects.id, chat.projectId)).get()
@@ -1553,10 +1520,8 @@ export const chatsRouter = router({
       }
     }
 
-    // Track workspace deleted
     trackWorkspaceDeleted(input.id)
 
-    // Invalidate git cache for this worktree
     if (chat?.worktreePath) {
       gitCache.invalidateStatus(chat.worktreePath)
       gitCache.invalidateParsedDiff(chat.worktreePath)
@@ -1568,11 +1533,6 @@ export const chatsRouter = router({
     return deleted
   }),
 
-  /**
-   * Delete selected archived chats permanently (with worktree cleanup).
-   * Omitting ids preserves the legacy "delete all archived chats" behavior.
-   * Active chats are never touched.
-   */
   deleteArchived: publicProcedure
     .input(z.object({ ids: z.array(z.string().trim().min(1).max(200)).max(1_000) }).optional())
     .mutation(async ({ input }) => {
@@ -1590,7 +1550,6 @@ export const chatsRouter = router({
       for (const chat of archivedChats) {
         try {
           await stopChatTerminals(chat)
-          // Restore can run while native cleanup is pending.
           const current = db.select().from(chats).where(eq(chats.id, chat.id)).get()
           if (!current?.archivedAt) continue
           if (chat.worktreePath && chat.branch) {
@@ -1638,8 +1597,6 @@ export const chatsRouter = router({
       if (deletedCount) await reclaimCheckpointFiles(db)
       return { deletedCount, failedChatIds }
     }),
-
-  // ============ Sub-chat procedures ============
 
   setIdleProvider: publicProcedure
     .input(
@@ -1752,9 +1709,6 @@ export const chatsRouter = router({
       createRuntimeChatLifecycleService(getDatabase()).undoContinuation(input),
     ),
 
-  /**
-   * Get a single sub-chat
-   */
   getSubChat: publicProcedure.input(z.object({ id: z.string() })).query(({ input }) => {
     const db = getDatabase()
     const subChat = db.select().from(subChats).where(eq(subChats.id, input.id)).get()
@@ -1770,9 +1724,6 @@ export const chatsRouter = router({
     return { ...subChat, chat: chat ? { ...chat, project } : null }
   }),
 
-  /**
-   * Create a new sub-chat
-   */
   createSubChat: publicProcedure
     .input(
       z.object({
@@ -1806,10 +1757,6 @@ export const chatsRouter = router({
         .get()
     }),
 
-  /**
-   * Fork a conversation from a specific message into a new sidebar chat.
-   * The internal sub-chat row remains a one-to-one compatibility detail.
-   */
   forkSubChat: publicProcedure
     .input(
       z.object({
@@ -1822,18 +1769,13 @@ export const chatsRouter = router({
     .mutation(async ({ input }) => {
       const db = getDatabase()
 
-      // 1. Get the source sub-chat
       const sourceSubChat = db.select().from(subChats).where(eq(subChats.id, input.subChatId)).get()
       if (!sourceSubChat) throw new Error("Source sub-chat not found")
       const sourceChat = db.select().from(chats).where(eq(chats.id, sourceSubChat.chatId)).get()
       if (!sourceChat) throw new Error("Source chat not found")
 
-      // 2. Parse messages and find the cutoff point
       const allMessages = JSON.parse(sourceSubChat.messages || "[]")
       let cutoffIndex = allMessages.findIndex((m: any) => m.id === input.messageId)
-      // Fallback: AI SDK generates its own message IDs on the client which differ
-      // from the server-generated UUIDs stored in the DB. Use the message index
-      // (passed from the client) as a fallback when the ID doesn't match.
       if (
         cutoffIndex === -1 &&
         input.messageIndex !== undefined &&
@@ -1843,17 +1785,14 @@ export const chatsRouter = router({
       }
       if (cutoffIndex === -1) throw new Error("Message not found")
 
-      // 3. Slice messages up to and including the target
       const messagesToFork = allMessages.slice(0, cutoffIndex + 1)
       const startsFresh = allMessages[cutoffIndex].role === "user"
 
-      // 4. Find sdkMessageUuid of last assistant message (for resumeSessionAt)
       const lastAssistant = startsFresh
         ? undefined
         : [...messagesToFork].reverse().find((m: any) => m.role === "assistant")
       const forkAtSdkUuid = lastAssistant?.metadata?.sdkMessageUuid || null
 
-      // 5. Generate new IDs for all messages + set shouldForkResume on last assistant
       const forkedMessages = messagesToFork.map((msg: any, i: number) => ({
         ...msg,
         id: `fork-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1868,7 +1807,6 @@ export const chatsRouter = router({
         },
       }))
 
-      // 6. Generate a Codex-style sibling name: Title (2), Title (3), ...
       let forkName = input.name
       if (!forkName) {
         const scopeConditions = [eq(chats.scope, sourceChat.scope)]
@@ -1891,7 +1829,6 @@ export const chatsRouter = router({
         )
       }
 
-      // 7. Create a new sidebar chat with one internal conversation row.
       const { newChat, newSubChat } = db.transaction(
         (tx) => {
           const current = tx
@@ -1962,7 +1899,6 @@ export const chatsRouter = router({
         { behavior: "immediate" },
       )
 
-      // 8. Copy .jsonl session files to the new isolated config dir
       if (!startsFresh && sourceSubChat.sessionId) {
         try {
           const { app } = await import("electron")
@@ -1980,7 +1916,6 @@ export const chatsRouter = router({
           }
         } catch (err) {
           console.warn("[forkSubChat] Failed to copy session files:", err)
-          // Clear shouldForkResume since there's no .jsonl to fork from
           for (const m of forkedMessages) {
             if (m.metadata?.shouldForkResume) {
               delete m.metadata.shouldForkResume
@@ -2007,9 +1942,6 @@ export const chatsRouter = router({
       }
     }),
 
-  /**
-   * Update sub-chat messages
-   */
   updateSubChatMessages: publicProcedure
     .input(z.object({ id: z.string(), messages: z.string() }))
     .mutation(({ input }) => {
@@ -2084,11 +2016,6 @@ export const chatsRouter = router({
       }
     }),
 
-  /**
-   * Remove the latest completed user turn so the caller can resend an edited
-   * prompt. Restore its exact pre-run filesystem snapshot when one is available;
-   * older runs without checkpoints fall back to a conversation-only rewind.
-   */
   editLatestUserMessage: publicProcedure
     .input(z.object({ subChatId: z.string(), userMessageId: z.string() }))
     .mutation(async ({ input }) => {
@@ -2146,8 +2073,6 @@ export const chatsRouter = router({
           .orderBy(desc(agentRuns.startedAt))
           .get()
 
-        // Older runs predate pre-run checkpoints. The rewind still happens, but the
-        // caller must be told that files were left as the previous turn wrote them.
         let filesRestored = false
         if (run?.beforeCheckpointId) {
           filesRestored = await restoreCheckpoint(run.beforeCheckpointId)
@@ -2194,11 +2119,6 @@ export const chatsRouter = router({
       })
     }),
 
-  /**
-   * Rollback to a specific message by sdkMessageUuid
-   * Handles both git state rollback and message truncation
-   * Git rollback is done first - if it fails, the whole operation aborts
-   */
   rollbackToMessage: publicProcedure
     .input(
       z.object({
@@ -2213,7 +2133,6 @@ export const chatsRouter = router({
         return withSubChatRewindGuard(input.subChatId, async () => {
           const db = getDatabase()
 
-          // 1. Get the sub-chat and its messages
           const subChat = db.select().from(subChats).where(eq(subChats.id, input.subChatId)).get()
           if (!subChat) {
             return { success: false, error: "Sub-chat not found" }
@@ -2221,7 +2140,6 @@ export const chatsRouter = router({
           if (subChat.codexRewindIntent)
             return { success: false, error: "Confirm the pending Codex rewind first." }
 
-          // 2. Parse messages and find the target message by sdkMessageUuid
           const messages = JSON.parse(subChat.messages || "[]")
           const targetIndex = messages.findIndex(
             (m: any) => m.metadata?.sdkMessageUuid === input.sdkMessageUuid,
@@ -2231,26 +2149,20 @@ export const chatsRouter = router({
             return { success: false, error: "Message not found" }
           }
 
-          // 3. Get the parent chat for worktreePath
           const chat = db.select().from(chats).where(eq(chats.id, subChat.chatId)).get()
 
-          // 4. Rollback git state first - if this fails, abort the whole operation
           if (chat?.worktreePath) {
             const res = await applyRollbackStash(chat.worktreePath, input.sdkMessageUuid)
             if (!res.success) {
               return { success: false, error: `Git rollback failed: ${res.error}` }
             }
-            // If checkpoint wasn't found, we still fail because we can't safely rollback
-            // without reverting the git state to match the message history
             if (!res.checkpointFound) {
               return { success: false, error: "Checkpoint not found - cannot rollback git state" }
             }
           }
 
-          // 5. Truncate messages to include up to and including the target message
           let truncatedMessages = messages.slice(0, targetIndex + 1)
 
-          // 5.5. Clear any old shouldResume flags, then set on the target message
           truncatedMessages = truncatedMessages.map((m: any, i: number) => {
             const { shouldResume, ...restMeta } = m.metadata || {}
             return {
@@ -2262,7 +2174,6 @@ export const chatsRouter = router({
             }
           })
 
-          // 6. Update the sub-chat with truncated messages
           db.update(subChats)
             .set({
               messages: JSON.stringify(truncatedMessages),
@@ -2280,9 +2191,6 @@ export const chatsRouter = router({
       },
     ),
 
-  /**
-   * Update sub-chat session ID (for Claude resume)
-   */
   updateSubChatSession: publicProcedure
     .input(z.object({ id: z.string(), sessionId: z.string().nullable() }))
     .mutation(({ input }) => {
@@ -2295,9 +2203,6 @@ export const chatsRouter = router({
         .get()
     }),
 
-  /**
-   * Update sub-chat mode
-   */
   updateSubChatMode: publicProcedure
     .input(z.object({ id: z.string(), mode: z.enum(CHAT_MODES) }))
     .mutation(({ input }) => {
@@ -2324,9 +2229,6 @@ export const chatsRouter = router({
       return result
     }),
 
-  /**
-   * Rename a sub-chat
-   */
   renameSubChat: publicProcedure
     .input(z.object({ id: z.string(), name: z.string().min(1) }))
     .mutation(({ input }) => {
@@ -2348,26 +2250,26 @@ export const chatsRouter = router({
       })
     }),
 
-  /**
-   * Delete a sub-chat
-   */
   deleteSubChat: publicProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => {
     const db = getDatabase()
     return db.delete(subChats).where(eq(subChats.id, input.id)).returning().get()
   }),
 
-  /**
-   * Get git diff for a chat's worktree
-   */
-  getDiff: publicProcedure.input(z.object({ chatId: z.string() })).query(async ({ input }) => {
+  getDiff: publicProcedure.input(diffWorktreeInput).query(async ({ input }) => {
     const db = getDatabase()
     const chat = db.select().from(chats).where(eq(chats.id, input.chatId)).get()
+    assertExpectedDiffWorktree(chat?.worktreePath, input.expectedWorktreePath)
 
     if (!chat?.worktreePath) {
       return { diff: null, error: "No worktree path" }
     }
 
     const result = await getWorktreeDiff(chat.worktreePath, chat.baseBranch ?? undefined)
+
+    if (input.expectedWorktreePath !== undefined) {
+      const latest = db.select().from(chats).where(eq(chats.id, input.chatId)).get()
+      assertExpectedDiffWorktree(latest?.worktreePath, input.expectedWorktreePath)
+    }
 
     if (!result.success) {
       return { diff: null, error: result.error }
@@ -2376,7 +2278,6 @@ export const chatsRouter = router({
     return { diff: result.diff || "" }
   }),
 
-  // A one-shot subscription lets the IPC transport abort work when the view closes.
   getDiffReview: publicProcedure
     .input(
       z.object({
@@ -2435,30 +2336,17 @@ export const chatsRouter = router({
       yield result
     }),
 
-  /**
-   * Get parsed diff with prefetched file contents
-   * This endpoint does all diff parsing on the server side to avoid blocking UI
-   * Uses GitCache for instant responses when diff hasn't changed
-   */
   getParsedDiff: publicProcedure
     .input(
-      z.object({
-        chatId: z.string(),
-        // Callers that only need the header badge (file count / +- totals) can
-        // opt out of the file-content prefetch, which is by far the largest part
-        // of this response and is otherwise read, serialized and shipped over
-        // IPC every couple of seconds during an agent run.
+      diffWorktreeInput.extend({
         includeContents: z.boolean().default(true),
-        // Hash of the diff the caller already holds, together with whatever
-        // contents it needs. When it still matches, the response is a tiny
-        // "unchanged" marker instead of a re-read and re-serialization of every
-        // file body - this endpoint is re-polled on every filesystem event.
         knownDiffHash: z.string().optional(),
       }),
     )
     .query(async ({ input }) => {
       const db = getDatabase()
       const chat = db.select().from(chats).where(eq(chats.id, input.chatId)).get()
+      assertExpectedDiffWorktree(chat?.worktreePath, input.expectedWorktreePath)
 
       if (!chat?.worktreePath) {
         return {
@@ -2479,7 +2367,6 @@ export const chatsRouter = router({
           throw new Error("Review worktree changed; refresh the diff")
         assertRegisteredFilesystemRoot(chat.worktreePath!, db)
       }
-      // 1. Get raw diff (only uncommitted changes - don't show branch diff after commit)
       const result = await getWorktreeDiff(root.canonicalPath, chat.baseBranch ?? undefined, {
         onlyUncommitted: true,
       })
@@ -2497,7 +2384,6 @@ export const chatsRouter = router({
         }
       }
 
-      // 2. Check cache using diff hash
       const diffHash = createHash("sha256")
         .update(result.diff || "")
         .digest("hex")
@@ -2506,22 +2392,14 @@ export const chatsRouter = router({
         totalAdditions: number
         totalDeletions: number
         fileContents: Record<string, string>
-        // Lets the renderer skip re-applying an identical diff. This endpoint is
-        // re-polled on every filesystem event, and the payload is deserialized
-        // fresh each time, so structural identity is otherwise unavailable.
         diffHash: string
-        // Present so callers can discriminate against the "unchanged" marker.
         unchanged?: false
       }
 
-      // The caller already holds this exact diff (with the contents it needs),
-      // so skip the file reads and the payload entirely.
       if (input.knownDiffHash && input.knownDiffHash === diffHash) {
         return { unchanged: true as const, diffHash }
       }
 
-      // Contents-free responses are cached under their own key so they can never
-      // be served to a caller that asked for contents.
       const cacheKey = input.includeContents ? diffHash : `${diffHash}:no-contents`
       const fullCached = gitCache.getParsedDiff<ParsedDiffResponse>(chat.worktreePath, diffHash)
       if (input.includeContents) {
@@ -2533,9 +2411,6 @@ export const chatsRouter = router({
         )
         if (summaryCached) return summaryCached
 
-        // Reuse the expensive parse/stat work from a full cache entry without
-        // leaking its multi-megabyte file-content payload back into a closed
-        // sidebar request.
         if (fullCached) {
           const summary = { ...fullCached, fileContents: {} }
           gitCache.setParsedDiff(chat.worktreePath, cacheKey, summary)
@@ -2543,19 +2418,16 @@ export const chatsRouter = router({
         }
       }
 
-      // 3. Parse diff into files
       const files = splitUnifiedDiffByFile(result.diff || "").map((file) => ({
         ...file,
         observedDiffHash: diffHash,
       }))
 
-      // 4. Calculate totals
       const totalAdditions = files.reduce((sum, f) => sum + f.additions, 0)
       const totalDeletions = files.reduce((sum, f) => sum + f.deletions, 0)
 
-      // 5. Prefetch file contents (first 20 files, non-deleted, non-binary)
       const MAX_PREFETCH = 20
-      const MAX_FILE_SIZE = 2 * 1024 * 1024 // 2MB
+      const MAX_FILE_SIZE = 2 * 1024 * 1024
 
       const fileContents: Record<string, string> = {}
 
@@ -2569,7 +2441,6 @@ export const chatsRouter = router({
           }))
           .filter((f) => f.filePath && f.filePath !== "/dev/null")
 
-        // Read files in parallel
         await Promise.all(
           filesToFetch.map(async ({ key, filePath }) => {
             try {
@@ -2577,18 +2448,15 @@ export const chatsRouter = router({
                 await readFileInsideRoot(root.canonicalPath, filePath, { maxBytes: MAX_FILE_SIZE })
               ).toString("utf-8")
 
-              // Quick binary check (NUL bytes in first 8KB)
               const checkLength = Math.min(content.length, 8192)
               for (let i = 0; i < checkLength; i++) {
                 if (content.charCodeAt(i) === 0) {
-                  return // Skip binary files
+                  return
                 }
               }
 
               fileContents[key] = content
-            } catch {
-              // File might not exist or be unreadable - skip
-            }
+            } catch {}
           }),
         )
       }
@@ -2603,7 +2471,6 @@ export const chatsRouter = router({
         unchanged: false,
       }
 
-      // 6. Store in cache
       gitCache.setParsedDiff(chat.worktreePath, cacheKey, response)
       return response
     }),
@@ -2619,7 +2486,7 @@ export const chatsRouter = router({
       z.object({
         chatId: z.string(),
         filePaths: z.array(z.string()).optional(),
-        ollamaModel: z.string().nullish(), // Optional model for offline mode
+        ollamaModel: z.string().nullish(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -2630,22 +2497,18 @@ export const chatsRouter = router({
         throw new Error("No worktree path")
       }
 
-      // Get the diff to understand what changed
       const result = await getWorktreeDiff(chat.worktreePath, chat.baseBranch ?? undefined)
 
       if (!result.success || !result.diff) {
         throw new Error("Failed to get diff")
       }
 
-      // Parse diff to get file list
       let files = splitUnifiedDiffByFile(result.diff)
 
-      // Filter to only selected files if filePaths provided
       if (input.filePaths && input.filePaths.length > 0) {
         const selectedPaths = new Set(input.filePaths)
         files = files.filter((f) => {
           const filePath = f.newPath !== "/dev/null" ? f.newPath : f.oldPath
-          // Match by exact path or by path suffix (handle different path formats)
           return (
             selectedPaths.has(filePath) ||
             [...selectedPaths].some((sp) => filePath.endsWith(sp) || sp.endsWith(filePath))
@@ -2660,12 +2523,10 @@ export const chatsRouter = router({
         throw new Error("No changes to commit")
       }
 
-      // Build filtered diff text for API (only selected files)
       const filteredDiff = files.map((f) => f.diffText).join("\n")
       const additions = files.reduce((sum, f) => sum + f.additions, 0)
       const deletions = files.reduce((sum, f) => sum + f.deletions, 0)
 
-      // Check internet first - if offline, use Ollama
       const hasInternet = await checkInternetConnection()
 
       if (!hasInternet) {
@@ -2682,24 +2543,19 @@ export const chatsRouter = router({
           return { message: ollamaMessage }
         }
         console.log("[generateCommitMessage] Ollama failed, using heuristic fallback")
-        // Fall through to heuristic fallback below
       } else {
         console.log("[generateCommitMessage] Hosted API disabled, using heuristic fallback")
       }
 
-      // Fallback: Generate commit message with conventional commits style
       const fileNames = files.map((f) => {
         const filePath = f.newPath !== "/dev/null" ? f.newPath : f.oldPath
-        // Note: Git diff paths always use forward slashes
         return path.posix.basename(filePath) || filePath
       })
 
-      // Detect commit type from file changes
       const hasNewFiles = files.some((f) => f.oldPath === "/dev/null")
       const hasDeletedFiles = files.some((f) => f.newPath === "/dev/null")
       const hasOnlyDeletions = files.every((f) => f.additions === 0 && f.deletions > 0)
 
-      // Detect type from file paths
       const allPaths = files.map((f) => (f.newPath !== "/dev/null" ? f.newPath : f.oldPath))
       const hasTestFiles = allPaths.some((p) => p.includes("test") || p.includes("spec"))
       const hasDocFiles = allPaths.some((p) => p.endsWith(".md") || p.includes("doc"))
@@ -2712,7 +2568,6 @@ export const chatsRouter = router({
           p.endsWith(".toml"),
       )
 
-      // Determine commit type prefix
       let prefix = "chore"
       if (hasNewFiles && !hasDeletedFiles) {
         prefix = "feat"
@@ -2725,7 +2580,6 @@ export const chatsRouter = router({
       } else if (allPaths.some((p) => p.includes("fix") || p.includes("bug"))) {
         prefix = "fix"
       } else if (files.length > 0 && files.every((f) => f.additions > 0 || f.deletions > 0)) {
-        // Default to fix for modifications (most common case)
         prefix = "fix"
       }
 
@@ -2793,7 +2647,6 @@ export const chatsRouter = router({
       return suggested
     }),
 
-  /** Generate a title and optional high-confidence tags from the first message. */
   generateSubChatName: publicProcedure
     .input(
       z.object({
@@ -2828,7 +2681,6 @@ export const chatsRouter = router({
         const inferredCandidates = input.autoTag
           ? inferHighConfidenceChatTags(input.userMessage)
           : []
-        // Model confidence can make a deterministic candidate less certain, never more certain.
         const candidates = inferredCandidates.map((candidate) => {
           const generatedCandidate = generated?.tags.find((tag) => tag.key === candidate.key)
           return generatedCandidate
@@ -2877,11 +2729,6 @@ export const chatsRouter = router({
       }
     }),
 
-  // ============ PR-related procedures ============
-
-  /**
-   * Get PR context for message generation (branch info, uncommitted changes, etc.)
-   */
   getPrContext: publicProcedure.input(z.object({ chatId: z.string() })).query(async ({ input }) => {
     const db = getDatabase()
     const chat = db.select().from(chats).where(eq(chats.id, input.chatId)).get()
@@ -2894,7 +2741,6 @@ export const chatsRouter = router({
       const git = simpleGit(chat.worktreePath)
       const status = await git.status()
 
-      // Check if upstream exists
       let hasUpstream = false
       try {
         const tracking = await git.raw(["rev-parse", "--abbrev-ref", "@{upstream}"])
@@ -2915,9 +2761,6 @@ export const chatsRouter = router({
     }
   }),
 
-  /**
-   * Update PR info after Claude creates a PR
-   */
   updatePrInfo: publicProcedure
     .input(
       z.object({
@@ -2938,7 +2781,6 @@ export const chatsRouter = router({
         .returning()
         .get()
 
-      // Track PR created
       trackPRCreated({
         workspaceId: input.chatId,
         prNumber: input.prNumber,
@@ -2947,9 +2789,6 @@ export const chatsRouter = router({
       return result
     }),
 
-  /**
-   * Get PR status from GitHub (via gh CLI)
-   */
   getPrStatus: publicProcedure.input(z.object({ chatId: z.string() })).query(async ({ input }) => {
     const db = getDatabase()
     const chat = db.select().from(chats).where(eq(chats.id, input.chatId)).get()
@@ -2961,10 +2800,6 @@ export const chatsRouter = router({
     return await fetchGitHubPRStatus(chat.worktreePath)
   }),
 
-  /**
-   * Merge PR via gh CLI
-   * First checks if PR is mergeable, returns helpful error if conflicts exist
-   */
   mergePr: publicProcedure
     .input(
       z.object({
@@ -2980,7 +2815,6 @@ export const chatsRouter = router({
         throw new Error("No PR to merge")
       }
 
-      // Check PR mergeability before attempting merge
       const prStatus = await fetchGitHubPRStatus(chat.worktreePath)
       if (prStatus?.pr?.mergeable === "CONFLICTING") {
         throw new Error(
@@ -3000,7 +2834,6 @@ export const chatsRouter = router({
         console.error("[mergePr] Error:", error)
         const errorMsg = error instanceof Error ? error.message : "Failed to merge PR"
 
-        // Check for conflict-related error messages from gh CLI
         if (
           errorMsg.includes("not mergeable") ||
           errorMsg.includes("merge conflict") ||
@@ -3017,14 +2850,6 @@ export const chatsRouter = router({
       }
     }),
 
-  /**
-   * Get file change stats for workspaces
-   * Aggregates recorded project changes, excluding changes subsequently undone.
-   * Older replies without checkpoint manifests use their project-scoped Edit/Write calls.
-   * Supports two modes:
-   * - openSubChatIds: query specific sub-chats (used by main sidebar)
-   * - chatIds: query all sub-chats for given chats (used by archive popover)
-   */
   getFileStats: publicProcedure
     .input(
       z.object({
@@ -3035,7 +2860,6 @@ export const chatsRouter = router({
     .query(async ({ input }) => {
       const db = getDatabase()
 
-      // Early return if nothing to check
       if (
         (!input.openSubChatIds || input.openSubChatIds.length === 0) &&
         (!input.chatIds || input.chatIds.length === 0)
@@ -3043,7 +2867,6 @@ export const chatsRouter = router({
         return []
       }
 
-      // Query sub-chats based on input mode
       const transcriptFields = {
         chatId: subChats.chatId,
         subChatId: subChats.id,
@@ -3058,8 +2881,6 @@ export const chatsRouter = router({
       let allChats
 
       if (input.chatIds && input.chatIds.length > 0) {
-        // Archive mode: query all sub-chats for given chat IDs
-        // Pre-filter with LIKE to skip sub-chats without file edits (avoids loading/parsing large JSON)
         allChats = transcripts
           .where(
             and(
@@ -3069,11 +2890,9 @@ export const chatsRouter = router({
           )
           .all()
       } else {
-        // Main sidebar mode: query specific sub-chats
         allChats = transcripts.where(inArray(subChats.id, input.openSubChatIds!)).all()
       }
 
-      // Aggregate stats per workspace (chatId)
       const statsMap = new Map<
         string,
         { additions: number; deletions: number; fileCount: number }
@@ -3116,7 +2935,7 @@ export const chatsRouter = router({
 
       for (const row of allChats) {
         if (!row.messages || !row.chatId) continue
-        const chatId = row.chatId // TypeScript narrowing
+        const chatId = row.chatId
 
         try {
           const messages = JSON.parse(row.messages) as Array<{
@@ -3133,7 +2952,6 @@ export const chatsRouter = router({
             }>
           }>
 
-          // Track file states for this sub-chat
           const fileStates = new Map<
             string,
             { originalContent: string | null; currentContent: string }
@@ -3162,7 +2980,6 @@ export const chatsRouter = router({
                   )
                     continue
                 }
-                // Skip session files
                 if (
                   filePath.includes("claude-sessions") ||
                   filePath.includes("Application Support")
@@ -3185,7 +3002,6 @@ export const chatsRouter = router({
             }
           }
 
-          // Calculate stats for this sub-chat and add to workspace total
           let subChatAdditions = 0
           let subChatDeletions = 0
           let subChatFileCount = 0
@@ -3198,7 +3014,6 @@ export const chatsRouter = router({
             const newLines = state.currentContent ? state.currentContent.split("\n").length : 0
 
             if (!original) {
-              // New file
               subChatAdditions += newLines
             } else {
               subChatAdditions += newLines
@@ -3207,7 +3022,6 @@ export const chatsRouter = router({
             subChatFileCount += 1
           }
 
-          // Add to workspace total
           const existing = statsMap.get(chatId) || {
             additions: 0,
             deletions: 0,
@@ -3217,35 +3031,24 @@ export const chatsRouter = router({
           existing.deletions += subChatDeletions
           existing.fileCount += subChatFileCount
           statsMap.set(chatId, existing)
-        } catch {
-          // Skip invalid JSON
-        }
+        } catch {}
       }
 
-      // Convert to array for easier consumption
       return Array.from(statsMap.entries()).map(([chatId, stats]) => ({
         chatId,
         ...stats,
       }))
     }),
 
-  /**
-   * Get sub-chats with pending plan approvals
-   * Uses mode field as source of truth: mode="plan" + completed ExitPlanMode = pending approval
-   * Logic must match active-chat.tsx hasUnapprovedPlan
-   * REQUIRES openSubChatIds to avoid loading all sub-chats (performance optimization)
-   */
   getPendingPlanApprovals: publicProcedure
     .input(z.object({ openSubChatIds: z.array(z.string()) }))
     .query(({ input }) => {
       const db = getDatabase()
 
-      // Early return if no sub-chats to check
       if (input.openSubChatIds.length === 0) {
         return []
       }
 
-      // Query only the specified sub-chats, including mode for filtering
       const allSubChats = db
         .select({
           chatId: subChats.chatId,
@@ -3264,7 +3067,6 @@ export const chatsRouter = router({
 
         if (row.mode !== "plan") continue
 
-        // Only check for ExitPlanMode in Plan-mode chats.
         if (!row.messages) continue
 
         try {
@@ -3278,16 +3080,13 @@ export const chatsRouter = router({
             }>
           }>
 
-          // Check if there's a completed ExitPlanMode in messages
           const hasCompletedExitPlanMode = (): boolean => {
             for (let i = messages.length - 1; i >= 0; i--) {
               const msg = messages[i]
               if (!msg) continue
 
-              // If assistant message with completed ExitPlanMode, we found an unapproved plan
               if (msg.role === "assistant" && msg.parts) {
                 const exitPlanPart = msg.parts.find((p) => p.type === "tool-ExitPlanMode")
-                // Check if ExitPlanMode is completed (has output, even if empty)
                 if (exitPlanPart && exitPlanPart.output !== undefined) {
                   return true
                 }
@@ -3302,25 +3101,18 @@ export const chatsRouter = router({
               chatId: row.chatId,
             })
           }
-        } catch {
-          // Skip invalid JSON
-        }
+        } catch {}
       }
 
       return pendingApprovals
     }),
 
-  /**
-   * Get worktree status for archive dialog
-   * Returns whether workspace has a worktree and uncommitted changes count
-   */
   getWorktreeStatus: publicProcedure
     .input(z.object({ chatId: z.string() }))
     .query(async ({ input }) => {
       const db = getDatabase()
       const chat = db.select().from(chats).where(eq(chats.id, input.chatId)).get()
 
-      // No worktree if no branch (local mode)
       if (!chat?.worktreePath || !chat?.branch) {
         return { hasWorktree: false, uncommittedCount: 0 }
       }
@@ -3334,22 +3126,16 @@ export const chatsRouter = router({
           uncommittedCount: status.files.length,
         }
       } catch (error) {
-        // Worktree path doesn't exist or git error
         console.warn("[getWorktreeStatus] Error checking worktree:", error)
         return { hasWorktree: false, uncommittedCount: 0 }
       }
     }),
 
-  /**
-   * Export a chat conversation to various formats.
-   * Supports exporting entire workspace or a single sub-chat.
-   * Useful for sharing, backup, or importing into other tools.
-   */
   exportChat: publicProcedure
     .input(
       z.object({
         chatId: z.string(),
-        subChatId: z.string().optional(), // If provided, export only this sub-chat
+        subChatId: z.string().optional(),
         format: z.enum(["json", "markdown", "text", "handoff"]).default("markdown"),
       }),
     )
@@ -3365,19 +3151,12 @@ export const chatsRouter = router({
         ? db.select().from(projects).where(eq(projects.id, chat.projectId)).get()
         : null
 
-      // Query sub-chats: either a specific one or all for the chat
       let chatSubChats
       if (input.subChatId) {
-        // Export single sub-chat
         const singleSubChat = db
           .select()
           .from(subChats)
-          .where(
-            and(
-              eq(subChats.id, input.subChatId),
-              eq(subChats.chatId, input.chatId), // Ensure sub-chat belongs to this chat
-            ),
-          )
+          .where(and(eq(subChats.id, input.subChatId), eq(subChats.chatId, input.chatId)))
           .get()
 
         if (!singleSubChat) {
@@ -3385,7 +3164,6 @@ export const chatsRouter = router({
         }
         chatSubChats = [singleSubChat]
       } else {
-        // Export all sub-chats
         chatSubChats = db
           .select()
           .from(subChats)
@@ -3394,7 +3172,6 @@ export const chatsRouter = router({
           .all()
       }
 
-      // parse messages from sub-chats
       const allMessages: Array<{
         subChatId: string
         subChatName: string | null
@@ -3417,25 +3194,20 @@ export const chatsRouter = router({
             createdAt: subChat.createdAt ?? undefined,
             messages,
           })
-        } catch {
-          // skip invalid json
-        }
+        } catch {}
       }
 
-      // Sanitize filename - remove characters that are invalid on Windows/macOS/Linux
       const sanitizeFilename = (name: string): string => {
         return (
           name
-            .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_") // Invalid chars
-            .replace(/\s+/g, "_") // Replace spaces with underscores
-            .replace(/_+/g, "_") // Collapse multiple underscores
-            .replace(/^_|_$/g, "") // Trim underscores from ends
-            .slice(0, 100) || // Limit length
-          "chat"
-        ) // Fallback if empty
+            .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+            .replace(/\s+/g, "_")
+            .replace(/_+/g, "_")
+            .replace(/^_|_$/g, "")
+            .slice(0, 100) || "chat"
+        )
       }
 
-      // Use sub-chat name if exporting single sub-chat, otherwise use chat name
       const exportName =
         input.subChatId && chatSubChats[0]?.name
           ? `${chat.name || "chat"}-${chatSubChats[0].name}`
@@ -3493,7 +3265,6 @@ export const chatsRouter = router({
       }
 
       if (input.format === "text") {
-        // plain text format
         let text = `# ${chat.name || "Untitled Chat"}\n`
         text += `exported: ${new Date().toISOString()}\n`
         if (project) {
@@ -3528,7 +3299,6 @@ export const chatsRouter = router({
         }
       }
 
-      // markdown format (default)
       let markdown = `# ${chat.name || "Untitled Chat"}\n\n`
       markdown += `**Exported:** ${new Date().toISOString()}\n\n`
       if (project) {
@@ -3577,16 +3347,11 @@ export const chatsRouter = router({
       }
     }),
 
-  /**
-   * Get basic stats for a chat (message count, tool usage, etc.)
-   * Supports both full chat stats and individual sub-chat stats.
-   * Useful for showing chat summary in sidebar or export dialogs.
-   */
   getChatStats: publicProcedure
     .input(
       z.object({
         chatId: z.string(),
-        subChatId: z.string().optional(), // If provided, return stats for only this sub-chat
+        subChatId: z.string().optional(),
       }),
     )
     .query(({ input }) => {
@@ -3594,7 +3359,6 @@ export const chatsRouter = router({
 
       let chatSubChats
       if (input.subChatId) {
-        // Get stats for a single sub-chat
         const singleSubChat = db
           .select()
           .from(subChats)
@@ -3603,7 +3367,6 @@ export const chatsRouter = router({
 
         chatSubChats = singleSubChat ? [singleSubChat] : []
       } else {
-        // Get stats for all sub-chats
         chatSubChats = db
           .select()
           .from(subChats)
@@ -3654,7 +3417,6 @@ export const chatsRouter = router({
             } else if (msg.role === "assistant") {
               assistantMessageCount++
 
-              // count tool calls
               for (const part of msg.parts || []) {
                 if (part.type?.startsWith("tool-") && part.toolName) {
                   toolCalls++
@@ -3662,7 +3424,6 @@ export const chatsRouter = router({
                 }
               }
 
-              // aggregate token usage
               if (msg.metadata) {
                 const outputTokens =
                   msg.metadata.usage?.outputTokens ?? msg.metadata.outputTokens ?? 0
@@ -3711,9 +3472,7 @@ export const chatsRouter = router({
               }
             }
           }
-        } catch {
-          // skip invalid json
-        }
+        } catch {}
       }
 
       const totalTokens =

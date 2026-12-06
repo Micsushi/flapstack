@@ -3,7 +3,6 @@
 import { useState } from "react"
 import { X } from "lucide-react"
 
-// Text selection icon - "A" with text cursor
 function TextSelectIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className}>
@@ -21,7 +20,6 @@ function TextSelectIcon({ className }: { className?: string }) {
   )
 }
 
-// Chat history icon - message square
 function ChatHistoryIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -59,7 +57,6 @@ export function AgentPastedTextItem({
 
   const isChatHistory = kind === "chatHistory"
 
-  // Get a short title from the preview
   const title = isChatHistory
     ? preview?.trim() || "Previous Chat"
     : preview.split("\n")[0]?.trim() || preview.trim()
@@ -73,7 +70,6 @@ export function AgentPastedTextItem({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Icon container */}
       <div className="flex items-center justify-center w-8 self-stretch rounded-md bg-muted shrink-0">
         {isChatHistory ? (
           <ChatHistoryIcon className="size-4 text-muted-foreground" />
@@ -82,13 +78,11 @@ export function AgentPastedTextItem({
         )}
       </div>
 
-      {/* Text content */}
       <div className="flex flex-col min-w-0">
         <span className="text-sm font-medium text-foreground truncate">{displayTitle}</span>
         <span className="text-xs text-muted-foreground">{subtitle}</span>
       </div>
 
-      {/* Remove button */}
       {onRemove && (
         <button
           onClick={(e) => {

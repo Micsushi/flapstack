@@ -14,7 +14,6 @@ export function editorLookupCommand(
     : { command: "which", args: [editor] }
 }
 
-/** Build editor-specific arguments for a file link with an optional source location. */
 export function editorFileArgs(
   editor: EditorCommand,
   filePath: string,

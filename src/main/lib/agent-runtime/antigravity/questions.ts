@@ -92,7 +92,6 @@ export async function answerAntigravityForm(
       id: `option-${i + 1}`,
       label,
     }))
-    // The existing question UI requires an answer. Let users explicitly omit optional fields.
     const omit = !required.has(key) ? "Leave blank" : null
     if (omit && (mapping.has(omit) || questionOptions.length >= limits.optionsPerQuestion))
       return cancelled

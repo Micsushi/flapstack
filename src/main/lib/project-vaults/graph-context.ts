@@ -99,7 +99,6 @@ export async function buildProjectVaultGraphContext(
       maxBytes: number
       maxEstimatedTokens: number
     }
-    /** Test seam for deterministic rooted-read namespace swaps. */
     rootedReadOptions?: Pick<RootedReadOptions, "beforeOpen">
   },
 ): Promise<ProjectVaultGraphRunContext> {

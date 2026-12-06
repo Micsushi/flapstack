@@ -4,26 +4,16 @@ import { app } from "electron"
 
 const MAX_SCROLLBACK_CHARS = 500_000
 
-/**
- * Get the directory for terminal history files.
- */
 function getHistoryDir(): string {
   return path.join(app.getPath("userData"), "terminal-history")
 }
 
-/**
- * Get the path for a specific terminal's history file.
- */
 function getHistoryPath(workspaceId: string, paneId: string): string {
-  // Sanitize IDs to prevent path traversal
   const safeWorkspaceId = workspaceId.replace(/[^a-zA-Z0-9-_]/g, "_")
   const safePaneId = paneId.replace(/[^a-zA-Z0-9-_]/g, "_")
   return path.join(getHistoryDir(), safeWorkspaceId, `${safePaneId}.txt`)
 }
 
-/**
- * Writes terminal output to disk for persistence across app restarts.
- */
 export class HistoryWriter {
   private workspaceId: string
   private paneId: string
@@ -44,15 +34,10 @@ export class HistoryWriter {
     this.filePath = getHistoryPath(workspaceId, paneId)
   }
 
-  /**
-   * Initialize the history file with optional existing scrollback.
-   */
   async init(existingScrollback?: string): Promise<void> {
     try {
-      // Ensure directory exists
       await fs.mkdir(path.dirname(this.filePath), { recursive: true })
 
-      // Write header and existing scrollback
       const header = `# Terminal History\n# Workspace: ${this.workspaceId}\n# Pane: ${this.paneId}\n# CWD: ${this.cwd}\n# Size: ${this.cols}x${this.rows}\n# Created: ${new Date().toISOString()}\n---\n`
 
       if (existingScrollback) {
@@ -67,23 +52,18 @@ export class HistoryWriter {
     }
   }
 
-  /**
-   * Write data to the history buffer. Flushes to disk periodically.
-   */
   write(data: string): void {
     if (!this.isInitialized) return
 
     this.buffer += data
 
-    // Schedule flush if not already scheduled
     if (this.flushTimeout === null) {
-      this.flushTimeout = setTimeout(() => this.flush(), 1000)
+      this.flushTimeout = setTimeout(() => {
+        this.flush().catch(() => console.warn("[HistoryWriter] Could not finish flushing history."))
+      }, 1000)
     }
   }
 
-  /**
-   * Flush buffer to disk.
-   */
   private async flush(): Promise<void> {
     if (this.flushTimeout !== null) {
       clearTimeout(this.flushTimeout)
@@ -102,9 +82,6 @@ export class HistoryWriter {
     }
   }
 
-  /**
-   * Close the history writer, flushing any remaining data.
-   */
   async close(exitCode?: number): Promise<void> {
     await this.flush()
 
@@ -115,18 +92,13 @@ export class HistoryWriter {
           `\n---\n# Exited: ${new Date().toISOString()}\n# Exit code: ${exitCode}\n`,
           "utf-8",
         )
-      } catch {
-        // Ignore
-      }
+      } catch {}
     }
 
     this.isInitialized = false
   }
 }
 
-/**
- * Reads terminal history from disk.
- */
 export class HistoryReader {
   private workspaceId: string
   private paneId: string
@@ -138,14 +110,10 @@ export class HistoryReader {
     this.filePath = getHistoryPath(workspaceId, paneId)
   }
 
-  /**
-   * Read the scrollback history from disk.
-   */
   async read(): Promise<{ scrollback: string }> {
     try {
       const content = await fs.readFile(this.filePath, "utf-8")
 
-      // Remove header (everything before ---\n)
       const headerEnd = content.indexOf("---\n")
       if (headerEnd === -1) {
         return { scrollback: "" }
@@ -153,32 +121,24 @@ export class HistoryReader {
 
       let scrollback = content.slice(headerEnd + 4)
 
-      // Remove exit footer if present
       const exitFooterStart = scrollback.lastIndexOf("\n---\n# Exited:")
       if (exitFooterStart !== -1) {
         scrollback = scrollback.slice(0, exitFooterStart)
       }
 
-      // Limit scrollback size
       if (scrollback.length > MAX_SCROLLBACK_CHARS) {
         scrollback = scrollback.slice(-MAX_SCROLLBACK_CHARS)
       }
 
       return { scrollback }
     } catch (err) {
-      // File doesn't exist or can't be read
       return { scrollback: "" }
     }
   }
 
-  /**
-   * Delete the history file.
-   */
   async cleanup(): Promise<void> {
     try {
       await fs.unlink(this.filePath)
-    } catch {
-      // Ignore - file may not exist
-    }
+    } catch {}
   }
 }

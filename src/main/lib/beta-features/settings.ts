@@ -22,8 +22,6 @@ const listeners = new Set<(settings: BetaFeatureSettings) => void>()
 let watchedPath: string | null = null
 let lastNotifiedJson: string | null = null
 
-// Notify listeners only when settings actually changed, so a direct write and
-// its watchFile echo don't fire twice for the same value.
 function notifyListeners(settings: BetaFeatureSettings): void {
   const json = JSON.stringify(settings)
   if (json === lastNotifiedJson) return
@@ -182,8 +180,6 @@ function getElectronUserDataPath(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userDataPath = electron.app?.getPath("userData")
     if (userDataPath) return userDataPath
-  } catch {
-    // Tests import this helper outside Electron.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack")
 }

@@ -1,7 +1,3 @@
-/**
- * Format a timestamp as a relative time string (e.g., "5m", "3h", "2d")
- * Used for displaying chat timestamps in a compact format
- */
 export function formatTimeAgo(timestamp: Date | string | undefined): string {
   if (!timestamp) return "now"
 

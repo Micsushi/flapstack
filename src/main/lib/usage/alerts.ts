@@ -1,12 +1,3 @@
-// Stage 2 Track B - U10: threshold alert evaluation + debounce/re-arm.
-//
-// The evaluator is pure (sample + thresholds + arm-state -> alert intents) so it
-// is unit-testable. An alert fires once when a threshold is crossed and re-arms
-// only after usage resets below the threshold band. The daemon runs the runner
-// (evaluate -> send Discord -> persist event); the app may show a desktop
-// notification while open but the daemon is the source of truth for background
-// alerts.
-
 import { microsToUsd } from "./source-tags"
 import type { UsageAlertThresholds } from "./settings"
 import type { CostQuality, ProviderBillingKind, UsageProviderId } from "./types"
@@ -28,18 +19,14 @@ export interface AlertArmState {
   armed: boolean
 }
 
-/** Minimal projection of a sample the evaluator needs. */
 export interface AlertInputSample {
   providerId: UsageProviderId
   accountTag?: string | null
   billingKind: ProviderBillingKind
   costQuality: CostQuality
   percentUsed?: number | null
-  /** Spend in USD for the current window (micros converted by caller). */
   spendUsd?: number | null
-  /** Spend normalized by the sample window duration. */
   spendRateUsdPerHour?: number | null
-  /** Current spend divided by the trailing historical average. */
   spikeMultiplierObserved?: number | null
 }
 
@@ -67,15 +54,9 @@ function isArmed(
       a.alertType === alertType &&
       a.thresholdValue === thresholdValue,
   )
-  // Default armed=true when no state exists yet.
   return found ? found.armed : true
 }
 
-/**
- * Evaluate a single sample against configured thresholds. Returns the alert
- * intents that should fire now (respecting arm state) plus the arm-state updates
- * to persist (fire => disarm; reset below band => re-arm).
- */
 export function evaluateSample(
   sample: AlertInputSample,
   thresholds: UsageAlertThresholds,
@@ -84,7 +65,6 @@ export function evaluateSample(
   const intents: AlertIntent[] = []
   const armUpdates: AlertArmState[] = []
 
-  // --- Subscription/quota: percent-used thresholds ---
   if (sample.billingKind === "subscription-quota" && sample.percentUsed != null) {
     const pct = sample.percentUsed
     for (const threshold of thresholds.quotaPercent) {
@@ -107,7 +87,6 @@ export function evaluateSample(
           armed: false,
         })
       } else if (pct < threshold - 5 && !armed) {
-        // Re-arm once usage falls a band below the threshold.
         armUpdates.push({
           providerId: sample.providerId,
           accountTag: sample.accountTag,
@@ -119,7 +98,6 @@ export function evaluateSample(
     }
   }
 
-  // --- API spend: dollar budget thresholds ---
   if (sample.billingKind === "api-spend" && sample.spendUsd != null) {
     const spend = sample.spendUsd
     const estimated = sample.costQuality === "estimated"
@@ -237,7 +215,6 @@ function evaluateSingleThreshold(params: {
   }
 }
 
-/** Convert a stored micro-dollar spend to USD for the evaluator. */
 export function spendUsdFromMicros(micros: number | null | undefined): number | null {
   return microsToUsd(micros)
 }

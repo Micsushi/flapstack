@@ -3,10 +3,6 @@ import {
   type OrchestrationAgentDefinition,
 } from "../../../shared/agent-orchestration"
 
-/**
- * Parses a persisted orchestration definition while preserving the legacy
- * meaning of an explicit null local-tool list: no local tool requirements.
- */
 export function parseDurableOrchestrationAgentDefinition(
   value: unknown,
 ): OrchestrationAgentDefinition {

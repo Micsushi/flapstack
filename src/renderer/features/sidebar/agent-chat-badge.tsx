@@ -67,10 +67,6 @@ export function AgentChatLabelBadge({
   )
 }
 
-/**
- * A failed wait never resumes its chat, so it has to read differently from a
- * pending one. `onDismiss` clears the durable failure the user acknowledged.
- */
 export function AgentChatWaitBadge({
   wait,
   compact = false,

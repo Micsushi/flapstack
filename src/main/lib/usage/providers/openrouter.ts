@@ -1,17 +1,3 @@
-// Stage 2 Track B - U8: OpenRouter usage provider.
-//
-// Blocked on harness-engine E3 for run-usage capture. Reconciliation surfaces:
-//   generation stats:   https://openrouter.ai/docs/api-reference/authentication/get-a-generation
-//   key credits/limits: https://openrouter.ai/docs/api-reference/limits
-//   usage accounting:   https://openrouter.ai/docs/use-cases/usage-accounting
-//
-// Flapstack stores an OpenRouter generation id for every OpenRouter run so exact
-// cost can be reconciled later. When exact cost is absent, cost is estimated from
-// normalized token counts + model pricing and tagged "estimated".
-//
-// The key endpoint supplies current credit/limit state. E6 calls the exported
-// run-sample helper for exact per-generation usage after sidecar runs.
-
 import { estimateCostWithProvenance, upsertModelPricing } from "../pricing"
 import { getProviderJson } from "./http"
 import {
@@ -27,9 +13,6 @@ const GENERATION_URL = "https://openrouter.ai/api/v1/generation"
 const MODELS_URL = "https://openrouter.ai/api/v1/models"
 const MAX_GENERATIONS_PER_POLL = 100
 
-/** Build an estimated OpenRouter run sample from tokens when exact cost is
- * missing. Returns null when pricing is unknown (never a $0 sample). Called by
- * the E6 run-usage hook once run tokens are available. */
 export function buildEstimatedOpenRouterSample(params: {
   model: string
   generationId?: string
@@ -51,7 +34,6 @@ export function buildEstimatedOpenRouterSample(params: {
     reasoningTokens: params.reasoningTokens ?? null,
     costUsdEstimated: estimated.costUsd,
     pricingVersion: estimated.pricingVersion,
-    // Generation id is the natural dedupe key when present.
     dedupeKey: params.generationId ? `openrouter|gen|${params.generationId}` : undefined,
   }
 }
@@ -70,8 +52,6 @@ export function createOpenRouterProvider(): UsageProvider {
       const configured = (await ctx.getSecret(SECRET_KEY)) != null
       return {
         providerId: "openrouter",
-        // OpenRouter cannot expose full account-wide history for a key - label it
-        // run-usage + balance rather than complete account history.
         status: configured ? "ok" : "not-configured",
         detail: configured
           ? "Key balance/credit usage is available. Historical account activity is limited to Flapstack run generation IDs."
@@ -88,8 +68,6 @@ export function createOpenRouterProvider(): UsageProvider {
       try {
         await refreshOpenRouterPricing(apiKey)
       } catch (error) {
-        // Balance/reconciliation remains useful when catalog pricing is briefly
-        // unavailable. Keep the last known cache and report estimates as unknown.
         ctx.log("warn", "OpenRouter model pricing refresh failed", {
           message: String((error as Error)?.message ?? error),
         })
@@ -186,8 +164,6 @@ async function reconcileStoredGenerations(
         apiKey,
       })
     } catch (error) {
-      // A generation can age out or belong to a different key. Keep the stored
-      // run sample and continue; never fabricate history or zero cost.
       if (
         error instanceof UsageProviderError &&
         error.status === "source-unavailable" &&

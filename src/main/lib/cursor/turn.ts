@@ -8,7 +8,6 @@ function promptText(message: StoredCursorMessage): string {
   return serializePromptParts(message.parts)
 }
 
-/** Reuse the existing logical user turn during auth recovery. */
 export function findReusableCursorPromptMessage(
   messages: StoredCursorMessage[],
   prompt: string,

@@ -4,7 +4,6 @@ type TerminalFitSchedulerOptions = {
   fit: () => void
   readSize: () => { cols: number; rows: number }
   onResize: (cols: number, rows: number) => void
-  /** Undefined keeps legacy fitting; null defers an unmeasurable recovery view. */
   proposeSize?: () => { cols: number; rows: number } | null | undefined
   requestFrame?: (callback: FrameRequestCallback) => number
   cancelFrame?: (handle: number) => void
@@ -42,9 +41,7 @@ export function createTerminalFitScheduler({
           lastSize = size
           incrementPerformanceCounter("terminal-resize")
           onResize(size.cols, size.rows)
-        } catch {
-          // The terminal may disappear between observation and the next frame.
-        }
+        } catch {}
       })
     },
     cancel() {

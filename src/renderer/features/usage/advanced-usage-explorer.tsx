@@ -71,6 +71,14 @@ export function AdvancedUsageExplorer() {
   const budgetSubmission = useRef<BudgetDraft | null>(null)
   const [budgetValidation, setBudgetValidation] = useState<string | null>(null)
   const utils = trpc.useUtils()
+  function refreshViews() {
+    void utils.usage.listExplorerViews
+      .invalidate()
+      .catch(() => console.warn("Could not refresh the saved views"))
+  }
+  function refreshBudgets() {
+    void utils.usage.listBudgets.invalidate().catch(() => console.warn("Could not refresh budgets"))
+  }
 
   const explorer = trpc.usage.queryExplorer.useQuery(state.query)
   const insight = trpc.usage.queryInsights.useQuery({
@@ -83,14 +91,14 @@ export function AdvancedUsageExplorer() {
     onSuccess: (view) => {
       dispatch({ type: "saved", view })
       setSavedViewName(view.name)
-      void utils.usage.listExplorerViews.invalidate()
+      refreshViews()
     },
   })
   const deleteView = trpc.usage.deleteExplorerView.useMutation({
     onSuccess: () => {
       dispatch({ type: "deleted-view" })
       setSavedViewName("")
-      void utils.usage.listExplorerViews.invalidate()
+      refreshViews()
     },
   })
   const createBudget = trpc.usage.createBudget.useMutation({
@@ -114,7 +122,7 @@ export function AdvancedUsageExplorer() {
         type: "message",
         message: "Budget deleted. Any open draft is retained as an unsaved copy.",
       })
-      void utils.usage.listBudgets.invalidate()
+      refreshBudgets()
     },
   })
   const exportUsage = trpc.usage.exportAdvancedUsage.useMutation({
@@ -152,7 +160,7 @@ export function AdvancedUsageExplorer() {
           : current,
     )
     dispatch({ type: "message", message: `${message} Only the submitted values were saved.` })
-    void utils.usage.listBudgets.invalidate()
+    refreshBudgets()
   }
 
   function applyFilters(event: FormEvent) {

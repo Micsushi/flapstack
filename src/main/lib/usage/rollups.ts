@@ -156,7 +156,6 @@ export function queryUsageRollups(db: UsageDb, input: UsageRollupQueryInput): Us
   }
 }
 
-/** Raw facts stay authoritative. This discards and reconstructs the optimization cache. */
 export function rebuildUsageRollupCache(db: UsageDb): UsageRollupCacheStatus {
   const cache = readFactCache(db, true)
   return {

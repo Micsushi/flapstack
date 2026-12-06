@@ -25,9 +25,7 @@ import {
 import { isFrozenAgentProfileToolAllowed } from "../agent-profiles/runtime-authority"
 
 export type McpInvocationDependencies = {
-  /** Resolves immutable launch identity against durable state on every check. */
   resolveCaller?: (caller: McpCallerIdentity) => McpCallerIdentity
-  /** Resolves the selected target from durable state. Return null when it went stale. */
   resolveTarget?: (input: {
     tool: McpControlTool
     caller: McpCallerIdentity
@@ -35,14 +33,12 @@ export type McpInvocationDependencies = {
   }) => unknown | null
   approvals?: McpApprovalLifecycle
   approvalId?: () => string
-  /** Stable ID joining all append-only audit events for one tool call. */
   invocationId?: () => string
   audit?: McpAuditWriter
   mutations?: McpMutationService
   projectVaults?: McpProjectVaultService
   automationControls?: McpAutomationService
   taskProposalControls?: McpTaskProposalService
-  /** Single post-gate dispatch hook for future mutation handlers. */
   execute?: (input: {
     context: { invocationId: string; approved: boolean; desktopApproved?: boolean }
     tool: McpControlTool
@@ -101,9 +97,6 @@ export const mcpControlTools: McpControlTool[] = [
     requiredCapabilities: [],
     status: "implemented",
   },
-  // Canonical records_* tools belong to the separate Records MCP server,
-  // whose launcher binds worker credentials to a live task claim and attempt.
-  // Desktop chat/run validation alone cannot grant that Records authority.
   {
     name: "list_projects",
     description: "List caller-visible projects.",
@@ -679,8 +672,6 @@ export async function invokeMcpControlTool(
       })
       return approvalError
     }
-    // Approval never authorizes an old snapshot. Both caller and selected
-    // target are resolved again immediately before any handler can run.
     const recheckedCaller = resolveCaller(caller, dependencies)
     if (!recheckedCaller.ok) {
       audit(dependencies, {
@@ -887,7 +878,6 @@ function audit(
     dependencies.audit?.append({ ...event, durationMs: Date.now() - event.startedAt })
     return dependencies.audit !== undefined
   } catch {
-    // Audit storage is append-only and must not turn an already safe denial into execution.
     return false
   }
 }

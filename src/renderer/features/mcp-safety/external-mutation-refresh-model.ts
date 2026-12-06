@@ -140,12 +140,18 @@ export function createProductMcpInvalidationCoalescer(
 } {
   let queued: ProductMcpRendererInvalidation[] = []
   let timer: ReturnType<typeof setTimeout> | null = null
+  const reportFailure = () => console.warn("Could not refresh data after an external operation")
   const flushQueued = () => {
     if (timer) clearTimeout(timer)
     timer = null
     const event = mergeProductMcpRendererInvalidations(queued)
     queued = []
-    if (event) void flush(event)
+    if (!event) return
+    try {
+      void Promise.resolve(flush(event)).catch(reportFailure)
+    } catch {
+      reportFailure()
+    }
   }
   return {
     push(event) {

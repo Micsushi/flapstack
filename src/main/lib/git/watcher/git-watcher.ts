@@ -1,9 +1,8 @@
 import { EventEmitter } from "events"
+import { resolve } from "node:path"
 import type { FSWatcher } from "chokidar"
+import { createGit } from "../git-factory"
 
-// Chokidar is ESM-only, so we need to dynamically import it
-
-// Simple debounce implementation to avoid lodash-es dependency in main process
 function debounce<T extends (...args: unknown[]) => unknown>(
   func: T,
   wait: number,
@@ -35,53 +34,6 @@ interface GitWatcherConfig {
   ignorePatterns?: string[]
 }
 
-const DEFAULT_IGNORE_PATTERNS = [
-  // Node/JS
-  "**/node_modules/**",
-  "**/dist/**",
-  "**/build/**",
-  "**/out/**",
-  "**/.next/**",
-  "**/.turbo/**",
-  "**/.cache/**",
-  "**/coverage/**",
-  "**/*.log",
-  "**/.DS_Store",
-  "**/package-lock.json",
-  "**/pnpm-lock.yaml",
-  "**/yarn.lock",
-  "**/.env*",
-  "**/*.map",
-  "**/*.d.ts",
-  // Rust
-  "**/target/**",
-  // Python
-  "**/__pycache__/**",
-  "**/.pytest_cache/**",
-  "**/*.pyc",
-  // Go/PHP
-  "**/vendor/**",
-  // Java/Kotlin
-  "**/.gradle/**",
-  "**/*.class",
-  // IDE
-  "**/.idea/**",
-  "**/.vscode/**",
-  // iOS
-  "**/Pods/**",
-  // C/C++
-  "**/*.o",
-  "**/*.obj",
-  // Temporary files
-  "**/*.swp",
-  "**/*.swo",
-  "**/*~",
-]
-
-/**
- * GitWatcher monitors a worktree directory for file changes using chokidar.
- * Changes are batched and debounced to avoid overwhelming the renderer with events.
- */
 export class GitWatcher extends EventEmitter {
   private watcher: FSWatcher | null = null
   private worktreePath: string
@@ -89,6 +41,7 @@ export class GitWatcher extends EventEmitter {
   private isDisposed = false
   private debounceMs: number
   private initPromise: Promise<void>
+  private stopWaitingForReady?: () => void
 
   constructor(config: GitWatcherConfig) {
     super()
@@ -98,33 +51,27 @@ export class GitWatcher extends EventEmitter {
   }
 
   private async initWatcher(config: GitWatcherConfig): Promise<void> {
-    // Dynamic import for ESM-only chokidar
     const chokidar = await import("chokidar")
-    const path = await import("path")
+    const git = createGit(config.worktreePath)
+    const gitPaths = await Promise.all(
+      ["index", "HEAD"].map((name) => git.raw(["rev-parse", "--git-path", name])),
+    )
+    if (this.isDisposed) return
 
-    // Strategy: Watch ONLY .git/index and .git/HEAD
-    // - .git/index changes on ANY git operation (commit, stage, unstage, checkout, merge, etc.)
-    // - .git/HEAD changes on branch switches
-    // This uses only 2 file descriptors instead of thousands, avoiding EMFILE errors
-    const gitIndexPath = path.join(config.worktreePath, ".git", "index")
-    const gitHeadPath = path.join(config.worktreePath, ".git", "HEAD")
-
-    const watchPaths = [gitIndexPath, gitHeadPath]
-
-    this.watcher = chokidar.watch(watchPaths, {
-      persistent: true,
-      ignoreInitial: true,
-      awaitWriteFinish: {
-        stabilityThreshold: 50,
-        pollInterval: 25,
+    this.watcher = chokidar.watch(
+      gitPaths.map((value) => resolve(config.worktreePath, value.trim())),
+      {
+        persistent: true,
+        ignoreInitial: true,
+        awaitWriteFinish: {
+          stabilityThreshold: 50,
+          pollInterval: 25,
+        },
+        usePolling: false,
+        followSymlinks: false,
       },
-      // Native events (no polling) for efficiency
-      usePolling: false,
-      // Don't follow symlinks
-      followSymlinks: false,
-    })
+    )
 
-    // Debounced flush function
     const flushChanges = debounce(() => {
       if (this.isDisposed || this.pendingChanges.size === 0) return
 
@@ -165,12 +112,21 @@ export class GitWatcher extends EventEmitter {
         this.emit("error", error instanceof Error ? error : new Error(String(error)))
       })
 
+    await new Promise<void>((resolveReady) => {
+      const ready = () => {
+        this.stopWaitingForReady = undefined
+        resolveReady()
+      }
+      this.stopWaitingForReady = () => {
+        this.watcher?.off("ready", ready)
+        ready()
+      }
+      this.watcher?.once("ready", ready)
+    })
+    if (this.isDisposed) return
     console.log(`[GitWatcher] Watching: ${config.worktreePath}`)
   }
 
-  /**
-   * Wait for the watcher to be initialized.
-   */
   async waitForReady(): Promise<void> {
     await this.initPromise
   }
@@ -182,8 +138,8 @@ export class GitWatcher extends EventEmitter {
   async dispose(): Promise<void> {
     if (this.isDisposed) return
     this.isDisposed = true
+    this.stopWaitingForReady?.()
 
-    // Wait for init to complete before disposing
     await this.initPromise.catch(() => {})
 
     await this.watcher?.close()
@@ -193,114 +149,83 @@ export class GitWatcher extends EventEmitter {
   }
 }
 
-/**
- * Registry for managing multiple GitWatcher instances (one per worktree).
- * Ensures only one watcher exists per worktree path.
- */
+type WatcherEntry = {
+  watcher: GitWatcher
+  listeners: Map<(event: GitWatchEvent) => void, () => void>
+}
+
 class GitWatcherRegistry {
-  private watchers: Map<string, GitWatcher> = new Map()
-  private listeners: Map<string, Set<(event: GitWatchEvent) => void>> = new Map()
+  private watchers = new Map<string, WatcherEntry>()
+  private disposing = new Set<Promise<void>>()
+  private closed = false
 
-  /**
-   * Get or create a watcher for the given worktree path.
-   * If a watcher already exists, returns the existing one.
-   */
-  async getOrCreate(worktreePath: string): Promise<GitWatcher> {
-    let watcher = this.watchers.get(worktreePath)
-    if (!watcher) {
-      watcher = new GitWatcher({
-        worktreePath,
-        debounceMs: 100,
-      })
-      this.watchers.set(worktreePath, watcher)
-
-      // Wire up event forwarding
-      watcher.on("change", (event: GitWatchEvent) => {
-        const listeners = this.listeners.get(worktreePath)
-        if (listeners) {
-          const callbacks = Array.from(listeners)
-          for (const callback of callbacks) {
-            try {
-              callback(event)
-            } catch (error) {
-              console.error("[GitWatcherRegistry] Listener error:", error)
-            }
-          }
-        }
-      })
-
-      // Wait for the watcher to be ready
-      await watcher.waitForReady()
-    }
-    return watcher
+  private retire(identity: string, entry: WatcherEntry) {
+    if (this.watchers.get(identity) !== entry) return
+    this.watchers.delete(identity)
+    entry.listeners.clear()
+    const disposing = entry.watcher.dispose()
+    this.disposing.add(disposing)
+    void disposing.then(
+      () => {
+        this.disposing.delete(disposing)
+      },
+      () => {
+        this.disposing.delete(disposing)
+        console.warn("[GitWatcherRegistry] Could not close a watcher")
+      },
+    )
   }
 
-  /**
-   * Subscribe to file change events for a worktree.
-   * Returns an unsubscribe function.
-   *
-   * NOTE: This is async to ensure the watcher is ready before returning.
-   * This prevents race conditions where events could be missed if the
-   * callback is added before the watcher finishes initializing.
-   */
   async subscribe(
     worktreePath: string,
     callback: (event: GitWatchEvent) => void,
+    identity = worktreePath,
+    onUnavailable: () => void = () => {},
   ): Promise<() => void> {
-    // Wait for watcher to be ready before adding listener
-    await this.getOrCreate(worktreePath)
-
-    // Add listener
-    let listeners = this.listeners.get(worktreePath)
-    if (!listeners) {
-      listeners = new Set()
-      this.listeners.set(worktreePath, listeners)
+    if (this.closed) throw new Error("Git watchers are shutting down.")
+    let entry = this.watchers.get(identity)
+    if (!entry) {
+      const watcher = new GitWatcher({ worktreePath, debounceMs: 100 })
+      const listeners: WatcherEntry["listeners"] = new Map()
+      const created = { watcher, listeners }
+      this.watchers.set(identity, created)
+      watcher.on("change", (event: GitWatchEvent) => {
+        for (const listener of Array.from(listeners.keys())) {
+          try {
+            listener(event)
+          } catch (error) {
+            console.error("[GitWatcherRegistry] Listener error:", error)
+          }
+        }
+      })
+      watcher.on("error", () => {
+        const subscriptions = Array.from(listeners.values())
+        this.retire(identity, created)
+        for (const notify of subscriptions) notify()
+      })
+      entry = created
     }
-    listeners.add(callback)
 
-    // Return unsubscribe function
+    const { watcher, listeners } = entry
+    listeners.set(callback, onUnavailable)
+    try {
+      await watcher.waitForReady()
+    } catch (error) {
+      this.retire(identity, entry)
+      throw error
+    }
+    if (this.watchers.get(identity) !== entry) throw new Error("The Git watcher was closed.")
+
     return () => {
-      listeners?.delete(callback)
-      // Keep watcher alive for potential reuse (only 2 file descriptors)
+      if (listeners.delete(callback) && !listeners.size) this.retire(identity, entry)
     }
   }
 
-  /**
-   * Check if a watcher exists for the given worktree.
-   */
-  has(worktreePath: string): boolean {
-    return this.watchers.has(worktreePath)
-  }
-
-  /**
-   * Dispose a specific watcher.
-   */
-  async dispose(worktreePath: string): Promise<void> {
-    const watcher = this.watchers.get(worktreePath)
-    if (watcher) {
-      await watcher.dispose()
-      this.watchers.delete(worktreePath)
-      this.listeners.delete(worktreePath)
-    }
-  }
-
-  /**
-   * Dispose all watchers. Call this when the app is shutting down.
-   */
   async disposeAll(): Promise<void> {
-    const disposals = Array.from(this.watchers.values()).map((watcher) => watcher.dispose())
-    await Promise.all(disposals)
-    this.watchers.clear()
-    this.listeners.clear()
-  }
-
-  /**
-   * Get the number of active watchers.
-   */
-  getWatcherCount(): number {
-    return this.watchers.size
+    this.closed = true
+    for (const [identity, entry] of this.watchers) this.retire(identity, entry)
+    await Promise.allSettled(this.disposing)
   }
 }
 
-// Singleton instance
 export const gitWatcherRegistry = new GitWatcherRegistry()

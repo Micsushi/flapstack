@@ -1,17 +1,10 @@
-/**
- * Desktop notifications hook - provides native OS notifications for agent events.
- * Uses Electron's Notification API via the IPC bridge in desktopApi.
- */
-
 import { useCallback, useRef, useEffect } from "react"
 import { useAtomValue } from "jotai"
 import { isDesktopApp } from "../../../lib/utils/platform"
 import { desktopNotificationsEnabledAtom, soundNotificationsEnabledAtom } from "../../../lib/atoms"
 
-// throttle interval to prevent notification spam (ms)
 const NOTIFICATION_THROTTLE_MS = 3000
 
-// priority levels for notifications (higher = more important)
 const NOTIFICATION_PRIORITY = {
   error: 3,
   input: 2,
@@ -43,7 +36,6 @@ async function playNeedsInputSound(): Promise<void> {
     }
     await new Promise((resolve) => setTimeout(resolve, 400))
   } catch {
-    // The desktop notification still appears when audio is unavailable.
   } finally {
     await audio?.close().catch(() => {})
   }
@@ -58,6 +50,14 @@ export interface NotificationOptions {
   subChatId?: string
 }
 
+function sendDesktopNotification({ title, body, chatId, subChatId, silent }: NotificationOptions) {
+  const api = window.desktopApi
+  if (!api) return
+  void api.showNotification({ title, body, chatId, subChatId, silent }).catch(() => {
+    console.warn("[Desktop notification] Could not deliver notification")
+  })
+}
+
 interface AgentNotificationTarget {
   permission?: boolean
   chatId?: string
@@ -69,12 +69,10 @@ export function useDesktopNotifications() {
   const notificationsEnabled = useAtomValue(desktopNotificationsEnabledAtom)
   const soundEnabled = useAtomValue(soundNotificationsEnabledAtom)
 
-  // track last notification time to throttle rapid-fire notifications
   const lastNotificationTime = useRef<number>(0)
   const pendingNotification = useRef<NotificationOptions | null>(null)
   const throttleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Cleanup timer on unmount to prevent memory leak
   useEffect(() => {
     return () => {
       if (throttleTimer.current) {
@@ -100,7 +98,6 @@ export function useDesktopNotifications() {
       }
 
       if (!isDesktopApp()) {
-        // fallback for web - use browser Notification API if available
         if ("Notification" in window && Notification.permission === "granted") {
           new Notification(title, { body, silent: options?.silent ?? !soundEnabled })
         }
@@ -111,13 +108,11 @@ export function useDesktopNotifications() {
       const timeSinceLastNotification = now - lastNotificationTime.current
       const currentPriority = options?.priority ? NOTIFICATION_PRIORITY[options.priority] : 0
 
-      // if we're within throttle window, check priority
       if (timeSinceLastNotification < NOTIFICATION_THROTTLE_MS) {
         const pendingPriority = pendingNotification.current?.priority
           ? NOTIFICATION_PRIORITY[pendingNotification.current.priority]
           : 0
 
-        // Only queue if higher or equal priority than pending
         if (currentPriority >= pendingPriority) {
           pendingNotification.current = {
             title,
@@ -129,22 +124,14 @@ export function useDesktopNotifications() {
           }
         }
 
-        // set up a timer to show the pending notification after throttle period
         if (!throttleTimer.current) {
           throttleTimer.current = setTimeout(() => {
             throttleTimer.current = null
             if (pendingNotification.current) {
               const pending = pendingNotification.current
               pendingNotification.current = null
-              // Directly send notification without recursive call to avoid re-throttling
               lastNotificationTime.current = Date.now()
-              window.desktopApi?.showNotification({
-                title: pending.title,
-                body: pending.body,
-                chatId: pending.chatId,
-                subChatId: pending.subChatId,
-                silent: pending.silent,
-              })
+              sendDesktopNotification(pending)
             }
           }, NOTIFICATION_THROTTLE_MS - timeSinceLastNotification)
         }
@@ -153,8 +140,7 @@ export function useDesktopNotifications() {
 
       lastNotificationTime.current = now
 
-      // use the IPC bridge to show native notification
-      window.desktopApi?.showNotification({
+      sendDesktopNotification({
         title,
         body,
         chatId: options?.chatId,
@@ -199,7 +185,11 @@ export function useDesktopNotifications() {
 
   const notifyAgentNeedsInput = useCallback(
     (chatName: string, target?: AgentNotificationTarget) => {
-      if (notificationsEnabled && soundEnabled) void playNeedsInputSound()
+      if (notificationsEnabled && soundEnabled) {
+        void playNeedsInputSound().catch(() => {
+          console.warn("[Desktop notification] Could not play the input cue")
+        })
+      }
       const title = target?.permission ? "Permission needed" : "Your answer is needed"
       const parentChatName = target?.parentChatName
       const body =
@@ -231,11 +221,9 @@ export function useDesktopNotifications() {
 
   const requestPermission = useCallback(async (): Promise<NotificationPermission> => {
     if (isDesktopApp()) {
-      // desktop apps don't need explicit permission for notifications
       return "granted"
     }
 
-    // for web, request browser permission
     if ("Notification" in window) {
       return await Notification.requestPermission()
     }

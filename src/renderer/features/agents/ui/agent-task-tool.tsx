@@ -18,11 +18,9 @@ interface AgentTaskToolProps {
   chatStatus?: string
 }
 
-// Constants for rendering
 const MAX_VISIBLE_TOOLS = 5
 const TOOL_HEIGHT_PX = 24
 
-// Format elapsed time in a human-readable format
 function formatElapsedTime(ms: number): string {
   if (ms < 1000) return ""
   const seconds = Math.floor(ms / 1000)
@@ -43,12 +41,10 @@ export const AgentTaskTool = memo(function AgentTaskTool({
   const { isPending, isInterrupted } = getToolStatus(part, chatStatus)
   const onOpenFile = useFileOpen()
 
-  // Default: collapsed
   const [isExpanded, setIsExpanded] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const wasPendingRef = useRef(isPending)
 
-  // Auto-collapse when task completes (transition from pending -> done)
   useEffect(() => {
     if (wasPendingRef.current && !isPending) {
       setIsExpanded(false)
@@ -56,17 +52,14 @@ export const AgentTaskTool = memo(function AgentTaskTool({
     wasPendingRef.current = isPending
   }, [isPending])
 
-  // Track elapsed time for running tasks
   const [elapsedMs, setElapsedMs] = useState(0)
 
   const description = part.input?.description || ""
 
-  // Get startedAt from providerMetadata (passed through AI SDK)
   const startedAt =
     (part.callProviderMetadata?.custom?.startedAt as number | undefined) ??
     (part.startedAt as number | undefined)
 
-  // Tick elapsed time while task is running
   useEffect(() => {
     if (isPending && startedAt) {
       setElapsedMs(Date.now() - startedAt)
@@ -78,13 +71,11 @@ export const AgentTaskTool = memo(function AgentTaskTool({
     }
   }, [isPending, startedAt])
 
-  // Use output duration from Claude Code if available, otherwise use our tracked time
   const outputDuration =
     part.output?.totalDurationMs || part.output?.duration || part.output?.duration_ms
   const displayMs = !isPending && outputDuration ? outputDuration : elapsedMs
   const elapsedTimeDisplay = formatElapsedTime(displayMs)
 
-  // Auto-scroll to bottom when streaming and new nested tools added
   useEffect(() => {
     if (isPending && isExpanded && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight
@@ -93,7 +84,6 @@ export const AgentTaskTool = memo(function AgentTaskTool({
 
   const hasNestedTools = nestedTools.length > 0
 
-  // Build subtitle - show latest tool activity when running, description otherwise
   const getSubtitle = () => {
     if (isPending && hasNestedTools) {
       const lastTool = nestedTools[nestedTools.length - 1]
@@ -113,26 +103,22 @@ export const AgentTaskTool = memo(function AgentTaskTool({
 
   const subtitle = getSubtitle()
 
-  // Get title text based on status
   const getTitle = () => {
     return isPending ? "Running Subagent" : "Completed Subagent"
   }
 
-  // Show interrupted state if task was interrupted without completing
   if (isInterrupted && !part.output) {
     return <AgentToolInterrupted toolName="Subagent" subtitle={subtitle} />
   }
 
   return (
     <div>
-      {/* Header - clickable to toggle, same style as AgentExploringGroup */}
       <div
         onClick={() => setIsExpanded(!isExpanded)}
         className="group flex items-start gap-1.5 py-0.5 px-2 cursor-pointer"
       >
         <div className="flex-1 min-w-0 flex items-center gap-1">
           <div className="text-xs flex items-center gap-1.5 min-w-0">
-            {/* Title with shimmer effect when running */}
             {isPending ? (
               <TextShimmer
                 as="span"
@@ -147,13 +133,11 @@ export const AgentTaskTool = memo(function AgentTaskTool({
               </span>
             )}
             {subtitle && <span className="text-muted-foreground/60 truncate">{subtitle}</span>}
-            {/* Show elapsed time while running or final time when done */}
             {elapsedTimeDisplay && (
               <span className="text-muted-foreground/50 tabular-nums flex-shrink-0">
                 {elapsedTimeDisplay}
               </span>
             )}
-            {/* Chevron right after text - rotates when expanded */}
             <ChevronRight
               className={cn(
                 "w-3.5 h-3.5 text-muted-foreground/60 transition-transform duration-200 ease-out flex-shrink-0",
@@ -165,10 +149,8 @@ export const AgentTaskTool = memo(function AgentTaskTool({
         </div>
       </div>
 
-      {/* Nested tools - only show when expanded */}
       {hasNestedTools && isExpanded && (
         <div className="relative mt-1">
-          {/* Top gradient fade when streaming and has many items */}
           <div
             className={cn(
               "absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none transition-opacity duration-200",
@@ -176,7 +158,6 @@ export const AgentTaskTool = memo(function AgentTaskTool({
             )}
           />
 
-          {/* Scrollable container - auto-scrolls to bottom when streaming */}
           <div
             ref={scrollRef}
             className={cn(

@@ -1,4 +1,3 @@
-// Isolated shared-UI interaction checks. Synthetic transport, no live Records access.
 const { resolve } = require("node:path")
 const { mkdirSync, writeFileSync, readFileSync } = require("node:fs")
 const { spawn } = require("node:child_process")
@@ -151,7 +150,6 @@ window.dispose=window.mountFixture();
           win,
           "document.querySelector('.beta-surface').style.removeProperty('--workspace-text-body')",
         )
-        // Theme inheritance must follow the app even when it differs from the OS.
         for (const dark of [false, true]) {
           await read(win, `document.documentElement.classList.toggle('dark', ${dark})`)
           const theme = await read(

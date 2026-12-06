@@ -110,8 +110,6 @@ export function runBuilder(args, options = {}) {
   const markerPath = options.markerPath ?? defaultNativeAbiMarker
   const cli = options.cli ?? path.join(root, "node_modules", "electron-builder", "cli.js")
   const runner = options.spawn ?? spawnSync
-  // Invalidate before electron-builder can mutate native modules. A hard
-  // interruption cannot leave a previously valid Node marker behind.
   rmSync(markerPath, { force: true })
   try {
     const result = runner(options.runtime ?? process.execPath, [cli, ...args], {
@@ -123,8 +121,6 @@ export function runBuilder(args, options = {}) {
     if (result.status !== 0)
       throw new Error(`electron-builder failed with exit code ${result.status}`)
   } finally {
-    // Builder may rebuild multiple architectures in shared node_modules. Never
-    // claim either Node or Electron compatibility after success or failure.
     rmSync(markerPath, { force: true })
   }
 }
@@ -151,11 +147,7 @@ export async function executePackageBuild(build, options = {}) {
     options.prepareTargetDependencies ?? prepareDarwinTargetDependencies
   const prepareResources = options.prepareResources ?? preparePackageResources
   const builder = options.builder ?? runBuilder
-  // Build before touching the previous package so a source-build failure keeps
-  // the last known-good output intact.
   buildApp({ cwd: rootDirectory })
-  // Capture the source before the output transaction moves a previous package
-  // into its temporary backup. The backup is build state, not source input.
   writeProvenance(build, {
     root: rootDirectory,
     productName: build.channel === "preview" ? "Flapstack Preview" : undefined,

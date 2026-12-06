@@ -4,22 +4,19 @@ import { CmdIcon, EnterIcon, OptionIcon, ShiftIcon } from "./icons"
 
 export interface KbdProps extends React.HTMLAttributes<HTMLElement> {}
 
-/** Parse shortcut string and replace modifier symbols with icons */
 function renderShortcut(children: React.ReactNode): React.ReactNode {
   if (typeof children !== "string") return children
 
   const parts: React.ReactNode[] = []
 
-  // Map of symbols to icons (3 = 12px to match text-xs visually)
   const symbolMap: Record<string, React.ReactNode> = {
     "⌘": <CmdIcon key="cmd" className="h-3 w-3" />,
     "⌥": <OptionIcon key="opt" className="h-3 w-3" />,
     "⇧": <ShiftIcon key="shift" className="h-3 w-3" />,
-    "⌃": <span key="ctrl">⌃</span>, // Control stays as unicode (no icon)
+    "⌃": <span key="ctrl">⌃</span>,
     "↵": <EnterIcon key="enter" className="h-3 w-3" />,
   }
 
-  // Split by symbols and replace with icons
   const regex = /([⌘⌥⇧⌃↵])/g
   const tokens = children.split(regex)
 

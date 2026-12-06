@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { toast } from "sonner"
 import type {
   DiscussionAnswer,
   DiscussionScope,
@@ -48,7 +49,7 @@ export function DiscussionQuestion({
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault()
-            void submit()
+            void submit().catch(() => toast.error("Could not submit the answer"))
           }}
         >
           {question.choices.length > 0 && (
@@ -101,9 +102,11 @@ export function DiscussionQuestion({
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() =>
-                void change(topic, { type: "draft", questionId: question.id, answer: draft })
-              }
+              onClick={() => {
+                void change(topic, { type: "draft", questionId: question.id, answer: draft }).catch(
+                  () => toast.error("Could not save the answer draft"),
+                )
+              }}
             >
               Save draft
             </Button>

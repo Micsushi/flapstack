@@ -25,20 +25,16 @@ export function InlineEdit({
   placeholder = "",
 }: InlineEditProps) {
   const inputRef = useRef<HTMLInputElement>(null)
-  // Use refs to avoid stale closures and effect re-runs
   const onSaveRef = useRef(onSave)
   const onCancelRef = useRef(onCancel)
 
-  // Keep refs up to date
   useEffect(() => {
     onSaveRef.current = onSave
     onCancelRef.current = onCancel
   }, [onSave, onCancel])
 
-  // Auto-focus and select text when editing starts
   useEffect(() => {
     if (isEditing && inputRef.current) {
-      // Use setTimeout to ensure the input is rendered first
       const timeoutId = setTimeout(() => {
         if (inputRef.current) {
           inputRef.current.focus()
@@ -50,7 +46,6 @@ export function InlineEdit({
     }
   }, [isEditing])
 
-  // Handle clicks outside to save and exit editing mode
   useEffect(() => {
     if (!isEditing) return
 
@@ -60,7 +55,6 @@ export function InlineEdit({
       }
     }
 
-    // Add delay to avoid immediate trigger
     const timeoutId = setTimeout(() => {
       document.addEventListener("mousedown", handleClickOutside)
     }, 100)
@@ -69,7 +63,7 @@ export function InlineEdit({
       clearTimeout(timeoutId)
       document.removeEventListener("mousedown", handleClickOutside)
     }
-  }, [isEditing]) // Removed onSave from deps - using ref instead
+  }, [isEditing])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {

@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint"
 export default [
   {
     linterOptions: {
-      reportUnusedDisableDirectives: "off",
+      reportUnusedDisableDirectives: "error",
     },
   },
   {
@@ -26,7 +26,7 @@ export default [
     ],
   },
   {
-    files: ["**/*.{js,mjs,cjs,ts,tsx}"],
+    files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
     plugins: {
       "@typescript-eslint": tseslint.plugin,
       "react-hooks": reactHooks,
@@ -41,6 +41,7 @@ export default [
       },
     },
     rules: {
+      "no-async-promise-executor": "error",
       "no-debugger": "off",
       "no-constant-binary-expression": "error",
       "no-control-regex": "off",
@@ -59,5 +60,32 @@ export default [
       "no-unused-vars": "off",
       "no-undef": "off",
     },
+  },
+  {
+    files: ["scripts/**/*.{mjs,cjs,js}"],
+    rules: { "no-undef": "error" },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,mts,cts}"],
+    rules: {
+      "@typescript-eslint/ban-ts-comment": [
+        "error",
+        { "ts-expect-error": "allow-with-description", "ts-ignore": true, "ts-nocheck": true },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,mts,cts}"],
+    ignores: ["**/*.d.{ts,mts,cts}"],
+    languageOptions: { parserOptions: { projectService: true } },
+    rules: {
+      "@typescript-eslint/await-thenable": "error",
+      "@typescript-eslint/no-floating-promises": ["error", { ignoreVoid: false }],
+      "@typescript-eslint/no-misused-promises": "error",
+    },
+  },
+  {
+    files: ["src/renderer/**/*.{js,jsx,ts,tsx}"],
+    rules: { "react-hooks/rules-of-hooks": "error" },
   },
 ]

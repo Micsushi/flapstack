@@ -80,8 +80,6 @@ function getElectronUserDataPath(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const path = electron.app?.getPath("userData")
     if (path) return path
-  } catch {
-    // Tests and daemon use the explicit config directory or local fallback.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack")
 }

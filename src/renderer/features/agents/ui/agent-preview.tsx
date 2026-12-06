@@ -24,9 +24,8 @@ import { ResizeHandle } from "./resize-handle"
 import { MobileCopyLinkButton } from "./mobile-copy-link-button"
 import { VisualMarkup } from "./visual-markup"
 import { DEVICE_PRESETS, AGENTS_PREVIEW_CONSTANTS } from "../constants"
-// import { getSandboxPreviewUrl } from "@/app/(alpha)/canvas/{components}/settings-tabs/repositories/preview-url"
 const getSandboxPreviewUrl = (sandboxId: string, port: number, _type: string) =>
-  `https://${sandboxId}-${port}.csb.app` // Desktop mock
+  `https://${sandboxId}-${port}.csb.app`
 interface AgentPreviewProps {
   chatId: string
   sandboxId: string
@@ -55,23 +54,17 @@ export function AgentPreview({
   const frameRef = useRef<HTMLDivElement>(null)
   const resizeCleanupRef = useRef<(() => void) | null>(null)
 
-  // Persisted state from Jotai atoms (per chatId)
   const [persistedPath, setPersistedPath] = useAtom(previewPathAtomFamily(chatId))
   const [viewportMode, setViewportMode] = useAtom(viewportModeAtomFamily(chatId))
   const [scale, setScale] = useAtom(previewScaleAtomFamily(chatId))
   const [device, setDevice] = useAtom(mobileDeviceAtomFamily(chatId))
 
-  // Local state for resizing
   const [isResizing, setIsResizing] = useState(false)
   const [maxWidth, setMaxWidth] = useState<number>(AGENTS_PREVIEW_CONSTANTS.MAX_WIDTH)
 
-  // Dual state architecture:
-  // - loadedPath: Controls iframe src (stable, only changes on manual navigation)
-  // - currentPath: Display path (updates immediately on internal navigation)
   const [loadedPath, setLoadedPath] = useState(persistedPath)
   const [currentPath, setCurrentPath] = useState(persistedPath)
 
-  // Listen for reload events from external header
   useEffect(() => {
     const handleReload = (e: CustomEvent) => {
       if (e.detail?.chatId === chatId) {
@@ -85,7 +78,6 @@ export function AgentPreview({
     return () => window.removeEventListener("agent-preview-reload", handleReload as EventListener)
   }, [chatId])
 
-  // Listen for navigation events from external header
   useEffect(() => {
     const handleNavigate = (e: CustomEvent) => {
       if (e.detail?.chatId === chatId && e.detail?.path) {
@@ -101,7 +93,6 @@ export function AgentPreview({
       window.removeEventListener("agent-preview-navigate", handleNavigate as EventListener)
   }, [chatId, setPersistedPath])
 
-  // Dispatch path updates to header
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent("agent-preview-path-update", {
@@ -110,13 +101,11 @@ export function AgentPreview({
     )
   }, [chatId, currentPath])
 
-  // Sync loadedPath when persistedPath changes (e.g., on mount with stored value)
   useEffect(() => {
     setLoadedPath(persistedPath)
     setCurrentPath(persistedPath)
   }, [persistedPath])
 
-  // Compute base host and preview URL
   const previewBaseUrl = useMemo(
     () => getSandboxPreviewUrl(sandboxId, port, "agents"),
     [sandboxId, port],
@@ -160,38 +149,31 @@ export function AgentPreview({
   )
   const markup = isMarking && <VisualMarkup key={viewKey} onClose={closeMarkup} />
 
-  // Handle path selection from URL bar
   const handlePathSelect = useCallback(
     (path: string) => {
-      setLoadedPath(path) // Triggers iframe reload via src change
-      setCurrentPath(path) // Updates URL bar display
-      setPersistedPath(path) // Persist to localStorage
-      setIsLoaded(false) // Show loading state
+      setLoadedPath(path)
+      setCurrentPath(path)
+      setPersistedPath(path)
+      setIsLoaded(false)
     },
     [setPersistedPath],
   )
 
-  // Listen for SET_URL messages from iframe for bi-directional sync
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      // Verify source is our iframe
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) {
         return
       }
 
-      // Handle SET_URL messages from preview script
       if (event.data?.type === "SET_URL") {
         const newPath = event.data.url || "/"
 
-        // Skip srcdoc paths (edge case from iframe)
         if (newPath.includes("srcdoc")) {
           return
         }
 
-        // Update ONLY currentPath for immediate display update
-        // Do NOT update loadedPath - that would cause iframe remount
         setCurrentPath(newPath)
-        setPersistedPath(newPath) // Persist to localStorage
+        setPersistedPath(newPath)
       }
     }
 
@@ -199,10 +181,9 @@ export function AgentPreview({
     return () => window.removeEventListener("message", handleMessage)
   }, [setPersistedPath])
 
-  // Calculate max width on mount and window resize
   useEffect(() => {
     const updateMaxWidth = () => {
-      const availableWidth = window.innerWidth - 64 // Account for padding/margins
+      const availableWidth = window.innerWidth - 64
       setMaxWidth(Math.max(AGENTS_PREVIEW_CONSTANTS.MIN_WIDTH, availableWidth))
     }
 
@@ -211,7 +192,6 @@ export function AgentPreview({
     return () => window.removeEventListener("resize", updateMaxWidth)
   }, [])
 
-  // Cleanup resize handlers on unmount
   useEffect(() => {
     return () => {
       resizeCleanupRef.current?.()
@@ -320,24 +300,20 @@ export function AgentPreview({
 
   return (
     <div className={cn("flex flex-col bg-tl-background", isMobile ? "h-full w-full" : "h-full")}>
-      {/* Mobile Header */}
       {isMobile && !hideHeader && (
         <div
           className="flex-shrink-0 bg-background/95 backdrop-blur border-b h-11 min-h-[44px] max-h-[44px]"
           data-mobile-preview-header
           style={{
-            // @ts-expect-error - WebKit-specific property for Electron window dragging
             WebkitAppRegion: "drag",
           }}
         >
           <div
             className="flex h-full items-center px-2 gap-2"
             style={{
-              // @ts-expect-error - WebKit-specific property
               WebkitAppRegion: "no-drag",
             }}
           >
-            {/* Chat button */}
             <Button
               variant="ghost"
               size="icon"
@@ -348,7 +324,6 @@ export function AgentPreview({
               <span className="sr-only">Back to chat</span>
             </Button>
 
-            {/* Reload button */}
             <Button
               variant="ghost"
               size="icon"
@@ -359,7 +334,6 @@ export function AgentPreview({
               <RotateCw className={cn("h-4 w-4", isRefreshing && "animate-spin")} />
             </Button>
 
-            {/* URL Input - centered, flexible */}
             <div className="flex-1 min-w-0 mx-1">
               <PreviewUrlInput
                 baseHost={baseHost}
@@ -371,20 +345,16 @@ export function AgentPreview({
               />
             </div>
 
-            {/* Scale control */}
             <ScaleControl value={scale} onChange={setScale} />
 
-            {/* Copy link button */}
             {drawAction}
             <MobileCopyLinkButton url={previewUrl} />
           </div>
         </div>
       )}
 
-      {/* Desktop Header */}
       {!isMobile && !hideHeader && (
         <div className="flex items-center justify-between px-3 h-10 bg-tl-background flex-shrink-0">
-          {/* Left: Refresh + Viewport Toggle + Scale */}
           <div className="flex items-center gap-1 flex-1">
             <Button
               variant="ghost"
@@ -402,7 +372,6 @@ export function AgentPreview({
             <ScaleControl value={scale} onChange={setScale} />
           </div>
 
-          {/* Center: URL bar */}
           <div className="flex-1 mx-2 min-w-0 flex items-center justify-center">
             <PreviewUrlInput
               baseHost={baseHost}
@@ -413,7 +382,6 @@ export function AgentPreview({
             />
           </div>
 
-          {/* Right: External link + Mode toggle + Close */}
           <div className="flex items-center justify-end gap-1 flex-1">
             {drawAction}
             <Button
@@ -437,7 +405,6 @@ export function AgentPreview({
         </div>
       )}
 
-      {/* Device presets bar - only visible in mobile viewport mode (not on actual mobile devices) */}
       {!isMobile && !hideHeader && viewportMode === "mobile" && (
         <DevicePresetsBar
           selectedPreset={device.preset}
@@ -449,7 +416,6 @@ export function AgentPreview({
         />
       )}
 
-      {/* Content area */}
       <div
         className={cn(
           "flex-1 relative flex items-center justify-center overflow-hidden",
@@ -457,7 +423,6 @@ export function AgentPreview({
         )}
       >
         {isMobile ? (
-          // Mobile: Fullscreen iframe with scale support
           <div className="relative overflow-hidden w-full h-full flex-shrink-0 bg-background">
             <div
               className="w-full h-full"
@@ -487,7 +452,6 @@ export function AgentPreview({
               />
             </div>
             {markup}
-            {/* Loading overlay */}
             {!isLoaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-background z-10">
                 <div className="w-6 h-6 animate-pulse">
@@ -513,12 +477,10 @@ export function AgentPreview({
           </div>
         ) : (
           <>
-            {/* Left resize handle - only in mobile viewport mode (not on actual mobile devices) */}
             {viewportMode === "mobile" && (
               <ResizeHandle side="left" onPointerDown={handleResizeStart} isResizing={isResizing} />
             )}
 
-            {/* Frame with dynamic size */}
             <div
               ref={frameRef}
               className={cn(
@@ -535,7 +497,6 @@ export function AgentPreview({
                 borderRadius: viewportMode === "desktop" ? "8px" : "24px",
               }}
             >
-              {/* Scale transform wrapper */}
               <div
                 className="w-full h-full"
                 style={
@@ -565,7 +526,6 @@ export function AgentPreview({
                   tabIndex={-1}
                 />
 
-                {/* Loading overlay */}
                 {!isLoaded && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background z-10 rounded-[inherit]">
                     <div className="w-6 h-6 animate-pulse">
@@ -592,7 +552,6 @@ export function AgentPreview({
               {markup}
             </div>
 
-            {/* Right resize handle - only in mobile viewport mode (not on actual mobile devices) */}
             {viewportMode === "mobile" && (
               <ResizeHandle
                 side="right"

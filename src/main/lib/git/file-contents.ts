@@ -6,15 +6,10 @@ import { publicProcedure, router } from "../trpc"
 import { assertRegisteredWorktree, PathValidationError, secureFs } from "./security"
 import { gitCache } from "./cache"
 
-/** Maximum file size for reading (2 MiB) */
 const MAX_FILE_SIZE = 2 * 1024 * 1024
 
-/** Bytes to scan for binary detection */
 const BINARY_CHECK_SIZE = 8192
 
-/**
- * Result type for readWorkingFile procedure
- */
 type ReadWorkingFileResult =
   | { ok: true; content: string; truncated: boolean; byteLength: number }
   | {
@@ -22,9 +17,6 @@ type ReadWorkingFileResult =
       reason: "not-found" | "too-large" | "binary" | "outside-worktree" | "symlink-escape"
     }
 
-/**
- * Detects if a buffer contains binary content by checking for NUL bytes
- */
 function isBinaryContent(buffer: Buffer): boolean {
   const checkLength = Math.min(buffer.length, BINARY_CHECK_SIZE)
   for (let i = 0; i < checkLength; i++) {
@@ -51,19 +43,15 @@ export const createFileContentsRouter = () => {
       .query(async ({ input }): Promise<FileContents> => {
         assertRegisteredWorktree(input.worktreePath)
 
-        // Build cache key from all relevant parameters
         const cacheKey = `${input.filePath}:${input.category}:${input.commitHash || "working"}:${input.oldPath || ""}`
 
-        // Check cache first
         const cached = gitCache.getFileContent(input.worktreePath, cacheKey)
         if (cached) {
           try {
             const parsed = JSON.parse(cached) as FileContents
             console.log("[getFileContents] Cache hit for:", input.filePath)
             return parsed
-          } catch {
-            // Invalid cache entry, continue to fetch
-          }
+          } catch {}
         }
 
         console.log("[getFileContents] Cache miss, fetching:", input.filePath)
@@ -87,7 +75,6 @@ export const createFileContentsRouter = () => {
           language: detectLanguage(input.filePath),
         }
 
-        // Store in cache
         gitCache.setFileContent(input.worktreePath, cacheKey, JSON.stringify(result))
 
         return result
@@ -106,10 +93,6 @@ export const createFileContentsRouter = () => {
         return { success: true }
       }),
 
-    /**
-     * Read a working tree file safely with size cap and binary detection.
-     * Used for File Viewer raw/rendered modes.
-     */
     readWorkingFile: publicProcedure
       .input(
         z.object({
@@ -147,10 +130,6 @@ export const createFileContentsRouter = () => {
         }
       }),
 
-    /**
-     * Read multiple working tree files in a single IPC call.
-     * Used for batch prefetching file contents for diff view.
-     */
     readMultipleWorkingFiles: publicProcedure
       .input(
         z.object({
@@ -169,7 +148,6 @@ export const createFileContentsRouter = () => {
         }): Promise<Record<string, { ok: true; content: string } | { ok: false }>> => {
           const results: Record<string, { ok: true; content: string } | { ok: false }> = {}
 
-          // Read all files in parallel within the same IPC call
           await Promise.all(
             input.files.map(async ({ key, filePath }) => {
               try {
@@ -236,22 +214,16 @@ async function getFileVersions(
   }
 }
 
-/** Helper to safely get git show content with size limit and memory protection */
 async function safeGitShow(git: ReturnType<typeof simpleGit>, spec: string): Promise<string> {
-  // Reject leading-dash specs so they can't be parsed as git flags.
   if (spec.startsWith("-")) return ""
   try {
-    // Preflight: check blob size before loading into memory
-    // This prevents memory spikes from large files in git history
     try {
       const sizeOutput = await git.raw(["cat-file", "-s", spec])
       const blobSize = Number.parseInt(sizeOutput.trim(), 10)
       if (!Number.isNaN(blobSize) && blobSize > MAX_FILE_SIZE) {
         return `[File content truncated - exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit]`
       }
-    } catch {
-      // cat-file failed (blob doesn't exist) - let git.show handle the error
-    }
+    } catch {}
 
     const content = await git.show([spec])
     return content
@@ -307,7 +279,6 @@ async function getUnstagedVersions(
   filePath: string,
   originalPath: string,
 ): Promise<FileVersions> {
-  // Try staged version first, fall back to HEAD
   let original = await safeGitShow(git, `:0:${originalPath}`)
   if (!original) {
     original = await safeGitShow(git, `HEAD:${originalPath}`)
@@ -322,7 +293,6 @@ async function getUnstagedVersions(
       modified = `[File content truncated - exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit]`
     }
   } catch {
-    // File doesn't exist or validation failed - that's ok for diff display
     modified = ""
   }
 

@@ -1,7 +1,6 @@
 import { cn } from "../../../lib/utils"
 
 export const AVAILABLE_TOOLS = [
-  // File Operations
   { id: "Read", name: "Read File", category: "file", description: "Read file contents" },
   { id: "Write", name: "Write File", category: "file", description: "Create or overwrite files" },
   { id: "Edit", name: "Edit File", category: "file", description: "Make precise edits" },
@@ -14,7 +13,6 @@ export const AVAILABLE_TOOLS = [
     description: "Edit Jupyter notebooks",
   },
 
-  // System
   { id: "Bash", name: "Bash Commands", category: "system", description: "Execute shell commands" },
   {
     id: "Task",
@@ -23,11 +21,9 @@ export const AVAILABLE_TOOLS = [
     description: "Launch specialized agents",
   },
 
-  // Web
   { id: "WebSearch", name: "Web Search", category: "web", description: "Search the internet" },
   { id: "WebFetch", name: "Fetch URL", category: "web", description: "Fetch webpage content" },
 
-  // Planning & Interaction
   { id: "TodoWrite", name: "Todo List", category: "planning", description: "Manage task list" },
   {
     id: "AskUserQuestion",
@@ -69,7 +65,6 @@ export function ToolSelector({ selectedTools, onChange, mode }: ToolSelectorProp
 
   return (
     <div className="space-y-3">
-      {/* Quick actions */}
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -90,7 +85,6 @@ export function ToolSelector({ selectedTools, onChange, mode }: ToolSelectorProp
         <span className="text-xs text-muted-foreground">{selectedTools.length} selected</span>
       </div>
 
-      {/* Tools by category */}
       <div className="space-y-4 p-3 rounded-lg border border-border bg-muted/20">
         {CATEGORIES.map((category) => {
           const categoryTools = AVAILABLE_TOOLS.filter((t) => t.category === category.id)
@@ -157,7 +151,6 @@ export function ToolSelector({ selectedTools, onChange, mode }: ToolSelectorProp
         })}
       </div>
 
-      {/* Hint */}
       <p className="text-xs text-muted-foreground">
         {mode === "allowlist"
           ? "Agent will ONLY have access to selected tools"

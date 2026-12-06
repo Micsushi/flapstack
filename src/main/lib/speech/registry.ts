@@ -6,7 +6,6 @@ import { kokoroTtsAdapter } from "./tts-kokoro"
 import { nativeTtsAdapter, resolveLinuxTtsCommand } from "./tts-native"
 import type { SttAdapter, SttAdapterInfo, TtsAdapter, TtsAdapterInfo, VoiceSettings } from "./types"
 
-// Local remains the default; cloud requires both consent and explicit selection.
 export const sttAdapterImplementations: SttAdapter[] = [
   parakeetStreamingAdapter,
   whisperCppAdapter,
@@ -37,9 +36,6 @@ export function resolveTtsAdapter(settings: Pick<VoiceSettings, "ttsAdapterId">)
 export async function resolveAvailableSttAdapter(
   settings: Pick<VoiceSettings, "sttAdapterId" | "preferOffline">,
 ) {
-  // STT selection is privacy-sensitive: choosing Local Whisper must never
-  // silently upload microphone audio to a cloud fallback. The selected adapter
-  // owns both its availability message and any first-use provisioning flow.
   return resolveSttAdapter(settings)
 }
 

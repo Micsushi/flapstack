@@ -1,6 +1,5 @@
 import type { AgentInputQuestion } from "../../../shared/agent-input"
 
-/** Translate Claude's AskUserQuestion input without leaking provider shapes into the renderer. */
 export function normalizeClaudeInputQuestions(raw: unknown): AgentInputQuestion[] {
   if (!Array.isArray(raw)) return []
   return raw.map((question: any, questionIndex) => ({
@@ -24,7 +23,6 @@ export function normalizeClaudeInputQuestions(raw: unknown): AgentInputQuestion[
   }))
 }
 
-/** Map the shared response back to the exact question-keyed shape Claude expects. */
 export function formatClaudeInputAnswers(
   questions: AgentInputQuestion[],
   answers: Record<string, string[]>,

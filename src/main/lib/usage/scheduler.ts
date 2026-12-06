@@ -1,15 +1,7 @@
-// Stage 2 Track B - U2: usage poll scheduler.
-//
-// Wraps a UsageEngine with a cadence timer. Used by the daemon (U3) and can also
-// drive an in-app periodic refresh. Default cadence 5 minutes (S2.0),
-// configurable via settings. Ticks never overlap: a slow poll defers the next
-// tick rather than stacking.
-
 import type { UsageEngine } from "./engine"
 import { getUsageSettings } from "./settings"
 
 export interface SchedulerOptions {
-  /** Cadence loader override (tests). Defaults to settings.cadenceSeconds. */
   getCadenceSeconds?: () => number
   onTickError?: (err: unknown) => void
   onTickComplete?: () => void
@@ -44,8 +36,6 @@ export class UsageScheduler {
     }
   }
 
-  /** Stop future ticks and wait for an in-flight provider pass before the
-   * daemon closes the shared database. */
   async stopAndWait(): Promise<void> {
     this.stop()
     while (this.running) await new Promise<void>((resolve) => setTimeout(resolve, 10))
@@ -56,7 +46,6 @@ export class UsageScheduler {
     this.timer = setTimeout(() => void this.tick(), delayMs)
   }
 
-  /** Run one poll pass, then schedule the next. Public so callers can force a tick. */
   async tick(): Promise<void> {
     if (this.running || this.stopped) return
     if (this.timer) {

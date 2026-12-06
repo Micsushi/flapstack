@@ -18,22 +18,6 @@ import { normalizeChatMode } from "../../../../shared/chat-mode"
 import { serializePromptParts } from "../../../../shared/prompt-serialization"
 import { getAgentSubChatStore } from "../stores/sub-chat-store"
 
-/**
- * Client transport for the Cursor (`cursor-agent`) harness - Stage 2 Track D.
- *
- * Mirrors {@link ACPChatTransport}: it subscribes to the server-side
- * `cursor.chat` observable (which spawns cursor-agent and streams stream-json
- * translated into UIMessageChunks) and pipes chunks into a ReadableStream that
- * the AI SDK `useChat` loop consumes. Persistence happens server-side, so this
- * transport only forwards chunks, surfaces auth/errors, and handles cancel.
- *
- * NOTE (D5 wiring): to make Cursor selectable end-to-end, `active-chat.tsx`
- * must branch to this transport when the chat provider is `cursor-agent`
- * (alongside the existing `codex` / `claude-code` branches) and the harness
- * selector must offer Cursor. Those selector/default decisions are the deferred
- * integration step documented in the vault STAGE2-TRACK.md (agentsvault Wiki/Projects/flapstack).
- */
-
 type UIMessageChunk = any
 
 type CursorChatTransportConfig = {
@@ -49,7 +33,6 @@ type ImageAttachment = {
   filename?: string
 }
 
-// After an auth-error, force a fresh cursor-agent session on the next send.
 const forceFreshSessionSubChats = new Set<string>()
 
 function openCursorSettings() {
@@ -140,9 +123,6 @@ export class CursorChatTransport implements ChatTransport<UIMessage> {
     const prompt = this.extractText(lastUser)
     const images = this.extractImages(lastUser)
 
-    // cursor-agent's verified headless CLI has no image-input surface. Reject
-    // before persisting/sending a prompt so an attachment is never shown as if
-    // Cursor had received it.
     if (images.length > 0) {
       toast.error("Cursor does not support image attachments yet")
       throw new Error("Cursor does not support image attachments yet")
@@ -225,16 +205,12 @@ export class CursorChatTransport implements ChatTransport<UIMessage> {
 
               try {
                 controller.enqueue(chunk)
-              } catch {
-                // Stream already closed.
-              }
+              } catch {}
 
               if (chunk.type === "finish") {
                 try {
                   controller.close()
-                } catch {
-                  // Already closed.
-                }
+                } catch {}
               }
             },
             onError: (error: Error) => {
@@ -248,9 +224,7 @@ export class CursorChatTransport implements ChatTransport<UIMessage> {
             onComplete: () => {
               try {
                 controller.close()
-              } catch {
-                // Already closed.
-              }
+              } catch {}
               safeUnsubscribe()
             },
           },
@@ -262,9 +236,7 @@ export class CursorChatTransport implements ChatTransport<UIMessage> {
             .catch(() => {})
           try {
             controller.close()
-          } catch {
-            // Already closed.
-          }
+          } catch {}
           safeUnsubscribe()
         })
       },

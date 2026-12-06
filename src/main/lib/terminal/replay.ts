@@ -25,7 +25,6 @@ type Subscriber = {
   timer?: ReturnType<typeof setTimeout>
 }
 
-/** Owns parsed screen state even when every renderer has detached. No input indexing. */
 export class TerminalReplay {
   private retain?: (value: { data: string; cols: number; rows: number }) => void
   private retainTimer?: ReturnType<typeof setTimeout>
@@ -54,7 +53,6 @@ export class TerminalReplay {
       scrollback: SCROLLBACK_ROWS,
       allowProposedApi: true,
     })
-    // The official serializer supports headless terminals; its declaration names the browser Terminal.
     this.terminal.loadAddon(this.serializer as unknown as ITerminalAddon)
   }
 
@@ -71,7 +69,6 @@ export class TerminalReplay {
     if (!this.retain || this.disposed || this.failure) return
     this.batcher.flush()
     await new Promise<void>((resolve) => {
-      // Recovery must not hold application shutdown open if parsing has failed.
       const timeout = setTimeout(resolve, 1000)
       this.enqueue(() => {
         this.saveOutput()
@@ -118,9 +115,7 @@ export class TerminalReplay {
       try {
         this.flow.pause()
         this.paused = true
-      } catch {
-        /* Hard queue limit remains enforced. */
-      }
+      } catch {}
     }
     this.enqueue(
       () =>
@@ -204,7 +199,6 @@ export class TerminalReplay {
 
   private scheduleSnapshot(id: string, subscriber: Subscriber): void {
     if (subscriber.scheduled) return
-    // Bound resnapshots for slow views and snapshots taken inside unfinished input.
     subscriber.scheduled = true
     subscriber.timer = setTimeout(() => {
       subscriber.timer = undefined
@@ -279,7 +273,11 @@ export class TerminalReplay {
       return
     }
     this.jobs.push(job)
-    if (!this.running) void this.drain()
+    if (!this.running) {
+      this.drain().catch(() =>
+        console.warn("Could not finish processing terminal recovery output."),
+      )
+    }
   }
 
   private async drain(): Promise<void> {
@@ -308,16 +306,16 @@ export class TerminalReplay {
     this.paused = false
     try {
       this.flow.resume()
-    } catch {
-      /* PTY may already have exited. */
-    }
+    } catch {}
   }
 
   private fail(error: Error): void {
     this.failure = error
     for (const [id, subscriber] of this.subscribers) {
       this.remove(id)
-      subscriber.error(error)
+      try {
+        subscriber.error(error)
+      } catch {}
     }
     this.jobs = []
     this.resume()
@@ -339,13 +337,6 @@ export class TerminalReplay {
   }
 }
 
-/**
- * xterm 6.0.0's serializer omits unfinished input, character sets, saved cursor,
- * scroll margins and custom tab stops. Only stream from a compatible snapshot.
- * Keep this pinned, read-only compatibility probe isolated. Unknown shapes use
- * bounded snapshots, never raw continuations that could corrupt the display.
- * See upstream InputHandler, EscapeSequenceParser and StringToUtf32.
- */
 export function canStreamAfterTerminalSnapshot(terminal: unknown): boolean {
   const core = (
     terminal as {

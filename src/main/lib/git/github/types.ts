@@ -1,11 +1,10 @@
 import { z } from "zod"
 
-// Zod schemas for gh CLI output validation
 export const GHCheckContextSchema = z.object({
   name: z.string().optional(),
-  context: z.string().optional(), // StatusContext uses 'context' instead of 'name'
+  context: z.string().optional(),
   state: z.enum(["SUCCESS", "FAILURE", "PENDING", "ERROR"]).optional(),
-  status: z.string().optional(), // CheckRun status: COMPLETED, IN_PROGRESS, etc.
+  status: z.string().optional(),
   conclusion: z
     .enum([
       "SUCCESS",
@@ -15,11 +14,11 @@ export const GHCheckContextSchema = z.object({
       "TIMED_OUT",
       "ACTION_REQUIRED",
       "NEUTRAL",
-      "", // Can be empty string when in progress
+      "",
     ])
     .optional(),
   detailsUrl: z.string().optional(),
-  targetUrl: z.string().optional(), // StatusContext uses 'targetUrl' instead of 'detailsUrl'
+  targetUrl: z.string().optional(),
   startedAt: z.string().optional(),
   completedAt: z.string().optional(),
   workflowName: z.string().optional(),
@@ -35,9 +34,7 @@ export const GHPRResponseSchema = z.object({
   additions: z.number(),
   deletions: z.number(),
   reviewDecision: z.enum(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", ""]).nullable(),
-  // statusCheckRollup is an array directly, not { contexts: [...] }
   statusCheckRollup: z.array(GHCheckContextSchema).nullable(),
-  // Mergeability status from GitHub
   mergeable: z.enum(["MERGEABLE", "CONFLICTING", "UNKNOWN"]).optional(),
 })
 
@@ -47,17 +44,14 @@ export const GHRepoResponseSchema = z.object({
 
 export type GHPRResponse = z.infer<typeof GHPRResponseSchema>
 
-/** Single CI/CD check item */
 export interface CheckItem {
   name: string
   status: "success" | "failure" | "pending" | "skipped" | "cancelled"
   url?: string
 }
 
-/** PR mergeability status */
 export type MergeableStatus = "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
 
-/** GitHub PR and branch status */
 export interface GitHubStatus {
   pr: {
     number: number
@@ -70,7 +64,6 @@ export interface GitHubStatus {
     reviewDecision: "approved" | "changes_requested" | "pending"
     checksStatus: "success" | "failure" | "pending" | "none"
     checks: CheckItem[]
-    /** Whether the PR can be cleanly merged */
     mergeable?: MergeableStatus
   } | null
   repoUrl: string

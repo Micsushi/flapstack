@@ -1,9 +1,18 @@
 import { toast } from "sonner"
 
-/**
- * Provider error toast with a Copy Error action, matching the Claude
- * transport's error toast so every provider surfaces failures the same way.
- */
+export function copyProviderErrorDetails(details: string): void {
+  const clipboard = navigator.clipboard
+  const reportFailure = () => toast.error("Could not copy error details")
+  if (!clipboard) {
+    reportFailure()
+    return
+  }
+  void clipboard
+    .writeText(details)
+    .then(() => toast.success("Error details copied to clipboard"))
+    .catch(reportFailure)
+}
+
 export function showProviderErrorToast(
   title: string,
   description: string | undefined,
@@ -23,10 +32,7 @@ export function showProviderErrorToast(
     duration: 12000,
     action: {
       label: "Copy Error",
-      onClick: () => {
-        navigator.clipboard.writeText(errorDetails)
-        toast.success("Error details copied to clipboard")
-      },
+      onClick: () => copyProviderErrorDetails(errorDetails),
     },
   })
 }

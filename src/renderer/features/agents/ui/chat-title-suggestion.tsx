@@ -71,9 +71,7 @@ export function ChatTitleSuggestion({
     setDismissedTurn(latest.id)
     try {
       localStorage.setItem(storageKey, latest.id)
-    } catch {
-      // Dismissal still applies to the current view if browser storage is full.
-    }
+    } catch {}
   }
   const apply = async () => {
     if (applying) return

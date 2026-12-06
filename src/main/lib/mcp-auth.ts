@@ -72,21 +72,14 @@ export async function fetchMcpTools(
     console.error("[MCP] Failed to fetch tools:", safeMcpErrorKind(error))
     return []
   } finally {
-    // Clean up the connection
     try {
       if (transport) {
         await transport.close()
       }
-    } catch {
-      // Ignore close errors
-    }
+    } catch {}
   }
 }
 
-/**
- * Fetch tools from a stdio-based MCP server
- * Uses shell environment to ensure proper PATH (homebrew, nvm, etc.) in production
- */
 export async function fetchMcpToolsStdio(
   config: {
     command: string
@@ -104,12 +97,8 @@ export async function fetchMcpToolsStdio(
       version: "1.0.0",
     })
 
-    // Get shell environment with proper PATH (includes homebrew, nvm, etc.)
-    // This is critical for production where Electron apps launched from Finder
-    // have a minimal PATH that excludes user-installed tools
     const shellEnv = getClaudeShellEnvironment()
 
-    // Filter sensitive env vars
     const safeEnv = sanitizeMcpAmbientEnvironment(shellEnv)
 
     transport = new StdioClientTransport({
@@ -135,9 +124,7 @@ export async function fetchMcpToolsStdio(
       if (transport) {
         await transport.close()
       }
-    } catch {
-      // Ignore close errors
-    }
+    } catch {}
   }
 }
 
@@ -182,26 +169,19 @@ interface PendingOAuth {
 
 const pendingOAuthFlows = new Map<string, PendingOAuth>()
 
-/**
- * Start MCP OAuth flow for a server
- * Fetches OAuth metadata from .well-known endpoint
- */
 export async function startMcpOAuth(
   serverName: string,
   projectPath: string,
 ): Promise<{ success: boolean; error?: string }> {
-  // 1. Read server config from ~/.claude.json
   const config = await readClaudeConfig()
   let serverConfig = getMcpServerConfig(config, projectPath, serverName)
   if (serverConfig) serverConfig = hydrateMcpServerSecrets(serverConfig)
 
-  // Fallback: check plugin MCP servers if not found in ~/.claude.json
   if (!serverConfig?.url) {
     const pluginMcpConfigs = await discoverPluginMcpServers()
     for (const pluginConfig of pluginMcpConfigs) {
       if (pluginConfig.mcpServers[serverName]) {
         serverConfig = pluginConfig.mcpServers[serverName]
-        // Save plugin server config to ~/.claude.json so token storage works
         await updateClaudeConfigAtomic((cfg) => {
           return updateMcpServerConfig(cfg, GLOBAL_MCP_PATH, serverName, {
             url: serverConfig!.url,
@@ -218,7 +198,6 @@ export async function startMcpOAuth(
     return { success: false, error: `MCP server "${serverName}" URL not configured` }
   }
 
-  // 2. Use CraftOAuth for OAuth logic
   const redirectUri = getMcpOAuthRedirectUri()
   const oauth = new CraftOAuth(
     { mcpBaseUrl: getMcpBaseUrl(serverConfig.url), redirectUri },
@@ -228,7 +207,6 @@ export async function startMcpOAuth(
     },
   )
 
-  // 3. Start OAuth flow (fetches metadata from .well-known, then gets auth URL)
   let authFlowResult
   try {
     authFlowResult = await oauth.startAuthFlow()
@@ -239,15 +217,19 @@ export async function startMcpOAuth(
   }
 
   const { authUrl, state, codeVerifier, tokenEndpoint, clientId, clientSecret } = authFlowResult
+  if (pendingOAuthFlows.has(state)) {
+    return { success: false, error: "Could not start MCP sign-in. Try again." }
+  }
 
-  // 4. Store pending flow and wait for callback
   return new Promise((resolve) => {
-    const timeoutId = setTimeout(() => {
+    const failPending = (error: string) => {
+      if (pendingOAuthFlows.get(state) !== pending) return
+      clearTimeout(pending.timeoutId)
       pendingOAuthFlows.delete(state)
-      resolve({ success: false, error: "OAuth timeout" })
-    }, OAUTH_TIMEOUT_MS)
+      resolve({ success: false, error })
+    }
 
-    pendingOAuthFlows.set(state, {
+    const pending: PendingOAuth = {
       serverName,
       projectPath,
       codeVerifier,
@@ -256,17 +238,19 @@ export async function startMcpOAuth(
       clientSecret,
       redirectUri,
       resolve,
-      timeoutId,
-    })
+      timeoutId: setTimeout(() => failPending("OAuth timeout"), OAUTH_TIMEOUT_MS),
+    }
+    pendingOAuthFlows.set(state, pending)
 
-    // Open browser
-    void openExternalSafe(authUrl)
+    const failBrowser = () => failPending("Could not open the MCP sign-in browser. Try again.")
+    openExternalSafe(authUrl)
+      .then((opened) => {
+        if (!opened) failBrowser()
+      })
+      .catch(failBrowser)
   })
 }
 
-/**
- * Handle OAuth callback from deeplink
- */
 export async function handleMcpOAuthCallback(code: string, state: string): Promise<void> {
   const pending = pendingOAuthFlows.get(state)
   if (!pending) {
@@ -278,7 +262,6 @@ export async function handleMcpOAuthCallback(code: string, state: string): Promi
   pendingOAuthFlows.delete(state)
 
   try {
-    // 1. Get server URL for CraftOAuth
     const config = await readClaudeConfig()
     const serverUrl = getMcpServerConfig(config, pending.projectPath, pending.serverName)?.url
 
@@ -286,7 +269,6 @@ export async function handleMcpOAuthCallback(code: string, state: string): Promi
       throw new Error(`Server URL not found for ${pending.serverName}`)
     }
 
-    // 2. Use CraftOAuth to exchange code for tokens
     const oauth = new CraftOAuth(
       { mcpBaseUrl: getMcpBaseUrl(serverUrl), redirectUri: pending.redirectUri },
       { onStatus: () => {}, onError: () => {} },
@@ -300,10 +282,8 @@ export async function handleMcpOAuthCallback(code: string, state: string): Promi
       pending.clientSecret,
     )
 
-    // 3. Save to ~/.claude.json
     await saveTokensToClaudeJson(pending.serverName, pending.projectPath, tokens, pending.clientId)
 
-    // 4. Notify renderer (tools will be fetched on demand via tRPC)
     BrowserWindow.getAllWindows().forEach((win) => {
       win.webContents.send("mcp-auth-completed", {
         serverName: pending.serverName,
@@ -312,7 +292,6 @@ export async function handleMcpOAuthCallback(code: string, state: string): Promi
       })
     })
 
-    // 5. Focus the main window after OAuth callback
     bringToFront()
 
     pending.resolve({ success: true })
@@ -322,19 +301,12 @@ export async function handleMcpOAuthCallback(code: string, state: string): Promi
   }
 }
 
-/**
- * Check if MCP token needs refresh (within 5 minutes of expiry)
- */
 function needsRefresh(expiresAt: number | undefined): boolean {
   if (!expiresAt) return false
   const fiveMinutes = 5 * 60 * 1000
   return Date.now() > expiresAt - fiveMinutes
 }
 
-/**
- * Refresh MCP OAuth token for a server
- * Returns the new access token, or null if refresh fails
- */
 export async function refreshMcpToken(
   serverName: string,
   projectPath: string,
@@ -345,7 +317,6 @@ export async function refreshMcpToken(
     if (serverConfig) serverConfig = hydrateMcpServerSecrets(serverConfig)
     let resolvedProjectPath = projectPath
 
-    // Fallback to global MCP servers if not found or missing URL in project scope.
     if (!serverConfig?.url) {
       const storedGlobalConfig = getMcpServerConfig(config, GLOBAL_MCP_PATH, serverName)
       const globalConfig = storedGlobalConfig
@@ -376,7 +347,6 @@ export async function refreshMcpToken(
       return null
     }
 
-    // Use CraftOAuth to refresh the token
     const craftOAuth = new CraftOAuth(
       { mcpBaseUrl: getMcpBaseUrl(serverConfig.url) },
       { onStatus: () => {}, onError: () => {} },
@@ -384,7 +354,6 @@ export async function refreshMcpToken(
 
     const tokens = await craftOAuth.refreshAccessToken(oauth.refreshToken, oauth.clientId)
 
-    // Update ~/.claude.json with new tokens
     await saveTokensToClaudeJson(serverName, resolvedProjectPath, tokens, oauth.clientId)
 
     console.log(`[MCP Refresh] Successfully refreshed token for ${serverName}`)
@@ -398,11 +367,6 @@ export async function refreshMcpToken(
   }
 }
 
-/**
- * Ensure MCP servers have valid tokens, refreshing if needed
- * Call this before passing servers to the SDK
- * Returns the servers config with updated Authorization headers
- */
 export async function ensureMcpTokensFresh(
   mcpServers: Record<string, any>,
   projectPath: string,
@@ -421,16 +385,13 @@ export async function ensureMcpTokensFresh(
         }
       | undefined
 
-    // Skip servers without OAuth
     if (!oauth?.accessToken) continue
 
-    // Check if token needs refresh (within 5 min of expiry)
     if (needsRefresh(oauth.expiresAt)) {
       console.log(`[MCP] Token for ${serverName} expires soon, refreshing...`)
       const newToken = await refreshMcpToken(serverName, projectPath)
 
       if (newToken) {
-        // Update the server config with the new token
         updatedServers[serverName] = {
           ...serverConfig,
           headers: {
@@ -449,11 +410,6 @@ export async function ensureMcpTokensFresh(
   return updatedServers
 }
 
-/**
- * Save OAuth tokens to ~/.claude.json atomically.
- * Uses a mutex to prevent race conditions when multiple concurrent
- * token refreshes try to update the config simultaneously.
- */
 async function saveTokensToClaudeJson(
   serverName: string,
   projectPath: string,
@@ -461,16 +417,13 @@ async function saveTokensToClaudeJson(
   clientId?: string,
 ): Promise<void> {
   await updateClaudeConfigAtomic((config) => {
-    // Get existing server config to preserve existing headers and determine type
     const existingConfig = hydrateMcpServerSecrets(
       getMcpServerConfig(config, projectPath, serverName) || {},
     )
     const serverUrl = existingConfig.url as string | undefined
 
-    // Determine transport type from URL (SDK expects explicit type for HTTP servers)
     const serverType = serverUrl?.endsWith("/sse") ? "sse" : "http"
 
-    // Build headers with Authorization (preserve any existing headers)
     const existingHeaders = (existingConfig.headers as Record<string, string>) || {}
     const headers = {
       ...existingHeaders,
@@ -478,10 +431,8 @@ async function saveTokensToClaudeJson(
     }
 
     const updated = {
-      // SDK-required fields
       type: serverType,
       headers,
-      // Internal tracking (for token refresh, status checking)
       _oauth: {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
@@ -506,10 +457,6 @@ export function cancelAllPendingOAuth(): void {
   pendingOAuthFlows.clear()
 }
 
-/**
- * Fetch OAuth metadata for MCP server if available
- * Returns metadata if server supports OAuth, undefined otherwise
- */
 export async function fetchMcpOAuthMetadata(
   serverName: string,
   projectPath: string,
@@ -530,9 +477,6 @@ export async function fetchMcpOAuthMetadata(
   }
 }
 
-/**
- * Get auth status for MCP server
- */
 export async function getMcpAuthStatus(
   serverName: string,
   projectPath: string,

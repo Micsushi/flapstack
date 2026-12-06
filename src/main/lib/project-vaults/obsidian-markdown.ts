@@ -41,10 +41,6 @@ export type ParsedObsidianNote = {
   diagnostics: ObsidianNoteDiagnostic[]
 }
 
-/**
- * Byte-preserving, non-executing parser for the declared Obsidian subset.
- * It projects only bounded metadata; callers retain `source` as the authority.
- */
 export function parseObsidianNote(source: string, relativePath: string): ParsedObsidianNote {
   if (Buffer.byteLength(source, "utf8") > MAX_NOTE_BYTES) {
     throw new Error("Obsidian note exceeds the 1 MiB size limit.")

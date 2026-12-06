@@ -1152,7 +1152,6 @@ function LegacyOrchestrationTaskCard({
       const [project, workspace, activeWorkspaces] = await Promise.all([
         utils.projects.get.fetch({ id: task.projectId }, { staleTime: 0 }),
         utils.savedWorkspaces.get.fetch({ workspaceId: operation.workspaceId }, { staleTime: 0 }),
-        // Refresh the destination view's exact query so cached membership cannot select another row.
         utils.savedWorkspaces.list.fetch(
           { projectId: task.projectId, archive: "active" },
           { staleTime: 0 },
@@ -1229,17 +1228,26 @@ function LegacyOrchestrationTaskCard({
           agents: [agent],
         },
         {
-          onSuccess: async (result) => {
-            if (request !== workspaceRequest.current) return
-            setEditorMode(null)
-            await Promise.all([
-              utils.tasks.list.invalidate(),
-              utils.chats.list.invalidate(),
-              utils.chats.get.invalidate({ id: currentChatId }),
-              utils.spawnedAgents.previewLineage.invalidate(),
-              utils.savedWorkspaces.list.invalidate(),
-            ])
-            await openWorkspace(result.orchestration.taskId, request)
+          onSuccess: (result) => {
+            const finishCreation = async () => {
+              if (request !== workspaceRequest.current) return
+              setEditorMode(null)
+              await Promise.all([
+                utils.tasks.list.invalidate(),
+                utils.chats.list.invalidate(),
+                utils.chats.get.invalidate({ id: currentChatId }),
+                utils.spawnedAgents.previewLineage.invalidate(),
+                utils.savedWorkspaces.list.invalidate(),
+              ])
+              await openWorkspace(result.orchestration.taskId, request)
+            }
+            void finishCreation().catch(() => {
+              if (request === workspaceRequest.current) {
+                toast.error(
+                  "Operation created, but its workspace could not open. Refresh and try again.",
+                )
+              }
+            })
           },
         },
       )

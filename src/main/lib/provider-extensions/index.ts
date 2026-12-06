@@ -529,7 +529,6 @@ async function discoverMcpConfig(config: {
       return [mcpFailure(config, "MCP config is not valid JSON; mutation is disabled.")]
     }
   } else {
-    // Only direct server tables: an unquoted dot starts a nested TOML table.
     names = [
       ...raw.matchAll(
         /^\s*\[mcp_servers\.(?:"([^"\\]+)"|'([^']+)'|([A-Za-z0-9_-]+))\]\s*(?:#.*)?$/gm,

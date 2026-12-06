@@ -1,6 +1,7 @@
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../../components/ui/dialog"
 import { Button } from "../../../components/ui/button"
 import { useMemo } from "react"
+import { toast } from "sonner"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { getQueryKey } from "@trpc/react-query"
 import { trpc, trpcClient } from "../../../lib/trpc"
@@ -59,7 +60,6 @@ function PersistedRuntimeActivity({ chatId, live }: { chatId: string; live: bool
     corruptionMode: "redacted-placeholder" as const,
   }
   const query = useInfiniteQuery({
-    // Share the existing activity invalidation prefix without sharing the 100-row count query.
     queryKey: getQueryKey(trpc.agentActivity.list, input, "query"),
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
@@ -93,11 +93,14 @@ function PersistedRuntimeActivity({ chatId, live }: { chatId: string; live: bool
         error={error?.message}
         hasMore={query.hasNextPage}
         onLoadMore={() => {
-          void query.fetchNextPage()
+          void query
+            .fetchNextPage()
+            .catch(() => toast.error("Could not load more Runtime activity."))
         }}
         onRetry={() => {
-          void query.refetch()
-          void localRuns.refetch()
+          void Promise.all([query.refetch(), localRuns.refetch()]).catch(() =>
+            toast.error("Could not refresh Runtime activity."),
+          )
         }}
         viewportHeight={400}
       />

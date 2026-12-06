@@ -39,7 +39,6 @@ import {
 } from "./settings-visibility"
 import { useBetaFeatures } from "./use-beta-features"
 
-// Check if we're in development mode
 const isDevelopment = import.meta.env.DEV
 
 const SETTINGS_TAB_ICONS: Partial<
@@ -114,19 +113,18 @@ export function SettingsSidebar() {
   const { data: apiProviders = [] } = trpc.opencode.listProviders.useQuery()
   const betaFeatures = useBetaFeatures()
 
-  // Settings has its own full-width drag bar, so keep the native macOS window
-  // controls available for minimize, fullscreen, and window management.
   useEffect(() => {
     if (!isDesktop) return
     if (typeof window === "undefined" || !window.desktopApi?.setTrafficLightVisibility) return
-    window.desktopApi.setTrafficLightVisibility(true)
+    void window.desktopApi.setTrafficLightVisibility(true).catch(() => {
+      console.warn("Could not show the native window controls")
+    })
   }, [isDesktop])
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchResultRefs = useRef<Array<HTMLButtonElement | null>>([])
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(0)
 
-  // Show debug tab if in development OR if devtools are unlocked
   const showDebugTab = isDevelopment || devToolsUnlocked
 
   const groups = getSettingsGroups({ showDevelopment: showDebugTab, betaFeatures })
@@ -212,7 +210,6 @@ export function SettingsSidebar() {
 
   return (
     <div className="flex flex-col h-full bg-tl-background" data-sidebar-content>
-      {/* Back button */}
       <div className="px-2 pt-3 pb-2">
         <button
           onClick={handleBack}
@@ -260,7 +257,6 @@ export function SettingsSidebar() {
         </div>
       </div>
 
-      {/* Tab list */}
       <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-muted-foreground/20 scrollbar-track-transparent px-2 pb-4 space-y-4">
         {searchQuery ? (
           <div

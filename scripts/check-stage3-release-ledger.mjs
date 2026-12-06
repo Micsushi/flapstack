@@ -85,9 +85,7 @@ function resolveChangeRoot(change) {
   const activeRoot = resolve(changesRoot, change)
   try {
     if (readdirSync(activeRoot)) return activeRoot
-  } catch {
-    // Completed Stage 3 changes move under the dated archive directory.
-  }
+  } catch {}
   const archiveRoot = resolve(changesRoot, "archive")
   const matches = readdirSync(archiveRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && entry.name.endsWith(`-${change}`))

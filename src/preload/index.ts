@@ -52,29 +52,23 @@ import type {
 import type { ChatWorkbenchSessionPresentation } from "../shared/chat-workbench"
 import { APP_COMMAND_CHANNEL, parseAppCommand, type AppCommand } from "../shared/app-command"
 
-// Expose tRPC IPC bridge for type-safe communication
 exposeElectronTRPC()
 
-// Expose webUtils for file path access in drag and drop
 contextBridge.exposeInMainWorld("webUtils", {
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
 })
 
-// Expose analytics force flag for testing
 if (process.env.FORCE_ANALYTICS === "true") {
   contextBridge.exposeInMainWorld("__FORCE_ANALYTICS__", true)
 }
 
-// Expose desktop-specific APIs
 contextBridge.exposeInMainWorld("desktopApi", {
-  // Platform info
   platform: process.platform,
   arch: process.arch,
   getVersion: () => ipcRenderer.invoke("app:version"),
   isPackaged: () => ipcRenderer.invoke("app:isPackaged"),
   isSandbox: () => ipcRenderer.invoke("app:isSandbox"),
 
-  // Window controls
   windowMinimize: () => ipcRenderer.invoke("window:minimize"),
   windowMaximize: () => ipcRenderer.invoke("window:maximize"),
   windowClose: () => ipcRenderer.invoke("window:close"),
@@ -84,7 +78,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
   setTrafficLightVisibility: (visible: boolean) =>
     ipcRenderer.invoke("window:set-traffic-light-visibility", visible),
 
-  // Windows-specific: Frame preference (native vs frameless)
   setWindowFramePreference: (useNativeFrame: boolean) =>
     ipcRenderer.invoke("window:set-frame-preference", useNativeFrame),
   getWindowFrameState: () => ipcRenderer.invoke("window:get-frame-state"),
@@ -93,7 +86,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
   showApplicationMenu: (menu: "File" | "Edit" | "View" | "Help") =>
     ipcRenderer.invoke("window:show-application-menu", menu),
 
-  // Window events
   onFullscreenChange: (callback: (isFullscreen: boolean) => void) => {
     const handler = (_event: unknown, isFullscreen: boolean) => callback(isFullscreen)
     ipcRenderer.on("window:fullscreen-change", handler)
@@ -105,13 +97,11 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener("window:focus-change", handler)
   },
 
-  // Zoom controls
   zoomIn: () => ipcRenderer.invoke("window:zoom-in"),
   zoomOut: () => ipcRenderer.invoke("window:zoom-out"),
   zoomReset: () => ipcRenderer.invoke("window:zoom-reset"),
   getZoom: () => ipcRenderer.invoke("window:get-zoom"),
 
-  // Multi-window
   newWindow: (options?: { chatId?: string; subChatId?: string }) =>
     ipcRenderer.invoke("window:new", options) as Promise<WorkbenchNewWindowResult | void>,
   focusStableWindow: (stableId: string) =>
@@ -131,7 +121,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
   },
   setWindowTitle: (title: string) => ipcRenderer.invoke("window:set-title", title),
 
-  // Chat ownership - prevent same chat open in multiple windows
   claimChat: (chatId: string) =>
     ipcRenderer.invoke("chat:claim", chatId) as Promise<
       { ok: true } | { ok: false; ownerStableId: string }
@@ -218,11 +207,9 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener("workspace-window:ownership-changed", handler)
   },
 
-  // DevTools
   toggleDevTools: () => ipcRenderer.invoke("window:toggle-devtools"),
   unlockDevTools: () => ipcRenderer.invoke("window:unlock-devtools"),
 
-  // Analytics
   getAnalyticsConsent: () => ipcRenderer.invoke("analytics:get-consent") as Promise<boolean>,
   setAnalyticsOptOut: (optedOut: boolean) => ipcRenderer.invoke("analytics:set-opt-out", optedOut),
   captureAnalyticsEvent: (eventName: string, properties?: Record<string, unknown>) =>
@@ -243,7 +230,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener("agent-personalities:changed", handler)
   },
 
-  // Native features
   setBadge: (count: number | null) => ipcRenderer.invoke("app:set-badge", count),
   setBadgeIcon: (imageData: string | null) => ipcRenderer.invoke("app:set-badge-icon", imageData),
   showNotification: (options: {
@@ -261,14 +247,11 @@ contextBridge.exposeInMainWorld("desktopApi", {
   },
   openExternal: (url: string) => ipcRenderer.invoke("shell:open-external", url),
 
-  // API base URL (for fetch requests to server)
   getApiBaseUrl: () => ipcRenderer.invoke("app:get-api-base-url"),
 
-  // Clipboard
   clipboardWrite: (text: string) => ipcRenderer.invoke("clipboard:write", text),
   clipboardRead: () => ipcRenderer.invoke("clipboard:read"),
 
-  // Save file with native dialog
   saveFile: (options: {
     base64Data: string
     filename: string
@@ -279,13 +262,11 @@ contextBridge.exposeInMainWorld("desktopApi", {
       filePath?: string
     }>,
 
-  // Auth methods
   getUser: () => ipcRenderer.invoke("auth:get-user"),
   isAuthenticated: () => ipcRenderer.invoke("auth:is-authenticated"),
   logout: () => ipcRenderer.invoke("auth:logout"),
   updateUser: (updates: { name?: string }) => ipcRenderer.invoke("auth:update-user", updates),
 
-  // Shortcut events (from main process menu accelerators)
   onShortcutNewAgent: (callback: () => void) => {
     const handler = () => callback()
     ipcRenderer.on("shortcut:new-agent", handler)
@@ -353,7 +334,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener(PRODUCT_MCP_INVALIDATION_CHANNEL, handler)
   },
 
-  // File change events (from Claude Write/Edit tools)
   onFileChanged: (
     callback: (data: { filePath: string; type: string; subChatId: string }) => void,
   ) => {
@@ -365,7 +345,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener("file-changed", handler)
   },
 
-  // Git status change events (from file watcher)
   onGitStatusChanged: (
     callback: (data: {
       worktreePath: string
@@ -383,7 +362,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener("git:status-changed", handler)
   },
 
-  // Worktree setup failure events
   onWorktreeSetupFailed: (
     callback: (data: {
       kind: "create-failed" | "setup-failed"
@@ -399,18 +377,15 @@ contextBridge.exposeInMainWorld("desktopApi", {
     return () => ipcRenderer.removeListener("worktree:setup-failed", handler)
   },
 
-  // Subscribe to git watcher for a worktree (from renderer)
-  subscribeToGitWatcher: (worktreePath: string) =>
-    ipcRenderer.invoke("git:subscribe-watcher", worktreePath),
-  unsubscribeFromGitWatcher: (worktreePath: string) =>
-    ipcRenderer.invoke("git:unsubscribe-watcher", worktreePath),
+  subscribeToGitWatcher: (worktreePath: string, leaseId: string) =>
+    ipcRenderer.invoke("git:subscribe-watcher", worktreePath, leaseId),
+  unsubscribeFromGitWatcher: (worktreePath: string, leaseId: string) =>
+    ipcRenderer.invoke("git:unsubscribe-watcher", worktreePath, leaseId),
 
-  // VS Code theme scanning
   scanVSCodeThemes: () => ipcRenderer.invoke("vscode:scan-themes"),
   loadVSCodeTheme: (themePath: string) => ipcRenderer.invoke("vscode:load-theme", themePath),
 })
 
-// Type definitions
 export interface UpdateInfo {
   version: string
   releaseDate?: string
@@ -453,7 +428,6 @@ export interface DesktopApi {
   getVersion: () => Promise<string>
   isPackaged: () => Promise<boolean>
   isSandbox: () => Promise<boolean>
-  // Window controls
   windowMinimize: () => Promise<void>
   windowMaximize: () => Promise<void>
   windowClose: () => Promise<void>
@@ -461,7 +435,6 @@ export interface DesktopApi {
   windowToggleFullscreen: () => Promise<void>
   windowIsFullscreen: () => Promise<boolean>
   setTrafficLightVisibility: (visible: boolean) => Promise<void>
-  // Windows-specific frame preference
   setWindowFramePreference: (useNativeFrame: boolean) => Promise<boolean>
   getWindowFrameState: () => Promise<boolean>
   undo: () => Promise<void>
@@ -473,7 +446,6 @@ export interface DesktopApi {
   zoomOut: () => Promise<void>
   zoomReset: () => Promise<void>
   getZoom: () => Promise<number>
-  // Multi-window
   newWindow: (options?: {
     chatId?: string
     subChatId?: string
@@ -485,7 +457,6 @@ export interface DesktopApi {
     callback: (failure: WorkbenchWindowCreationBlocked) => void,
   ) => () => void
   setWindowTitle: (title: string) => Promise<void>
-  // Chat ownership - prevent same chat open in multiple windows
   claimChat: (chatId: string) => Promise<{ ok: true } | { ok: false; ownerStableId: string }>
   takeChatOwnership: (
     chatId: string,
@@ -558,7 +529,6 @@ export interface DesktopApi {
     filename: string
     filters?: { name: string; extensions: string[] }[]
   }) => Promise<{ success: boolean; filePath?: string }>
-  // Auth
   getUser: () => Promise<{
     id: string
     email: string
@@ -575,7 +545,6 @@ export interface DesktopApi {
     imageUrl: string | null
     username: string | null
   } | null>
-  // Shortcuts
   onShortcutNewAgent: (callback: () => void) => () => void
   onShortcutOpenSettings: (callback: () => void) => () => void
   onAppCommand: (callback: (command: AppCommand) => void) => () => void
@@ -591,11 +560,9 @@ export interface DesktopApi {
   onProductMcpInvalidation: (
     callback: (payload: ProductMcpRendererInvalidation) => void,
   ) => () => void
-  // File changes
   onFileChanged: (
     callback: (data: { filePath: string; type: string; subChatId: string }) => void,
   ) => () => void
-  // Git status changes (from file watcher)
   onGitStatusChanged: (
     callback: (data: {
       worktreePath: string
@@ -604,9 +571,9 @@ export interface DesktopApi {
   ) => () => void
   subscribeToGitWatcher: (
     worktreePath: string,
+    leaseId: string,
   ) => Promise<{ status: "subscribed" } | { status: "blocked"; reason: string }>
-  unsubscribeFromGitWatcher: (worktreePath: string) => Promise<void>
-  // VS Code theme scanning
+  unsubscribeFromGitWatcher: (worktreePath: string, leaseId: string) => Promise<void>
   scanVSCodeThemes: () => Promise<DiscoveredTheme[]>
   loadVSCodeTheme: (themePath: string) => Promise<VSCodeThemeData>
 }

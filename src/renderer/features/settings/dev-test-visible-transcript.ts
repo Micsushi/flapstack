@@ -1,4 +1,3 @@
-/** Find only the requested desktop group or the explicitly mounted mobile chat surface. */
 export function findDevVisibleTranscript(input: {
   document: Document
   chatId: string

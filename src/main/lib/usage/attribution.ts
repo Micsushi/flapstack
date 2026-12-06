@@ -91,7 +91,6 @@ const UNKNOWN_ATTRIBUTION: UsageAttributionSnapshot = {
 
 const HARNESSES = new Set<string>(AGENT_HARNESSES)
 
-/** Resolve only durable relational evidence. Missing or conflicting rows stay unknown. */
 export function resolveUsageAttributionFromSqlite(
   sqlite: Sqlite,
   runId: string | null | undefined,
@@ -235,7 +234,6 @@ export function prepareUsageFact(
   }
 }
 
-/** Safe to run at every app/daemon start. Existing snapshots are never refreshed. */
 export function backfillUsageAttribution(db: UsageDb): UsageAttributionBackfillReport {
   const sqlite = rawClient(db)
   try {
@@ -325,7 +323,6 @@ export function backfillUsageAttribution(db: UsageDb): UsageAttributionBackfillR
   }
 }
 
-/** Rebuilds source-separated aggregates from raw facts; no cache is authoritative. */
 export function rebuildUsageAttributionRollups(db: UsageDb): UsageAttributionRebuild {
   const backfill = backfillUsageAttribution(db)
   const rows = rawClient(db)

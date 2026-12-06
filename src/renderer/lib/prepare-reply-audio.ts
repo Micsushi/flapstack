@@ -15,7 +15,6 @@ export function prepareReplyAudio(
     | undefined,
 ) {
   if (message?.role !== "assistant" || !message.id) return
-  // The main process prepares completed direct Claude replies even when their chat is closed.
   const metadata = message.metadata as { transport?: string; stoppedByUser?: boolean } | undefined
   if (metadata?.transport === "claude-code-runtime" && !metadata.stoppedByUser) return
   const text = message.parts

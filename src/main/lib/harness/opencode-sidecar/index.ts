@@ -1,10 +1,3 @@
-/**
- * OpenCode sidecar harness engine (Track E). Barrel export.
- *
- * See docs/harness-research/opencode-sidecar.md for the E0 decision and the
- * ported OpenCode HTTP/SSE contract.
- */
-
 export * from "./contract"
 export * from "./catalog"
 export * from "./binary"

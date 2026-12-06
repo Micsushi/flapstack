@@ -1,14 +1,3 @@
-/**
- * OpenCode sidecar launcher + lifecycle (Track E - E2).
- *
- * Spawns `opencode serve --hostname 127.0.0.1 --port 0`, captures the printed
- * base URL, and owns process teardown (kill the process group on cancel/end).
- * stdout/stderr are kept as a bounded ring buffer with provider keys redacted.
- *
- * Spawn + URL capture + teardown are driven by persisted OpenRouter and
- * NanoGPT runs. Runtime can be disabled explicitly for diagnosis.
- */
-
 import { type ChildProcess, spawn } from "node:child_process"
 import { rmSync } from "node:fs"
 import { resolveOpencodeBinary, serveArgs } from "./binary"
@@ -21,7 +10,6 @@ import type { McpStdioRegistration } from "../../mcp-control/registration"
 
 const MAX_LOG_LINES = 200
 const BASE_URL_REGEX = /https?:\/\/127\.0\.0\.1:\d+/
-/** npx and OpenCode can both perform first-run setup before printing the URL. */
 export const DEFAULT_OPENCODE_STARTUP_TIMEOUT_MS = 60_000
 
 export type SidecarHandle = {
@@ -30,7 +18,6 @@ export type SidecarHandle = {
   directory: string
   configDir: string
   process: ChildProcess
-  /** Bounded, key-redacted recent output for debugging. */
   readLog(): string
   takeGenerationId(): string | undefined
   stop(): void
@@ -49,7 +36,6 @@ function redact(line: string, secrets: string[]): string {
 
 const SIDE_CAR_ENV_SECRET = /(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTHORIZATION)/i
 
-/** Keep unrelated app/provider credentials out of the model-controlled sidecar. */
 export function sanitizeSidecarParentEnvironment(
   environment: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
@@ -60,13 +46,8 @@ export function sanitizeSidecarParentEnvironment(
   )
 }
 
-/**
- * Start the sidecar for a provider run. Resolves when the base URL has been
- * observed on stdout or the startup times out.
- */
 export async function startSidecar(params: {
   provider: OpencodeProviderId
-  /** Native model id to declare in the isolated custom-provider config. */
   modelId?: string
   reasoningEnabled: boolean
   reasoningEffort: "minimal" | "low" | "medium" | "high" | "xhigh"
@@ -136,7 +117,6 @@ export async function startSidecar(params: {
       ...sanitizeSidecarParentEnvironment(process.env),
       ...configEnv,
       OPENCODE_SERVER_PASSWORD: password,
-      // Do not let a project checkout override this run's provider or rules.
       OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     },
     detached: process.platform !== "win32",
@@ -232,29 +212,23 @@ export async function startSidecar(params: {
   })
 }
 
-/** Kill the sidecar process group (best effort, cross-platform). */
 export function stopSidecar(child: ChildProcess, configDir?: string): void {
   if (child.exitCode === null && child.signalCode === null) {
     try {
       if (process.platform === "win32") {
         child.kill()
       } else if (child.pid) {
-        // Negative pid targets the whole process group (detached spawn).
         process.kill(-child.pid, "SIGTERM")
       }
     } catch {
       try {
         child.kill("SIGKILL")
-      } catch {
-        // Already gone.
-      }
+      } catch {}
     }
   }
   if (configDir) {
     try {
       rmSync(configDir, { recursive: true, force: true })
-    } catch {
-      // Best-effort cleanup of generated, non-secret config.
-    }
+    } catch {}
   }
 }

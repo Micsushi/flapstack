@@ -177,7 +177,15 @@ export function OrchestrationFleetView() {
               })
             }}
             onOpenChat={openChat}
-            onOpenWorkspace={openWorkspace}
+            onOpenWorkspace={(projectId, workspaceId) => {
+              const pending = openWorkspace(projectId, workspaceId)
+              const request = workspaceRequest.current
+              void pending.catch(() => {
+                if (request === workspaceRequest.current) {
+                  setWorkspaceError("Could not open the workspace. Try again.")
+                }
+              })
+            }}
           />
         </div>
       </section>

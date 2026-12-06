@@ -16,7 +16,6 @@ interface AgentExploringGroupProps {
   isStreaming: boolean
 }
 
-// Constants for rendering
 const MAX_VISIBLE_TOOLS = 5
 const TOOL_HEIGHT_PX = 24
 
@@ -28,12 +27,10 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
   const onOpenFile = useFileOpen()
   const selectedProject = useAtomValue(selectedProjectAtom)
   const projectPath = selectedProject?.path
-  // Default: expanded while streaming, collapsed when done
   const [isExpanded, setIsExpanded] = useState(isStreaming)
   const scrollRef = useRef<HTMLDivElement>(null)
   const wasStreamingRef = useRef(isStreaming)
 
-  // Auto-collapse when streaming ends (transition from true -> false)
   useEffect(() => {
     if (wasStreamingRef.current && !isStreaming) {
       setIsExpanded(false)
@@ -41,14 +38,12 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
     wasStreamingRef.current = isStreaming
   }, [isStreaming])
 
-  // Auto-scroll to bottom when streaming and new parts added
   useEffect(() => {
     if (isStreaming && isExpanded && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight
     }
   }, [parts.length, isStreaming, isExpanded])
 
-  // Count files (Read, Grep, Glob) and searches (WebSearch, WebFetch)
   const fileCount = parts.filter((p) =>
     ["tool-Read", "tool-Grep", "tool-Glob"].includes(p.type),
   ).length
@@ -56,7 +51,6 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
     ["tool-WebSearch", "tool-WebFetch"].includes(p.type),
   ).length
 
-  // Build subtitle parts
   const subtitleParts: string[] = []
   if (fileCount > 0) {
     subtitleParts.push(`${fileCount} ${fileCount === 1 ? "file" : "files"}`)
@@ -68,7 +62,6 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
 
   return (
     <div>
-      {/* Header - clickable to toggle */}
       <div
         onClick={() => setIsExpanded(!isExpanded)}
         className="group flex items-start gap-1.5 py-0.5 px-2 cursor-pointer"
@@ -81,7 +74,6 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
             <span className="text-muted-foreground/60 whitespace-nowrap flex-shrink-0">
               {subtitle}
             </span>
-            {/* Chevron right after text - rotates when expanded */}
             <ChevronRight
               className={cn(
                 "w-3.5 h-3.5 text-muted-foreground/60 transition-transform duration-200 ease-out",
@@ -93,10 +85,8 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
         </div>
       </div>
 
-      {/* Tools list - only show when expanded */}
       {isExpanded && (
         <div className="relative mt-1">
-          {/* Top gradient fade when streaming and has many items */}
           <div
             className={cn(
               "absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none transition-opacity duration-200",
@@ -104,7 +94,6 @@ export const AgentExploringGroup = memo(function AgentExploringGroup({
             )}
           />
 
-          {/* Scrollable container - auto-scrolls to bottom when streaming */}
           <div
             ref={scrollRef}
             className={cn(

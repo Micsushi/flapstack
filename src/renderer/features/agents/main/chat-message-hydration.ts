@@ -85,8 +85,6 @@ export function hydrateChatFromPersistedMessages(
         recovered = true
         return persisted
       }
-      // Recover only empty assistant placeholders with the same durable identity.
-      // Without a revision, nonempty local output may be newer than persistence.
       if (
         current.role !== "assistant" ||
         saved.role !== "assistant" ||

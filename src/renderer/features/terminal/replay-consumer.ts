@@ -1,6 +1,5 @@
 import type { TerminalReplayEvent } from "../../../shared/terminal-replay"
 
-/** Serialize resets behind outstanding xterm parsing, including pane/fallback replacement. */
 export function createTerminalReplayConsumer(
   terminal: {
     reset: () => void
@@ -51,8 +50,6 @@ export function createTerminalReplayConsumer(
       }
       if (event.deliveryId <= deliveryId) return
       deliveryId = event.deliveryId
-      // The server allows one unacknowledged delivery. Replacement snapshots may
-      // supersede an old subscription, but never queue an unlimited byte backlog.
       pending = event
       drain()
     },

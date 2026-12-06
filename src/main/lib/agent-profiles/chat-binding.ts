@@ -6,7 +6,6 @@ import {
   agentProfileVersionRefSchema,
   type AgentProfileLaunchPolicy,
   type AgentProfileVersionRef,
-  type ResolvedAgentProfileSnapshot,
   type StoredResolvedAgentProfileSnapshot,
 } from "../../../shared/agent-profiles"
 import {

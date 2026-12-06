@@ -5,32 +5,6 @@ import { getDatabase, projects, chats, filesystemRootRegistrations } from "../..
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import type * as schema from "../../db/schema"
 
-/**
- * Security model for desktop app filesystem access:
- *
- * THREAT MODEL:
- * While a compromised renderer can execute commands via terminal panes,
- * the File Viewer presents a distinct threat: malicious repositories can
- * contain symlinks that trick users into reading/writing sensitive files
- * (e.g., `docs/config.yml` → `~/.bashrc`). Users clicking these links
- * don't know they're accessing files outside the repo.
- *
- * PRIMARY BOUNDARY: assertRegisteredWorktree()
- * - Only worktree paths registered in localDb are accessible via tRPC
- * - Prevents direct filesystem access to unregistered paths
- *
- * SECONDARY: validateRelativePath()
- * - Rejects absolute paths and ".." traversal segments
- * - Defense in depth against path manipulation
- *
- * SYMLINK PROTECTION (secure-fs.ts):
- * - Writes: Block if realpath escapes worktree (prevents accidental overwrites)
- * - Reads: Caller can check isSymlinkEscaping() to warn users
- */
-
-/**
- * Security error codes for path validation failures.
- */
 export type PathValidationErrorCode =
   "ABSOLUTE_PATH" | "PATH_TRAVERSAL" | "UNREGISTERED_WORKTREE" | "INVALID_TARGET" | "SYMLINK_ESCAPE"
 
@@ -44,10 +18,6 @@ export type RegisteredFilesystemRoot = {
 export const REPLACED_FILESYSTEM_ROOT_MESSAGE =
   "This folder was deleted and recreated or replaced after Flapstack connected it. Review the current repository, then reconnect it before agents can access its files."
 
-/**
- * Error thrown when path validation fails.
- * Includes a code for programmatic handling.
- */
 export class PathValidationError extends Error {
   constructor(
     message: string,
@@ -71,12 +41,10 @@ export class PathValidationError extends Error {
 export function assertRegisteredWorktree(workspacePath: string): RegisteredFilesystemRoot {
   const db = getDatabase()
 
-  // Check chats.worktreePath first (most common case)
   const chatExists = db.select().from(chats).where(eq(chats.worktreePath, workspacePath)).get()
 
   if (chatExists) return verifyOrBindFilesystemRoot(workspacePath)
 
-  // Check projects.path for direct project access
   const projectExists = db.select().from(projects).where(eq(projects.path, workspacePath)).get()
 
   if (projectExists) return verifyOrBindFilesystemRoot(workspacePath)
@@ -87,11 +55,6 @@ export function assertRegisteredWorktree(workspacePath: string): RegisteredFiles
   )
 }
 
-/**
- * Capture a durable root identity after the pathname has been registered as a
- * project or chat worktree. Existing bindings are immutable and are verified,
- * never silently refreshed when a directory is replaced.
- */
 export function bindRegisteredFilesystemRoot(workspacePath: string): RegisteredFilesystemRoot {
   const db = getDatabase()
   const registered =
@@ -110,7 +73,6 @@ export function bindRegisteredFilesystemRoot(workspacePath: string): RegisteredF
   return bindFilesystemRootIdentity(workspacePath)
 }
 
-/** Replace a stale binding only after an explicit user reconnect action. */
 export function rebindRegisteredFilesystemRoot(workspacePath: string): RegisteredFilesystemRoot {
   const database = getDatabase()
   return database.transaction((tx) => {
@@ -186,9 +148,7 @@ export function backfillFilesystemRootRegistrations(
     try {
       bindFilesystemRootIdentity(path, database)
       bound += 1
-    } catch {
-      // Legacy missing/inaccessible roots remain unbound and fail closed.
-    }
+    } catch {}
   }
   return bound
 }
@@ -197,7 +157,6 @@ function verifyOrBindFilesystemRoot(workspacePath: string): RegisteredFilesystem
   return assertRegisteredFilesystemRoot(workspacePath, getDatabase())
 }
 
-/** Verify any previously bound app-managed filesystem root. */
 export function assertRegisteredFilesystemRoot(
   workspacePath: string,
   db: Pick<BetterSQLite3Database<typeof schema>, "select"> = getDatabase(),
@@ -290,14 +249,7 @@ export function getRegisteredChat(worktreePath: string): typeof chats.$inferSele
   return chat
 }
 
-/**
- * Options for path validation.
- */
 export interface ValidatePathOptions {
-  /**
-   * Allow empty/root path (resolves to worktree itself).
-   * Default: false (prevents accidental worktree deletion)
-   */
   allowRoot?: boolean
 }
 
@@ -310,7 +262,6 @@ export interface ValidatePathOptions {
 export function validateRelativePath(filePath: string, options: ValidatePathOptions = {}): void {
   const { allowRoot = false } = options
 
-  // Reject absolute paths
   if (isAbsolute(filePath) || /^[a-zA-Z]:/.test(filePath)) {
     throw new PathValidationError("Absolute paths are not allowed", "ABSOLUTE_PATH")
   }
@@ -318,12 +269,10 @@ export function validateRelativePath(filePath: string, options: ValidatePathOpti
   const normalized = normalize(filePath)
   const segments = normalized.split(sep)
 
-  // Reject ".." as a path segment (allows "..foo" directories)
   if (segments.includes("..")) {
     throw new PathValidationError("Path traversal not allowed", "PATH_TRAVERSAL")
   }
 
-  // Reject root path unless explicitly allowed
   if (!allowRoot && (normalized === "" || normalized === ".")) {
     throw new PathValidationError("Cannot target worktree root", "INVALID_TARGET")
   }
@@ -344,7 +293,6 @@ export function resolvePathInWorktree(
   options: ValidatePathOptions = {},
 ): string {
   validateRelativePath(filePath, options)
-  // Use resolve to handle any worktreePath (relative or absolute)
   return resolve(worktreePath, normalize(filePath))
 }
 

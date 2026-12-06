@@ -70,7 +70,6 @@ export function updateChatAssignment(db: Database.Database, raw: unknown) {
       if (target.assignedRole !== role)
         throw new Error(`Linked chat must have the owner-assigned ${role} role`)
     }
-    // Existing links must remain true when a role is removed or changed.
     if (next.assignedRole !== current.assignedRole) {
       const dependent = db
         .prepare("SELECT id FROM chats WHERE lead_chat_id = ? OR discussion_chat_id = ? LIMIT 1")

@@ -1,11 +1,3 @@
-/**
- * Voice TRPC router
- * Provides voice-to-text transcription through Stage 2 speech adapters.
- *
- * Uses the local whisper.cpp adapter only. OpenAI credential procedures remain
- * here for the separate Models settings surface.
- */
-
 import { z } from "zod"
 import { resolveAvailableSttAdapter, sttAdapterImplementations } from "../../speech/registry"
 import { getVoiceSettings } from "../../speech/settings"
@@ -20,7 +12,6 @@ import {
 } from "../../../../shared/speech-vocabulary"
 import { publicProcedure, router } from "../index"
 
-// Max audio size: 25MB (Whisper API limit)
 const MAX_AUDIO_SIZE = 25 * 1024 * 1024
 const MAX_STREAM_PCM_BYTES = 10 * 60 * 16_000 * 4
 const selectedSpeechContextSchema = z
@@ -87,23 +78,16 @@ function floatPcmToWav(chunks: Buffer[]) {
   return output
 }
 
-/**
- * Clear plan cache (for testing or when subscription changes)
- */
 export function clearPlanCache(): void {}
 
 export const voiceRouter = router({
-  /**
-   * Transcribe audio to text
-   * The explicitly selected adapter owns local/cloud consent and availability.
-   */
   transcribe: publicProcedure
     .input(
       z.object({
         sessionId: z.string().min(1).max(200).optional(),
-        audio: z.string(), // base64 encoded audio
+        audio: z.string(),
         format: z.enum(["webm", "wav", "mp3", "m4a", "ogg"]).default("webm"),
-        language: z.string().optional(), // ISO 639-1 code (e.g., "en", "ru")
+        language: z.string().optional(),
         chatId: z.string().optional(),
         subChatId: z.string().optional(),
         originKind: z.enum(["chat", "new-chat"]).optional(),
@@ -123,7 +107,6 @@ export const voiceRouter = router({
 
         console.log(`[Voice] Transcribing ${audioBuffer.length} bytes of ${input.format} audio`)
 
-        // Check audio size limit
         if (audioBuffer.length > MAX_AUDIO_SIZE) {
           throw new Error(
             `Audio too large (${Math.round(audioBuffer.length / 1024 / 1024)}MB). Maximum is 25MB.`,
@@ -152,7 +135,6 @@ export const voiceRouter = router({
         console.log(
           `[Voice] ${result.adapterId} transcription completed (${result.text.length} chars)`,
         )
-        // Completion wins once persistence begins; later cancellation reports too late.
         batchDictations.delete(key)
         let historyError: string | null = null
         if (result.text.trim()) {
@@ -341,7 +323,6 @@ export const voiceRouter = router({
       return { cancelled }
     }),
 
-  /** Check local-only dictation readiness, including model auto-provisioning. */
   isAvailable: publicProcedure.query(async () => {
     const settings = getVoiceSettings()
     const availability = await Promise.all(
@@ -376,14 +357,9 @@ export const voiceRouter = router({
     }
   }),
 
-  /**
-   * Set OpenAI API key from user settings
-   * This allows users without a paid subscription to use their own API key
-   */
   setOpenAIKey: publicProcedure.input(z.object({ key: z.string() })).mutation(({ input }) => {
     const key = input.key.trim()
 
-    // Validate key format if provided
     if (key && !key.startsWith("sk-")) {
       throw new Error("Invalid OpenAI API key format. Key should start with 'sk-'")
     }
@@ -392,15 +368,11 @@ export const voiceRouter = router({
       ? getCredentialService().set("openai.voice-api-key", key)
       : getCredentialService().remove("openai.voice-api-key")
 
-    // Clear plan cache so isAvailable re-evaluates
     clearPlanCache()
 
     return { success: true, status }
   }),
 
-  /**
-   * Check if user has configured an OpenAI API key
-   */
   hasOpenAIKey: publicProcedure.query(() => {
     const status = getCredentialService().status("openai.voice-api-key")
     const hasKey = !!getOpenAIApiKey()

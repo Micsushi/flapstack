@@ -22,7 +22,6 @@ export async function changeCodexMcpWithUndo(
     const home = await mkdtemp(join(tmpdir(), "flapstack-mcp-"))
     let after: string | null
     try {
-      // Only stage configuration. No account credentials, threads, MCP connections or OAuth requests.
       secureCredentialFile(home)
       const staged = join(home, "config.toml")
       if (before !== null) {
@@ -74,15 +73,12 @@ export async function changeCodexMcpWithUndo(
       after = readMcpConfigFile(staged)
       if (after === before) throw new Error()
     } catch {
-      // Provider diagnostics may contain config values. Keep them out of IPC and logs.
       throw new Error("Codex MCP change could not be prepared. Refresh the server list and retry.")
     } finally {
       await rm(home, { recursive: true, force: true })
     }
     replaceMcpConfigFile(configPath, before, after)
     let undone = false
-    // shortcut: exact whole-file CAS preserves unknown TOML fields; unrelated config
-    // edits also conflict. Merge entry-level reversals only if unrelated bytes can be preserved.
     return rememberMcpAction(
       "codex",
       Buffer.byteLength(before ?? "") + Buffer.byteLength(after ?? ""),

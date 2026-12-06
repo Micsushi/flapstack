@@ -42,7 +42,6 @@ export function useAvailableModels(enabled = true) {
         ),
       })
     }
-    // The native picker omits this pinned ID even when the authenticated endpoint serves it.
     const pinnedHaiku = CLAUDE_MODELS.find((model) => model.id === "claude-haiku-5-5")
     if (pinnedHaiku && !result.has(pinnedHaiku.id)) result.set(pinnedHaiku.id, pinnedHaiku)
     return [...result.values()]

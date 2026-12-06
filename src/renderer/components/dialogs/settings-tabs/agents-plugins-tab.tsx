@@ -18,7 +18,6 @@ import { Switch } from "../../ui/switch"
 import { ResizableSidebar } from "../../ui/resizable-sidebar"
 import { toast } from "sonner"
 
-/** Format plugin name: "pyright-lsp" → "Pyright Lsp" */
 function formatPluginName(name: string): string {
   return name.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
 }
@@ -52,7 +51,6 @@ interface McpServerStatus {
   needsAuth: boolean
 }
 
-// --- Detail Panel ---
 function PluginDetail({
   plugin,
   onToggleEnabled,
@@ -74,7 +72,6 @@ function PluginDetail({
     <div className="h-full flex flex-col overflow-hidden">
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-2xl mx-auto p-6 space-y-5">
-          {/* Name & category with integrated toggle */}
           <div>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-foreground">
@@ -109,12 +106,10 @@ function PluginDetail({
             )}
           </div>
 
-          {/* Description */}
           {plugin.description && (
             <p className="text-sm text-muted-foreground">{plugin.description}</p>
           )}
 
-          {/* Info */}
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label>Version</Label>
@@ -154,7 +149,6 @@ function PluginDetail({
             )}
           </div>
 
-          {/* Components - clickable, navigate to respective tabs */}
           {plugin.components.commands.length > 0 && (
             <div className="space-y-1.5">
               <Label>Commands ({plugin.components.commands.length})</Label>
@@ -288,7 +282,6 @@ function PluginDetail({
   )
 }
 
-// --- Sidebar list item ---
 function PluginListItem({
   plugin,
   isSelected,
@@ -319,14 +312,12 @@ function PluginListItem({
   )
 }
 
-// --- Main Component ---
 export function AgentsPluginsTab() {
   const [selectedPluginSource, setSelectedPluginSource] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const searchInputRef = useRef<HTMLInputElement>(null)
   const setActiveTab = useSetAtom(agentsSettingsDialogActiveTabAtom)
 
-  // Focus search on "/" hotkey
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -350,7 +341,6 @@ export function AgentsPluginsTab() {
     staleTime: 5 * 60 * 1000,
   })
 
-  // MCP server statuses for showing auth state in plugin detail
   const {
     data: allMcpConfig,
     isFetching: isMcpFetching,
@@ -396,7 +386,6 @@ export function AgentsPluginsTab() {
   const filteredPlugins = useMemo(() => {
     if (!searchQuery.trim()) return plugins
     const q = searchQuery.toLowerCase()
-    // Normalize query: match both "pyright lsp" and "pyright-lsp"
     const qNoDashes = q.replace(/-/g, " ")
     const qWithDashes = q.replace(/ /g, "-")
     return plugins.filter((p) => {
@@ -432,7 +421,6 @@ export function AgentsPluginsTab() {
   const enabledPlugins = filteredPlugins.filter((p) => !p.isDisabled)
   const disabledPlugins = filteredPlugins.filter((p) => p.isDisabled)
 
-  // Group disabled plugins by marketplace
   const marketplaceGroups = useMemo(() => {
     const groups = new Map<string, PluginData[]>()
     for (const plugin of disabledPlugins) {
@@ -459,7 +447,6 @@ export function AgentsPluginsTab() {
 
   const selectedPlugin = plugins.find((p) => p.source === selectedPluginSource) || null
 
-  // Auto-select first plugin in display order (enabled first, then marketplace)
   useEffect(() => {
     if (selectedPluginSource || isLoading || plugins.length === 0) return
     const first = enabledPlugins[0] || marketplaceGroups[0]?.[1]?.[0]
@@ -477,7 +464,6 @@ export function AgentsPluginsTab() {
           enabled,
         })
 
-        // Auto-approve/revoke MCP servers with the plugin
         if (plugin.components.mcpServers.length > 0) {
           if (enabled) {
             await approveAllMutation.mutateAsync({
@@ -505,7 +491,6 @@ export function AgentsPluginsTab() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Left sidebar - plugin list */}
       <ResizableSidebar
         isOpen={true}
         onClose={() => {}}
@@ -522,7 +507,6 @@ export function AgentsPluginsTab() {
           className="flex flex-col h-full bg-background border-r overflow-hidden"
           style={{ borderRightWidth: "0.5px" }}
         >
-          {/* Search */}
           <div className="px-2 pt-2 flex-shrink-0 flex items-center gap-1.5">
             <input
               ref={searchInputRef}
@@ -549,7 +533,6 @@ export function AgentsPluginsTab() {
               </Button>
             </div>
           )}
-          {/* Plugin list */}
           <div
             ref={listRef}
             onKeyDown={listKeyDown}
@@ -574,7 +557,6 @@ export function AgentsPluginsTab() {
               </div>
             ) : (
               <div className="space-y-3">
-                {/* Enabled Plugins */}
                 {enabledPlugins.length > 0 && (
                   <div>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -593,7 +575,6 @@ export function AgentsPluginsTab() {
                   </div>
                 )}
 
-                {/* Marketplace groups (disabled plugins) */}
                 {marketplaceGroups.map(([marketplace, groupPlugins]) => (
                   <div key={marketplace}>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -617,7 +598,6 @@ export function AgentsPluginsTab() {
         </div>
       </ResizableSidebar>
 
-      {/* Right content - detail panel */}
       <div className="flex-1 min-w-0 h-full overflow-hidden">
         {mcpConfigError && (
           <div className="flex items-center justify-between gap-3 border-b border-red-500/30 bg-red-500/5 px-4 py-2">
@@ -637,11 +617,17 @@ export function AgentsPluginsTab() {
         {selectedPlugin ? (
           <PluginDetail
             plugin={selectedPlugin}
-            onToggleEnabled={(enabled) => handleToggleEnabled(selectedPlugin, enabled)}
+            onToggleEnabled={(enabled) => {
+              void handleToggleEnabled(selectedPlugin, enabled).catch(() =>
+                toast.error("Failed to update plugin"),
+              )
+            }}
             isTogglingEnabled={setPluginEnabledMutation.isPending}
             onNavigateToTab={setActiveTab}
             mcpServerStatuses={mcpServerStatuses}
-            onMcpAuth={handleMcpAuth}
+            onMcpAuth={(serverName) => {
+              void handleMcpAuth(serverName).catch(() => toast.error("Authentication failed"))
+            }}
             isAuthenticating={startOAuthMutation.isPending}
           />
         ) : (

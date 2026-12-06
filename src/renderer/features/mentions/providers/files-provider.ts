@@ -1,10 +1,3 @@
-/**
- * Files & Folders Mention Provider
- *
- * Wraps the existing tRPC files.search endpoint as a mention provider.
- * Provides file and folder search with icons and relevance sorting.
- */
-
 import { FolderOpen as FolderOpenIcon, Files as FilesIcon } from "lucide-react"
 import { trpcClient } from "../../../lib/trpc"
 import {
@@ -15,9 +8,6 @@ import {
   MENTION_PREFIXES,
 } from "../types"
 
-/**
- * Data payload for file/folder mentions
- */
 export interface FileData {
   path: string
   type: "file" | "folder"
@@ -26,25 +16,16 @@ export interface FileData {
   deletions?: number
 }
 
-/**
- * Extract directory path from full path for display
- */
 function getTruncatedPath(path: string): string {
   const parts = path.split("/")
   if (parts.length <= 1) return ""
   return parts.slice(0, -1).join("/")
 }
 
-/**
- * Get filename from path
- */
 function getFilename(path: string): string {
   return path.split("/").pop() || path
 }
 
-/**
- * Files & Folders provider
- */
 export const filesProvider = createMentionProvider<FileData>({
   id: "files",
   name: "Files & Folders",
@@ -66,20 +47,17 @@ export const filesProvider = createMentionProvider<FileData>({
       return { items: [], hasMore: false, timing: 0 }
     }
 
-    // Check for abort
     if (context.signal.aborted) {
       return { items: [], hasMore: false, timing: 0 }
     }
 
     try {
-      // Use tRPC to search files
       const results = await trpcClient.files.search.query({
         projectPath: context.projectPath,
         query: context.query,
         limit: context.limit,
       })
 
-      // Map to MentionItem format
       const items: MentionItem<FileData>[] = results.map((result) => ({
         id: result.id,
         label: result.label,
@@ -97,7 +75,6 @@ export const filesProvider = createMentionProvider<FileData>({
         },
       }))
 
-      // Add changed files at the top if available
       if (context.changedFiles && context.changedFiles.length > 0 && !context.query) {
         const changedItems: MentionItem<FileData>[] = context.changedFiles.map((file) => ({
           id: `file:local:${file.path}`,
@@ -110,7 +87,7 @@ export const filesProvider = createMentionProvider<FileData>({
             additions: file.additions,
             deletions: file.deletions,
           },
-          priority: 200, // Higher priority for changed files
+          priority: 200,
           metadata: {
             type: "file" as const,
             truncatedPath: getTruncatedPath(file.path),
@@ -122,7 +99,6 @@ export const filesProvider = createMentionProvider<FileData>({
           },
         }))
 
-        // Dedupe - don't add changed files that are already in results
         const existingPaths = new Set(items.map((i) => i.data.path))
         const uniqueChangedItems = changedItems.filter((i) => !existingPaths.has(i.data.path))
 
@@ -154,19 +130,16 @@ export const filesProvider = createMentionProvider<FileData>({
 
   deserialize(token: string): MentionItem<FileData> | null {
     try {
-      // Check if this token belongs to us
       if (!token.startsWith(MENTION_PREFIXES.FILE) && !token.startsWith(MENTION_PREFIXES.FOLDER)) {
         return null
       }
 
-      // Parse: file:repo:path or folder:repo:path
       const isFolder = token.startsWith(MENTION_PREFIXES.FOLDER)
       const prefix = isFolder ? MENTION_PREFIXES.FOLDER : MENTION_PREFIXES.FILE
 
       const rest = token.slice(prefix.length)
       const colonIndex = rest.indexOf(":")
       if (colonIndex === -1) {
-        // No repo separator, assume local
         const path = rest
         return {
           id: token,
@@ -210,7 +183,6 @@ export const filesProvider = createMentionProvider<FileData>({
   },
 
   isAvailable(context) {
-    // Files provider is available when we have a project path
     return !!context.projectPath
   },
 })

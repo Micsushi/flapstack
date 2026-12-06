@@ -100,7 +100,6 @@ export function selectTranscriptMarkers(
   )
   const activeIndex = (active?.ordinal ?? 0) - 1
   if (activeIndex > 0 && !indexes.includes(activeIndex)) {
-    // Keep room for the current prompt without dropping either end of the rail.
     const nearest = indexes
       .slice(1, -1)
       .reduce((closest, index) =>

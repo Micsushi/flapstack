@@ -81,12 +81,6 @@ export class SavedWorkspaceOperationError extends Error {
   }
 }
 
-/**
- * Stage 3 keys orchestration rows by task. Saved workspaces expose a separate,
- * opaque identity so task IDs never leak into pane/window ownership contracts.
- * The deterministic digest also permits lineage-based regeneration after the
- * workspace metadata alone is deleted.
- */
 export function stableOperationOrchestrationId(taskId: string): string {
   return `operation-${digest(taskId)}`
 }
@@ -231,7 +225,6 @@ export function createOperationWorkspaceLayout(input: {
   })
 }
 
-/** Caller-owned transaction helper for the future orchestration launch seam. */
 export function ensureOperationWorkspaceInTransaction(
   database: Database.Database,
   taskId: string,

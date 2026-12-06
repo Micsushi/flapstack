@@ -222,21 +222,20 @@ const activeStreams = new Map<string, ActiveCodexStream>()
 type CodexPermissionHandler = (
   request: RequestPermissionRequest,
 ) => Promise<RequestPermissionResponse>
-const codexPermissionHandlers = new Map<string, { runId: string; handle: CodexPermissionHandler }>()
+const codexPermissionHandlers = new Map<
+  string,
+  { controller: AbortController; handle: CodexPermissionHandler }
+>()
 
-/** Check if there are any active Codex streaming sessions */
 export function hasActiveCodexStreams(): boolean {
   return activeStreams.size > 0
 }
 
-/** Abort all active Codex streams so their cleanup saves partial state */
 export function abortAllCodexStreams(): void {
   for (const [subChatId, stream] of activeStreams) {
     console.log(`[codex] Aborting stream ${subChatId} before reload`)
     stream.controller.abort()
   }
-  // Keep ownership until each async finalizer persists cancellation and removes
-  // its own entry. App shutdown waits for that durable boundary before DB close.
 }
 
 export function cancelActiveCodexRun(input: { subChatId: string; runId: string }): {
@@ -338,7 +337,6 @@ function toUnpackedAsarPath(filePath: string): string {
 function resolveCodexAcpBinaryPath(): string {
   const codexPackageRoot = dirname(require.resolve("@agentclientprotocol/codex-acp/package.json"))
   const resolvedPath = require.resolve("@agentclientprotocol/codex-acp/dist/index.js", {
-    // Resolve relative to the wrapper package so nested optional deps work in packaged apps.
     paths: [codexPackageRoot],
   })
 
@@ -370,9 +368,7 @@ function extractFirstNonLocalhostUrl(output: string): string | null {
       if (!isLocalhostHostname(parsedUrl.hostname)) {
         return parsedUrl.toString()
       }
-    } catch {
-      // Ignore invalid URL candidates.
-    }
+    } catch {}
   }
 
   return null
@@ -433,7 +429,6 @@ function isCodexAuthError(params: { message?: string | null; code?: string | nul
 
 function createMcpConfigClient(home: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, CODEX_HOME: home }
-  // Config preparation has no account-login authority.
   delete env.OPENAI_API_KEY
   delete env.CODEX_API_KEY
   return spawnCodexProtocolClient({ command: resolveCodexRuntimeCommand(), cwd: home, env })
@@ -531,7 +526,6 @@ function toTimestampMs(value: unknown): number | undefined {
 }
 
 function resolveSessionsRoot(): string {
-  // Match provider env precedence: shell-derived env overrides process.env.
   const shellCodexHome = getClaudeShellEnvironment().CODEX_HOME?.trim()
   if (shellCodexHome) {
     return join(shellCodexHome, "sessions")
@@ -722,9 +716,7 @@ async function pollCodexReasoning(sessionId: string, options?: { notBeforeTimest
           extractLatestCodexReasoningEvents(rawContent, options),
         )
         if (parts.length > 0) return parts
-      } catch {
-        // Session files are written asynchronously. Retry below.
-      }
+      } catch {}
     }
 
     if (attempt < CODEX_USAGE_POLL_ATTEMPTS - 1) {
@@ -742,8 +734,6 @@ function getCodexMcpAuthState(authStatus: string | null | undefined): {
 } {
   const normalized = (authStatus || "").trim().toLowerCase()
 
-  // Exact CLI values from codex-rs/protocol/src/protocol.rs (McpAuthStatus):
-  // unsupported | not_logged_in | bearer_token | o_auth
   switch (normalized) {
     case "":
     case "none":
@@ -755,7 +745,6 @@ function getCodexMcpAuthState(authStatus: string | null | undefined): {
     case "o_auth":
       return { supportsAuth: true, authenticated: true, needsAuth: false }
     default:
-      // Unknown/forward-compatible value: don't force needs-auth.
       return { supportsAuth: true, authenticated: false, needsAuth: false }
   }
 }
@@ -771,7 +760,6 @@ function objectToPairs(
   return pairs.length > 0 ? pairs : undefined
 }
 
-// Resolve only provider-owned values from the desktop, including during settings probes.
 function codexMcpEnvironmentValue(name: string): string | undefined {
   return isProtectedChildCredentialName(name) ? undefined : process.env[name]
 }
@@ -1004,10 +992,8 @@ async function resolveCodexMcpSnapshot(params: {
         shouldIncludeTools &&
         includeInSession &&
         !authState.needsAuth &&
-        // Probe unauthenticated/public servers and stdio servers.
         (!authState.supportsAuth ||
           transportType === "stdio" ||
-          // For auth-capable HTTP, only probe if explicit auth header is available.
           Boolean(resolvedHttpHeaders?.Authorization))
       const tools = shouldProbeTools ? await fetchCodexMcpTools(entry) : []
       if (shouldProbeTools && tools.length === 0) {
@@ -1101,8 +1087,6 @@ export async function getAllCodexMcpConfigHandler() {
 
   const groups: CodexMcpSnapshot["groups"] = [...globalSnapshot.groups]
 
-  // Only enumerate projects the app knows about (DB-backed projects).
-  // Do not scan ~/.codex/config.toml project entries.
   const projectPathSet = new Set<string>()
 
   try {
@@ -1286,7 +1270,6 @@ async function createCodexRun(params: {
     .where(eq(subChats.id, params.subChatId))
     .run()
 
-  // Keep the chat-level identity chip in sync with the latest run
   db.update(chats)
     .set({ harness: "codex", model: params.model, reasoningEffort: params.reasoningEffort ?? null })
     .where(eq(chats.id, params.chatId))
@@ -1360,7 +1343,6 @@ function preprocessCodexModelName(params: {
     return params.modelId
   }
 
-  // All model IDs now match the real API; pass through as-is
   return params.modelId
 }
 
@@ -1377,8 +1359,6 @@ function buildCodexProviderEnv(
   extensionLaunchPolicy?: ExtensionLaunchPolicy,
   serviceTier?: "fast" | null,
 ): Record<string, string> {
-  // Prefer shell-derived values (notably PATH) so stdio MCP dependencies
-  // like pipx/npx resolve the same way as in MCP tool probing.
   const env: Record<string, string> = {}
 
   for (const [key, value] of Object.entries(process.env)) {
@@ -1418,7 +1398,6 @@ function buildCodexProviderEnv(
     model_supports_reasoning_summaries: reasoningEnabled,
     show_raw_agent_reasoning: false,
     hide_agent_reasoning: !reasoningEnabled,
-    // Compatibility levels are selected against this ACP session's models before prompting.
     ...(reasoningEffort && !["none", "minimal", "max", "ultra"].includes(reasoningEffort)
       ? { model_reasoning_effort: reasoningEffort }
       : {}),
@@ -1448,11 +1427,6 @@ function getCodexAuthMethodId(authConfig?: { apiKey: string }): "codex-api-key" 
     return undefined
   }
 
-  // codex-acp advertises auth methods:
-  // - chatgpt
-  // - codex-api-key
-  // - openai-api-key
-  // For app-managed API key path we want deterministic key auth.
   return "codex-api-key"
 }
 
@@ -1548,8 +1522,6 @@ function getOrCreateProvider(params: {
   }
 
   const hasAppManagedApiKey = Boolean(params.authConfig?.apiKey?.trim())
-  // When app-managed key auth is used, avoid resuming older persisted session IDs.
-  // Those can be tied to unauthenticated/CLI-auth state and trigger auth loops.
   const existingSessionIdForProvider = hasAppManagedApiKey ? undefined : params.existingSessionId
 
   const provider = createACPProvider({
@@ -1962,7 +1934,6 @@ export const codexRouter = router({
 
           existingStream.cancelRequested = true
           existingStream.controller.abort()
-          // Ensure old run cannot continue emitting after supersede.
           cleanupProvider(input.subChatId)
         }
 
@@ -2016,12 +1987,10 @@ export const codexRouter = router({
           isActive = false
           try {
             emit.complete()
-          } catch {
-            // Ignore double completion
-          }
+          } catch {}
         }
 
-        ;(async () => {
+        void (async () => {
           try {
             const storedApiKey = getCredentialService().resolve("codex.api-key")
             const authConfig = storedApiKey ? { apiKey: storedApiKey } : undefined
@@ -2330,7 +2299,6 @@ export const codexRouter = router({
               const resolvedProjectPathFromCwd = resolveProjectPathFromWorktree(input.cwd)
               const mcpLookupPath = input.projectPath || resolvedProjectPathFromCwd || input.cwd
               const discovered = await resolveCodexMcpSnapshot({ lookupPath: mcpLookupPath })
-              // Launcher identities are run-specific and must never enter the discovery cache.
               mcpSnapshot = {
                 ...discovered,
                 mcpServersForSession: discovered.mcpServersForSession.map((server) => ({
@@ -2434,8 +2402,9 @@ export const codexRouter = router({
               if (!isActive) decision.reject()
               return decision.promise.finally(() => removePendingCodexPermissionRequest(requestId))
             }
+            if (activeStreams.get(input.subChatId)?.controller !== abortController) return
             codexPermissionHandlers.set(input.subChatId, {
-              runId: input.runId,
+              controller: abortController,
               handle: handleCodexPermissionRequest,
             })
 
@@ -2669,7 +2638,6 @@ export const codexRouter = router({
 
               if (valueType === "error" || valueType === "auth-error") {
                 const normalized = extractCodexError(value)
-                // Provider/auth errors are terminal even if the transport later emits finish.
                 terminalProviderFailure = true
 
                 if (isCodexAuthError(normalized)) {
@@ -2769,11 +2737,13 @@ export const codexRouter = router({
           } finally {
             releaseProductMcpSession()
             const permissionHandler = codexPermissionHandlers.get(input.subChatId)
-            if (permissionHandler?.runId === input.runId) {
+            if (permissionHandler?.controller === abortController) {
               codexPermissionHandlers.delete(input.subChatId)
             }
-            rejectPendingCodexPermissionRequests(input.subChatId, input.runId)
             const activeStream = activeStreams.get(input.subChatId)
+            if (activeStream?.controller === abortController) {
+              rejectPendingCodexPermissionRequests(input.subChatId, input.runId)
+            }
             if (!runCompleted) {
               const finalStatus =
                 abortController.signal.aborted || activeStream?.cancelRequested
@@ -2781,7 +2751,10 @@ export const codexRouter = router({
                   : runCompletionStatus
               await completeRunOnce(finalStatus)
             }
-            if (activeStream?.runId === input.runId) {
+            if (
+              activeStream?.controller === abortController &&
+              activeStreams.get(input.subChatId) === activeStream
+            ) {
               const shouldCleanupProvider =
                 abortController.signal.aborted || activeStream.cancelRequested
               if (shouldCleanupProvider) {
@@ -2790,7 +2763,13 @@ export const codexRouter = router({
               activeStreams.delete(input.subChatId)
             }
           }
-        })()
+        })().catch(() => {
+          console.warn("[codex] Stream cleanup failed")
+          if (activeStreams.get(input.subChatId)?.controller === abortController) {
+            activeStreams.delete(input.subChatId)
+          }
+          safeComplete()
+        })
 
         return () => {
           isActive = false
@@ -2798,7 +2777,7 @@ export const codexRouter = router({
           releaseProductMcpSession()
 
           const activeStream = activeStreams.get(input.subChatId)
-          if (activeStream?.runId === input.runId) {
+          if (activeStream?.controller === abortController) {
             activeStream.cancelRequested = true
           }
         }

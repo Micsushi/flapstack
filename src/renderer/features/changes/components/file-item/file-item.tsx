@@ -16,6 +16,7 @@ import {
   ContextMenuTrigger,
 } from "../../../../components/ui/context-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip"
+import { writeClipboardText } from "../../../../lib/clipboard"
 import { cn } from "../../../../lib/utils"
 import { getFileManagerName } from "../../../../lib/utils/platform"
 import { useState } from "react"
@@ -30,32 +31,23 @@ import {
   UndoIcon,
 } from "../../../../components/ui/icons"
 import { Minus, Plus } from "lucide-react"
+import { toast } from "sonner"
 import type { ChangedFile } from "../../../../../shared/changes-types"
 import { getStatusColor, getStatusIndicator } from "../../utils"
 
 interface FileItemProps {
   file: ChangedFile
   isSelected: boolean
-  /** Single click - opens in preview mode */
   onClick: () => void
-  /** Double click - opens pinned (permanent) */
   onDoubleClick?: () => void
   showStats?: boolean
-  /** Number of level indentations (for tree view) */
   level?: number
-  /** Callback for staging the file (shown on hover for unstaged files) */
   onStage?: () => void
-  /** Callback for unstaging the file (shown on hover for staged files) */
   onUnstage?: () => void
-  /** Whether the action is currently pending */
   isActioning?: boolean
-  /** Worktree path for constructing absolute paths */
   worktreePath?: string
-  /** Callback for discarding changes */
   onDiscard?: () => void
-  /** Whether to show checkbox for staging (GitHub Desktop style) */
   showCheckbox?: boolean
-  /** Whether the file is staged (for checkbox state) */
   isStaged?: boolean
 }
 
@@ -113,14 +105,14 @@ export function FileItem({
 
   const absolutePath = worktreePath ? `${worktreePath}/${file.path}` : null
 
-  const handleCopyPath = async () => {
+  const handleCopyPath = () => {
     if (absolutePath) {
-      await navigator.clipboard.writeText(absolutePath)
+      writeClipboardText(absolutePath).catch(() => toast.error("Could not copy the file path"))
     }
   }
 
-  const handleCopyRelativePath = async () => {
-    await navigator.clipboard.writeText(file.path)
+  const handleCopyRelativePath = () => {
+    writeClipboardText(file.path).catch(() => toast.error("Could not copy the relative file path"))
   }
 
   const handleRevealInFinder = () => {
@@ -163,7 +155,6 @@ export function FileItem({
     >
       {hasIndent && <LevelIndicators level={level} />}
 
-      {/* Checkbox for staging (GitHub Desktop style) */}
       {showCheckbox && (onStage || onUnstage) && (
         <div className="flex items-center px-0.5" onClick={(e) => e.stopPropagation()}>
           <Checkbox
@@ -206,7 +197,6 @@ export function FileItem({
         </span>
       </button>
 
-      {/* Hover actions (only when checkbox is not shown) */}
       {!showCheckbox && hasAction && (
         <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
           {onStage && (

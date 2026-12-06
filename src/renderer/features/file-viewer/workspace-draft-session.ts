@@ -30,7 +30,6 @@ export type WorkspaceDraftSessionState = {
   autosaveAllowed: boolean
 }
 
-/** Serialize IPC writes; acknowledgements update server state, never newer typing. */
 export function createWorkspaceDraftSession(
   target: WorkspaceEditScope & { relativePath: string },
   client: Client,
@@ -75,7 +74,13 @@ export function createWorkspaceDraftSession(
   const listeners = new Set<() => void>()
   const publish = (change: Partial<WorkspaceDraftSessionState>) => {
     state = { ...state, ...change }
-    listeners.forEach((listener) => listener())
+    for (const listener of listeners) {
+      try {
+        listener()
+      } catch {
+        console.warn("[Workspace draft] Subscriber failed")
+      }
+    }
   }
   const enqueue = (action: () => Promise<boolean>) => {
     const result = queue.then(async () => {
@@ -270,12 +275,16 @@ export function createWorkspaceDraftSession(
       }
       publish({ content, ...(!blocked && !state.conflict ? { error: null } : {}) })
       cancelAutosave()
-      if (!blocked) void flush()
+      if (!blocked) {
+        void flush().catch(() => console.warn("[Workspace draft] Background update failed"))
+      }
       if (state.autosave && state.autosaveAllowed && !blocked && !state.conflict) {
         const generation = editGeneration
         autosaveTimer = setTimeout(() => {
           autosaveTimer = undefined
-          void save("autosave", undefined, generation)
+          void save("autosave", undefined, generation).catch(() => {
+            console.warn("[Workspace draft] Background autosave failed")
+          })
         }, 750)
       }
       return true
@@ -362,7 +371,6 @@ export function createWorkspaceDraftSession(
       if (state.phase !== "ready" || (enabled && !state.autosaveAllowed)) return false
       cancelAutosave()
       publish({ autosave: enabled })
-      // Opting in never writes a recovered/existing buffer; only later typing arms it.
       return true
     },
     retry: () =>
@@ -404,7 +412,6 @@ export function createWorkspaceDraftSession(
         })
         const localChanged = !!pendingUpdate || (!!previous && state.content !== previous.content)
         leaseToken = opened.leaseToken
-        // Retrying ownership changes only the token, never an uncertain save's identity/revision.
         if (pendingUpdate) pendingUpdate = { ...pendingUpdate, leaseToken }
         if (pendingSave) pendingSave = { ...pendingSave, leaseToken }
         blocked = false

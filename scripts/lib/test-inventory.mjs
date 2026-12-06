@@ -20,7 +20,6 @@ function nameOf(expression) {
 
 function isCase(call) {
   let expression = call.expression
-  // Count the registration after supplying an each table or applying a condition.
   if (["each", "for", "skipIf", "runIf", "extend"].includes(nameOf(expression))) return false
   if (ts.isCallExpression(expression)) expression = expression.expression
   if (ts.isTaggedTemplateExpression(expression)) expression = expression.tag
@@ -54,7 +53,6 @@ function inspectTest(test) {
     }
   })
 
-  // Include local read helpers such as readSource(file) alongside direct fs calls.
   visit(source, (node) => {
     const fn = ts.isFunctionDeclaration(node)
       ? node

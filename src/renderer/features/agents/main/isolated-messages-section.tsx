@@ -20,19 +20,6 @@ import { preserveDisclosurePosition } from "../lib/disclosure-anchor"
 
 const EAGER_TRANSCRIPT_GROUP_LIMIT = 12
 
-// ============================================================================
-// ISOLATED MESSAGES SECTION (LAYER 3)
-// ============================================================================
-// Renders short chats in document flow so startup does not depend on scroll
-// ownership. Longer histories retain the complete group index while mounting a
-// measured, overscanned window against the owning Chat pane's scroll container.
-//
-// During streaming:
-// - This component does NOT re-render (userMessageIds don't change)
-// - Individual groups don't re-render (their user msg + assistant IDs don't change)
-// - Only the AssistantMessageItem for the streaming message re-renders
-// ============================================================================
-
 export interface MessageVirtualizerHandle {
   scrollToMessage: (
     messageId: string,
@@ -70,7 +57,6 @@ interface IsolatedMessagesSectionProps {
   pendingRewindMessageId?: string | null
   onEditLatest?: (msg: any, text: string) => Promise<boolean>
   onFork?: (messageId: string) => void
-  // Components passed from parent - must be stable references
   UserBubbleComponent: React.ComponentType<{
     messageId: string
     textContent: string
@@ -137,7 +123,6 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   scrollElementRef,
   virtualizerRef,
 }: IsolatedMessagesSectionProps) {
-  // Per-subchat selector - split panes render fully independently.
   const userMsgIds = useAtomValue(userMessageIdsPerChatAtom(subChatId))
   const messageGroups = useAtomValue(messageGroupsPerChatAtom(subChatId))
   const renderEagerly = userMsgIds.length <= EAGER_TRANSCRIPT_GROUP_LIMIT
@@ -161,7 +146,6 @@ export const IsolatedMessagesSection = memo(function IsolatedMessagesSection({
   )
   const virtualizer = useVirtualizer({
     count: userMsgIds.length,
-    // An ancestor's callback ref can be temporarily null during this layout effect.
     getScrollElement: () => scrollElement,
     getItemKey: (index) => userMsgIds[index] ?? index,
     estimateSize: () => 240,

@@ -8,10 +8,6 @@ import {
 
 const MAX_HISTORY_CHARS = 50_000
 
-/**
- * Format chat messages as concise markdown for attaching as context to a new sub-chat.
- * Tool calls are summarized as one-liners. Truncates at ~50k chars, dropping oldest first.
- */
 export function formatHistoryForContext(
   messages: Array<{
     role: string
@@ -42,7 +38,6 @@ export function formatHistoryForContext(
 
   let result = "# Previous Chat History\n\n" + formatted.join("\n\n")
 
-  // Truncate from the beginning if too long, keeping most recent context
   if (result.length > MAX_HISTORY_CHARS) {
     const truncated = result.slice(result.length - MAX_HISTORY_CHARS)
     const firstNewline = truncated.indexOf("\n\n")
@@ -68,9 +63,6 @@ interface Message {
   content: string | Array<{ type: string; text?: string }>
 }
 
-/**
- * Format messages for export
- */
 function formatMessages(
   messages: Message[],
   format: ExportFormat,
@@ -147,10 +139,6 @@ function formatRemoteHandoff(chat: any): { content: string; filename: string } {
   return { content: lines.join("\n").trimEnd() + "\n", filename: `${safeName}-handoff.md` }
 }
 
-/**
- * Export a chat or sub-chat to a file.
- * Shows download dialog to save the exported content.
- */
 export async function exportChat({
   chatId,
   subChatId,
@@ -161,7 +149,6 @@ export async function exportChat({
     let exportData: { content: string; filename: string }
 
     if (isRemote) {
-      // Remote chat export - fetch from remote API and format locally
       const chat = await remoteApi.getAgentChat(chatId)
       if (format === "handoff" && !subChatId) {
         exportData = formatRemoteHandoff(chat)
@@ -175,7 +162,6 @@ export async function exportChat({
         exportData = formatMessages(messages, format, chatName)
       }
     } else {
-      // Local chat export - use existing tRPC endpoint
       exportData = await trpcClient.chats.exportChat.query({
         chatId,
         subChatId,
@@ -204,9 +190,6 @@ export async function exportChat({
   }
 }
 
-/**
- * Copy chat or sub-chat content to clipboard.
- */
 export async function copyChat({
   chatId,
   subChatId,
@@ -217,7 +200,6 @@ export async function copyChat({
     let exportData: { content: string; filename: string }
 
     if (isRemote) {
-      // Remote chat export - fetch from remote API and format locally
       const chat = await remoteApi.getAgentChat(chatId)
       if (format === "handoff" && !subChatId) {
         exportData = formatRemoteHandoff(chat)
@@ -231,7 +213,6 @@ export async function copyChat({
         exportData = formatMessages(messages, format, chatName)
       }
     } else {
-      // Local chat export - use existing tRPC endpoint
       exportData = await trpcClient.chats.exportChat.query({
         chatId,
         subChatId,
@@ -242,7 +223,6 @@ export async function copyChat({
     try {
       await navigator.clipboard.writeText(exportData.content)
     } catch {
-      // Fallback using Electron clipboard API
       if (window.desktopApi?.clipboardWrite) {
         await window.desktopApi.clipboardWrite(exportData.content)
       } else {

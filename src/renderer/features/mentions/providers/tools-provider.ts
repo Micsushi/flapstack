@@ -1,10 +1,3 @@
-/**
- * MCP Servers Mention Provider
- *
- * Provides connected MCP (Model Context Protocol) servers for mentions.
- * When a server is mentioned, Claude is hinted to use tools from that server.
- */
-
 import {
   createMentionProvider,
   type MentionItem,
@@ -14,33 +7,21 @@ import {
   sortByRelevance,
 } from "../types"
 
-/**
- * Data payload for MCP server mentions
- */
 export interface ToolData {
   serverName: string
   toolCount: number
 }
 
-/**
- * MCP Server info (minimal)
- */
 interface MCPServerInfo {
   name: string
   status: "connected" | "connecting" | "disconnected" | "failed"
 }
 
-/**
- * Extended search context with MCP info
- */
 export interface ToolsSearchContext extends MentionSearchContext {
   mcpTools?: string[]
   mcpServers?: MCPServerInfo[]
 }
 
-/**
- * Get connected MCP servers from context with tool counts
- */
 function getServersFromContext(context: ToolsSearchContext): ToolData[] {
   if (!context.mcpServers) {
     return []
@@ -48,7 +29,6 @@ function getServersFromContext(context: ToolsSearchContext): ToolData[] {
 
   const connectedServers = context.mcpServers.filter((server) => server.status === "connected")
 
-  // Count tools per server
   const toolCountByServer = new Map<string, number>()
   if (context.mcpTools) {
     for (const tool of context.mcpTools) {
@@ -66,9 +46,6 @@ function getServersFromContext(context: ToolsSearchContext): ToolData[] {
   }))
 }
 
-/**
- * MCP Servers provider
- */
 export const toolsProvider = createMentionProvider<ToolData>({
   id: "tools",
   name: "MCP",
@@ -144,7 +121,6 @@ export const toolsProvider = createMentionProvider<ToolData>({
         return null
       }
 
-      // Handle both formats: server name or mcp__server__tool
       if (value.startsWith("mcp__")) {
         const parts = value.split("__")
         const serverName = parts[1] || value

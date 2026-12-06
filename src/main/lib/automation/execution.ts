@@ -1286,9 +1286,7 @@ function assertRegisteredWorktree(
         .filter(existsSync)
         .map((worktreePath) => realpathSync(worktreePath))
       if (worktrees.includes(canonical)) return
-    } catch {
-      // Fall through to durable root identity.
-    }
+    } catch {}
   }
   const registration = database
     .prepare("SELECT canonical_path FROM filesystem_root_registrations WHERE path = ?")

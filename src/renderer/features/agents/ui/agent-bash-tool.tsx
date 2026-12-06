@@ -18,7 +18,6 @@ interface AgentBashToolProps {
 }
 
 function getSkillReadName(command: string): string | undefined {
-  // Codex on Windows can wrap a single read in an absolute PowerShell invocation.
   const shellCommand = command
     .trim()
     .replace(

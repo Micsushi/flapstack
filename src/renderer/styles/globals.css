@@ -15,7 +15,6 @@
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
     --primary: 228 100% 50%;
-    /* #0034FF - same for all themes */
     --primary-foreground: 0 0% 100%;
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
@@ -29,14 +28,10 @@
     --input: 240 5.9% 90%;
     --input-background: 240 4.8% 95.9%;
     --ring: 228 100% 50%;
-    /* Same as primary - blue focus ring */
     --selection: 228 100% 50% / 0.25;
-    /* Text selection background - primary at 25% */
     --radius: 0.5rem;
-    /* Plan Mode Colors */
     --plan-mode: 33 83% 67%;
     --plan-mode-foreground: 0 0% 8%;
-    /* Timeline/Content background */
     --tl-background: 0 0% 98%;
     --usage-healthy: #10b981;
     --usage-healthy-bg: #d1fae5;
@@ -58,10 +53,8 @@
     --card: 240 10% 3.9%;
     --card-foreground: 0 0% 98%;
     --popover: 0 0% 9%;
-    /* #171717 */
     --popover-foreground: 0 0% 98%;
     --primary: 228 100% 50%;
-    /* #0034FF - same for all themes */
     --primary-foreground: 0 0% 100%;
     --secondary: 240 3.7% 15.9%;
     --secondary-foreground: 0 0% 98%;
@@ -73,16 +66,11 @@
     --destructive-foreground: 0 0% 98%;
     --border: 240 3.7% 15.9%;
     --input: 240 3.7% 15.9%;
-    /* #30302E - matches Claude input color */
     --input-background: 60 2% 18%;
     --ring: 228 100% 50%;
-    /* Same as primary - blue focus ring */
     --selection: 228 100% 50% / 0.3;
-    /* Text selection background - primary at 30% */
-    /* Plan Mode Colors */
     --plan-mode: 33 83% 67%;
     --plan-mode-foreground: 0 0% 8%;
-    /* Timeline/Content background - matches Claude input color #30302E */
     --tl-background: 60 2% 18%;
     --usage-healthy: #34d399;
     --usage-healthy-bg: rgba(52, 211, 153, 0.12);
@@ -111,7 +99,7 @@
   }
 }
 
-/* Beta workspace roles. Embedded Records inherits these through its host. */
+/* Why: Embedded Records inherits these roles through its host. */
 .beta-surface {
   --workspace-font: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --workspace-text-body: 14px;
@@ -188,7 +176,7 @@
   height: var(--workspace-control-height);
 }
 
-/* Resolve host theme values before the shadow tree defines its own token names. */
+/* Why: Resolve host values before the shadow tree defines the same token names. */
 .beta-records-host {
   --records-canvas: hsl(var(--background));
   --records-paper: hsl(var(--card));
@@ -200,8 +188,6 @@
   --records-accent-soft: hsl(var(--accent));
   --records-on-accent: hsl(var(--primary-foreground));
 }
-
-/* Search highlight styles */
 .search-highlight {
   background-color: rgb(250 204 21 / 0.35) !important;
   color: inherit !important;
@@ -263,8 +249,6 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
   cursor: grabbing !important;
   user-select: none !important;
 }
-
-/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 4px;
   height: 4px;
@@ -282,24 +266,18 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.5);
 }
-
-/* Disable text selection on UI elements */
 .no-select {
   user-select: none;
   -webkit-user-select: none;
 }
-
-/* Hide scrollbar but keep scroll functionality */
 .scrollbar-hide {
-  -ms-overflow-style: none; /* IE and Edge */
-  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .scrollbar-hide::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Opera */
+  display: none;
 }
-
-/* Drag region for window */
 .drag-region {
   -webkit-app-region: drag;
 }
@@ -307,8 +285,6 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
 .no-drag {
   -webkit-app-region: no-drag;
 }
-
-/* Chroma gradient animation for special keywords */
 @keyframes chroma-slide {
   0% {
     background-position: 100% 0;
@@ -349,8 +325,6 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
 .chroma-text-animate {
   animation: chroma-slide 2s ease-out infinite;
 }
-
-/* Dark theme chroma colors */
 .dark .chroma-text {
   background-image: linear-gradient(
     90deg,
@@ -363,15 +337,12 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
     #fafafa 100%
   );
 }
-
-/* Sonner Toast Styling - Google-style layout */
-/* Use !important to override Sonner's internal [data-theme] selectors (higher specificity) */
+/* Why: Sonner's internal data-theme selectors have higher specificity. */
 [data-sonner-toaster] {
   --normal-bg: hsl(var(--popover)) !important;
   --normal-text: hsl(var(--popover-foreground)) !important;
   --normal-border: hsl(var(--border)) !important;
   --border-radius: var(--radius) !important;
-  /* Override rich colors - all toasts should be neutral */
   --success-bg: hsl(var(--popover)) !important;
   --success-border: hsl(var(--border)) !important;
   --success-text: hsl(var(--popover-foreground)) !important;
@@ -394,8 +365,6 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
   flex-wrap: wrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
-
-/* Icon on the left */
 [data-sonner-toast] [data-icon] {
   margin-top: 1px;
   color: hsl(var(--muted-foreground));
@@ -407,8 +376,6 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
   width: 16px;
   height: 16px;
 }
-
-/* Loading spinner - match icon size */
 [data-sonner-toast] .sonner-loading-wrapper {
   --size: 16px;
 }
@@ -416,28 +383,20 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
 [data-sonner-toast] .sonner-loading-bar {
   background: hsl(var(--muted-foreground));
 }
-
-/* Content wrapper - take remaining space */
 [data-sonner-toast] [data-content] {
   flex: 1;
   min-width: 0;
 }
-
-/* Title styling */
 [data-sonner-toast] [data-title] {
   font-weight: 500;
   font-size: 14px;
   line-height: 1.4;
 }
-
-/* Description styling */
 [data-sonner-toast] [data-description] {
   color: hsl(var(--muted-foreground));
   font-size: 13px;
   line-height: 1.4;
 }
-
-/* Action button - on its own row at the bottom right */
 [data-sonner-toast][data-styled="true"] [data-button] {
   position: absolute;
   bottom: 12px;
@@ -463,13 +422,9 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
 [data-sonner-toast][data-styled="true"] [data-button]:active {
   transform: scale(0.97);
 }
-
-/* Add bottom padding when button exists */
 [data-sonner-toast][data-styled="true"]:has([data-button]) {
   padding-bottom: 44px;
 }
-
-/* Close button - inside toast, top right corner */
 [data-sonner-toast] [data-close-button] {
   position: absolute !important;
   top: 8px !important;
@@ -488,8 +443,6 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
   color: hsl(var(--foreground));
   background: hsl(var(--accent)) !important;
 }
-
-/* Terminal link popup */
 .xterm-link-popup {
   font-family: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
   font-size: 12px;
@@ -505,7 +458,7 @@ body[data-open-chat-tab-pointer-dragging="true"] * {
   pointer-events: auto;
 }
 
-/* Scoped beta disclosures retain native keyboard behavior without leading markers. */
+/* Why: Keep native disclosure keyboard behavior while hiding the leading markers. */
 .beta-disclosure > summary {
   list-style: none;
 }

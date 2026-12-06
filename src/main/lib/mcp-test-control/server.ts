@@ -2039,8 +2039,12 @@ export async function startDevMcpServer(input: {
         request.body,
       )
       response.on("close", () => {
-        void transport.close()
-        void server.close()
+        transport.close().catch(() => {
+          console.warn("[dev-mcp] Could not close the request transport.")
+        })
+        server.close().catch(() => {
+          console.warn("[dev-mcp] Could not close the request server.")
+        })
       })
     } catch (error) {
       console.error("[dev-mcp] Request failed", error)

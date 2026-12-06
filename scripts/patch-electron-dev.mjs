@@ -1,4 +1,3 @@
-// Patches the Electron.app bundle in node_modules to show "Flapstack" name and icon in macOS dock during dev mode.
 import { execSync } from "child_process"
 import { copyFileSync, existsSync } from "fs"
 import { join, dirname } from "path"
@@ -31,7 +30,6 @@ if (existsSync(icnsSource) && existsSync(icnsDest)) {
   console.log("[patch-electron-dev] Replaced electron.icns with custom icon")
 }
 
-// Touch the .app bundle so macOS re-reads it
 if (existsSync(electronApp)) {
   execSync(`touch "${electronApp}"`)
 }

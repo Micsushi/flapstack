@@ -3,7 +3,6 @@ import { cn } from "../../lib/utils"
 import { SearchIcon } from "./icons"
 import { overlayItem, overlaySeparator } from "../../lib/overlay-styles"
 
-// Context for keyboard navigation
 interface CommandContextValue {
   selectedValue: string | null
   setSelectedValue: (value: string | null) => void
@@ -52,7 +51,6 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>(
       }
     }, [])
 
-    // Reset selection when items change
     React.useEffect(() => {
       if (!selectedValue || !itemsRef.current.has(selectedValue)) {
         const firstKey = getOrderedKeys()[0]
@@ -151,9 +149,7 @@ const CommandInput = React.forwardRef<HTMLInputElement, CommandInputProps>(
     const localRef = React.useRef<HTMLInputElement>(null)
     const inputRef = (ref as React.RefObject<HTMLInputElement>) || localRef
 
-    // Auto-focus input when mounted
     React.useEffect(() => {
-      // Small delay to ensure popover is rendered
       const timer = setTimeout(() => {
         inputRef.current?.focus()
       }, 0)
@@ -238,10 +234,9 @@ const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(
     const context = React.useContext(CommandContext)
     const itemRef = React.useRef<HTMLDivElement>(null)
 
-    // Generate a stable value if not provided
-    const itemValue = value || React.useId()
+    const generatedValue = React.useId()
+    const itemValue = value || generatedValue
 
-    // Register this item with the Command (skip if disabled)
     React.useEffect(() => {
       if (disabled) {
         context?.registerItem(itemValue, null)

@@ -37,7 +37,6 @@ import {
 import { useBetaFeatures } from "./use-beta-features"
 import { revealSettingsTarget } from "./settings-target"
 
-// Check if we're in development mode
 const isDevelopment = import.meta.env.DEV
 
 export function SettingsContent({ onKeyboardReturn }: { onKeyboardReturn?: () => void }) {
@@ -59,7 +58,6 @@ export function SettingsContent({ onKeyboardReturn }: { onKeyboardReturn?: () =>
     if (activeTab !== storedActiveTab) setActiveTab(activeTab)
   }, [activeTab, setActiveTab, storedActiveTab])
 
-  // Escape key closes settings
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
@@ -157,7 +155,6 @@ export function SettingsContent({ onKeyboardReturn }: { onKeyboardReturn?: () =>
     }
   }
 
-  // Two-panel tabs need full width and height, no scroll wrapper
   const isTwoPanelTab =
     activeTab === "mcp" ||
     activeTab === "skills" ||

@@ -217,7 +217,6 @@ type PermissionRecoveryDatabase = {
   prepare(sql: string): { run(...params: unknown[]): unknown }
 }
 
-/** Complete an interrupted all-chat promotion before the app creates new rows. */
 export function recoverPendingAllChatPermissionChange(sqlite: PermissionRecoveryDatabase): boolean {
   const config = readPermissionConfig()
   if (!config.pendingAllChatsSync) return false
@@ -336,16 +335,6 @@ export function mapCodexAcpModeId(mode: PermissionMode): CodexAcpModeId {
   }
 }
 
-/**
- * Cursor (`cursor-agent`) permission flags, resolved from a Flapstack mode.
- * Verified CLI surface (Stage 2 D0):
- *   --mode plan | ask   (read-only / planning / Q&A)
- *   --sandbox enabled | disabled
- *   --auto-review       (approve safe edits, prompt on the rest)
- *   -f / --force / --yolo (auto-approve everything)
- * Cursor maps more cleanly than Codex, but the app still records honest
- * limitations for controls the CLI does not enforce (network, git, secrets...).
- */
 export type CursorPermissionFlags = {
   mode?: "plan" | "ask"
   sandbox?: "enabled" | "disabled"
@@ -360,8 +349,6 @@ export function mapCursorPermissionFlags(mode: PermissionMode): CursorPermission
     case "ask-before-edits":
       return { sandbox: "enabled", autoReview: true, force: false }
     case "auto-edit-project-only":
-      // No Cursor flag scopes writes to the project dir; cwd placement + sandbox
-      // is the closest honest approximation. Limitation recorded below.
       return { sandbox: "enabled", autoReview: true, force: false }
     case "full-access":
       return { sandbox: "disabled", autoReview: false, force: true }
@@ -643,7 +630,6 @@ export function isClaudeReadOnlyToolAllowed(toolName: string): boolean {
 
 export function claudeReadOnlyToolOptions(mode: PermissionMode) {
   if (mode !== "read-only") return {}
-  // Plan mode permits writing a native plan file. Restrict the SDK's actual tool inventory.
   return {
     permissionMode: "dontAsk" as const,
     tools: [...CLAUDE_READ_ONLY_TOOLS],
@@ -688,7 +674,6 @@ export type ClaudeRuntimeToolDecision =
   | { behavior: "allow"; updatedInput: Record<string, unknown> }
   | { behavior: "deny"; message: string }
 
-/** Returns null when Claude must ask through Flapstack's permission bridge. */
 export async function resolveClaudeRuntimeToolPermission(input: {
   mode: PermissionMode
   customPermissions?: CustomPermissionToggles | null
@@ -958,9 +943,7 @@ function getElectronUserDataPath(): string {
     if (userDataPath) {
       return userDataPath
     }
-  } catch {
-    // Unit tests can import the pure helpers outside Electron.
-  }
+  } catch {}
 
   return join(process.cwd(), ".flapstack")
 }

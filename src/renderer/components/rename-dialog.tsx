@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react"
-import { useEffect, useState, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useState, useRef } from "react"
 import { createPortal } from "react-dom"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
@@ -29,6 +29,7 @@ export function RenameDialog({
   const [mounted, setMounted] = useState(false)
   const [name, setName] = useState(currentName)
   const [isSaving, setIsSaving] = useState(false)
+  const saveRequest = useRef<symbol | null>(null)
   const openAtRef = useRef<number>(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -36,22 +37,60 @@ export function RenameDialog({
     setMounted(true)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isOpen) {
       openAtRef.current = performance.now()
       setName(currentName)
+      setIsSaving(false)
+    }
+    return () => {
+      saveRequest.current = null
     }
   }, [isOpen, currentName])
 
   const handleAnimationComplete = () => {
-    // Focus and select input after animation completes (only if still open)
     if (isOpen) {
       inputRef.current?.focus()
       inputRef.current?.select()
     }
   }
 
-  useEffect(() => {
+  const handleClose = useCallback(() => {
+    const canInteract = performance.now() - openAtRef.current > INTERACTION_DELAY_MS
+    if (!isOpen || !canInteract || saveRequest.current) return
+    onClose()
+  }, [isOpen, onClose])
+
+  const handleSave = useCallback(async () => {
+    if (!isOpen || saveRequest.current || isLoading) return
+    const trimmedName = name.trim()
+    if (!trimmedName || trimmedName === currentName) {
+      handleClose()
+      return
+    }
+
+    const request = Symbol()
+    saveRequest.current = request
+    let renamed = false
+    try {
+      setIsSaving(true)
+      await onSave(trimmedName)
+      renamed = true
+    } catch {
+    } finally {
+      if (saveRequest.current === request) {
+        saveRequest.current = null
+        setIsSaving(false)
+        if (renamed) handleClose()
+      }
+    }
+  }, [currentName, handleClose, isLoading, isOpen, name, onSave])
+
+  const requestSave = useCallback(() => {
+    void handleSave().catch(() => console.warn("Could not finish saving the name"))
+  }, [handleSave])
+
+  useLayoutEffect(() => {
     if (!isOpen) return
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -61,37 +100,13 @@ export function RenameDialog({
       }
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault()
-        handleSave()
+        requestSave()
       }
     }
 
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isOpen, name])
-
-  const handleClose = () => {
-    const canInteract = performance.now() - openAtRef.current > INTERACTION_DELAY_MS
-    if (!canInteract || isSaving) return
-    onClose()
-  }
-
-  const handleSave = async () => {
-    const trimmedName = name.trim()
-    if (!trimmedName || trimmedName === currentName) {
-      handleClose()
-      return
-    }
-
-    setIsSaving(true)
-    try {
-      await onSave(trimmedName)
-      handleClose()
-    } catch {
-      // Error is already handled by parent (toast), keep dialog open
-    } finally {
-      setIsSaving(false)
-    }
-  }
+  }, [handleClose, isOpen, requestSave])
 
   if (!mounted) return null
 
@@ -102,7 +117,6 @@ export function RenameDialog({
     <AnimatePresence mode="wait" initial={false}>
       {isOpen && (
         <>
-          {/* Overlay */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{
@@ -120,7 +134,6 @@ export function RenameDialog({
             data-modal="rename-dialog"
           />
 
-          {/* Main Dialog */}
           <div className="fixed top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] z-[46] pointer-events-none">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -138,7 +151,6 @@ export function RenameDialog({
                 <div className="p-6">
                   <h2 className="text-xl font-semibold mb-4">{title}</h2>
 
-                  {/* Input */}
                   <Input
                     ref={inputRef}
                     value={name}
@@ -149,7 +161,6 @@ export function RenameDialog({
                   />
                 </div>
 
-                {/* Footer with buttons */}
                 <div className="bg-muted p-4 flex justify-between border-t border-border rounded-b-xl">
                   <Button
                     onClick={handleClose}
@@ -160,7 +171,7 @@ export function RenameDialog({
                     Cancel
                   </Button>
                   <Button
-                    onClick={handleSave}
+                    onClick={requestSave}
                     variant="default"
                     disabled={!name.trim() || name.trim() === currentName || isSaving || isLoading}
                     className="rounded-md"

@@ -1,6 +1,5 @@
 const INTERNAL_PROVIDER_NAMES = /\b(?:OpenCode|1Code)\b/gi
 
-/** Keep implementation and inherited-project names out of user-visible errors. */
 export function sanitizeProviderErrorText(value: unknown): string {
   const text = value instanceof Error ? value.message : String(value)
 

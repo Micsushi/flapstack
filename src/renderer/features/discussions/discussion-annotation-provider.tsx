@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { MessageSquarePlus } from "lucide-react"
+import { toast } from "sonner"
 import type { DiscussionScope, DiscussionSource } from "../../../shared/discussions"
 import { Button } from "../../components/ui/button"
 import { trpc } from "../../lib/trpc"
@@ -261,6 +262,7 @@ function AnnotationEditor({
       </section>
       {annotation && topic ? (
         <DiscussionAnnotationThread
+          key={annotation.id}
           topic={topic}
           annotation={annotation}
           scope={scope}
@@ -276,7 +278,7 @@ function AnnotationEditor({
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault()
-            void save()
+            void save().catch(() => toast.error("Could not save the image note"))
           }}
         >
           <label className="block text-sm space-y-1">

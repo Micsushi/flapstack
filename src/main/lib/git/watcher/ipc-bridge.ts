@@ -5,31 +5,45 @@ import {
   assertRegisteredWorktree,
   PathValidationError,
   REPLACED_FILESYSTEM_ROOT_MESSAGE,
+  type RegisteredFilesystemRoot,
 } from "../security/path-validation"
 
 export type GitWatcherSubscriptionResult =
   { status: "subscribed" } | { status: "blocked"; reason: string }
 
-/**
- * IPC Bridge for GitWatcher.
- * Handles subscription/unsubscription from renderer and forwards file change events.
- */
+type ActiveSubscription = {
+  windowId: number
+  rootIdentity: string
+  leases: Set<string>
+  ready: Promise<GitWatcherSubscriptionResult>
+  unsubscribe?: () => void
+}
 
-// Track active subscriptions per worktree with subscribing window ID
-// This ensures events are sent to the window that subscribed, not the focused window
-const activeSubscriptions: Map<string, { windowId: number; unsubscribe: () => void }> = new Map()
+const activeSubscriptions = new Map<string, ActiveSubscription>()
 
-/**
- * Register IPC handlers for git watcher.
- * Call this once during app initialization.
- */
+function subscriptionKey(windowId: number, worktreePath: string) {
+  return `${windowId}\0${worktreePath}`
+}
+
+function registeredIdentity(root: RegisteredFilesystemRoot) {
+  return JSON.stringify([root.canonicalPath, root.deviceId, root.inodeId])
+}
+
+function retireSubscription(key: string, subscription: ActiveSubscription) {
+  if (activeSubscriptions.get(key) !== subscription) return
+  activeSubscriptions.delete(key)
+  subscription.unsubscribe?.()
+}
+
 export function registerGitWatcherIPC(): void {
-  // Handle subscription requests from renderer
   ipcMain.handle(
     "git:subscribe-watcher",
-    async (event, worktreePath: string): Promise<GitWatcherSubscriptionResult> => {
-      if (!worktreePath) {
+    async (event, worktreePath: string, leaseId: string): Promise<GitWatcherSubscriptionResult> => {
+      if (typeof worktreePath !== "string" || !worktreePath) {
         return { status: "blocked", reason: "No checkout path was provided." }
+      }
+      if (typeof leaseId !== "string" || !leaseId) {
+        return { status: "blocked", reason: "No watcher subscription ID was provided." }
       }
       let registeredRoot
       try {
@@ -44,103 +58,105 @@ export function registerGitWatcherIPC(): void {
         console.warn(`[GitWatcher] Subscription blocked for ${worktreePath}: ${reason}`)
         return { status: "blocked", reason }
       }
-      const canonicalPath = registeredRoot.canonicalPath
+      const rootIdentity = registeredIdentity(registeredRoot)
 
-      // Already subscribed?
-      if (activeSubscriptions.has(worktreePath)) {
-        return { status: "subscribed" }
-      }
-
-      // Get the window that made the subscription request
       const subscribingWindow = BrowserWindow.fromWebContents(event.sender)
       if (!subscribingWindow || subscribingWindow.isDestroyed()) {
         return { status: "blocked", reason: "The Flapstack window is no longer available." }
       }
 
       const windowId = subscribingWindow.id
+      const key = subscriptionKey(windowId, worktreePath)
+      const existing = activeSubscriptions.get(key)
+      if (existing?.rootIdentity === rootIdentity) {
+        existing.leases.add(leaseId)
+        return existing.ready
+      }
+      if (existing) retireSubscription(key, existing)
 
-      // Subscribe to file changes (await to ensure watcher is ready)
-      const unsubscribe = await gitWatcherRegistry.subscribe(
-        canonicalPath,
-        (watchEvent: GitWatchEvent) => {
-          try {
-            assertRegisteredWorktree(worktreePath)
-          } catch {
-            activeSubscriptions.get(worktreePath)?.unsubscribe()
-            activeSubscriptions.delete(worktreePath)
-            return
+      const start = async (): Promise<GitWatcherSubscriptionResult> => {
+        if (activeSubscriptions.get(key) !== subscription) {
+          return { status: "blocked", reason: "The watcher subscription was closed." }
+        }
+        try {
+          const unsubscribe = await gitWatcherRegistry.subscribe(
+            registeredRoot.canonicalPath,
+            (watchEvent: GitWatchEvent) => {
+              if (activeSubscriptions.get(key) !== subscription) return
+              try {
+                if (registeredIdentity(assertRegisteredWorktree(worktreePath)) !== rootIdentity) {
+                  retireSubscription(key, subscription)
+                  return
+                }
+              } catch {
+                retireSubscription(key, subscription)
+                return
+              }
+              if (subscribingWindow.isDestroyed()) {
+                retireSubscription(key, subscription)
+                return
+              }
+
+              gitCache.invalidateStatus(worktreePath)
+              gitCache.invalidateParsedDiff(worktreePath)
+
+              try {
+                subscribingWindow.webContents.send("git:status-changed", {
+                  worktreePath,
+                  changes: watchEvent.changes,
+                })
+              } catch {}
+            },
+            rootIdentity,
+            () => retireSubscription(key, subscription),
+          )
+          if (activeSubscriptions.get(key) !== subscription || subscribingWindow.isDestroyed()) {
+            unsubscribe()
+            retireSubscription(key, subscription)
+            return { status: "blocked", reason: "The watcher subscription was closed." }
           }
-          // Send to the subscribing window, not the focused window
-          const subscription = activeSubscriptions.get(worktreePath)
-          if (!subscription) return
-
-          const targetWindow = BrowserWindow.fromId(subscription.windowId)
-          if (!targetWindow || targetWindow.isDestroyed()) return
-
-          // We're watching .git/index and .git/HEAD, so any event means a git operation occurred.
-          // Invalidate status and parsedDiff caches - these are always affected by git operations.
-          // File content cache is content-addressed and will update on next request if hash changed.
-          gitCache.invalidateStatus(worktreePath)
-          gitCache.invalidateParsedDiff(worktreePath)
-
-          // Send event to renderer
-          try {
-            targetWindow.webContents.send("git:status-changed", {
-              worktreePath: watchEvent.worktreePath,
-              changes: watchEvent.changes,
-            })
-          } catch {
-            // Window may have been destroyed between check and send
-          }
-        },
-      )
-
-      activeSubscriptions.set(worktreePath, { windowId, unsubscribe })
-      console.log(`[GitWatcher] Window ${windowId} subscribed to: ${worktreePath}`)
-      return { status: "subscribed" }
+          subscription.unsubscribe = unsubscribe
+          return { status: "subscribed" }
+        } catch (error) {
+          retireSubscription(key, subscription)
+          throw error
+        }
+      }
+      const subscription: ActiveSubscription = {
+        windowId,
+        rootIdentity,
+        leases: new Set([leaseId]),
+        ready: Promise.resolve().then(start),
+      }
+      activeSubscriptions.set(key, subscription)
+      return subscription.ready
     },
   )
 
-  // Handle unsubscription requests from renderer
-  ipcMain.handle("git:unsubscribe-watcher", async (_event, worktreePath: string) => {
-    if (!worktreePath) return
-
-    const subscription = activeSubscriptions.get(worktreePath)
-    if (subscription) {
-      subscription.unsubscribe()
-      activeSubscriptions.delete(worktreePath)
-      console.log(`[GitWatcher] Window ${subscription.windowId} unsubscribed from: ${worktreePath}`)
+  ipcMain.handle("git:unsubscribe-watcher", (event, worktreePath: string, leaseId: string) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window || typeof worktreePath !== "string" || typeof leaseId !== "string") return
+    const key = subscriptionKey(window.id, worktreePath)
+    const subscription = activeSubscriptions.get(key)
+    if (subscription?.leases.delete(leaseId) && subscription.leases.size === 0) {
+      retireSubscription(key, subscription)
     }
   })
 }
 
-/**
- * Cleanup subscriptions for a specific window.
- * Call this when a window is closed to prevent memory leaks.
- */
 export function cleanupWindowSubscriptions(windowId: number): void {
-  for (const [path, subscription] of activeSubscriptions) {
+  for (const [key, subscription] of activeSubscriptions) {
     if (subscription.windowId === windowId) {
-      subscription.unsubscribe()
-      activeSubscriptions.delete(path)
-      console.log(`[GitWatcher] Cleaned up subscription for closed window ${windowId}: ${path}`)
+      retireSubscription(key, subscription)
     }
   }
 }
 
-/**
- * Cleanup all watchers.
- * Call this when the app is shutting down.
- */
 export async function cleanupGitWatchers(): Promise<void> {
-  // Unsubscribe all
-  const subscriptions = Array.from(activeSubscriptions.values())
-  for (const subscription of subscriptions) {
-    subscription.unsubscribe()
+  for (const [key, subscription] of activeSubscriptions) {
+    retireSubscription(key, subscription)
   }
-  activeSubscriptions.clear()
 
-  // Dispose all watchers
   await gitWatcherRegistry.disposeAll()
   console.log("[GitWatcher] All watchers cleaned up")
 }

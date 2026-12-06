@@ -46,7 +46,6 @@ export function useResolvedHotkeyDisplayWithAlt(actionId: ShortcutActionId): {
 
   const primary = hotkey ? hotkeyToDisplay(hotkey) : null
 
-  // Only show alt if not using custom binding
   const hasCustomBinding = safeConfig.bindings[actionId] !== undefined
   const alt =
     action?.altKeys && !hasCustomBinding

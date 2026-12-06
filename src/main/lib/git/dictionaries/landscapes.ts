@@ -1,12 +1,4 @@
-/**
- * Nature/landscape themed nouns for human-readable worktree folder names.
- * Used with adjectives from unique-names-generator to produce names like
- * "golden-meadow", "quiet-ridge", "misty-canyon".
- *
- * ~120 words organized by category for easy maintenance.
- */
 export const landscapes: string[] = [
-  // Water features
   "brook",
   "creek",
   "delta",
@@ -24,7 +16,6 @@ export const landscapes: string[] = [
   "tide",
   "bay",
 
-  // Elevated terrain
   "bluff",
   "butte",
   "cliff",
@@ -39,7 +30,6 @@ export const landscapes: string[] = [
   "summit",
   "tor",
 
-  // Low terrain / depressions
   "basin",
   "canyon",
   "cave",
@@ -56,7 +46,6 @@ export const landscapes: string[] = [
   "vale",
   "valley",
 
-  // Flat / open terrain
   "field",
   "heath",
   "moor",
@@ -66,7 +55,6 @@ export const landscapes: string[] = [
   "steppe",
   "tundra",
 
-  // Forested / vegetated
   "copse",
   "forest",
   "grove",
@@ -76,7 +64,6 @@ export const landscapes: string[] = [
   "thicket",
   "woods",
 
-  // Geological
   "arch",
   "boulder",
   "cairn",
@@ -86,7 +73,6 @@ export const landscapes: string[] = [
   "shelf",
   "spire",
 
-  // Coastal / island
   "atoll",
   "beach",
   "harbor",
@@ -94,7 +80,6 @@ export const landscapes: string[] = [
   "isle",
   "shore",
 
-  // Sky / weather / atmospheric
   "aurora",
   "breeze",
   "cloud",
@@ -113,7 +98,6 @@ export const landscapes: string[] = [
   "twilight",
   "wind",
 
-  // Other natural features
   "cascade",
   "clearing",
   "crossing",
@@ -125,7 +109,6 @@ export const landscapes: string[] = [
   "trail",
   "woodland",
 
-  // Extra for variety
   "anchor",
   "beacon",
   "canopy",

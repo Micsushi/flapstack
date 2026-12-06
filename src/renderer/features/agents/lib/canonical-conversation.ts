@@ -3,10 +3,6 @@ export interface ConversationRecord {
   created_at?: Date | string | null
 }
 
-/**
- * A sidebar chat exposes one deterministic conversation. Additional legacy
- * rows remain stored but are not part of normal navigation.
- */
 export function resolveCanonicalConversationId(
   conversations: readonly ConversationRecord[],
   _persistedId?: string | null,

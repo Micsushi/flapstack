@@ -24,43 +24,29 @@ import {
 import type { TerminalInstance } from "./types"
 import { useTerminalClose, useTerminalDiscovery } from "./use-terminal-actions"
 
-// Animation constants - keep in sync with ResizableSidebar animationDuration
-const SIDEBAR_ANIMATION_DURATION_SECONDS = 0 // Disabled for performance
+const SIDEBAR_ANIMATION_DURATION_SECONDS = 0
 const SIDEBAR_ANIMATION_DURATION_MS = 0
 const ANIMATION_BUFFER_MS = 0
 
 interface TerminalSidebarProps {
-  /** Chat ID - used for sidebar open/close state */
   chatId: string
-  /** Scope key for terminal sharing: "path:<dir>" (shared) or "ws:<chatId>" (isolated) */
   scopeKey: string
   cwd: string
   workspaceId: string
   tabId?: string
   initialCommands?: string[]
-  /** Mobile fullscreen mode - skip ResizableSidebar wrapper */
   isMobileFullscreen?: boolean
-  /** Callback when closing in mobile mode */
   onClose?: () => void
 }
 
-/**
- * Generate a unique terminal ID
- */
 function generateTerminalId(): string {
   return crypto.randomUUID().slice(0, 8)
 }
 
-/**
- * Generate a paneId for TerminalManager
- */
 function generatePaneId(scopeKey: string, terminalId: string): string {
   return `${scopeKey}:term:${terminalId}`
 }
 
-/**
- * Get the next terminal name based on existing terminals
- */
 function getNextTerminalName(terminals: TerminalInstance[]): string {
   const existingNumbers = terminals
     .map((t) => {
@@ -83,7 +69,6 @@ export function TerminalSidebar({
   isMobileFullscreen = false,
   onClose,
 }: TerminalSidebarProps) {
-  // Per-chat terminal sidebar state (sidebar open/close is per-workspace, not per-scope)
   const terminalSidebarAtom = useMemo(() => terminalSidebarOpenAtomFamily(chatId), [chatId])
   const [isOpen, setIsOpen] = useAtom(terminalSidebarAtom)
   const [displayMode] = useAtom(terminalDisplayModeAtom)
@@ -93,16 +78,13 @@ export function TerminalSidebar({
   const [activeTerminalId, setActiveTerminalId] = useAtom(activeTerminalAtom)
   const terminalCwds = useAtomValue(terminalCwdAtom)
 
-  // Theme detection for terminal background
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
 
-  // Resolved hotkey for tooltip
   const toggleTerminalHotkey = useResolvedHotkeyDisplay("toggle-terminal")
   const fullThemeData = useAtomValue(fullThemeDataAtom)
 
   const terminalBg = useMemo(() => {
-    // Use VS Code theme terminal background if available
     if (fullThemeData?.colors?.["terminal.background"]) {
       return fullThemeData.colors["terminal.background"]
     }
@@ -112,22 +94,18 @@ export function TerminalSidebar({
     return getDefaultTerminalBg(isDark)
   }, [isDark, fullThemeData])
 
-  // Get the active terminal instance
   const activeTerminal = useMemo(
     () => terminals.find((t) => t.id === activeTerminalId) || null,
     [terminals, activeTerminalId],
   )
 
-  // tRPC mutation for killing terminal sessions
   const closeTerminals = useTerminalClose(scopeKey)
 
-  // Refs to avoid callback recreation
   const scopeKeyRef = useRef(scopeKey)
   scopeKeyRef.current = scopeKey
   const terminalsRef = useRef(terminals)
   terminalsRef.current = terminals
 
-  // Create a new terminal - stable callback
   const createTerminal = useCallback(() => {
     const currentScopeKey = scopeKeyRef.current
     const currentTerminals = terminalsRef.current
@@ -145,11 +123,9 @@ export function TerminalSidebar({
 
     setTerminals((current) => [...current, newTerminal])
 
-    // Set as active
     setActiveTerminalId(id)
   }, [setTerminals, setActiveTerminalId])
 
-  // Select a terminal - stable callback
   const selectTerminal = useCallback(
     (id: string) => {
       setActiveTerminalId(id)
@@ -157,10 +133,9 @@ export function TerminalSidebar({
     [setActiveTerminalId],
   )
 
-  // Close a terminal - stable callback
   const closeTerminal = useCallback(
     (id: string) => {
-      void closeTerminals([id])
+      closeTerminals([id])
     },
     [closeTerminals],
   )
@@ -172,13 +147,12 @@ export function TerminalSidebar({
     [setTerminals],
   )
 
-  // Close other terminals - stable callback
   const closeOtherTerminals = useCallback(
     (id: string) => {
       const current = terminalsRef.current
       if (!current.some((terminal) => terminal.id === id)) return
       setActiveTerminalId(id)
-      void closeTerminals(
+      closeTerminals(
         current.filter((terminal) => terminal.id !== id).map((terminal) => terminal.id),
       )
     },
@@ -189,23 +163,20 @@ export function TerminalSidebar({
     (id: string) => {
       const current = terminalsRef.current
       const index = current.findIndex((terminal) => terminal.id === id)
-      if (index >= 0) void closeTerminals(current.slice(index + 1).map((terminal) => terminal.id))
+      if (index >= 0) closeTerminals(current.slice(index + 1).map((terminal) => terminal.id))
     },
     [closeTerminals],
   )
 
-  // Close sidebar callback - stable
   const closeSidebar = useCallback(() => {
     setIsOpen(false)
   }, [setIsOpen])
 
-  // Delay terminal rendering until animation completes to avoid xterm.js sizing issues
   const [canRenderTerminal, setCanRenderTerminal] = useState(false)
   const wasOpenRef = useRef(false)
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      // Sidebar just opened - delay terminal render until animation completes
       setCanRenderTerminal(false)
       const timer = setTimeout(() => {
         setCanRenderTerminal(true)
@@ -213,7 +184,6 @@ export function TerminalSidebar({
       wasOpenRef.current = true
       return () => clearTimeout(timer)
     } else if (!isOpen) {
-      // Sidebar closed - reset state
       wasOpenRef.current = false
       setCanRenderTerminal(false)
     }
@@ -221,30 +191,22 @@ export function TerminalSidebar({
 
   const discovery = useTerminalDiscovery(scopeKey, isOpen, terminals.length, createTerminal)
 
-  // Note: Cmd+J keyboard shortcut is handled in active-chat.tsx
-  // to ensure it works regardless of terminal display mode or focus state.
-
-  // Handle mobile close - also close the sidebar atom to prevent re-opening as desktop sidebar
   const handleMobileClose = useCallback(() => {
-    setIsOpen(false) // Close the sidebar atom first
-    onClose?.() // Then call the onClose callback
+    setIsOpen(false)
+    onClose?.()
   }, [setIsOpen, onClose])
 
-  // Mobile fullscreen layout
   if (isMobileFullscreen) {
     return (
       <div className="flex flex-col h-full w-full bg-background">
-        {/* Mobile header with back button and tabs */}
         <div
           className="flex items-center gap-1.5 px-2 py-2 flex-shrink-0 border-b"
           style={{
             backgroundColor: terminalBg,
-            // @ts-expect-error - WebKit-specific property for Electron window dragging
             WebkitAppRegion: "drag",
             borderBottomWidth: "0.5px",
           }}
         >
-          {/* Back button */}
           <Button
             variant="ghost"
             size="icon"
@@ -252,14 +214,12 @@ export function TerminalSidebar({
             className="h-7 w-7 p-0 hover:bg-foreground/10 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] flex-shrink-0 rounded-md"
             aria-label="Back to chat"
             style={{
-              // @ts-expect-error - WebKit-specific property
               WebkitAppRegion: "no-drag",
             }}
           >
             <AlignJustify className="h-4 w-4" />
           </Button>
 
-          {/* Terminal Tabs - directly after back button, inherits drag from parent */}
           <div className="flex items-center gap-1 flex-1 min-w-0">
             {terminals.length > 0 && (
               <TerminalTabs
@@ -279,7 +239,6 @@ export function TerminalSidebar({
           </div>
         </div>
 
-        {/* Terminal Content */}
         <div
           className="flex-1 min-h-0 min-w-0 overflow-hidden"
           style={{ backgroundColor: terminalBg }}
@@ -314,12 +273,10 @@ export function TerminalSidebar({
     )
   }
 
-  // Bottom mode - rendering handled by TerminalBottomPanel in active-chat
   if (displayMode === "bottom") {
     return null
   }
 
-  // Desktop sidebar layout (side-peek mode)
   return (
     <ResizableSidebar
       isOpen={isOpen}
@@ -336,12 +293,10 @@ export function TerminalSidebar({
       style={{ borderLeftWidth: "0.5px", overflow: "hidden" }}
     >
       <div className="flex flex-col h-full min-w-0 overflow-hidden">
-        {/* Header with tabs */}
         <div
           className="flex items-center gap-1 pl-1 pr-2 py-1.5 flex-shrink-0"
           style={{ backgroundColor: terminalBg }}
         >
-          {/* Close button - on the left */}
           <div className="flex items-center flex-shrink-0 gap-0.5">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -362,7 +317,6 @@ export function TerminalSidebar({
             </Tooltip>
           </div>
 
-          {/* Terminal Tabs */}
           {terminals.length > 0 && (
             <TerminalTabs
               terminals={terminals}
@@ -380,7 +334,6 @@ export function TerminalSidebar({
           )}
         </div>
 
-        {/* Terminal Content */}
         <div
           className="flex-1 min-h-0 min-w-0 overflow-hidden"
           style={{ backgroundColor: terminalBg }}
@@ -416,10 +369,6 @@ export function TerminalSidebar({
   )
 }
 
-/**
- * Terminal Bottom Panel - used when displayMode is "bottom".
- * Renders terminal content in a horizontal panel at the bottom of active-chat.
- */
 interface TerminalBottomPanelContentProps {
   chatId: string
   scopeKey: string
@@ -492,7 +441,7 @@ export function TerminalBottomPanelContent({
 
   const closeTerminal = useCallback(
     (id: string) => {
-      void closeTerminals([id])
+      closeTerminals([id])
     },
     [closeTerminals],
   )
@@ -509,7 +458,7 @@ export function TerminalBottomPanelContent({
       const current = terminalsRef.current
       if (!current.some((terminal) => terminal.id === id)) return
       setActiveTerminalId(id)
-      void closeTerminals(
+      closeTerminals(
         current.filter((terminal) => terminal.id !== id).map((terminal) => terminal.id),
       )
     },
@@ -520,7 +469,7 @@ export function TerminalBottomPanelContent({
     (id: string) => {
       const current = terminalsRef.current
       const index = current.findIndex((terminal) => terminal.id === id)
-      if (index >= 0) void closeTerminals(current.slice(index + 1).map((terminal) => terminal.id))
+      if (index >= 0) closeTerminals(current.slice(index + 1).map((terminal) => terminal.id))
     },
     [closeTerminals],
   )
@@ -529,12 +478,10 @@ export function TerminalBottomPanelContent({
 
   return (
     <div className="flex flex-col h-full min-w-0 overflow-hidden">
-      {/* Header with tabs */}
       <div
         className="flex items-center gap-1 pl-1 pr-2 py-1.5 flex-shrink-0 border-t"
         style={{ backgroundColor: terminalBg, borderTopWidth: "0.5px" }}
       >
-        {/* Close button + mode switcher */}
         <div className="flex items-center flex-shrink-0 gap-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -555,7 +502,6 @@ export function TerminalBottomPanelContent({
           </Tooltip>
         </div>
 
-        {/* Terminal Tabs */}
         {terminals.length > 0 && (
           <TerminalTabs
             terminals={terminals}
@@ -573,7 +519,6 @@ export function TerminalBottomPanelContent({
         )}
       </div>
 
-      {/* Terminal Content */}
       <div
         className="flex-1 min-h-0 min-w-0 overflow-hidden"
         style={{ backgroundColor: terminalBg }}

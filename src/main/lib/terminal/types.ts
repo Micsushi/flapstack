@@ -5,7 +5,6 @@ export interface TerminalSession {
   pty: pty.IPty
   paneId: string
   workspaceId: string
-  /** Terminal scope key: "path:<dir>" for shared (local mode) or "ws:<chatId>" for isolated (worktree mode) */
   scopeKey: string
   cwd: string
   cols: number
@@ -37,7 +36,6 @@ export interface SessionResult {
   recoveredOutput?: { cols: number; rows: number }
   replayEnabled?: boolean
   isNew: boolean
-  /** Serialized terminal state from xterm's SerializeAddon */
   serializedState: string
 }
 
@@ -46,7 +44,6 @@ export interface CreateSessionParams {
   paneId: string
   tabId?: string
   workspaceId?: string
-  /** Terminal scope key: "path:<dir>" for shared (local mode) or "ws:<chatId>" for isolated (worktree mode) */
   scopeKey?: string
   workspaceName?: string
   workspacePath?: string

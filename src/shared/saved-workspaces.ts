@@ -225,10 +225,6 @@ const internalSavedWorkspaceLayoutSchema = z
 type LayoutComplexityResult =
   { success: true } | { success: false; path: Array<string | number>; message: string }
 
-/**
- * Iterative guard that runs before the recursive layout schema. This prevents
- * hostile nesting or breadth from reaching Zod's recursive parser.
- */
 function checkLayoutComplexity(value: unknown): LayoutComplexityResult {
   const pending: Array<{ value: unknown; depth: number; path: Array<string | number> }> = [
     { value, depth: 0, path: [] },

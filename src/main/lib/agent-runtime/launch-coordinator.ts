@@ -42,7 +42,6 @@ export type RuntimeLaunchLifecycle =
 
 export type RuntimeLaunchHooks<TActivity = AgentActivityAppend> = {
   prepareWorkspace?(request: RuntimeLaunchRequest): Promise<void>
-  /** Idempotently records provider intent before session/start-turn calls. */
   persistIntent(request: RuntimeLaunchRequest): Promise<void> | void
   persistSession?(
     request: RuntimeLaunchRequest,
@@ -58,7 +57,6 @@ export type RuntimeLaunchHooks<TActivity = AgentActivityAppend> = {
     lifecycle: RuntimeLaunchLifecycle,
     detail?: string | null,
   ): Promise<void> | void
-  /** References authoritative activity; never copy provider text into orchestration rows. */
   onActivityReference?(request: RuntimeLaunchRequest, activity: TActivity): Promise<void> | void
 }
 
@@ -125,8 +123,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       )
       releaseConnection = adapter.prepareConnection?.(request.runId)
       workspace = preparedWorkspace ?? this.hooks.prepareWorkspace?.(request)
-      // Observe early failure while independent provider readiness is in flight.
-      void workspace?.catch(() => {})
+      if (workspace) workspace.catch(() => {})
       return await this.launchReserved(request, adapter, workspace)
     } finally {
       await workspace?.catch(() => {})
@@ -166,8 +163,6 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
         )
       }
       assertProbeMatchesSnapshot(request, probe)
-      // Keep the original selection snapshot intact; dispatch and its durable
-      // intent use the exact adapter that passed this launch's probe.
       request = { ...request, launch: { ...request.launch, versions: probe.versions } }
     }
     await this.hooks.onLifecycle?.(request, "validated")
@@ -333,11 +328,6 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
     return await active.cancellationPromise
   }
 
-  /**
-   * Pauses only Flapstack delivery of already-authoritative Runtime activity.
-   * Provider execution is not claimed suspended. Delivery buffers at most
-   * MAX_PAUSED_RUNTIME_DELIVERIES before applying backpressure.
-   */
   async pause(runId: string): Promise<boolean> {
     const active = this.active.get(runId)
     if (!active) return false
@@ -373,11 +363,6 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
     })
   }
 
-  /**
-   * Handles a cancellation after process recovery. This path can only cancel a
-   * provider state that first reconciles as running; uncertain state is never
-   * treated as an acknowledgement and provider intent is never replayed.
-   */
   async cancelPersisted(request: RuntimeLaunchRequest, reason: string): Promise<boolean> {
     if (this.active.has(request.runId)) return await this.cancel(request.runId, reason)
     validateRequest(request)
@@ -415,9 +400,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
     } catch (error) {
       try {
         await adapter.cleanup(context)
-      } catch {
-        // The persisted cancellation remains unacknowledged below.
-      }
+      } catch {}
       await this.hooks.onLifecycle?.(request, "uncertain", safeMessage(error))
       return false
     }

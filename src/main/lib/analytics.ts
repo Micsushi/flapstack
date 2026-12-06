@@ -1,10 +1,4 @@
-/**
- * Consent-gated hosted analytics for the main process.
- *
- * The main process is the only hosted telemetry boundary. A positive durable
- * marker is required before the SDK module is loaded and before every event.
- */
-
+// Invariant: hosted telemetry requires durable consent before SDK load and every event.
 import { app } from "electron"
 import * as fs from "node:fs"
 import { mkdir } from "node:fs/promises"
@@ -54,7 +48,6 @@ function readDurableAnalyticsConsent(): boolean {
   if (!preferencesPath || !revocationPath) return false
 
   try {
-    // Any object at the revocation path, including a symlink, denies consent.
     fs.lstatSync(revocationPath)
     return false
   } catch (error) {
@@ -75,7 +68,6 @@ function readDurableAnalyticsConsent(): boolean {
   }
 }
 
-/** Missing, malformed, legacy, or explicitly revoked preferences fail closed. */
 export function loadAnalyticsConsent(): boolean {
   const consentGranted = readDurableAnalyticsConsent()
   userOptedOut = !consentGranted
@@ -111,13 +103,9 @@ async function persistOptIn(): Promise<void> {
 }
 
 async function persistOptOut(): Promise<void> {
-  // The revocation marker takes precedence over a stale positive preference.
-  // If the canonical write fails, restart still remains denied.
   try {
     await atomicWrite(ANALYTICS_REVOCATION_FILE, "revoked\n")
   } catch (revocationError) {
-    // If a marker cannot be created, removing the old positive grant is the
-    // only safe fallback. Propagate if neither durable denial can be achieved.
     try {
       await removeDurableFile(ANALYTICS_PREFERENCES_FILE)
     } catch {
@@ -128,10 +116,6 @@ async function persistOptOut(): Promise<void> {
   await atomicWrite(ANALYTICS_PREFERENCES_FILE, JSON.stringify({ consentGranted: false }, null, 2))
 }
 
-/**
- * Serialize transitions so delayed writes cannot reorder opt-in and opt-out.
- * Revocation changes runtime state synchronously before any queued work.
- */
 export function setOptOut(optedOut: boolean): Promise<void> {
   const requestGeneration = ++lifecycleGeneration
   if (optedOut) {
@@ -158,8 +142,6 @@ export function setOptOut(optedOut: boolean): Promise<void> {
       return
     }
 
-    // Stay disabled until the full positive transition is durable, including
-    // removal of any higher-priority revocation marker.
     userOptedOut = true
     await persistOptIn()
     userOptedOut = requestGeneration !== lifecycleGeneration
@@ -179,8 +161,6 @@ export function getAnalyticsConsent(): boolean {
   return true
 }
 
-// Retained as compatibility no-ops. Account/provider attributes are never
-// attached to hosted analytics.
 export function setSubscriptionPlan(plan: string): void {
   void plan
 }
@@ -204,8 +184,6 @@ async function initializeAnalytics(generation: number): Promise<void> {
     return
   }
 
-  // Dynamic import is itself behind durable consent. Recheck after the async
-  // module load before construction so revocation wins the race.
   const { PostHog } = await import("posthog-node")
   if (generation !== lifecycleGeneration || userOptedOut || !readDurableAnalyticsConsent()) {
     return
@@ -305,7 +283,6 @@ function sanitizeProperties(
   return result
 }
 
-/** Recheck durable authority immediately before every hosted emission. */
 export async function capture(
   eventName: string,
   properties?: Record<string, unknown>,
@@ -319,12 +296,7 @@ export async function capture(
   }
   const generation = lifecycleGeneration
   await transitionQueue
-  if (generation !== lifecycleGeneration || userOptedOut || !readDurableAnalyticsConsent()) {
-    userOptedOut = true
-    lifecycleGeneration += 1
-    void stopAnalyticsWithoutSending().catch(() => undefined)
-    return
-  }
+  if (generation !== lifecycleGeneration || !getAnalyticsConsent()) return
 
   const client = posthog
   if (!client) return
@@ -344,9 +316,7 @@ export function getCurrentUserId(): string | null {
   return null
 }
 
-export function reset(): void {
-  // There is no hosted user identity or cached account metadata to reset.
-}
+export function reset(): void {}
 
 export async function shutdown(): Promise<void> {
   lifecycleGeneration += 1
@@ -387,32 +357,33 @@ function markFirstLaunchTracked(): void {
   if (!markerPath) return
   try {
     fs.writeFileSync(markerPath, new Date().toISOString())
-  } catch {
-    // First-launch analytics are optional.
-  }
+  } catch {}
+}
+
+function captureInBackground(eventName: string, properties?: Record<string, unknown>): void {
+  void capture(eventName, properties).catch(() => {
+    console.warn("[Analytics] Background event capture failed")
+  })
 }
 
 export function trackAppOpened(): void {
   const firstLaunch = isFirstLaunch()
-  void capture("desktop_opened", { first_launch: firstLaunch })
+  captureInBackground("desktop_opened", { first_launch: firstLaunch })
   if (firstLaunch) {
     markFirstLaunchTracked()
-    void capture("first_launch", {
-      app_version: app.getVersion(),
-      platform: process.platform,
-    })
+    captureInBackground("first_launch")
   }
 }
 
 export function trackAuthCompleted(userId: string, email?: string): void {
   void userId
   void email
-  void capture("auth_completed")
+  captureInBackground("auth_completed")
 }
 
 export function trackProjectOpened(project: { id: string; hasGitRemote: boolean }): void {
   void project.id
-  void capture("project_opened", { has_git_remote: project.hasGitRemote })
+  captureInBackground("project_opened", { has_git_remote: project.hasGitRemote })
 }
 
 export function trackWorkspaceCreated(workspace: {
@@ -424,17 +395,17 @@ export function trackWorkspaceCreated(workspace: {
   void workspace.id
   void workspace.projectId
   void workspace.repository
-  void capture("workspace_created", { use_worktree: workspace.useWorktree })
+  captureInBackground("workspace_created", { use_worktree: workspace.useWorktree })
 }
 
 export function trackWorkspaceArchived(workspaceId: string): void {
   void workspaceId
-  void capture("workspace_archived")
+  captureInBackground("workspace_archived")
 }
 
 export function trackWorkspaceDeleted(workspaceId: string): void {
   void workspaceId
-  void capture("workspace_deleted")
+  captureInBackground("workspace_deleted")
 }
 
 export function trackMessageSent(data: {
@@ -444,7 +415,7 @@ export function trackMessageSent(data: {
 }): void {
   void data.workspaceId
   void data.subChatId
-  void capture("message_sent", { mode: data.mode })
+  captureInBackground("message_sent", { mode: data.mode })
 }
 
 export function trackPRCreated(data: {
@@ -456,7 +427,7 @@ export function trackPRCreated(data: {
   void data.workspaceId
   void data.prNumber
   void data.repository
-  void capture("pr_created", { mode: data.mode })
+  captureInBackground("pr_created", { mode: data.mode })
 }
 
 export function trackCommitCreated(data: {
@@ -465,7 +436,7 @@ export function trackCommitCreated(data: {
   mode: "worktree" | "local"
 }): void {
   void data.workspaceId
-  void capture("commit_created", {
+  captureInBackground("commit_created", {
     files_changed: data.filesChanged,
     mode: data.mode,
   })
@@ -474,5 +445,5 @@ export function trackCommitCreated(data: {
 export function trackSubChatCreated(data: { workspaceId: string; subChatId: string }): void {
   void data.workspaceId
   void data.subChatId
-  void capture("sub_chat_created")
+  captureInBackground("sub_chat_created")
 }

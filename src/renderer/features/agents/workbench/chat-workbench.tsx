@@ -446,9 +446,7 @@ function ChatWorkbenchComponent({
     setDragPreview(null)
     try {
       localStorage.removeItem(CHAT_WORKBENCH_DRAG_SESSION_KEY)
-    } catch {
-      // Ignore unavailable storage in restricted renderer contexts.
-    }
+    } catch {}
     const session = dragSessionRef.current
     dragSessionRef.current = null
     if (!session || !onDragOutside || getTerminalPresentationChatId(session.source.chatId)) {
@@ -1228,9 +1226,7 @@ function ChatGroup({
                 event.dataTransfer.setData(CHAT_WORKBENCH_DRAG_MIME, JSON.stringify(source))
                 try {
                   localStorage.setItem(CHAT_WORKBENCH_DRAG_SESSION_KEY, JSON.stringify(source))
-                } catch {
-                  // Native dataTransfer remains the primary path.
-                }
+                } catch {}
               }}
               onDragEnd={() => {
                 setGroupDropZone(null)
@@ -1238,9 +1234,7 @@ function ChatGroup({
                 tabDropBoundsRef.current.clear()
                 try {
                   localStorage.removeItem(CHAT_WORKBENCH_DRAG_SESSION_KEY)
-                } catch {
-                  // Ignore unavailable storage in restricted renderer contexts.
-                }
+                } catch {}
               }}
               onDragOver={(event) => {
                 event.stopPropagation()
@@ -1304,9 +1298,7 @@ function ChatGroup({
                               CHAT_WORKBENCH_DRAG_SESSION_KEY,
                               JSON.stringify(source),
                             )
-                          } catch {
-                            // Native dataTransfer remains the primary path.
-                          }
+                          } catch {}
                         }}
                         onDragOver={(event) => {
                           event.stopPropagation()

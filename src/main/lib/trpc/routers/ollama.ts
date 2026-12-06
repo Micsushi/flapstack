@@ -1,8 +1,3 @@
-/**
- * Ollama TRPC router
- * Provides offline mode status and configuration
- */
-
 import { z } from "zod"
 import { checkInternetConnection, checkOllamaStatus } from "../../ollama"
 import { publicProcedure, router } from "../index"
@@ -20,7 +15,6 @@ async function generateWithOllama(prompt: string, model?: string | null): Promis
       return null
     }
 
-    // Use provided model, or recommended, or first available
     const modelToUse = model || ollamaStatus.recommendedModel || ollamaStatus.models[0]
     if (!modelToUse) {
       console.error("[Ollama] No model available")
@@ -36,7 +30,7 @@ async function generateWithOllama(prompt: string, model?: string | null): Promis
         stream: false,
         options: {
           temperature: 0.3,
-          num_predict: 50, // Short responses for titles
+          num_predict: 50,
         },
       }),
     })
@@ -55,9 +49,6 @@ async function generateWithOllama(prompt: string, model?: string | null): Promis
 }
 
 export const ollamaRouter = router({
-  /**
-   * Get Ollama and network status
-   */
   getStatus: publicProcedure.query(async () => {
     const [ollamaStatus, hasInternet] = await Promise.all([
       checkOllamaStatus(),
@@ -73,9 +64,6 @@ export const ollamaRouter = router({
     }
   }),
 
-  /**
-   * Check if offline mode is available
-   */
   isOfflineModeAvailable: publicProcedure.query(async () => {
     const ollamaStatus = await checkOllamaStatus()
     return {
@@ -84,9 +72,6 @@ export const ollamaRouter = router({
     }
   }),
 
-  /**
-   * Get list of installed models
-   */
   getModels: publicProcedure.query(async () => {
     const ollamaStatus = await checkOllamaStatus()
     return {
@@ -96,10 +81,6 @@ export const ollamaRouter = router({
     }
   }),
 
-  /**
-   * Generate a chat name using local Ollama model
-   * Used in offline mode for sub-chat title generation
-   */
   generateChatName: publicProcedure
     .input(z.object({ userMessage: z.string(), model: z.string().optional() }))
     .mutation(async ({ input }) => {
@@ -111,7 +92,6 @@ Title:`
 
       const result = await generateWithOllama(prompt, input.model)
       if (result) {
-        // Clean up the result - remove quotes, trim, limit length
         const cleaned = result
           .replace(/^["']|["']$/g, "")
           .replace(/^title:\s*/i, "")
@@ -124,10 +104,6 @@ Title:`
       return { name: null }
     }),
 
-  /**
-   * Generate a commit message using local Ollama model
-   * Used in offline mode for commit message generation
-   */
   generateCommitMessage: publicProcedure
     .input(
       z.object({
@@ -152,7 +128,6 @@ Commit message:`
 
       const result = await generateWithOllama(prompt, input.model)
       if (result) {
-        // Clean up - get just the first line
         const firstLine = result.split("\n")[0]?.trim()
         if (firstLine && firstLine.length > 0 && firstLine.length < 100) {
           return { message: firstLine }

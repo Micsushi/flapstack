@@ -61,7 +61,6 @@ export function TextSelectionPopover({
     if (selectedText && source) {
       onAddToContext(selectedText, source)
       dismiss()
-      // Focus the chat input after adding to context
       requestAnimationFrame(() => {
         onFocusInput?.()
       })
@@ -72,24 +71,20 @@ export function TextSelectionPopover({
     if (selectedText && source && selectionRect && onQuickComment) {
       onQuickComment(selectedText, source, selectionRect)
       setIsVisible(false)
-      // Don't clear selection - QuickCommentInput will handle it after submit
     }
   }, [selectedText, source, selectionRect, onQuickComment])
 
-  // Track mouse down/up to know when selection is complete
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
-      // Ignore clicks on the popover itself
       if (popoverRef.current?.contains(e.target as Node)) {
         return
       }
       setActivatedChip(null)
       setIsMouseDown(true)
-      setIsVisible(false) // Hide while selecting
+      setIsVisible(false)
     }
 
     const handleMouseUp = (e: MouseEvent) => {
-      // Ignore clicks on the popover itself
       if (popoverRef.current?.contains(e.target as Node)) {
         return
       }
@@ -146,7 +141,6 @@ export function TextSelectionPopover({
     }
   }, [clearSelection, controls?.subChatId])
 
-  // Show popover only when mouse is up and we have a valid selection
   useEffect(() => {
     if (!isMouseDown && selectedText && source && selectionRect) {
       setIsVisible(true)
@@ -175,7 +169,6 @@ export function TextSelectionPopover({
     return () => window.removeEventListener("resize", place)
   }, [isVisible, selectionRect, askInSideChat, quoteTooLong, chip])
 
-  // File selections use their own menu. A chat quote belongs to its own workspace.
   if (
     !isVisible ||
     !selectedText ||
@@ -225,19 +218,17 @@ export function TextSelectionPopover({
           <button
             type="button"
             className={buttonClass}
-            onClick={async () => {
-              try {
+            onClick={() => {
+              const copySelection = async () => {
                 await navigator.clipboard.writeText(chip.text)
                 toast.success("Copied")
-              } catch {
-                toast.error("Could not copy to the clipboard.")
               }
+              void copySelection().catch(() => toast.error("Could not copy to the clipboard."))
             }}
           >
             {copyChipLabel[chip.kind]}
           </button>
         )}
-        {/* Quick comment button shows for diff and tool-edit selections */}
         {onQuickComment && (source.type === "diff" || source.type === "tool-edit") && (
           <>
             <div className="w-px h-3 bg-border" />

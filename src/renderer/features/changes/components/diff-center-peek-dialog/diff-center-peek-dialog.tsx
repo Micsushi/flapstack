@@ -10,11 +10,10 @@ interface DiffCenterPeekDialogProps {
 }
 
 export function DiffCenterPeekDialog({ isOpen, onClose, children }: DiffCenterPeekDialogProps) {
-  // Close on Escape key
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        e.stopPropagation() // Prevent ESC from bubbling to stop stream handler
+        e.stopPropagation()
         onClose()
       }
     },
@@ -32,7 +31,6 @@ export function DiffCenterPeekDialog({ isOpen, onClose, children }: DiffCenterPe
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -42,7 +40,6 @@ export function DiffCenterPeekDialog({ isOpen, onClose, children }: DiffCenterPe
             onClick={onClose}
           />
 
-          {/* Dialog */}
           <motion.div
             role="dialog"
             aria-modal="true"

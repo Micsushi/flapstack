@@ -1,4 +1,3 @@
-// Types
 export type {
   ShortcutActionId,
   ShortcutCategory,
@@ -13,7 +12,6 @@ export type {
   ParsedHotkeysConfig,
 } from "./types"
 
-// Registry
 export {
   ALL_SHORTCUT_ACTIONS,
   getShortcutsByCategory,
@@ -37,7 +35,6 @@ export {
   mutateShortcutConfig,
 } from "./shortcut-registry"
 
-// Hooks
 export { useHotkeyRecorder } from "./use-hotkey-recorder"
 export type { UseHotkeyRecorderOptions, UseHotkeyRecorderResult } from "./use-hotkey-recorder"
 

@@ -18,8 +18,6 @@ export class WorkflowError extends Error {
   }
 }
 
-/** Caller identity has already been revalidated by the desktop bridge. Resolve the selected
- * chat independently so a conversation or run ID can never substitute for scope. */
 export function requireWorkflowChat(
   db: Database.Database,
   caller: McpCallerIdentity,
@@ -46,8 +44,6 @@ export function requireWorkflowChat(
   return row
 }
 
-/** A scoped caller may restore only the checkout its current project or task authorizes.
- * A chat can keep an explicit checkout when moved. Its historical run alone grants no access. */
 export async function requireWorkflowCheckout(
   db: Database.Database,
   caller: McpCallerIdentity,
@@ -83,7 +79,6 @@ export async function requireWorkflowCheckout(
     const taskCheckout =
       typeof target.task_path === "string" ? canonical(target.task_path) : project
     if (!same(actual, taskCheckout)) {
-      // Managed chat checkouts are detached from the chat when its task changes.
       if (
         typeof target.chat_path !== "string" ||
         !same(actual, canonical(target.chat_path)) ||
@@ -120,7 +115,6 @@ export async function requireWorkflowCheckout(
       )
       .get(caller.projectId, actual)
     if (otherProject) throw denied()
-    // The caller may have moved while Git was resolving linked checkouts.
     const current = requireWorkflowChat(db, caller, chatId)
     if (
       current.project_path !== target.project_path ||

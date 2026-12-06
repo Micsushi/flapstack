@@ -1,8 +1,3 @@
-// Stage 2 Track B - U7: Cursor local credential detection and refresh storage.
-// Reads Cursor's state.vscdb and, on macOS, the same Keychain entries Cursor
-// uses. Refreshed rotating credentials are written back to both available
-// stores so the background daemon keeps working while Flapstack is closed.
-
 import { existsSync } from "node:fs"
 import { homedir, platform, userInfo } from "node:os"
 import { join } from "node:path"
@@ -22,7 +17,6 @@ export interface CursorCredentialsResult extends CursorTokenResult {
   expiresAt: Date | null
 }
 
-/** Candidate `state.vscdb` locations for the current OS. First existing wins. */
 export function cursorStateDbCandidates(): string[] {
   const home = homedir()
   switch (platform()) {
@@ -83,7 +77,6 @@ export function detectCursorCredentials(): CursorCredentialsResult {
   return empty("not-logged-in", statePath)
 }
 
-/** Persist a refreshed rotating credential to every available Cursor store. */
 export function persistCursorCredentials(accessToken: string, refreshToken: string | null): void {
   const statePath = cursorStateDbCandidates().find((path) => existsSync(path))
   const Database = statePath ? loadDatabase() : null
@@ -190,9 +183,7 @@ function readMacKeychainCredentials(): {
           flapstackManaged: true,
         }
       }
-    } catch {
-      // Fall through to Cursor's legacy separate entries.
-    }
+    } catch {}
   }
   const token = readMacKeychainSecret("cursor-access-token")
   const refreshToken = readMacKeychainSecret("cursor-refresh-token")
@@ -257,7 +248,6 @@ function normalizeStoredValue(value: string | undefined): string | null {
 
 function loadDatabase(): typeof import("better-sqlite3") | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     return require("better-sqlite3") as typeof import("better-sqlite3")
   } catch {
     return null

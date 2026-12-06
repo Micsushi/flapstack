@@ -1,14 +1,3 @@
-// Stage 2 Track B - U3: background usage daemon entry point.
-//
-// Runs as a standalone Node process (spawned by launchd/Scheduled Task/systemd),
-// NOT an Electron process. It opens the shared usage DB, polls configured
-// providers on the configured cadence, writes a heartbeat, and sends Discord
-// alerts while the Flapstack app is closed. It never opens the Flapstack UI.
-//
-// On macOS the app and the per-user LaunchAgent share the user Keychain. Other
-// platforms use the existing settings fallback and report unavailable secrets
-// honestly if OS encryption cannot be reached from the daemon process.
-
 import { UsageEngine } from "../usage/engine"
 import { UsageScheduler } from "../usage/scheduler"
 import { getUsageSettings, resolveSchedulerCadenceSeconds } from "../usage/settings"
@@ -43,8 +32,6 @@ export function createDaemonSignalGate(shutdown: () => void): {
   }
 }
 
-/** Keychain-backed on macOS; file/safeStorage fallback remains available for
- * development and future platform adapters. */
 async function daemonGetSecret(key: string): Promise<string | null> {
   return getUsageSecret(key)
 }

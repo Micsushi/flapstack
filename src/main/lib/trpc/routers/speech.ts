@@ -75,7 +75,10 @@ export const speechRouter = router({
       if (!settings.prepareReplyAudio || settings.ttsAdapterId !== "kokoro") return
       const text = resolveSpeechText(input.text, null, settings.replyReadMode)
       if (text)
-        void prepareKokoroOpening(text, settings.voiceByTtsAdapterId.kokoro ?? settings.voiceId)
+        void prepareKokoroOpening(
+          text,
+          settings.voiceByTtsAdapterId.kokoro ?? settings.voiceId,
+        ).catch(() => console.warn("Could not prepare the voice opening"))
     }),
   getSettings: publicProcedure.query(() => {
     const settings = getVoiceSettings()
@@ -286,15 +289,12 @@ export const speechRouter = router({
       return { spoken: createFallbackSpokenSummary(input.markdown) }
     }),
 
-  // Local Whisper model status for the settings UI (absent/downloading/present/error).
   getSttModelStatus: publicProcedure.query(async () => {
     return getVoiceSettings().sttAdapterId === "local-parakeet"
       ? await getParakeetModelStatus()
       : await getSttModelStatus()
   }),
 
-  // Trigger download-on-first-use from the settings UI. Resolves when the model
-  // is present; poll getSttModelStatus for live progress while it runs.
   downloadSttModel: publicProcedure.mutation(async () => {
     try {
       const settings = getVoiceSettings()

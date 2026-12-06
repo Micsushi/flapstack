@@ -119,14 +119,17 @@ export function PlanView() {
   trpc.planSources.watch.useSubscription(
     { projectId },
     {
-      // Restart with the saved registrations so newly added files are watched.
       enabled: Boolean(projectId) && !registerMarkdown.isPending,
       onData: (event) => {
+        if (event.projectId !== currentProjectId.current) return
         setLiveSnapshot(event.snapshot)
         setWatchError(null)
-        void sourceLinksQuery.refetch()
+        void sourceLinksQuery.refetch().catch(() => console.warn("Could not refresh plan links"))
       },
-      onError: (error) => setWatchError(error.message || "Plan source watcher stopped"),
+      onError: (error) => {
+        if (currentProjectId.current === projectId)
+          setWatchError(error.message || "Plan source watcher stopped")
+      },
     },
   )
 
@@ -140,6 +143,23 @@ export function PlanView() {
     if (result.data && result.data.projectId === currentProjectId.current)
       setLiveSnapshot(result.data)
   }, [refreshQuery])
+
+  const submitMarkdown = async () => {
+    if (!markdownPath.trim() || registerMarkdown.isPending) return
+    setRegistrationError(null)
+    try {
+      await registerMarkdown.mutateAsync({ projectId, relativePath: markdownPath.trim() })
+      if (currentProjectId.current !== projectId) return
+      await utils.planSources.refresh.cancel({ projectId })
+      if (currentProjectId.current !== projectId) return
+      setMarkdownPath("")
+      setRegistrationOpen(false)
+      await refresh()
+    } catch (error) {
+      if (currentProjectId.current === projectId)
+        setRegistrationError(error instanceof Error ? error.message : "Could not add Markdown plan")
+    }
+  }
 
   const openSource = useCallback(
     (relativePath: string, line?: number) => {
@@ -452,25 +472,12 @@ export function PlanView() {
           </DialogHeader>
           <form
             className="space-y-4"
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault()
-              if (!markdownPath.trim() || registerMarkdown.isPending) return
-              setRegistrationError(null)
-              try {
-                await registerMarkdown.mutateAsync({ projectId, relativePath: markdownPath.trim() })
-                if (currentProjectId.current !== projectId) return
-                // Do not join an initial read with pre-registration configuration.
-                await utils.planSources.refresh.cancel({ projectId })
-                if (currentProjectId.current !== projectId) return
-                setMarkdownPath("")
-                setRegistrationOpen(false)
-                await refresh()
-              } catch (error) {
+              void submitMarkdown().catch(() => {
                 if (currentProjectId.current === projectId)
-                  setRegistrationError(
-                    error instanceof Error ? error.message : "Could not add Markdown plan",
-                  )
-              }
+                  setRegistrationError("Could not add Markdown plan")
+              })
             }}
           >
             <label className="grid gap-2 text-sm font-medium">

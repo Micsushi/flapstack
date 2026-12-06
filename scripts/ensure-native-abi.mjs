@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Keep shared native modules loadable by the runtime about to use them.
-// The marker is only a cache hint: real better-sqlite3/node-pty loads are
-// probed before a skip and after every rebuild.
 
 import { spawnSync } from "node:child_process"
 import { createRequire } from "node:module"
@@ -83,19 +80,6 @@ const packageVersion = (name) => {
   }
 }
 
-/**
- * Node 24.19.0 added per-instance environment cleanup hooks to the public
- * `node_object_wrap.h`. Every `node::ObjectWrap` destructor then calls
- * `node::RemoveEnvironmentCleanupHook(Isolate::GetCurrent(), ...)`, which
- * asserts `env != nullptr`. better-sqlite3 wraps Database/Statement with that
- * base class, so a binary compiled against those headers aborts (exit 134,
- * "src\\api\\hooks.cc:142 Assertion failed: (env) != nullptr") whenever a
- * wrapper is destroyed during isolate teardown, with no JS context entered.
- *
- * NODE_MODULE_VERSION is stable inside a major, so building against the last
- * unaffected release of the running major keeps the binary loadable while
- * removing the aborting call entirely. Returns null when no pin is needed.
- */
 export function nodeHeaderTarget(nodeVersion = process.versions.node) {
   const [major, minor] = nodeVersion.split(".").map(Number)
   if (major !== 24) return null
@@ -126,13 +110,6 @@ export function betterSqlite3NodeBinaryPath(projectRoot = root) {
   )
 }
 
-/**
- * A regressed binary still loads and still passes the runtime probe; it only
- * aborts later, at isolate teardown. Detect it directly from the imported
- * symbol so a stale build can never be waved through as "verified".
- * Both Windows (`?RemoveEnvironmentCleanupHook@node@@...`) and Itanium
- * (`_ZN4node28RemoveEnvironmentCleanupHook...`) manglings contain this name.
- */
 export function nativeTeardownSafe(binaryPath = betterSqlite3NodeBinaryPath()) {
   if (!existsSync(binaryPath)) return true
   return !readFileSync(binaryPath, "latin1").includes("RemoveEnvironmentCleanupHook")
@@ -295,8 +272,6 @@ export function ensureNativeAbi(target, options = {}) {
     ? readFileSync(nativeAbiMarkerPath, "utf8").trim()
     : ""
   const initialProbe = probeNativeModules(target)
-  // Only the Node target is rebuilt from source here, so only it can be repaired
-  // when the teardown-unsafe ObjectWrap import is present.
   const teardownSafe = target !== "node" || nativeTeardownSafe()
   if (!teardownSafe) {
     console.log(
@@ -325,8 +300,8 @@ export function ensureNativeAbi(target, options = {}) {
   }
 
   const toolPath = [dirname(process.execPath)]
-  if (options.windowsPackage) {
-    // winpty's build invokes GetCommitHash.bat without an absolute path.
+  if (process.platform === "win32") {
+    // Why: winpty.gyp calls GetCommitHash.bat in both Windows rebuild modes.
     toolPath.push(join(root, "node_modules", "node-pty", "deps", "winpty", "src", "shared"))
   }
   const toolEnv = {

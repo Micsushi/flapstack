@@ -9,7 +9,6 @@ const exec = promisify(execFile)
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex")
 const imageLimit = 4 * 1024 * 1024
 
-/** A bounded plain-text page avoids syntax-highlighting an entire large patch. */
 export function reviewPage(diff: string, offset: number) {
   let left = 0,
     right = 0
@@ -60,7 +59,6 @@ function raster(buffer: Buffer) {
           ? "image/webp"
           : null
   if (!mime) throw new Error("Preview supports PNG, JPEG, GIF and WebP images.")
-  // Check declared dimensions before Chromium allocates decoded pixel storage.
   let width = 0,
     height = 0
   if (mime === "image/png" && buffer.length >= 24) {
@@ -113,11 +111,9 @@ export async function readDiffReview(
   offset: number,
   signal?: AbortSignal,
 ) {
-  // ponytail: rescan the bounded 8 MiB snapshot per page; index only if profiling warrants it.
   const file = splitUnifiedDiffByFile(diff).find((row) => row.key === fileKey)
   if (!file) throw new Error("This file is no longer in the diff. Refresh the review.")
   if (!file.isBinary) return reviewPage(file.diffText, offset)
-  // Resolve HEAD once, so a concurrent commit cannot mix historical image identities.
   const git = async (args: string[]) =>
     (
       await afterProcessClose(
@@ -141,7 +137,6 @@ export async function readDiffReview(
     : await readFileInsideRoot(root, file.newPath, { maxBytes: imageLimit })
   signal?.throwIfAborted()
   const after = afterBytes ? raster(afterBytes) : null
-  // Retain one byte snapshot; the caller also revalidates the observed diff.
   if (
     after &&
     digest(await readFileInsideRoot(root, file.newPath, { maxBytes: imageLimit })) !== after.hash

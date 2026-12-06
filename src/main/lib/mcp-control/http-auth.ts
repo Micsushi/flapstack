@@ -92,7 +92,6 @@ export function signedMcpHttpFetch(
       method === "GET"
         ? args?.signal
         : AbortSignal.any([...(args?.signal ? [args.signal] : []), AbortSignal.timeout(75_000)])
-    // This local transport deliberately does not follow redirects or proxy environment settings.
     const requestHeaders: Record<string, string> = {}
     headers.forEach((value, name) => {
       requestHeaders[name] = value

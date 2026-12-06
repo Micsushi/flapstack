@@ -3,6 +3,7 @@ import { trpc } from "../../../../lib/trpc"
 import { formatRelativeDate } from "../../utils/date"
 import { FileText, ArrowUp } from "lucide-react"
 import { cn } from "../../../../lib/utils"
+import { writeClipboardText } from "../../../../lib/clipboard"
 import { getStatusIndicator } from "../../utils/status"
 import { Button } from "../../../../components/ui/button"
 import type { ChangedFile } from "../../../../../shared/changes-types"
@@ -51,17 +52,15 @@ export const HistoryView = memo(function HistoryView({
     { worktreePath, limit: 50 },
     {
       enabled: !!worktreePath,
-      staleTime: 30000, // 30 seconds - history changes rarely
+      staleTime: 30000,
     },
   )
 
-  // Check if worktree is registered
   const { data: isWorktreeRegistered } = trpc.changes.isWorktreeRegistered.useQuery(
     { worktreePath },
     { enabled: !!worktreePath },
   )
 
-  // Fetch files for selected commit
   const {
     data: commitFiles,
     isLoading: isLoadingFiles,
@@ -71,18 +70,16 @@ export const HistoryView = memo(function HistoryView({
     { worktreePath, commitHash: selectedCommitHash! },
     {
       enabled: !!worktreePath && !!selectedCommitHash,
-      staleTime: 60000, // 1 minute - commit files don't change
+      staleTime: 60000,
     },
   )
 
-  // Auto-select first commit when history loads (if none selected)
   useEffect(() => {
     if (commits && commits.length > 0 && !selectedCommitHash && onCommitSelect) {
       onCommitSelect(commits[0])
     }
   }, [commits, selectedCommitHash, onCommitSelect])
 
-  // Auto-select first file when commit files load
   useEffect(() => {
     if (
       commitFiles &&
@@ -95,16 +92,17 @@ export const HistoryView = memo(function HistoryView({
     }
   }, [commitFiles, selectedCommitHash, selectedFilePath, onFileSelect])
 
-  // Refetch history and commit files when window gains focus
   useEffect(() => {
     if (!worktreePath) return
 
     const handleWindowFocus = () => {
-      // Refetch commit history
-      refetchHistory()
-      // Refetch commit files if a commit is selected
+      refetchHistory({ throwOnError: true }).catch((error) =>
+        console.warn("Could not refresh commit history", error),
+      )
       if (selectedCommitHash) {
-        refetchFiles()
+        refetchFiles({ throwOnError: true }).catch((error) =>
+          console.warn("Could not refresh commit files", error),
+        )
       }
     }
 
@@ -146,14 +144,12 @@ export const HistoryView = memo(function HistoryView({
 
   return (
     <div className="flex-1 overflow-y-auto">
-      {/* Worktree not registered warning */}
       {isWorktreeRegistered === false && worktreePath && (
         <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 text-yellow-600 text-xs">
           Worktree not registered. Cannot load commit files.
         </div>
       )}
 
-      {/* Commits list - only commits, files are shown in right panel */}
       {commits.map((commit, index) => (
         <HistoryCommitItem
           key={commit.hash}
@@ -183,8 +179,9 @@ const HistoryCommitItem = memo(function HistoryCommitItem({
   const selectedProject = useAtomValue(selectedProjectAtom)
 
   const handleCopySha = useCallback(() => {
-    navigator.clipboard.writeText(commit.hash)
-    toast.success("Copied SHA to clipboard")
+    writeClipboardText(commit.hash)
+      .then(() => toast.success("Copied SHA to clipboard"))
+      .catch(() => toast.error("Could not copy SHA"))
   }, [commit.hash])
 
   const handleOpenOnRemote = useCallback(() => {
@@ -194,7 +191,9 @@ const HistoryCommitItem = memo(function HistoryCommitItem({
       toast.error("Could not determine remote repository")
       return
     }
-    window.desktopApi.openExternal(`https://github.com/${owner}/${repo}/commit/${commit.hash}`)
+    window.desktopApi
+      .openExternal(`https://github.com/${owner}/${repo}/commit/${commit.hash}`)
+      .catch(() => toast.error("Could not open the commit on GitHub"))
   }, [commit.hash, selectedProject?.gitOwner, selectedProject?.gitRepo])
 
   return (

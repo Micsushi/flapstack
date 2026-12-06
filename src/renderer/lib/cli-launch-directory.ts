@@ -6,6 +6,7 @@ export function subscribeCliLaunchDirectories<Project>(options: {
 }): () => void {
   let running = false
   let rerun = false
+  let disposed = false
 
   const drain = async () => {
     if (running) {
@@ -16,25 +17,36 @@ export function subscribeCliLaunchDirectories<Project>(options: {
     try {
       do {
         rerun = false
-        while (true) {
+        while (!disposed) {
           const project = await options.openNext()
-          if (!project) break
+          if (disposed || !project) break
           try {
             await options.onOpened(project)
           } catch (error) {
-            options.onError(error)
+            if (!disposed) options.onError(error)
           }
         }
-      } while (rerun)
+      } while (!disposed && rerun)
     } catch (error) {
-      options.onError(error)
+      if (!disposed) options.onError(error)
     } finally {
       running = false
-      if (rerun) void drain()
+      if (rerun) requestDrain()
     }
   }
 
-  const unsubscribe = options.subscribe(() => void drain())
-  void drain()
-  return unsubscribe
+  function requestDrain() {
+    if (disposed) return
+    void drain().catch(() => {
+      if (!disposed) console.warn("[CLI] Could not finish opening launch directories.")
+    })
+  }
+
+  const unsubscribe = options.subscribe(requestDrain)
+  requestDrain()
+  return () => {
+    if (disposed) return
+    disposed = true
+    unsubscribe()
+  }
 }

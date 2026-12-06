@@ -7,9 +7,6 @@ export interface DirentType {
   isFile: boolean
 }
 
-/**
- * Resolve entry type, following symlinks when needed.
- */
 export async function resolveDirentType(dir: string, entry: Dirent): Promise<DirentType> {
   let isDirectory = entry.isDirectory()
   let isFile = entry.isFile()
@@ -17,7 +14,7 @@ export async function resolveDirentType(dir: string, entry: Dirent): Promise<Dir
   if (!isDirectory && !isFile && entry.isSymbolicLink()) {
     try {
       const targetPath = path.join(dir, entry.name)
-      const stat = await fs.stat(targetPath) // stat() follows symlinks
+      const stat = await fs.stat(targetPath)
       isDirectory = stat.isDirectory()
       isFile = stat.isFile()
     } catch {
@@ -28,9 +25,6 @@ export async function resolveDirentType(dir: string, entry: Dirent): Promise<Dir
   return { isDirectory, isFile }
 }
 
-/**
- * Check if a Dirent resolves to a directory (including symlink targets).
- */
 export async function isDirentDirectory(dir: string, entry: Dirent): Promise<boolean> {
   const { isDirectory } = await resolveDirentType(dir, entry)
   return isDirectory

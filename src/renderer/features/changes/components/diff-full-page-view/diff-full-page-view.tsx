@@ -10,11 +10,10 @@ interface DiffFullPageViewProps {
 }
 
 export function DiffFullPageView({ isOpen, onClose, children }: DiffFullPageViewProps) {
-  // Close on Escape key
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        e.stopPropagation() // Prevent ESC from bubbling to stop stream handler
+        e.stopPropagation()
         onClose()
       }
     },

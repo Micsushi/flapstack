@@ -7,6 +7,7 @@ import {
   CollapsibleContent,
 } from "../../../components/ui/collapsible"
 import { ChevronRight, Copy, Check } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "../../../lib/utils"
 import { highlightCode } from "../../../lib/themes/shiki-theme-loader"
 import { useCodeTheme } from "../../../lib/hooks/use-code-theme"
@@ -28,7 +29,6 @@ export const MessageJsonDisplay = memo(function MessageJsonDisplay({
 
   const jsonString = stringifyVisibleMessageJson(message)
 
-  // Highlight JSON when expanded
   useEffect(() => {
     if (!isOpen) return
 
@@ -45,9 +45,12 @@ export const MessageJsonDisplay = memo(function MessageJsonDisplay({
   }, [jsonString, themeId, isOpen])
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(jsonString)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    const copyJson = async () => {
+      await navigator.clipboard.writeText(jsonString)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+    void copyJson().catch(() => toast.error("Could not copy message JSON"))
   }, [jsonString])
 
   return (
@@ -76,7 +79,6 @@ export const MessageJsonDisplay = memo(function MessageJsonDisplay({
       </div>
       <CollapsibleContent>
         <div className="mt-1 mx-2 rounded-md border bg-muted/30 overflow-hidden">
-          {/* JSON content */}
           <div className="p-3 max-h-[300px] overflow-auto">
             {highlightedHtml ? (
               <pre

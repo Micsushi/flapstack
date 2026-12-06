@@ -25,7 +25,6 @@ interface FileAgent {
   path: string
 }
 
-// --- Detail Panel (Editable) ---
 function AgentDetail({
   agent,
   onSave,
@@ -43,7 +42,6 @@ function AgentDetail({
   const [prompt, setPrompt] = useState(agent.prompt)
   const [model, setModel] = useState<string>(agent.model || "inherit")
 
-  // Reset local state when agent changes
   useEffect(() => {
     setDescription(agent.description)
     setPrompt(agent.prompt)
@@ -86,7 +84,6 @@ function AgentDetail({
   const handleModelChange = useCallback(
     (value: string) => {
       setModel(value)
-      // Auto-save with new model value
       if (
         description !== agent.description ||
         prompt !== agent.prompt ||
@@ -105,7 +102,6 @@ function AgentDetail({
   return (
     <div className="h-full overflow-y-auto">
       <div className="max-w-2xl mx-auto p-6 space-y-5">
-        {/* Header */}
         <div className="flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-semibold text-foreground truncate">{agent.name}</h3>
@@ -118,7 +114,6 @@ function AgentDetail({
           )}
         </div>
 
-        {/* Description */}
         <div className="space-y-1.5">
           <Label>Description</Label>
           <Input
@@ -129,7 +124,6 @@ function AgentDetail({
           />
         </div>
 
-        {/* Model */}
         <div className="space-y-1.5">
           <Label>Model</Label>
           <Select value={model} onValueChange={handleModelChange}>
@@ -145,7 +139,6 @@ function AgentDetail({
           </Select>
         </div>
 
-        {/* Tools (read-only) */}
         {agent.tools && agent.tools.length > 0 && (
           <div className="space-y-1.5">
             <Label>Allowed Tools</Label>
@@ -162,7 +155,6 @@ function AgentDetail({
           </div>
         )}
 
-        {/* Disallowed Tools (read-only) */}
         {agent.disallowedTools && agent.disallowedTools.length > 0 && (
           <div className="space-y-1.5">
             <Label>Disallowed Tools</Label>
@@ -179,7 +171,6 @@ function AgentDetail({
           </div>
         )}
 
-        {/* System Prompt */}
         <div className="space-y-1.5">
           <Label>System Prompt</Label>
           <Textarea
@@ -196,7 +187,6 @@ function AgentDetail({
   )
 }
 
-// --- Create Form ---
 function CreateAgentForm({
   onCreated,
   onCancel,
@@ -308,14 +298,12 @@ function CreateAgentForm({
   )
 }
 
-// --- Main Component ---
 export function AgentsCustomAgentsTab() {
   const [selectedAgentName, setSelectedAgentName] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [showAddForm, setShowAddForm] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // Focus search on "/" hotkey
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -396,7 +384,6 @@ export function AgentsCustomAgentsTab() {
 
   const selectedAgent = agents.find((a) => a.name === selectedAgentName) || null
 
-  // Auto-select first agent when data loads
   useEffect(() => {
     if (selectedAgentName || isLoading || agents.length === 0) return
     setSelectedAgentName(agents[0]!.name)
@@ -432,7 +419,6 @@ export function AgentsCustomAgentsTab() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Left sidebar - agent list */}
       <ResizableSidebar
         isOpen={true}
         onClose={() => {}}
@@ -453,7 +439,6 @@ export function AgentsCustomAgentsTab() {
             Scaffold: Custom agents are future-stage code and are not part of MVP1 manual
             acceptance.
           </div>
-          {/* Search + Add */}
           <div className="px-2 pt-2 flex-shrink-0 flex items-center gap-1.5">
             <input
               ref={searchInputRef}
@@ -491,7 +476,6 @@ export function AgentsCustomAgentsTab() {
               </Button>
             </div>
           )}
-          {/* Agent list */}
           <div
             ref={listRef}
             onKeyDown={listKeyDown}
@@ -530,7 +514,6 @@ export function AgentsCustomAgentsTab() {
               </div>
             ) : (
               <div className="space-y-3">
-                {/* User Agents */}
                 {userAgents.length > 0 && (
                   <div>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -571,7 +554,6 @@ export function AgentsCustomAgentsTab() {
                   </div>
                 )}
 
-                {/* Project Agents */}
                 {projectAgents.length > 0 && (
                   <div>
                     <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider px-2 mb-1">
@@ -617,11 +599,12 @@ export function AgentsCustomAgentsTab() {
         </div>
       </ResizableSidebar>
 
-      {/* Right content - detail panel */}
       <div className="flex-1 min-w-0 h-full overflow-hidden">
         {showAddForm ? (
           <CreateAgentForm
-            onCreated={handleCreate}
+            onCreated={(data) => {
+              void handleCreate(data).catch(() => toast.error("Failed to create"))
+            }}
             onCancel={() => setShowAddForm(false)}
             isSaving={createMutation.isPending}
             hasProject={!!selectedProject?.path}
@@ -629,7 +612,9 @@ export function AgentsCustomAgentsTab() {
         ) : selectedAgent ? (
           <AgentDetail
             agent={selectedAgent}
-            onSave={(data) => handleSave(selectedAgent, data)}
+            onSave={(data) => {
+              void handleSave(selectedAgent, data).catch(() => toast.error("Failed to save"))
+            }}
             isSaving={updateMutation.isPending}
           />
         ) : error && agents.length === 0 ? (

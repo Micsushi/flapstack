@@ -46,6 +46,7 @@ export function AgentsPortabilityTab() {
   const [importProjectRoots, setImportProjectRoots] = useState("")
   const [importVaultRoots, setImportVaultRoots] = useState("")
   const [activeExportId, setActiveExportId] = useState<string | null>(null)
+  const activeExport = useRef<string | null>(null)
   const importGeneration = useRef(0)
   const syncGeneration = useRef(0)
   const browseGeneration = useRef(0)
@@ -76,6 +77,9 @@ export function AgentsPortabilityTab() {
   const [syncPage, setSyncPage] = useState(0)
   const [status, setStatus] = useState("")
   const [error, setError] = useState("")
+  const [cancelError, setCancelError] = useState("")
+  const [readError, setReadError] = useState("")
+  const readGeneration = useRef(0)
 
   const createExport = trpc.importExport.createExport.useMutation()
   const chooseExportPath = trpc.importExport.chooseExportPath.useMutation()
@@ -142,8 +146,22 @@ export function AgentsPortabilityTab() {
     capabilities.isLoading || Boolean(capabilities.error) || !capabilities.data
   const privateSyncUnavailable =
     privateSync.isLoading || (Boolean(privateSync.error) && !privateSync.data)
-  const retryReads = async () => {
-    await Promise.all([capabilities.refetch(), projects.refetch(), privateSync.refetch()])
+  const refresh = (failure: string, read: () => Promise<unknown>) => {
+    const generation = ++readGeneration.current
+    setReadError("")
+    read().catch(() => {
+      if (readGeneration.current === generation) setReadError(failure)
+    })
+  }
+  const retryReads = () => {
+    refresh("Could not refresh portability settings. Retry reads.", () =>
+      Promise.all([capabilities.refetch(), projects.refetch(), privateSync.refetch()]),
+    )
+  }
+  const reloadBackups = () => {
+    refresh("Could not refresh import backups. Retry the backup list.", () =>
+      completedBackups.refetch(),
+    )
   }
 
   useEffect(() => {
@@ -152,7 +170,7 @@ export function AgentsPortabilityTab() {
     )
   }, [syncPreview])
 
-  const run = async (
+  const run = (
     label: string,
     action: (isCurrent: () => boolean) => Promise<void>,
     scope?: "import" | "sync" | "browse",
@@ -163,13 +181,11 @@ export function AgentsPortabilityTab() {
     const isCurrent = () => !scope || generation.current === expectedGeneration
     setError("")
     setStatus(label)
-    try {
-      await action(isCurrent)
-    } catch (caught) {
+    action(isCurrent).catch((caught: unknown) => {
       if (!isCurrent()) return
       setError(caught instanceof Error ? caught.message : String(caught))
       setStatus("")
-    }
+    })
   }
 
   const invalidateImportPlan = () => {
@@ -201,7 +217,7 @@ export function AgentsPortabilityTab() {
             size="sm"
             className="shrink-0"
             disabled={isRefreshingReads}
-            onClick={() => void retryReads()}
+            onClick={retryReads}
           >
             <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Retry reads
           </Button>
@@ -277,7 +293,7 @@ export function AgentsPortabilityTab() {
             variant="outline"
             onClick={() => {
               browseGeneration.current += 1
-              void run(
+              run(
                 "Choosing output directory...",
                 async (isCurrent) => {
                   const path = await chooseExportPath.mutateAsync()
@@ -302,24 +318,31 @@ export function AgentsPortabilityTab() {
               selectedScopes.length === 0
             }
             onClick={() => {
+              if (activeExport.current) return
               const operationId = crypto.randomUUID()
+              activeExport.current = operationId
               setActiveExportId(operationId)
-              void run("Exporting selected scopes…", async () => {
-                const result = await createExport.mutateAsync({
-                  operationId,
-                  outputPath,
-                  scopes: selectedScopes.map((id) => ({
-                    id,
-                    ...(capabilities.data?.scopes.find((scope) => scope.id === id)
-                      ?.projectFilter === "optional" && selectedProjects.length > 0
-                      ? { projectIds: selectedProjects }
-                      : {}),
-                  })),
-                })
-                setStatus(
-                  `Export complete: ${result.fileCount} files, ${result.databaseRecords} database records, ${result.exclusions.length} exclusions.`,
-                )
-                setActiveExportId(null)
+              setCancelError("")
+              run("Exporting selected scopes…", async () => {
+                try {
+                  const result = await createExport.mutateAsync({
+                    operationId,
+                    outputPath,
+                    scopes: selectedScopes.map((id) => ({
+                      id,
+                      ...(capabilities.data?.scopes.find((scope) => scope.id === id)
+                        ?.projectFilter === "optional" && selectedProjects.length > 0
+                        ? { projectIds: selectedProjects }
+                        : {}),
+                    })),
+                  })
+                  setStatus(
+                    `Export complete: ${result.fileCount} files, ${result.databaseRecords} database records, ${result.exclusions.length} exclusions.`,
+                  )
+                } finally {
+                  activeExport.current = null
+                  setActiveExportId(null)
+                }
               })
             }}
           >
@@ -329,7 +352,17 @@ export function AgentsPortabilityTab() {
           {createExport.isPending && activeExportId && (
             <Button
               variant="outline"
-              onClick={() => void cancelExport.mutateAsync({ operationId: activeExportId })}
+              disabled={
+                cancelExport.isPending && cancelExport.variables?.operationId === activeExportId
+              }
+              onClick={() => {
+                setCancelError("")
+                cancelExport.mutateAsync({ operationId: activeExportId }).catch(() => {
+                  if (activeExport.current === activeExportId) {
+                    setCancelError("Could not cancel the export. Retry cancellation.")
+                  }
+                })
+              }}
             >
               Cancel
             </Button>
@@ -367,7 +400,7 @@ export function AgentsPortabilityTab() {
             variant="outline"
             onClick={() => {
               browseGeneration.current += 1
-              void run(
+              run(
                 "Choosing portable bundle...",
                 async (isCurrent) => {
                   const path = await chooseDirectory.mutateAsync({
@@ -391,7 +424,7 @@ export function AgentsPortabilityTab() {
           variant="outline"
           disabled={busy || !bundlePath}
           onClick={() =>
-            void run(
+            run(
               "Verifying and staging import…",
               async (isCurrent) => {
                 const next = await dryRun.mutateAsync({
@@ -596,7 +629,7 @@ export function AgentsPortabilityTab() {
               variant="destructive"
               disabled={busy || unresolved.length > 0 || plan.mappingRequirements.length > 0}
               onClick={() => {
-                void run(
+                run(
                   "Binding reviewed import…",
                   async (isCurrent) => {
                     const confirmation = await prepareImportConfirmation.mutateAsync({
@@ -617,7 +650,7 @@ export function AgentsPortabilityTab() {
                       confirmed: true,
                       resolutions,
                     })
-                    void completedBackups.refetch()
+                    reloadBackups()
                     setStatus(
                       `Import applied: ${result.applied} changes, ${result.skipped} skipped. Backup: ${result.backupPath}${result.conflictArtifactPath ? `. Conflict artifacts: ${result.conflictArtifactPath}` : ""}`,
                     )
@@ -682,7 +715,7 @@ export function AgentsPortabilityTab() {
             ref={refreshBackups}
             variant="ghost"
             disabled={busy || completedBackups.isFetching}
-            onClick={() => void completedBackups.refetch()}
+            onClick={reloadBackups}
           >
             Refresh backups
           </Button>
@@ -703,14 +736,14 @@ export function AgentsPortabilityTab() {
               )
                 return
               restoreFocus.current = event.currentTarget
-              void run("Restoring backup…", async () => {
+              run("Restoring backup…", async () => {
                 await restoreBackup.mutateAsync({
                   operationId: selectedBackup.operationId,
                   confirmed: true,
                 })
                 setStatus("Backup restored.")
                 setBackupId("")
-                void completedBackups.refetch()
+                reloadBackups()
               })
             }}
           >
@@ -728,7 +761,7 @@ export function AgentsPortabilityTab() {
               )
             )
               return
-            void run("Checking recovery journals…", async () => {
+            run("Checking recovery journals…", async () => {
               const result = await recover.mutateAsync({ confirmed: true })
               setStatus(`Recovery checked ${result.length} operation(s).`)
             })
@@ -767,7 +800,11 @@ export function AgentsPortabilityTab() {
               size="sm"
               className="shrink-0"
               disabled={privateSync.isFetching}
-              onClick={() => void privateSync.refetch()}
+              onClick={() =>
+                refresh("Could not refresh private sync settings. Retry the sync status.", () =>
+                  privateSync.refetch(),
+                )
+              }
             >
               <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Retry
             </Button>
@@ -794,7 +831,7 @@ export function AgentsPortabilityTab() {
                   disabled={busy}
                   onClick={() => {
                     syncGeneration.current += 1
-                    void run(
+                    run(
                       `Previewing ${action}…`,
                       async (isCurrent) => {
                         setSyncPreview(null)
@@ -825,7 +862,7 @@ export function AgentsPortabilityTab() {
                     return
                   syncGeneration.current += 1
                   setSyncPreview(null)
-                  void run("Unlinking…", async () => {
+                  run("Unlinking…", async () => {
                     await unlinkSync.mutateAsync({ confirmed: true })
                     await privateSync.refetch()
                     setSyncPreview(null)
@@ -894,7 +931,7 @@ export function AgentsPortabilityTab() {
                     )
                       return
                     syncGeneration.current += 1
-                    void run(`Running ${syncPreview.action}…`, async () => {
+                    run(`Running ${syncPreview.action}…`, async () => {
                       if (syncPreview.action === "pull")
                         await pullSync.mutateAsync({
                           expectedFingerprint: syncPreview.fingerprint,
@@ -941,7 +978,7 @@ export function AgentsPortabilityTab() {
                 variant="outline"
                 onClick={() => {
                   browseGeneration.current += 1
-                  void run(
+                  run(
                     "Choosing private sync repository...",
                     async (isCurrent) => {
                       const path = await chooseDirectory.mutateAsync({
@@ -998,7 +1035,7 @@ export function AgentsPortabilityTab() {
                   )
                 )
                   return
-                void run("Linking private sync…", async () => {
+                run("Linking private sync…", async () => {
                   await linkSync.mutateAsync({
                     repoPath: syncRepo,
                     remote: syncRemote,
@@ -1022,6 +1059,8 @@ export function AgentsPortabilityTab() {
       <div aria-live="polite" className="min-h-6 text-sm">
         {busy && <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />}
         {error ? <span className="text-destructive">{error}</span> : status}
+        {activeExportId && cancelError && <p className="text-destructive">{cancelError}</p>}
+        {readError && <p className="text-destructive">{readError}</p>}
       </div>
     </div>
   )

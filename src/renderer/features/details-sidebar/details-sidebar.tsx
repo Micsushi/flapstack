@@ -43,10 +43,6 @@ import { fileViewerOpenAtomFamily, selectedAgentChatIdAtom, type AgentMode } fro
 import { agentsSettingsDialogOpenAtom, agentsSettingsDialogActiveTabAtom } from "@/lib/atoms"
 import { useBetaFeatures } from "../settings/use-beta-features"
 
-// ============================================================================
-// WidgetCard - extracted as a real component to avoid remounts
-// ============================================================================
-
 function getWidgetIcon(widgetId: WidgetId) {
   switch (widgetId) {
     case "info":
@@ -135,66 +131,40 @@ function WidgetCard({
   )
 }
 
-// ============================================================================
-// DetailsSidebar
-// ============================================================================
-
 interface DetailsSidebarProps {
-  /** Workspace/chat ID */
   chatId: string
   taskId?: string | null
   projectId?: string | null
-  /** Worktree path for terminal */
   worktreePath: string | null
-  /** Plan path for plan section */
   planPath: string | null
-  /** Current chat mode. */
   mode: AgentMode
-  /** Callback when "Build plan" is clicked */
   onBuildPlan?: () => void
-  /** Plan refetch trigger */
   planRefetchTrigger?: number
-  /** Active sub-chat ID for plan */
   activeSubChatId?: string | null
-  /** Sidebar open states - used to hide widgets when their sidebar is open */
   isPlanSidebarOpen?: boolean
   isTerminalSidebarOpen?: boolean
   isDiffSidebarOpen?: boolean
-  /** Diff display mode - only hide widget when in side-peek mode */
   diffDisplayMode?: "side-peek" | "center-peek" | "full-page"
-  /** Diff-related props */
   canOpenDiff: boolean
   setIsDiffSidebarOpen: (open: boolean) => void
   diffStats?: { additions: number; deletions: number; fileCount: number } | null
-  /** Parsed diff files for file list */
   parsedFileDiffs?: ParsedDiffFile[] | null
-  /** Callback to commit selected changes */
   onCommit?: (selectedPaths: string[]) => void
-  /** Callback to commit and push selected changes */
   onCommitAndPush?: (selectedPaths: string[]) => void
-  /** Whether commit is in progress */
   isCommitting?: boolean
-  /** Git sync status for push/pull actions */
   gitStatus?: { pushCount?: number; pullCount?: number; hasUpstream?: boolean } | null
-  /** Whether git sync status is loading */
   isGitStatusLoading?: boolean
-  /** Current branch name for header */
   currentBranch?: string
-  /** Callbacks to expand widgets to legacy sidebars */
   onExpandTerminal?: () => void
   onExpandPlan?: () => void
   onExpandDiff?: () => void
-  /** Callback when a file is selected in Changes widget - opens diff with file selected */
   onFileSelect?: (filePath: string) => void
-  /** Callback when a file is opened from Files tab - opens in file viewer */
   onOpenFile?: (absolutePath: string) => void
-  /** Remote chat info for sandbox workspaces */
   remoteInfo?: {
     repository?: string
     branch?: string | null
     sandboxId?: string
   } | null
-  /** Whether this is a remote sandbox chat (no local worktree) */
   isRemoteChat?: boolean
 }
 
@@ -235,18 +205,14 @@ export function DetailsSidebar({
   const sidebarOpenAtom = useMemo(() => detailsSidebarOpenAtomFamily(chatId), [chatId])
   const [isOpen, setIsOpen] = useAtom(sidebarOpenAtom)
 
-  // Active tab state (Details / Files)
   const [activeTab, setActiveTab] = useAtom(detailsSidebarTabAtom)
 
-  // Files tab ref for header actions
   const filesTabRef = useRef<FilesTabHandle>(null)
   const [filesAllExpanded, setFilesAllExpanded] = useState(false)
 
-  // Current file open in file viewer (for tree highlight sync)
   const fileViewerAtom = useMemo(() => fileViewerOpenAtomFamily(chatId), [chatId])
   const fileViewerPath = useAtomValue(fileViewerAtom)
 
-  // Settings dialog atoms for MCP settings
   const setSettingsOpen = useSetAtom(agentsSettingsDialogOpenAtom)
   const setSettingsTab = useSetAtom(agentsSettingsDialogActiveTabAtom)
 
@@ -255,30 +221,24 @@ export function DetailsSidebar({
     setSettingsOpen(true)
   }, [setSettingsTab, setSettingsOpen])
 
-  // Per-workspace widget visibility
   const widgetVisibilityAtom = useMemo(() => widgetVisibilityAtomFamily(chatId), [chatId])
   const visibleWidgets = useAtomValue(widgetVisibilityAtom)
 
-  // Per-workspace widget order
   const widgetOrderAtom = useMemo(() => widgetOrderAtomFamily(chatId), [chatId])
   const widgetOrder = useAtomValue(widgetOrderAtom)
 
-  // Close sidebar callback
   const closeSidebar = useCallback(() => {
     setIsOpen(false)
   }, [setIsOpen])
 
-  // Resolved hotkeys for tooltips
   const toggleDetailsHotkey = useResolvedHotkeyDisplay("toggle-details")
   const fileSearchHotkey = useResolvedHotkeyDisplay("file-search")
 
-  // Check if a widget should be shown
   const isWidgetVisible = useCallback(
     (widgetId: WidgetId) => visibleWidgets.includes(widgetId),
     [visibleWidgets],
   )
 
-  // Keyboard shortcut: Cmd+Shift+\ to toggle details sidebar
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey && e.code === "Backslash") {
@@ -292,7 +252,6 @@ export function DetailsSidebar({
     return () => window.removeEventListener("keydown", handleKeyDown, true)
   }, [setIsOpen, isOpen])
 
-  // Stable noop callback for when onOpenFile is not provided
   const noopSelectFile = useCallback(() => {}, [])
 
   return (
@@ -311,7 +270,6 @@ export function DetailsSidebar({
       style={{ borderLeftWidth: "0.5px", overflow: "hidden" }}
     >
       <div className="flex flex-col h-full min-w-0 overflow-hidden">
-        {/* Header with pill tabs */}
         <div className="flex items-center justify-between px-2 h-10 bg-tl-background flex-shrink-0 border-b border-border/50">
           <div className="flex items-center gap-2">
             <Tooltip>
@@ -332,7 +290,6 @@ export function DetailsSidebar({
               </TooltipContent>
             </Tooltip>
 
-            {/* Pill tabs */}
             <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-muted/50">
               <button
                 type="button"
@@ -361,7 +318,6 @@ export function DetailsSidebar({
             </div>
           </div>
 
-          {/* Right-side header actions */}
           {activeTab === "details" ? (
             <WidgetSettingsPopup
               workspaceId={chatId}
@@ -409,10 +365,8 @@ export function DetailsSidebar({
           )}
         </div>
 
-        {/* Tab content - both tabs always mounted to preserve state */}
         <div className={cn("flex-1 overflow-y-auto py-2", activeTab !== "details" && "hidden")}>
           {widgetOrder.map((widgetId) => {
-            // Skip if widget is not visible
             if (!isWidgetVisible(widgetId)) return null
 
             switch (widgetId) {
@@ -452,7 +406,6 @@ export function DetailsSidebar({
                 )
 
               case "plan":
-                // Hidden when Plan sidebar is open
                 if (!planPath || isPlanSidebarOpen) return null
                 return (
                   <PlanWidget
@@ -469,7 +422,6 @@ export function DetailsSidebar({
                 )
 
               case "terminal":
-                // Hidden when Terminal sidebar is open
                 if (!worktreePath || isTerminalSidebarOpen) return null
                 return (
                   <TerminalWidget
@@ -482,8 +434,6 @@ export function DetailsSidebar({
                 )
 
               case "diff":
-                // Show widget if we have diff stats (local or remote)
-                // Hide only when Diff sidebar is open in side-peek mode
                 const hasDiffStats =
                   !!diffStats &&
                   (diffStats.fileCount > 0 || diffStats.additions > 0 || diffStats.deletions > 0)
@@ -505,7 +455,6 @@ export function DetailsSidebar({
                     hasUpstream={gitStatus?.hasUpstream ?? true}
                     isSyncStatusLoading={isGitStatusLoading}
                     currentBranch={currentBranch}
-                    // For remote chats on desktop, don't provide expand/file actions
                     onExpand={canOpenDiff ? onExpandDiff : undefined}
                     onFileSelect={canOpenDiff ? onFileSelect : undefined}
                     diffDisplayMode={diffDisplayMode}

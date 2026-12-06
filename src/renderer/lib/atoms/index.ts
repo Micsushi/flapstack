@@ -5,12 +5,7 @@ import { desktopViewAtom as _desktopViewAtom } from "../../features/agents/atoms
 import type { ChatTitleStyle } from "../../../shared/chat-metadata"
 import type { CodexThreadVisibility } from "../../../shared/codex-thread-visibility"
 
-// ============================================
-// RE-EXPORT FROM FEATURES/AGENTS/ATOMS (source of truth)
-// ============================================
-
 export {
-  // Chat atoms
   selectedAgentChatIdAtom,
   subChatModeAtomFamily,
   lastSelectedModelIdAtom,
@@ -24,59 +19,37 @@ export {
   clearLoading,
   MODEL_ID_MAP,
   lastChatModesAtom,
-
-  // Sidebar atoms
   agentsSidebarOpenAtom,
   agentsSidebarWidthAtom,
   agentsSubChatsSidebarModeAtom,
   agentsSubChatsSidebarWidthAtom,
-
-  // Preview atoms
   previewPathAtomFamily,
   viewportModeAtomFamily,
   previewScaleAtomFamily,
   mobileDeviceAtomFamily,
   agentsPreviewSidebarWidthAtom,
   agentsPreviewSidebarOpenAtom,
-
-  // Diff atoms
   agentsDiffSidebarWidthAtom,
   agentsChangesPanelWidthAtom,
   agentsDiffSidebarOpenAtom,
   agentsFocusedDiffFileAtom,
   filteredDiffFilesAtom,
   subChatFilesAtom,
-
-  // Archive atoms
   archivePopoverOpenAtom,
   archiveSearchQueryAtom,
   archiveRepositoryFilterAtom,
-
-  // UI state
   agentsMobileViewModeAtom,
-
-  // Debug mode
   agentsDebugModeAtom,
-
-  // Todos
   currentTodosAtomFamily,
-
-  // AskUserQuestion
   pendingUserQuestionsAtom,
-
-  // Types
   type SavedRepo,
   type SelectedProject,
   type AgentsMobileViewMode,
   type AgentsDebugMode,
   type SubChatFileChange,
   type AgentMode,
-
-  // Mode utilities
   AGENT_MODES,
   getNextMode,
-
-  // Desktop view navigation (Automations / Inbox)
   desktopViewAtom,
   automationDetailIdAtom,
   automationTemplateParamsAtom,
@@ -88,10 +61,6 @@ export {
   type InboxMobileViewMode,
 } from "../../features/agents/atoms"
 
-// ============================================
-// TEAM ATOMS (unique to lib/atoms)
-// ============================================
-
 export const selectedTeamIdAtom = atomWithStorage<string | null>(
   "agents:selectedTeamId",
   null,
@@ -100,10 +69,6 @@ export const selectedTeamIdAtom = atomWithStorage<string | null>(
 )
 
 export const createTeamDialogOpenAtom = atom<boolean>(false)
-
-// ============================================
-// MULTI-SELECT ATOMS - Chats (unique to lib/atoms)
-// ============================================
 
 export const selectedAgentChatIdsAtom = atom<Set<string>>(new Set<string>())
 
@@ -134,10 +99,6 @@ export const clearAgentChatSelectionAtom = atom(null, (_get, set) => {
   set(selectedAgentChatIdsAtom, new Set())
 })
 
-// ============================================
-// MULTI-SELECT ATOMS - Sub-Chats (unique to lib/atoms)
-// ============================================
-
 export const selectedSubChatIdsAtom = atom<Set<string>>(new Set<string>())
 
 export const isSubChatMultiSelectModeAtom = atom((get) => {
@@ -167,11 +128,6 @@ export const clearSubChatSelectionAtom = atom(null, (_get, set) => {
   set(selectedSubChatIdsAtom, new Set())
 })
 
-// ============================================
-// DIALOG ATOMS (unique to lib/atoms)
-// ============================================
-
-// Settings dialog
 export type SettingsTab =
   | "profile"
   | "appearance"
@@ -202,7 +158,6 @@ export const agentsSettingsDialogActiveTabAtom = atom<SettingsTab>("preferences"
 export const settingsSearchQueryAtom = atom("")
 export const settingsSearchTargetAtom = atom<string | null>(null)
 export const featureVisibilityGuideRerunAtom = atom(false)
-// Derived atom: maps settings open/close to desktopView navigation
 export const agentsSettingsDialogOpenAtom = atom(
   (get) => get(_desktopViewAtom) === "settings",
   (_get, set, open: boolean) => {
@@ -216,18 +171,16 @@ export type CustomClaudeConfig = {
   baseUrl: string
 }
 
-// Model profile system - support multiple configs
 export type ModelProfile = {
   id: string
   name: string
   config: CustomClaudeConfig
-  isOffline?: boolean // Mark as offline/Ollama profile
+  isOffline?: boolean
 }
 
-// Selected Ollama model for offline mode
 export const selectedOllamaModelAtom = atomWithStorage<string | null>(
   "agents:selected-ollama-model",
-  null, // null = use recommended model
+  null,
   undefined,
   { getOnInit: true },
 )
@@ -246,7 +199,6 @@ export const selectedLocalModelIdAtom = atomWithStorage<string | null>(
   { getOnInit: true },
 )
 
-// Helper to get offline profile with selected model
 export const getOfflineProfile = (modelName?: string | null): ModelProfile => ({
   id: "offline-ollama",
   name: "Offline (Ollama)",
@@ -258,7 +210,6 @@ export const getOfflineProfile = (modelName?: string | null): ModelProfile => ({
   },
 })
 
-// Predefined offline profile for Ollama (legacy, uses default model)
 export const OFFLINE_PROFILE: ModelProfile = {
   id: "offline-ollama",
   name: "Offline (Ollama)",
@@ -270,15 +221,13 @@ export const OFFLINE_PROFILE: ModelProfile = {
   },
 }
 
-// New: Model profiles storage
 export const modelProfilesAtom = atomWithStorage<ModelProfile[]>(
   "agents:model-profiles",
-  [OFFLINE_PROFILE], // Start with offline profile
+  [OFFLINE_PROFILE],
   undefined,
   { getOnInit: true },
 )
 
-// Active profile ID (null = use Claude Code default)
 export const activeProfileIdAtom = atomWithStorage<string | null>(
   "agents:active-profile-id",
   null,
@@ -286,41 +235,35 @@ export const activeProfileIdAtom = atomWithStorage<string | null>(
   { getOnInit: true },
 )
 
-// Auto-fallback to offline mode when internet is unavailable
 export const autoOfflineModeAtom = atomWithStorage<boolean>(
   "agents:auto-offline-mode",
-  true, // Enabled by default
+  true,
   undefined,
   { getOnInit: true },
 )
 
-// Simulate offline mode for testing (debug feature)
 export const simulateOfflineAtom = atomWithStorage<boolean>(
   "agents:simulate-offline",
-  false, // Disabled by default
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Show offline mode UI (debug feature - enables offline functionality visibility)
 export const showOfflineModeFeaturesAtom = atomWithStorage<boolean>(
   "agents:show-offline-mode-features",
-  false, // Hidden by default
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Network status (updated from main process)
 export const networkOnlineAtom = atom<boolean>(true)
 
-// Get active config (considering network status and auto-fallback)
 export const activeConfigAtom = atom((get) => {
   const activeProfileId = get(activeProfileIdAtom)
   const profiles = get(modelProfilesAtom)
   const networkOnline = get(networkOnlineAtom)
   const autoOffline = get(autoOfflineModeAtom)
 
-  // If auto-offline enabled and no internet, use offline profile
   if (!networkOnline && autoOffline) {
     const offlineProfile = profiles.find((p) => p.isOffline)
     if (offlineProfile) {
@@ -328,7 +271,6 @@ export const activeConfigAtom = atom((get) => {
     }
   }
 
-  // If specific profile is selected, use it
   if (activeProfileId) {
     const profile = profiles.find((p) => p.id === activeProfileId)
     if (profile) {
@@ -336,12 +278,9 @@ export const activeConfigAtom = atom((get) => {
     }
   }
 
-  // No custom config
   return undefined
 })
 
-// Preferences - Reasoning output
-// Keep the existing storage key so current user preferences survive the rename.
 export const reasoningOutputEnabledAtom = atomWithStorage<boolean>(
   "preferences:extended-thinking-enabled",
   true,
@@ -391,17 +330,13 @@ export const chatAutoTaggingConfidenceAtom = atomWithStorage<number>(
   { getOnInit: true },
 )
 
-// Preferences - History (Rollback)
-// When enabled, allow rollback to previous assistant messages
 export const historyEnabledAtom = atomWithStorage<boolean>(
   "preferences:history-enabled",
-  false, // Default OFF - beta feature
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Preferences - Sound Notifications
-// When enabled, play a sound when agent completes work (if not viewing the chat)
 export const soundNotificationsEnabledAtom = atomWithStorage<boolean>(
   "preferences:sound-notifications-enabled",
   true,
@@ -409,8 +344,6 @@ export const soundNotificationsEnabledAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
-// Preferences - Desktop Notifications (Windows)
-// When enabled, show Windows desktop notification when agent completes work
 export const desktopNotificationsEnabledAtom = atomWithStorage<boolean>(
   "preferences:desktop-notifications-enabled",
   true,
@@ -418,33 +351,22 @@ export const desktopNotificationsEnabledAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
-// Preferences - Windows Window Frame Style
-// When true, uses native frame (standard Windows title bar)
-// When false, uses frameless window (dark custom title bar)
-// Only applies on Windows, requires app restart to take effect
 export const useNativeFrameAtom = atomWithStorage<boolean>(
   "preferences:windows-use-native-frame",
-  false, // Default: frameless (dark title bar)
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Preferences - Analytics Opt-out
-// When true, user has opted out of analytics tracking
 export const analyticsOptOutAtom = atom<boolean>(true)
 
-// Beta: Enable git features in diff sidebar (commit, staging, file selection)
-// When enabled, shows checkboxes for file selection and commit UI in diff sidebar
-// When disabled, shows simple file list with "Create PR" button
 export const betaGitFeaturesEnabledAtom = atomWithStorage<boolean>(
   "preferences:beta-git-features-enabled",
-  false, // Default OFF
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Kanban board view scaffold.
-// Hidden by default for MVP1; tasks are folder-like work areas, not a board view.
 export const betaKanbanEnabledAtom = atomWithStorage<boolean>(
   "preferences:beta-kanban-enabled",
   false,
@@ -452,60 +374,46 @@ export const betaKanbanEnabledAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
-// Beta: Enable Automations & Inbox
-// When enabled, shows Automations and Inbox navigation in sidebar
 export const betaAutomationsEnabledAtom = atomWithStorage<boolean>(
   "preferences:beta-automations-enabled",
-  false, // Default OFF
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Beta: Enable Tasks functionality in Claude Code SDK
-// When enabled (default), the SDK exposes task-related tools (TodoWrite, Task agents)
 export const enableTasksAtom = atomWithStorage<boolean>(
   "preferences:enable-tasks",
-  true, // Default ON
+  true,
   undefined,
   { getOnInit: true },
 )
 
-// Beta: Enable Early Access Updates
-// When enabled, the app checks for beta releases in addition to stable releases
 export const betaUpdatesEnabledAtom = atomWithStorage<boolean>(
   "preferences:beta-updates-enabled",
-  false, // Default OFF - only stable releases
+  false,
   undefined,
   { getOnInit: true },
 )
 
-// Preferences - Ctrl+Tab Quick Switch Target
-// Internal "workspaces" value is kept for localStorage compatibility; UI presents it as chats.
-// When "workspaces" (default), Ctrl+Tab switches between chats, and Opt+Ctrl+Tab switches between agents.
-// When "agents", Ctrl+Tab switches between agents, and Opt+Ctrl+Tab switches between chats.
 export type CtrlTabTarget = "workspaces" | "agents"
 export function getReleasedCtrlTabTarget(): CtrlTabTarget {
   return "workspaces"
 }
 export const ctrlTabTargetAtom = atomWithStorage<CtrlTabTarget>(
   "preferences:ctrl-tab-target",
-  "workspaces", // Default: Ctrl+Tab switches chats, Opt+Ctrl+Tab switches agents
+  "workspaces",
   undefined,
   { getOnInit: true },
 )
 
-// Preferences - Auto-advance after archive
-// Controls where to navigate after archiving a chat.
 export type AutoAdvanceTarget = "next" | "previous" | "close"
 export const autoAdvanceTargetAtom = atomWithStorage<AutoAdvanceTarget>(
   "preferences:auto-advance-target",
-  "next", // Default: go to next chat
+  "next",
   undefined,
   { getOnInit: true },
 )
 
-// Preferences - Cross-section chat dragging
-// Migrate the original sidebar setting from its 1/0 format to JSON boolean storage.
 const crossScopeMoveStorageKey = "flapstack-sidebar-cross-scope-move"
 if (typeof window !== "undefined") {
   const storedCrossScopeMove = localStorage.getItem(crossScopeMoveStorageKey)
@@ -536,19 +444,13 @@ export const groupCloseBehaviorAtom = atomWithStorage<GroupCloseBehavior>(
   { getOnInit: true },
 )
 
-// Preferences - Default Agent Mode
-// Controls how new chats/sub-chats work.
-// Re-using AgentMode type from features/agents/atoms
 import { normalizeChatMode, type ChatMode } from "../../../shared/chat-mode"
 
-// Migration: convert old isPlanMode boolean to new defaultAgentMode string
-// This runs once when the module loads
 if (typeof window !== "undefined") {
   const oldKey = "agents:isPlanMode"
   const newKey = "preferences:default-agent-mode"
   const oldValue = localStorage.getItem(oldKey)
   if (oldValue !== null && localStorage.getItem(newKey) === null) {
-    // Old value was JSON boolean, new value is JSON string
     const wasInPlanMode = oldValue === "true"
     localStorage.setItem(newKey, JSON.stringify(wasInPlanMode ? "plan" : "write"))
     localStorage.removeItem(oldKey)
@@ -592,8 +494,6 @@ export const defaultAgentModeAtom = atomWithStorage<ChatMode>(
   { getOnInit: true },
 )
 
-// Preferences - VS Code Code Themes
-// Selected themes for code syntax highlighting (separate for light/dark UI themes)
 export const vscodeCodeThemeLightAtom = atomWithStorage<string>(
   "preferences:vscode-code-theme-light",
   "github-light",
@@ -608,90 +508,55 @@ export const vscodeCodeThemeDarkAtom = atomWithStorage<string>(
   { getOnInit: true },
 )
 
-// ============================================
-// FULL VS CODE THEME ATOMS
-// ============================================
-
-/**
- * Full VS Code theme data type
- * Contains colors for UI, terminal, and tokenColors for syntax highlighting
- */
 export type VSCodeFullTheme = {
   id: string
   name: string
   type: "light" | "dark"
-  colors: Record<string, string> // UI and terminal colors
-  tokenColors?: any[] // Syntax highlighting rules
-  semanticHighlighting?: boolean // Enable semantic highlighting
-  semanticTokenColors?: Record<string, any> // Semantic token color overrides
+  colors: Record<string, string>
+  tokenColors?: any[]
+  semanticHighlighting?: boolean
+  semanticTokenColors?: Record<string, any>
   source: "builtin" | "imported" | "discovered"
-  path?: string // File path for imported/discovered themes
+  path?: string
 }
 
-/**
- * Selected full theme ID
- * When null, uses system light/dark mode with the themes specified in systemLightThemeIdAtom/systemDarkThemeIdAtom
- */
 export const selectedFullThemeIdAtom = atomWithStorage<string | null>(
   "preferences:selected-full-theme-id",
-  null, // null means use system default
+  null,
   undefined,
   { getOnInit: true },
 )
 
-/**
- * Theme to use when system is in light mode (only used when selectedFullThemeIdAtom is null)
- */
 export const systemLightThemeIdAtom = atomWithStorage<string>(
   "preferences:system-light-theme-id",
-  "flapstack-light", // Default light theme
+  "flapstack-light",
   undefined,
   { getOnInit: true },
 )
 
-/**
- * Theme to use when system is in dark mode (only used when selectedFullThemeIdAtom is null)
- */
 export const systemDarkThemeIdAtom = atomWithStorage<string>(
   "preferences:system-dark-theme-id",
-  "flapstack-dark", // Default dark theme
+  "flapstack-dark",
   undefined,
   { getOnInit: true },
 )
 
-/**
- * Show workspace icon in sidebar
- * When disabled, hides the project icon and moves loader/status indicators to the right of the name
- */
 export const showWorkspaceIconAtom = atomWithStorage<boolean>(
   "preferences:show-workspace-icon",
-  false, // Hidden by default
+  false,
   undefined,
   { getOnInit: true },
 )
 
-/**
- * Always expand to-do list
- * When enabled, to-do lists are always shown expanded (full list view)
- * When disabled (default), to-do lists start collapsed and can be expanded manually
- */
 export const alwaysExpandTodoListAtom = atomWithStorage<boolean>(
   "preferences:always-expand-todo-list",
-  false, // Collapsed by default
+  false,
   undefined,
   { getOnInit: true },
 )
 
-/**
- * Cached full theme data for the selected theme
- * This is populated when a theme is selected and used for applying CSS variables
- */
 export const fullThemeDataAtom = atom<VSCodeFullTheme | null>(null)
 
-/**
- * Imported themes from VS Code extensions
- * Persisted in localStorage, loaded on app start
- */
 export const importedThemesAtom = atomWithStorage<VSCodeFullTheme[]>(
   "preferences:imported-themes",
   [],
@@ -699,27 +564,13 @@ export const importedThemesAtom = atomWithStorage<VSCodeFullTheme[]>(
   { getOnInit: true },
 )
 
-/**
- * All available full themes (built-in + imported + discovered)
- * This is a derived atom that combines all theme sources
- */
 export const allFullThemesAtom = atom<VSCodeFullTheme[]>((get) => {
-  // This will be populated by the theme provider
-  // For now, return empty - will be set imperatively
   return []
 })
-
-// ============================================
-// CUSTOM HOTKEYS CONFIGURATION
-// ============================================
 
 import type { CustomHotkeysConfig } from "../hotkeys/types"
 export type { CustomHotkeysConfig }
 
-/**
- * Custom hotkey overrides storage
- * Maps action IDs to custom hotkey strings (or null for default)
- */
 export const customHotkeysAtom = atomWithStorage<CustomHotkeysConfig>(
   "preferences:custom-hotkeys",
   { version: 2, bindings: {} },
@@ -727,13 +578,8 @@ export const customHotkeysAtom = atomWithStorage<CustomHotkeysConfig>(
   { getOnInit: true },
 )
 
-/**
- * Currently recording hotkey for action (UI state)
- * null when not recording
- */
 export const recordingHotkeyForActionAtom = atom<string | null>(null)
 
-// Login modal (shown when Claude Code auth fails)
 export const agentsLoginModalOpenAtom = atom<boolean>(false)
 export const codexLoginModalOpenAtom = atom<boolean>(false)
 export const codexLoginModalMethodAtom = atom<"chatgpt" | "api_key" | null>(null)
@@ -748,27 +594,20 @@ export const claudeLoginModalConfigAtom = atom<ClaudeLoginModalConfig>({
   autoStartAuth: false,
 })
 
-// Help popover
 export const agentsHelpPopoverOpenAtom = atom<boolean>(false)
 
-// Quick switch dialog - Agents
 export const agentsQuickSwitchOpenAtom = atom<boolean>(false)
 export const agentsQuickSwitchSelectedIndexAtom = atom<number>(0)
 
-// Quick switch dialog - Sub-chats
 export const subChatsQuickSwitchOpenAtom = atom<boolean>(false)
 export const subChatsQuickSwitchSelectedIndexAtom = atom<number>(0)
-
-// ============================================
-// UPDATE ATOMS
-// ============================================
 
 export type UpdateStatus = "idle" | "checking" | "available" | "downloading" | "ready" | "error"
 
 export type UpdateState = {
   status: UpdateStatus
   version?: string
-  progress?: number // 0-100
+  progress?: number
   bytesPerSecond?: number
   transferred?: number
   total?: number
@@ -777,14 +616,10 @@ export type UpdateState = {
 
 export const updateStateAtom = atom<UpdateState>({ status: "idle" })
 
-// Track if app was just updated (to show "What's New" banner)
-// This is set to true when app launches with a new version, reset when user dismisses
 export const justUpdatedAtom = atom<boolean>(false)
 
-// Store the version that triggered the "just updated" state
 export const justUpdatedVersionAtom = atom<string | null>(null)
 
-// Legacy atom for backwards compatibility (deprecated)
 export type UpdateInfo = {
   version: string
   downloadUrl: string
@@ -793,30 +628,10 @@ export type UpdateInfo = {
 
 export const updateInfoAtom = atom<UpdateInfo | null>(null)
 
-// ============================================
-// DESKTOP/FULLSCREEN STATE ATOMS
-// ============================================
-
-// Whether app is running in Electron desktop environment
 export const isDesktopAtom = atom<boolean>(false)
 
-// Fullscreen state - null means not initialized yet
-// null = not yet loaded, false = not fullscreen, true = fullscreen
 export const isFullscreenAtom = atom<boolean | null>(null)
 
-// ============================================
-// ONBOARDING ATOMS
-// ============================================
-
-// Billing method selected during onboarding
-// "claude-subscription" = use Claude Pro/Max via OAuth
-// "api-key" = use Anthropic API key directly
-// "custom-model" = use custom base URL and model (e.g. for proxies or alternative providers)
-// "codex-subscription" = use Codex via ChatGPT subscription login
-// "codex-api-key" = use Codex via app-managed API key
-// "configured-providers" = completed unified provider setup
-// "local-only" = skip cloud-provider setup and use local models/settings
-// null = not yet selected (show billing method selection screen)
 export type BillingMethod =
   | "claude-subscription"
   | "api-key"
@@ -834,9 +649,6 @@ export const billingMethodAtom = atomWithStorage<BillingMethod>(
   { getOnInit: true },
 )
 
-// Whether user has completed Anthropic OAuth during onboarding
-// This is used to show the onboarding screen after flapstack.dev sign-in
-// Reset on logout
 export const anthropicOnboardingCompletedAtom = atomWithStorage<boolean>(
   "onboarding:anthropic-completed",
   false,
@@ -844,8 +656,6 @@ export const anthropicOnboardingCompletedAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
-// Whether user has completed API key configuration during onboarding
-// Only relevant when billingMethod is "api-key"
 export const apiKeyOnboardingCompletedAtom = atomWithStorage<boolean>(
   "onboarding:api-key-completed",
   false,
@@ -853,8 +663,6 @@ export const apiKeyOnboardingCompletedAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
-// Whether user has completed Codex auth during onboarding
-// Only relevant when billingMethod is a Codex method
 export const codexOnboardingCompletedAtom = atomWithStorage<boolean>(
   "onboarding:codex-completed",
   false,
@@ -864,7 +672,6 @@ export const codexOnboardingCompletedAtom = atomWithStorage<boolean>(
 
 export type CodexOnboardingAuthMethod = "chatgpt" | "api_key"
 
-// Preferred/last successful Codex auth method
 export const codexOnboardingAuthMethodAtom = atomWithStorage<CodexOnboardingAuthMethod>(
   "onboarding:codex-auth-method",
   "chatgpt",
@@ -879,12 +686,6 @@ export function normalizeCodexApiKey(apiKey: string): string | null {
   return trimmed
 }
 
-// ============================================
-// MODEL VISIBILITY (hide specific models from selector)
-// ============================================
-
-// Set of model IDs that are hidden from the model selector dropdown
-// Models are shown by default; only hidden models are stored
 const storedShowLegacyModels = atomWithStorage("preferences:show-legacy-models", false, undefined, {
   getOnInit: true,
 })
@@ -908,10 +709,6 @@ export const hiddenModelsAtom = atomWithStorage<string[]>(
   undefined,
   { getOnInit: true },
 )
-
-// ============================================
-// SESSION INFO ATOMS (MCP, Plugins, Tools)
-// ============================================
 
 export type MCPServerStatus = "connected" | "failed" | "pending" | "needs-auth"
 
@@ -940,10 +737,6 @@ export type SessionInfo = {
   skills: string[]
 }
 
-// Session info from SDK init message
-// Contains MCP servers, plugins, available tools, and skills
-// Persisted to localStorage so MCP tools are visible after page refresh
-// Updated when a new chat session starts
 export const sessionInfoAtom = atomWithStorage<SessionInfo | null>(
   "flapstack-session-info",
   null,
@@ -951,11 +744,6 @@ export const sessionInfoAtom = atomWithStorage<SessionInfo | null>(
   { getOnInit: true },
 )
 
-// ============================================
-// CHAT SOURCE MODE (Local vs Sandbox)
-// ============================================
-
-// Chat source toggle: "local" = worktree chats (SQLite), "sandbox" = remote sandbox chats
 export type ChatSourceMode = "local" | "sandbox"
 
 export const chatSourceModeAtom = atomWithStorage<ChatSourceMode>(
@@ -965,17 +753,7 @@ export const chatSourceModeAtom = atomWithStorage<ChatSourceMode>(
   { getOnInit: true },
 )
 
-// ============================================
-// DEV TOOLS UNLOCK (Hidden feature)
-// ============================================
-
-// DevTools unlock state (hidden feature - click Beta tab 5 times to enable)
-// Persisted per-session only (not in localStorage for security)
 export const devToolsUnlockedAtom = atom<boolean>(false)
-
-// ============================================
-// PREFERRED EDITOR
-// ============================================
 
 import type { ExternalApp } from "../../../shared/external-apps"
 
@@ -997,10 +775,6 @@ export const preferredEditorAtom = atomWithStorage<ExternalApp>(
   { getOnInit: true },
 )
 
-// ============================================
-// MCP APPROVAL DIALOG ATOMS
-// ============================================
-
 export type PendingMcpApproval = {
   pluginSource: string
   serverName: string
@@ -1008,8 +782,6 @@ export type PendingMcpApproval = {
   config: Record<string, unknown>
 }
 
-// Whether the MCP approval dialog is open
 export const mcpApprovalDialogOpenAtom = atom<boolean>(false)
 
-// Pending MCP approvals to show in the dialog
 export const pendingMcpApprovalsAtom = atom<PendingMcpApproval[]>([])

@@ -15,10 +15,6 @@ export class VisualCaptureCapabilityError extends Error {
   }
 }
 
-/**
- * Electron's desktopCapturer supplies the exact frame shown in the source
- * chooser. Each returned id is a one-use opaque token, never an OS source id.
- */
 export class ElectronVisualCaptureProvider implements VisualCaptureProvider {
   readonly #frames = new Map<string, { bytes: Buffer; sourceId: string; scaleFactor: number }>()
   readonly #maxCachedBytes: number

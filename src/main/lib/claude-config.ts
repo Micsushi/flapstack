@@ -1,6 +1,3 @@
-/**
- * Helpers for reading and writing ~/.claude.json configuration
- */
 import { Mutex } from "async-mutex"
 import { eq } from "drizzle-orm"
 import { existsSync, readFileSync } from "fs"
@@ -11,11 +8,6 @@ import { getDatabase } from "./db"
 import { chats, projects } from "./db/schema"
 import { writeJsonRecoveryAtomic } from "./portability/io"
 
-/**
- * Mutex for protecting read-modify-write operations on ~/.claude.json
- * This prevents race conditions when multiple concurrent operations
- * (e.g., token refreshes for different MCP servers) try to update the config.
- */
 export const claudeConfigMutex = new Mutex()
 
 export const CLAUDE_CONFIG_PATH = path.join(os.homedir(), ".claude.json")
@@ -42,15 +34,11 @@ export interface ProjectConfig {
 }
 
 export interface ClaudeConfig {
-  mcpServers?: Record<string, McpServerConfig> // User-scope (global) MCP servers
+  mcpServers?: Record<string, McpServerConfig>
   projects?: Record<string, ProjectConfig>
   [key: string]: unknown
 }
 
-/**
- * Read ~/.claude.json asynchronously
- * Returns empty config if file doesn't exist or is invalid
- */
 export async function readClaudeConfig(): Promise<ClaudeConfig> {
   try {
     const content = await fs.readFile(CLAUDE_CONFIG_PATH, "utf-8")
@@ -60,10 +48,6 @@ export async function readClaudeConfig(): Promise<ClaudeConfig> {
   }
 }
 
-/**
- * Read ~/.claude.json synchronously
- * Returns empty config if file doesn't exist or is invalid
- */
 export function readClaudeConfigSync(): ClaudeConfig {
   try {
     const content = readFileSync(CLAUDE_CONFIG_PATH, "utf-8")
@@ -73,9 +57,6 @@ export function readClaudeConfigSync(): ClaudeConfig {
   }
 }
 
-/**
- * Write ~/.claude.json asynchronously
- */
 export async function writeClaudeConfig(config: ClaudeConfig): Promise<void> {
   await writeJsonRecoveryAtomic(CLAUDE_CONFIG_PATH, config)
 }
@@ -102,17 +83,10 @@ export async function updateClaudeConfigAtomic(
   })
 }
 
-/**
- * Check if ~/.claude.json exists
- */
 export function claudeConfigExists(): boolean {
   return existsSync(CLAUDE_CONFIG_PATH)
 }
 
-/**
- * Get MCP servers config for a specific project
- * Automatically resolves worktree paths to original project paths
- */
 export function getProjectMcpServers(
   config: ClaudeConfig,
   projectPath: string,
@@ -121,40 +95,26 @@ export function getProjectMcpServers(
   return config.projects?.[resolvedPath]?.mcpServers
 }
 
-// Special marker for global MCP servers (not tied to a project)
 export const GLOBAL_MCP_PATH = "__global__"
 
-/**
- * Get a specific MCP server config
- * Use projectPath = GLOBAL_MCP_PATH (or null) for global MCP servers
- * Automatically resolves worktree paths to original project paths
- */
 export function getMcpServerConfig(
   config: ClaudeConfig,
   projectPath: string | null,
   serverName: string,
 ): McpServerConfig | undefined {
-  // Global MCP servers (root level mcpServers in ~/.claude.json)
   if (!projectPath || projectPath === GLOBAL_MCP_PATH) {
     return config.mcpServers?.[serverName]
   }
-  // Project-specific MCP servers (resolve worktree paths)
   const resolvedPath = resolveProjectPathFromWorktree(projectPath) || projectPath
   return config.projects?.[resolvedPath]?.mcpServers?.[serverName]
 }
 
-/**
- * Update MCP server config (creates path if needed)
- * Use projectPath = GLOBAL_MCP_PATH (or null) for global MCP servers
- * Automatically resolves worktree paths to original project paths
- */
 export function updateMcpServerConfig(
   config: ClaudeConfig,
   projectPath: string | null,
   serverName: string,
   update: Partial<McpServerConfig>,
 ): ClaudeConfig {
-  // Global MCP servers (root level mcpServers in ~/.claude.json)
   if (!projectPath || projectPath === GLOBAL_MCP_PATH) {
     config.mcpServers = config.mcpServers || {}
     config.mcpServers[serverName] = {
@@ -163,7 +123,6 @@ export function updateMcpServerConfig(
     }
     return config
   }
-  // Project-specific MCP servers (resolve worktree paths)
   const resolvedPath = resolveProjectPathFromWorktree(projectPath) || projectPath
   config.projects = config.projects || {}
   config.projects[resolvedPath] = config.projects[resolvedPath] || {}
@@ -175,28 +134,20 @@ export function updateMcpServerConfig(
   return config
 }
 
-/**
- * Remove an MCP server from config
- * Use projectPath = GLOBAL_MCP_PATH (or null) for global MCP servers
- * Automatically resolves worktree paths to original project paths
- */
 export function removeMcpServerConfig(
   config: ClaudeConfig,
   projectPath: string | null,
   serverName: string,
 ): ClaudeConfig {
-  // Global MCP servers
   if (!projectPath || projectPath === GLOBAL_MCP_PATH) {
     if (config.mcpServers?.[serverName]) {
       delete config.mcpServers[serverName]
     }
     return config
   }
-  // Project-specific MCP servers
   const resolvedPath = resolveProjectPathFromWorktree(projectPath) || projectPath
   if (config.projects?.[resolvedPath]?.mcpServers?.[serverName]) {
     delete config.projects[resolvedPath].mcpServers[serverName]
-    // Clean up empty objects
     if (Object.keys(config.projects[resolvedPath].mcpServers).length === 0) {
       delete config.projects[resolvedPath].mcpServers
     }
@@ -218,18 +169,14 @@ export function removeMcpServerConfig(
 export function resolveProjectPathFromWorktree(pathToResolve: string): string | null {
   const worktreeMarker = path.join(".flapstack", "worktrees")
 
-  // Normalize for cross-platform (handle both / and \ separators)
   const normalizedPath = pathToResolve.replace(/\\/g, "/")
   const normalizedMarker = worktreeMarker.replace(/\\/g, "/")
 
   if (!normalizedPath.includes(normalizedMarker)) {
-    // Not a worktree path, return as-is
     return pathToResolve
   }
 
   try {
-    // Extract segments from path structure
-    // Path format: /Users/.../.flapstack/worktrees/{projectSlug}/{worktreeFolder}
     const worktreeBase = path.join(os.homedir(), ".flapstack", "worktrees")
     const normalizedBase = worktreeBase.replace(/\\/g, "/")
     const relativePath = normalizedPath.replace(normalizedBase, "").replace(/^\//, "")
@@ -241,7 +188,6 @@ export function resolveProjectPathFromWorktree(pathToResolve: string): string | 
 
     const db = getDatabase()
 
-    // Strategy 1: Legacy lookup - folder name is a projectId
     const projectById = db
       .select({ path: projects.path })
       .from(projects)
@@ -252,8 +198,6 @@ export function resolveProjectPathFromWorktree(pathToResolve: string): string | 
       return projectById.path
     }
 
-    // Strategy 2: New format - folder name is the project name.
-    // Look up via chats.worktreePath which stores the full path.
     if (parts.length >= 2) {
       const expectedWorktreePath = path.join(worktreeBase, parts[0], parts[1])
       const chat = db
@@ -282,15 +226,6 @@ export function resolveProjectPathFromWorktree(pathToResolve: string): string | 
   }
 }
 
-// ============================================================================
-// Additional MCP config sources (matching Claude Code CLI behavior)
-// Sources: .mcp.json (project), ~/.claude/.claude.json, ~/.claude/mcp.json
-// ============================================================================
-
-/**
- * Expand environment variables in a string.
- * Supports ${VAR} and ${VAR:-default} syntax, matching Claude Code CLI behavior.
- */
 function expandEnvVars(value: string): string {
   return value.replace(/\$\{([^}]+)\}/g, (_match, expr: string) => {
     const defaultSep = expr.indexOf(":-")
@@ -303,9 +238,6 @@ function expandEnvVars(value: string): string {
   })
 }
 
-/**
- * Expand env vars in MCP server config fields: command, args, env, url, headers
- */
 function expandMcpServerEnvVars(
   servers: Record<string, McpServerConfig>,
 ): Record<string, McpServerConfig> {
@@ -342,12 +274,6 @@ function expandMcpServerEnvVars(
   return result
 }
 
-/**
- * Read .mcp.json from a project root directory.
- * Supports both nested { "mcpServers": {...} } and flat { "server-name": {...} } formats.
- * Expands environment variables in server configs.
- * Returns empty record if file doesn't exist or is invalid.
- */
 export async function readProjectMcpJson(
   projectPath: string,
 ): Promise<Record<string, McpServerConfig>> {
@@ -358,11 +284,8 @@ export async function readProjectMcpJson(
 
     let servers: Record<string, McpServerConfig>
     if (parsed.mcpServers && typeof parsed.mcpServers === "object") {
-      // Nested format: { "mcpServers": { "name": { ... } } }
       servers = parsed.mcpServers
     } else {
-      // Flat format: { "name": { "command": ..., ... } }
-      // Filter out non-server keys (a server entry should be an object with command or url)
       servers = {}
       for (const [key, value] of Object.entries(parsed)) {
         if (value && typeof value === "object" && !Array.isArray(value) && key !== "mcpServers") {
@@ -380,9 +303,6 @@ export async function readProjectMcpJson(
   }
 }
 
-/**
- * Read ~/.claude/.claude.json (v2.0.8+ user-scope config, same format as ~/.claude.json)
- */
 export async function readClaudeDirConfig(): Promise<ClaudeConfig> {
   try {
     const content = await fs.readFile(CLAUDE_DIR_CONFIG_PATH, "utf-8")
@@ -395,10 +315,6 @@ export async function readClaudeDirConfig(): Promise<ClaudeConfig> {
   }
 }
 
-/**
- * Read ~/.claude/mcp.json (user-scope MCP definitions only)
- * Format: { "mcpServers": { "name": { ... } } } or flat { "name": { ... } }
- */
 export async function readClaudeDirMcpJson(): Promise<Record<string, McpServerConfig>> {
   try {
     const content = await fs.readFile(CLAUDE_DIR_MCP_PATH, "utf-8")
@@ -407,7 +323,6 @@ export async function readClaudeDirMcpJson(): Promise<Record<string, McpServerCo
     if (parsed.mcpServers && typeof parsed.mcpServers === "object") {
       return parsed.mcpServers
     }
-    // Flat format
     const servers: Record<string, McpServerConfig> = {}
     for (const [key, value] of Object.entries(parsed)) {
       if (value && typeof value === "object" && !Array.isArray(value) && key !== "mcpServers") {
@@ -423,10 +338,6 @@ export async function readClaudeDirMcpJson(): Promise<Record<string, McpServerCo
   }
 }
 
-/**
- * Get merged global MCP servers from all user-level sources.
- * Precedence (highest first): ~/.claude.json > ~/.claude/.claude.json > ~/.claude/mcp.json
- */
 export async function getMergedGlobalMcpServers(
   claudeConfig?: ClaudeConfig,
   claudeDirConfig?: ClaudeConfig,
@@ -435,7 +346,6 @@ export async function getMergedGlobalMcpServers(
   const dirConfig = claudeDirConfig ?? (await readClaudeDirConfig())
   const claudeDirMcp = await readClaudeDirMcpJson()
 
-  // Lower priority first, higher priority overwrites
   return {
     ...claudeDirMcp,
     ...(dirConfig.mcpServers || {}),
@@ -443,11 +353,6 @@ export async function getMergedGlobalMcpServers(
   }
 }
 
-/**
- * Get merged MCP servers for a specific project from per-project configs.
- * Precedence (highest first): ~/.claude.json per-project > ~/.claude/.claude.json per-project
- * Note: Does NOT include .mcp.json (caller handles that separately for caching)
- */
 export async function getMergedLocalProjectMcpServers(
   projectPath: string,
   claudeConfig?: ClaudeConfig,
@@ -461,7 +366,6 @@ export async function getMergedLocalProjectMcpServers(
   const claudeDirProjectServers = dirConfig.projects?.[resolvedPath]?.mcpServers || {}
   const mainProjectServers = config.projects?.[resolvedPath]?.mcpServers || {}
 
-  // Higher priority overwrites
   return {
     ...claudeDirProjectServers,
     ...mainProjectServers,

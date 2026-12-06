@@ -63,7 +63,6 @@ let worktreePath = ""
 let outsideScriptPath = ""
 const caller = externalRouter.createCaller({ getWindow: () => null })
 
-/** Tracked, non-executed source files that the editor and reveal paths must allow. */
 const SCRIPT_SOURCES = ["build.cmd", "deploy.ps1", "setup.bat"] as const
 
 function scriptPath(name: string): string {

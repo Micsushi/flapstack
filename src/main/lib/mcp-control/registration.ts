@@ -19,11 +19,6 @@ export type McpStdioRegistration = {
   env: Record<string, string>
 }
 
-/**
- * Keep a user-owned server that collides with the reserved product name, but
- * move it to an explicit non-product alias before installing our registration.
- * Permission classification still requires the launch-owned trusted name.
- */
 export function renameProductMcpServerCollisions<T extends { name: string }>(
   servers: T[],
 ): string[] {

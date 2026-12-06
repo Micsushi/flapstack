@@ -17,7 +17,6 @@ import { createGit } from "./git/git-factory"
 const checkoutTails = new Map<string, Promise<void>>()
 const finishing = new Map<string, Promise<void>>()
 
-/** Keep same-checkout provider writes and Undo ordered through the postimage boundary. */
 export async function acquireCheckpointCheckout(path: string): Promise<() => void> {
   const physical = realpathSync.native(path)
   const key = process.platform === "win32" ? physical.toLowerCase() : physical
@@ -82,7 +81,6 @@ export async function checkpointGitPaths(path: string) {
 }
 export type CheckpointGitPaths = Awaited<ReturnType<typeof checkpointGitPaths>>
 
-/** An editor or Git client can still change the checkout while the app's own writers are waiting. */
 export function observePostimage(path: string, git: CheckpointGitPaths) {
   let changed = false
   const cutoff = BigInt(Date.now()) * 1_000_000n
@@ -111,7 +109,6 @@ export function observePostimage(path: string, git: CheckpointGitPaths) {
   }
   try {
     watchRoot(git?.root ?? path, (name, event) => {
-      // Windows reports a change on the directory itself when Git removes an index.lock.
       if (name === ".git" && event === "change" && initialGitDirectory) return false
       return !name.startsWith(".git/")
     })
@@ -130,8 +127,6 @@ export function observePostimage(path: string, git: CheckpointGitPaths) {
   }
   return {
     async validate(paths: string[]) {
-      // Native notifications can arrive after the capture. Check every path the
-      // inverse would touch, including parents of deleted or renamed entries.
       const checked = new Set<string>()
       for (const name of paths) {
         if (!name) continue

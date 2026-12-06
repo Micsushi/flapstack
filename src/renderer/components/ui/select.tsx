@@ -142,7 +142,6 @@ const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
 >(({ className, children, ...props }, ref) => {
-  // Check if children contains a description (has data-desc attribute)
   const hasDescription = React.Children.toArray(children).some(
     (child) =>
       React.isValidElement(child) &&
@@ -153,7 +152,6 @@ const SelectItem = React.forwardRef<
     <SelectPrimitive.Item
       ref={ref}
       className={cn(
-        // Use shared overlay item styles with left padding for check indicator
         overlayItemBase,
         overlayItemHover,
         overlayItemFocus,

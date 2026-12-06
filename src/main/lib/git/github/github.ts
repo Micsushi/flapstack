@@ -12,30 +12,21 @@ import {
 
 const execFileAsync = promisify(execFile)
 
-// Cache for GitHub status (10 second TTL)
 const cache = new Map<string, { data: GitHubStatus; timestamp: number }>()
 const CACHE_TTL_MS = 10_000
 
-/**
- * Fetches GitHub PR status for a worktree using the `gh` CLI.
- * Returns null if `gh` is not installed, not authenticated, or on error.
- * Results are cached for 10 seconds.
- */
 export async function fetchGitHubPRStatus(worktreePath: string): Promise<GitHubStatus | null> {
-  // Check cache first
   const cached = cache.get(worktreePath)
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.data
   }
 
   try {
-    // First, get the repo URL
     const repoUrl = await getRepoUrl(worktreePath)
     if (!repoUrl) {
       return null
     }
 
-    // Get current branch name
     const { stdout: branchOutput } = await execFileAsync(
       "git",
       ["rev-parse", "--abbrev-ref", "HEAD"],
@@ -43,14 +34,11 @@ export async function fetchGitHubPRStatus(worktreePath: string): Promise<GitHubS
     )
     const branchName = branchOutput.trim()
 
-    // Check if branch exists on remote and get PR info in parallel
     const [branchCheck, prInfo] = await Promise.all([
       branchExistsOnRemote(worktreePath, branchName),
       getPRForBranch(worktreePath, branchName),
     ])
 
-    // Convert result to boolean - only "exists" is true
-    // "not_found" and "error" both mean we can't confirm it exists
     const existsOnRemote = branchCheck.status === "exists"
 
     const result: GitHubStatus = {
@@ -60,12 +48,10 @@ export async function fetchGitHubPRStatus(worktreePath: string): Promise<GitHubS
       lastRefreshed: Date.now(),
     }
 
-    // Cache the result
     cache.set(worktreePath, { data: result, timestamp: Date.now() })
 
     return result
   } catch {
-    // Any error (gh not installed, not auth'd, etc.) - return null
     return null
   }
 }
@@ -90,7 +76,6 @@ async function getRepoUrl(worktreePath: string): Promise<string | null> {
 
 async function getPRForBranch(worktreePath: string, branch: string): Promise<GitHubStatus["pr"]> {
   try {
-    // Use execWithShellEnv to handle macOS GUI app PATH issues
     const { stdout } = await execWithShellEnv(
       "gh",
       [
@@ -127,11 +112,9 @@ async function getPRForBranch(worktreePath: string, branch: string): Promise<Git
       mergeable: data.mergeable,
     }
   } catch (error) {
-    // "no pull requests found" is not an error - just no PR
     if (error instanceof Error && error.message.includes("no pull requests found")) {
       return null
     }
-    // Re-throw other errors to be caught by parent
     throw error
   }
 }
@@ -160,11 +143,8 @@ function parseChecks(rollup: GHPRResponse["statusCheckRollup"]): CheckItem[] {
   }
 
   return rollup.map((ctx) => {
-    // CheckRun uses 'name', StatusContext uses 'context'
     const name = ctx.name || ctx.context || "Unknown check"
-    // CheckRun uses 'detailsUrl', StatusContext uses 'targetUrl'
     const url = ctx.detailsUrl || ctx.targetUrl
-    // StatusContext uses 'state', CheckRun uses 'conclusion'
     const rawStatus = ctx.state || ctx.conclusion
 
     let status: CheckItem["status"]
@@ -195,7 +175,6 @@ function computeChecksStatus(
   let hasPending = false
 
   for (const ctx of rollup) {
-    // StatusContext uses 'state', CheckRun uses 'conclusion'
     const status = ctx.state || ctx.conclusion
 
     if (status === "FAILURE" || status === "ERROR" || status === "TIMED_OUT") {

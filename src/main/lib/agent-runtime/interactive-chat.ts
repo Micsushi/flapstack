@@ -402,7 +402,6 @@ export function loadInteractiveRuntimeAssistantParts(
       if (!text) continue
       let boundary = event.sectionBoundary
       if (boundary === "assistant_text") {
-        // Background replies store text parts alone. Preserve the same tool boundary as the live UI.
         lastClaudeActivity ??= database
           .prepare(
             `SELECT COALESCE(MAX(sequence), 0) FROM agent_activity_events
@@ -517,8 +516,6 @@ export function persistInteractiveRuntimeAssistantFallback(
     })
     .immediate()
   if (reply?.text.trim() && process.type === "browser") {
-    // The outer lifecycle transaction finishes before this asynchronous read.
-    // Validate durable identity again before preparing audio in the installed profile.
     const source = database.name
     void import("../speech/prepare")
       .then(({ prepareStoredReply }) => prepareStoredReply(source, reply))
@@ -603,7 +600,6 @@ function assertRuntimeContinuationCompatible(
     hasHistory: true,
   })
   if (transition.type === "reject") throw new Error(transition.reason)
-  // Claude's adapter reopens its SDK client with the existing native session ID when controls change.
   if (previousRuntime === resolvedRuntime && transition.type !== "create_with_handoff") return
   throw new Error(
     `This Chat already has a ${previousPreference} provider session. Start a new Chat to use ${runtimePreference}; provider sessions cannot switch Runtime behavior in place.`,

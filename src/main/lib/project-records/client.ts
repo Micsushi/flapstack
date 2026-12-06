@@ -16,7 +16,6 @@ import {
   type ProjectRecordWriteResult,
 } from "../../../shared/project-records"
 
-// Records permits 16 MiB documents; allow bounded envelope/serialization overhead.
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 const MAX_TOKEN_BYTES = 4096
 const PAIR_PATHS = new Set([
@@ -124,12 +123,10 @@ export class ProjectRecordsClient {
       this.options.timeoutMs ??
         ((path === "/v1/yap/inference" || path === "/v1/yap/proposal/generate") &&
         body !== undefined
-          ? // The service permits two five-minute passes, plus response/cleanup time.
-            630_000
+          ? 630_000
           : body !== undefined &&
               ["/v1/agents/start", "/v1/agents/resume", "/v1/agents/continue-answer"].includes(path)
-            ? // Isolated Git preparation can exceed ten seconds on Windows.
-              60_000
+            ? 60_000
             : 10_000),
     )
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
@@ -178,7 +175,6 @@ export class ProjectRecordsClient {
         data: board ? null : (JSON.parse(raw) as unknown),
       }
     } catch (error) {
-      // Never relay a fetch error or remote body that could contain credentials.
       if (error instanceof Error && error.message.startsWith("Project records")) throw error
       throw new Error("Project records is unavailable. Check the local service and retry.")
     } finally {
@@ -309,8 +305,6 @@ export class ProjectRecordsClient {
     if (Buffer.byteLength(JSON.stringify(parsed)) > 256 * 1024) {
       throw new Error("Project records change is too large.")
     }
-    // The writer resolves the authenticated owner/worker principal.  Actor
-    // labels are deliberately not part of the public mutation contract.
     const response = await this.request("/v1/record", parsed)
     const snapshot = projectRecordSnapshotSchema.parse(response.data)
     if (snapshot.path !== input.path)
@@ -318,11 +312,6 @@ export class ProjectRecordsClient {
     return { conflict: response.conflict, snapshot }
   }
 
-  /**
-   * Invoke one of the bounded logical Records operations.  This is kept
-   * separate from boardRequest so callers receive structured conflict and
-   * ambiguity details while the renderer still uses the same allowlist.
-   */
   async operation(path: string, body?: unknown): Promise<unknown> {
     const url = new URL(path, "http://127.0.0.1")
     if (
@@ -493,8 +482,6 @@ export class ProjectRecordsClient {
     data: string
     chunkSha256?: string
   }): Promise<YapUpload> {
-    // JSON transport remains bounded at 256 KiB; callers must split larger
-    // attachments into bounded base64 chunks before invoking this method.
     const result = await this.operation("/v1/yap/upload/chunk", input)
     return yapUploadSchema.parse((result as { upload?: unknown }).upload)
   }
@@ -551,8 +538,6 @@ export class ProjectRecordsClient {
     return this.operation("/v1/yap/proposal/apply", input)
   }
 
-  // Verb-first aliases are retained for direct-tool callers that mirror the
-  // Records MCP operation names.
   yapUploadStart(input: Record<string, unknown>) {
     return this.startYapUpload(input)
   }

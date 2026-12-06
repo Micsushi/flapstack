@@ -98,8 +98,6 @@ export class AgentActivityStore {
       throw invalid(`Activity batch exceeds ${MAX_AGENT_ACTIVITY_BATCH_SIZE} events.`)
     }
 
-    // Validate and bound every payload before opening the write transaction so
-    // one bad callback cannot partially append a provider batch.
     const inputs = inputValues.map((value) => sanitizeAppend(value))
     const inserted: AgentActivityEvent[] = []
     const output: AgentActivityEvent[] = []
@@ -519,7 +517,6 @@ function sanitizeAppend(inputValue: AgentActivityAppend): AgentActivityAppend {
   if (input.kind === "subagent" && input.payload.assignment !== undefined) {
     Object.assign(payload, { assignment: retryableWorkerAssignment(input.payload.assignment) })
   }
-  // Answer text follows the payload contract, not the shorter metadata-string limit.
   if (
     agentContentKind(input.kind) &&
     "text" in boundedPayload &&
@@ -544,7 +541,6 @@ function sanitizeAppend(inputValue: AgentActivityAppend): AgentActivityAppend {
           low = middle
         else high = middle - 1
       }
-      // Do not leave half an emoji at the truncation boundary.
       if (low > 0 && /[\uD800-\uDBFF]/.test(fullText[low - 1]!)) low -= 1
       textPayload.text = fullText.slice(0, low) + marker
     }

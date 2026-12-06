@@ -33,7 +33,6 @@ export function DevicePresetsBar({
 }: DevicePresetsBarProps) {
   const [widthInputValue, setWidthInputValue] = useState(String(width))
 
-  // Sync input value when width prop changes
   useEffect(() => {
     setWidthInputValue(String(width))
   }, [width])
@@ -45,13 +44,11 @@ export function DevicePresetsBar({
   const handleWidthBlur = () => {
     const value = parseInt(widthInputValue)
 
-    // Apply any valid positive number, clamp to reasonable bounds
     if (!isNaN(value) && value > 0) {
       const clampedValue = Math.max(AGENTS_PREVIEW_CONSTANTS.MIN_WIDTH, Math.min(maxWidth, value))
       setWidthInputValue(String(clampedValue))
       onWidthChange(clampedValue)
     } else {
-      // Invalid input - reset to current width
       setWidthInputValue(String(width))
     }
   }

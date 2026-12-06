@@ -14,15 +14,14 @@ export function MobileCopyLinkButton({ url }: MobileCopyLinkButtonProps) {
   const [copied, setCopied] = useState(false)
   const { trigger: triggerHaptic } = useHaptic()
 
-  const handleCopy = async () => {
-    try {
+  const handleCopy = () => {
+    const copyLink = async () => {
       await navigator.clipboard.writeText(url)
       triggerHaptic("medium")
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch (error) {
-      console.error("Failed to copy:", error)
     }
+    void copyLink().catch(() => console.error("Failed to copy link"))
   }
 
   return (

@@ -1,7 +1,3 @@
-/**
- * Offline mode handler - auto-fallback to Ollama when internet is unavailable
- */
-
 import { checkInternetConnection, checkOllamaStatus, getOllamaConfig } from "../ollama"
 
 export type CustomClaudeConfig = {
@@ -34,7 +30,6 @@ export async function checkOfflineFallback(
   selectedOllamaModel?: string | null,
   offlineModeEnabled: boolean = false,
 ): Promise<OfflineCheckResult> {
-  // If custom config is provided, use it (highest priority)
   if (customConfig) {
     const isUsingOllama = customConfig.baseUrl.includes("localhost:11434")
     return {
@@ -43,8 +38,6 @@ export async function checkOfflineFallback(
     }
   }
 
-  // If offline mode is disabled in settings, skip all Ollama checks
-  // and just use Claude API (will fail with auth error if no token)
   if (!offlineModeEnabled) {
     return {
       config: undefined,
@@ -52,13 +45,11 @@ export async function checkOfflineFallback(
     }
   }
 
-  // Check internet FIRST - if offline, use Ollama regardless of auth
   console.log("[Offline] Checking internet connectivity...")
   const hasInternet = await checkInternetConnection()
   console.log(`[Offline] Internet check result: ${hasInternet ? "ONLINE" : "OFFLINE"}`)
 
   if (!hasInternet) {
-    // No internet - try Ollama
     console.log("[Offline] No internet connection, checking Ollama...")
 
     const ollamaStatus = await checkOllamaStatus()
@@ -81,7 +72,6 @@ export async function checkOfflineFallback(
       }
     }
 
-    // Use Ollama with selected model or recommended model
     console.log(
       `[Offline] selectedOllamaModel param: ${selectedOllamaModel || "(null/undefined)"}, recommendedModel: ${ollamaStatus.recommendedModel}`,
     )
@@ -96,7 +86,6 @@ export async function checkOfflineFallback(
     }
   }
 
-  // Internet is available - use Claude API with auth
   if (claudeCodeToken) {
     console.log("[Offline] Online with Claude auth - using Claude API")
     return {
@@ -105,7 +94,6 @@ export async function checkOfflineFallback(
     }
   }
 
-  // Internet available but no auth - let it fail with auth error
   console.log("[Offline] Online but no Claude auth found")
   return {
     config: undefined,

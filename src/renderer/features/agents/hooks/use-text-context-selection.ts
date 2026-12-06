@@ -19,10 +19,8 @@ export interface UseTextContextSelectionReturn {
   removeDiffTextContext: (id: string) => void
   clearTextContexts: () => void
   clearDiffTextContexts: () => void
-  // Ref for accessing current value in callbacks without re-renders
   textContextsRef: React.RefObject<SelectedTextContext[]>
   diffTextContextsRef: React.RefObject<DiffTextContext[]>
-  // Direct state setter for restoring from draft
   setTextContextsFromDraft: (contexts: SelectedTextContext[]) => void
   setDiffTextContextsFromDraft: (contexts: DiffTextContext[]) => void
 }
@@ -33,14 +31,12 @@ export function useTextContextSelection(): UseTextContextSelectionReturn {
   const textContextsRef = useRef<SelectedTextContext[]>([])
   const diffTextContextsRef = useRef<DiffTextContext[]>([])
 
-  // Keep refs in sync with state
   textContextsRef.current = textContexts
   diffTextContextsRef.current = diffTextContexts
 
   const addTextContext = useCallback((text: string, sourceMessageId: string) => {
     if (!text.trim()) return
 
-    // Prevent duplicates - check if same text from same message already exists
     const isDuplicate = textContextsRef.current.some(
       (ctx) => ctx.text === text && ctx.sourceMessageId === sourceMessageId,
     )
@@ -62,7 +58,6 @@ export function useTextContextSelection(): UseTextContextSelectionReturn {
       const trimmedText = text.trim()
       if (!trimmedText) return
 
-      // Prevent duplicates
       const isDuplicate = diffTextContextsRef.current.some(
         (ctx) => ctx.text === trimmedText && ctx.filePath === filePath,
       )
@@ -99,7 +94,6 @@ export function useTextContextSelection(): UseTextContextSelectionReturn {
     setDiffTextContexts([])
   }, [])
 
-  // Direct state setter for restoring from draft
   const setTextContextsFromDraft = useCallback((contexts: SelectedTextContext[]) => {
     setTextContexts(contexts)
     textContextsRef.current = contexts

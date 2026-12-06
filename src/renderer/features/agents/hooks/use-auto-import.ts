@@ -24,11 +24,10 @@ export function useAutoImport() {
     onSuccess: (result) => {
       toast.success("Opened locally")
 
-      // Invalidate list queries so sidebar updates
-      utils.chats.list.invalidate()
-      utils.projects.list.invalidate()
+      void Promise.all([utils.chats.list.invalidate(), utils.projects.list.invalidate()]).catch(
+        () => console.warn("Could not refresh chats and projects after import."),
+      )
 
-      // Switch to local chat view - let the normal architecture load the chat
       setChatSourceMode("local")
       setSelectedChatId(result.chatId)
       setDesktopView(null)

@@ -45,9 +45,7 @@ function killChildProcessTree(child: ChildProcess): void {
     try {
       process.kill(-child.pid, "SIGKILL")
       return
-    } catch {
-      // Fall back to the direct child if the process group already exited.
-    }
+    } catch {}
   }
   child.kill("SIGKILL")
 }
@@ -1102,8 +1100,6 @@ function defaultHookStatePath(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userData = electron.app?.getPath("userData")
     if (userData) return join(userData, "data", "hook-management.json")
-  } catch {
-    // Headless tests inject their own store.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack", "data", "hook-management.json")
 }

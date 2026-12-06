@@ -1,7 +1,6 @@
 import type { RunPermissionMode } from "./harness-types"
 
 export const CHAT_ROLES = ["write", "planner", "reviewer", "coordinator"] as const
-// Legacy planning and review modes keep their original permission ceiling.
 export const CHAT_MODES = [...CHAT_ROLES, "plan", "review"] as const
 
 export type ChatMode = (typeof CHAT_MODES)[number]

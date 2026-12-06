@@ -43,7 +43,6 @@ export async function prepareStoredReply(
   }
 }
 
-/** Background and foreground reads of the same reply share one synthesis and history record. */
 type Chunk = SpeechAudioChunk & { spokenText?: string }
 type Listener = (chunk: Chunk) => void
 const preparing = new Map<
@@ -89,7 +88,6 @@ export function prepareSpeech(
           for (const notify of listeners) notify(chunk)
         },
       )
-    // Kokoro serializes individual sentences so a new Play click can overtake background work.
     const ready = settings.ttsAdapterId === "kokoro" ? Promise.resolve() : queue
     const promise = ready.then(start).finally(() => preparing.delete(key))
     job = { chunks, listeners, promise, interest }
@@ -136,7 +134,6 @@ async function synthesize(
     input.voiceId ?? settings.voiceByTtsAdapterId[adapter.id] ?? settings.voiceId,
     await adapter.listVoices(),
   )
-  // Speed belongs to pitch-preserving playback, never Kokoro's duration predictor.
   const rate = 1
   const synthesisKey = createSpeechSynthesisKey({ text, adapterId: adapter.id, voiceId, rate })
   const reusable = input.chatId
@@ -151,7 +148,6 @@ async function synthesize(
       historySaved: true as const,
       historyError: null,
     }
-  // A selected Kokoro voice must never silently become a system voice.
   let first = true
   const result = await adapter.speak({
     text,

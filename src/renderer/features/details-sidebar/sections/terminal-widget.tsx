@@ -50,30 +50,22 @@ function getNextTerminalName(terminals: TerminalInstance[]): string {
   return `Terminal ${maxNumber + 1}`
 }
 
-/**
- * Terminal Widget for Overview Sidebar
- * Combines WidgetCard header with terminal tabs and content
- * Memoized to prevent re-renders when parent updates
- */
 export const TerminalWidget = memo(function TerminalWidget({
   chatId,
   cwd,
   workspaceId,
   onExpand,
 }: TerminalWidgetProps) {
-  // Terminal state - reuse existing atoms
   const terminalsAtom = useMemo(() => terminalsForScopeAtomFamily(chatId), [chatId])
   const activeTerminalAtom = useMemo(() => activeTerminalForScopeAtomFamily(chatId), [chatId])
   const [terminals, setTerminals] = useAtom(terminalsAtom)
   const [activeTerminalId, setActiveTerminalId] = useAtom(activeTerminalAtom)
   const terminalCwds = useAtomValue(terminalCwdAtom)
 
-  // Theme detection for terminal background
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
   const fullThemeData = useAtomValue(fullThemeDataAtom)
 
-  // Resolved hotkey for tooltip
   const toggleTerminalHotkey = useResolvedHotkeyDisplay("toggle-terminal")
 
   const terminalBg = useMemo(() => {
@@ -93,7 +85,6 @@ export const TerminalWidget = memo(function TerminalWidget({
 
   const killMutation = trpc.terminal.kill.useMutation()
 
-  // Refs for stable callbacks
   const chatIdRef = useRef(chatId)
   chatIdRef.current = chatId
   const terminalsRef = useRef(terminals)
@@ -195,14 +186,12 @@ export const TerminalWidget = memo(function TerminalWidget({
     [setTerminals, setActiveTerminalId, killMutation],
   )
 
-  // Auto-create first terminal when section is rendered and no terminals exist
   useEffect(() => {
     if (terminals.length === 0) {
       createTerminal()
     }
   }, [terminals.length, createTerminal])
 
-  // Delay terminal rendering slightly
   const [canRenderTerminal, setCanRenderTerminal] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -214,12 +203,10 @@ export const TerminalWidget = memo(function TerminalWidget({
   return (
     <div className="mx-2 mb-2">
       <div className={cn("rounded-lg border border-border/50 overflow-hidden")}>
-        {/* Widget Header with Tabs - like terminal-sidebar.tsx */}
         <div
           className="flex items-center gap-1 pl-1 pr-2 py-1.5 select-none group"
           style={{ backgroundColor: terminalBg }}
         >
-          {/* Terminal Tabs - directly without wrapper, like in terminal-sidebar.tsx */}
           {terminals.length > 0 && (
             <TerminalTabs
               terminals={terminals}
@@ -238,7 +225,6 @@ export const TerminalWidget = memo(function TerminalWidget({
             />
           )}
 
-          {/* Plus button after tabs */}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -254,7 +240,6 @@ export const TerminalWidget = memo(function TerminalWidget({
             <TooltipContent side="bottom">New terminal</TooltipContent>
           </Tooltip>
 
-          {/* Expand to sidebar button */}
           {onExpand && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -276,7 +261,6 @@ export const TerminalWidget = memo(function TerminalWidget({
           )}
         </div>
 
-        {/* Terminal Content */}
         <div
           className="min-h-0 overflow-hidden"
           style={{ backgroundColor: terminalBg, height: "200px" }}

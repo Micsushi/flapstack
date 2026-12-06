@@ -53,7 +53,6 @@ type ImageAttachment = {
   filename?: string
 }
 
-// When a sub-chat hits auth-error, force one fresh Codex ACP session on next send.
 const forceFreshSessionSubChats = new Set<string>()
 function getStoredCodexCredentials(hasApiKey: boolean): {
   hasApiKey: boolean
@@ -113,7 +112,6 @@ async function getSelectedCodexModel(subChatId: string): Promise<string> {
         })
       : query()
   ).catch(() => undefined)
-  // The runtime checks the exact selection after resolving account authentication.
   if (!live) return `${modelId}/${effort}`
   const issue = codexSelectionIssue(live, modelId, effort)
   if (issue) throw new Error(issue)
@@ -350,15 +348,14 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
                         : "Saved Codex subscription auth failed. Reconnect subscription in Settings.",
                     })
                   }
-                })()
+                })().catch(() => {
+                  toast.error("Could not prepare Codex authentication recovery.")
+                })
 
                 void trpcClient.codex.cleanup
                   .mutate({ subChatId: this.config.subChatId })
-                  .catch(() => {
-                    // No-op
-                  })
+                  .catch(() => {})
 
-                // Force stream status reset so retry can start once auth succeeds.
                 controller.error(new Error("Codex authentication required"))
                 return
               }
@@ -372,16 +369,12 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
               try {
                 const normalizedChunk = normalizeCodexStreamChunk(chunk) as UIMessageChunk
                 controller.enqueue(normalizedChunk)
-              } catch {
-                // Stream already closed
-              }
+              } catch {}
 
               if (chunk.type === "finish") {
                 try {
                   controller.close()
-                } catch {
-                  // Stream already closed
-                }
+                } catch {}
               }
             },
             onError: (error: Error) => {
@@ -394,9 +387,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
             onComplete: () => {
               try {
                 controller.close()
-              } catch {
-                // Stream already closed
-              }
+              } catch {}
               safeUnsubscribe()
             },
           },
@@ -404,33 +395,24 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         clearProjectVaultGraphSelection(this.config.projectId)
 
         options.abortSignal?.addEventListener("abort", () => {
-          // Start server-side cancellation first so the router still has
-          // active run ownership when processing cancel(runId).
-          const cancelPromise = trpcClient.codex.cancel
-            .mutate({ subChatId: this.config.subChatId, runId })
-            .catch(() => {
-              // No-op
-            })
+          if (didUnsubscribe) return
 
-          // Keep stop UX immediate in the client.
+          const cancelPromise = trpcClient.codex.cancel.mutate({
+            subChatId: this.config.subChatId,
+            runId,
+          })
+
           try {
             controller.close()
-          } catch {
-            // Stream already closed
-          }
+          } catch {}
 
-          // Keep subscription alive briefly so server-side onFinish can persist
-          // interrupted response state before cleanup unsubscribe runs.
-          void (async () => {
-            try {
-              await cancelPromise
-            } finally {
+          cancelPromise
+            .finally(() => {
+              if (didUnsubscribe) return
               clearForcedUnsubscribeTimer()
-              forcedUnsubscribeTimer = setTimeout(() => {
-                safeUnsubscribe()
-              }, 10000)
-            }
-          })()
+              forcedUnsubscribeTimer = setTimeout(safeUnsubscribe, 10000)
+            })
+            .catch(() => console.warn("[Codex] Could not finish cancelling the stream."))
         })
       },
     })
@@ -441,9 +423,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }
 
   cleanup(): void {
-    void trpcClient.codex.cleanup.mutate({ subChatId: this.config.subChatId }).catch(() => {
-      // No-op
-    })
+    void trpcClient.codex.cleanup.mutate({ subChatId: this.config.subChatId }).catch(() => {})
   }
 
   private extractText(message: UIMessage | undefined): string {

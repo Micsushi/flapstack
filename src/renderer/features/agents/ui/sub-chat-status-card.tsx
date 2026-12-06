@@ -19,13 +19,12 @@ import {
 import { getFileIconByExtension } from "../mentions/agents-file-mention"
 
 interface SubChatStatusCardProps {
-  chatId: string // Parent chat ID for per-chat diff sidebar state
-  subChatId: string // Sub-chat ID for filtering (used when Review is clicked)
+  chatId: string
+  subChatId: string
   isStreaming: boolean
   isCompacting?: boolean
   changedFiles: SubChatFileChange[]
-  worktreePath?: string | null // For git status check to hide committed files
-  /** Whether there's a queue card above this one - affects border radius */
+  worktreePath?: string | null
   hasQueueCardAbove?: boolean
 }
 
@@ -40,7 +39,6 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
 }: SubChatStatusCardProps) {
   const isBusy = isStreaming || isCompacting
   const [isExpanded, setIsExpanded] = useState(false)
-  // Use per-chat atom family instead of legacy global atom
   const diffSidebarAtom = useMemo(() => diffSidebarOpenAtomFamily(chatId), [chatId])
   const [, setDiffSidebarOpen] = useAtom(diffSidebarAtom)
   const setFilteredDiffFiles = useSetAtom(filteredDiffFilesAtom)
@@ -48,30 +46,23 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
   const setFocusedDiffFile = useSetAtom(agentsFocusedDiffFileAtom)
   const setSelectedFilePath = useSetAtom(selectedDiffFilePathAtom)
 
-  // Listen for file changes from Claude Write/Edit tools
   useFileChangeListener(worktreePath)
 
-  // Fetch git status to filter out committed files
   const { data: gitStatus } = trpc.changes.getStatus.useQuery(
     { worktreePath: worktreePath || "", defaultBranch: "main" },
     {
       enabled: !!worktreePath && changedFiles.length > 0 && !isBusy,
-      // No polling - updates triggered by file-changed events from Claude tools
       staleTime: 30000,
       placeholderData: (prev) => prev,
     },
   )
 
-  // Filter changedFiles to only include files that are still uncommitted
   const uncommittedFiles = useMemo(() => {
-    // If no git status yet, no worktreePath, or still busy - show all files
     if (!gitStatus || !worktreePath || isBusy) {
       return changedFiles
     }
 
-    // Build set of all uncommitted file paths from git status
     const uncommittedPaths = new Set<string>()
-    // Safely iterate - arrays might be undefined in edge cases
     if (gitStatus.staged) {
       for (const file of gitStatus.staged) {
         uncommittedPaths.add(file.path)
@@ -88,11 +79,9 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
       }
     }
 
-    // Filter changedFiles to only include files that are still uncommitted
     return changedFiles.filter((file) => uncommittedPaths.has(file.displayPath))
   }, [changedFiles, gitStatus, worktreePath, isBusy])
 
-  // Calculate totals from uncommitted files only
   const totals = useMemo(() => {
     let additions = 0
     let deletions = 0
@@ -108,10 +97,7 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
   }
 
   const handleReview = () => {
-    // Set filter to only show files from this sub-chat
-    // Use displayPath (relative path) to match git diff paths
     setFilteredDiffFiles(uncommittedFiles.map((file) => file.displayPath))
-    // Also set subchat ID filter for ChangesPanel - use the prop, not activeSubChatId from store
     setFilteredSubChatId(subChatId)
     setDiffSidebarOpen(true)
   }
@@ -120,11 +106,9 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
     <div
       className={cn(
         "border border-border bg-muted/30 overflow-hidden flex flex-col border-b-0 pb-6",
-        // If queue card above - no top radius
         hasQueueCardAbove ? "rounded-none" : "rounded-t-xl",
       )}
     >
-      {/* Header - at top */}
       <div
         role="button"
         tabIndex={0}
@@ -172,7 +156,6 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
         </Button>
       </div>
 
-      {/* Expanded content - files */}
       <AnimatePresence initial={false}>
         {isExpanded && (
           <motion.div
@@ -187,12 +170,9 @@ export const SubChatStatusCard = memo(function SubChatStatusCard({
                 const FileIcon = getFileIconByExtension(file.displayPath)
 
                 const handleFileClick = () => {
-                  // Set selected file and filter to just this file - avoids intermediate 2→1 file flash
                   setSelectedFilePath(file.displayPath)
                   setFilteredDiffFiles([file.displayPath])
-                  // Set focus on this specific file (for scroll-to)
                   setFocusedDiffFile(file.displayPath)
-                  // Open diff sidebar
                   setDiffSidebarOpen(true)
                 }
 

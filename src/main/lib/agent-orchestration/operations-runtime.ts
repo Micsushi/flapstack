@@ -25,12 +25,10 @@ export type OrchestrationOperationsRuntime = {
 
 let configured: OrchestrationOperationsRuntime | null = null
 
-/** F11/provider startup owns registration. F3 never constructs or selects adapters here. */
 export function registerOrchestrationOperationsRuntime(runtime: OrchestrationOperationsRuntime) {
   configured = runtime
 }
 
-/** Production binding for the reviewed F11 singleton; F3 does not construct it. */
 export function registerMainRuntimeOperations(
   databasePath: string,
   service: MainRuntimeLaunchServicePort,
@@ -85,16 +83,12 @@ export async function getRegisteredCoordinationEngineProbes() {
   if (configured?.codexV2) {
     try {
       probes["codex-v2"] = await configured.codexV2.probe()
-    } catch {
-      // Routers retain their fail-closed unavailable probe when a provider probe fails.
-    }
+    } catch {}
   }
   if (configured?.codexV1) {
     try {
       probes["codex-v1"] = await configured.codexV1.probe()
-    } catch {
-      // Routers retain their fail-closed unavailable probe when a provider probe fails.
-    }
+    } catch {}
   }
   return probes
 }

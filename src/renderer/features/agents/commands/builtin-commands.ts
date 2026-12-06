@@ -1,8 +1,5 @@
 import type { BuiltinCommandAction, SlashCommandOption } from "./types"
 
-/**
- * Prompt texts for prompt-based slash commands
- */
 export const COMMAND_PROMPTS: Partial<Record<BuiltinCommandAction["type"], string>> = {
   "pr-comments": "Generate detailed PR review comments for the changes in the current context.",
   "release-notes": "Generate release notes summarizing the changes in this codebase.",
@@ -37,18 +34,12 @@ Example output for .flapstack/worktree.json:
 Now analyze this project and create .flapstack/worktree.json with the appropriate setup commands.`,
 }
 
-/**
- * Check if a command is a prompt-based command
- */
 export function isPromptCommand(
   type: BuiltinCommandAction["type"],
 ): type is "pr-comments" | "release-notes" | "security-review" | "commit" | "worktree-setup" {
   return type in COMMAND_PROMPTS
 }
 
-/**
- * Built-in slash commands that are handled client-side
- */
 export const BUILTIN_SLASH_COMMANDS: SlashCommandOption[] = [
   {
     id: "builtin:clear",
@@ -136,9 +127,6 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandOption[] = [
   },
 ]
 
-/**
- * Filter builtin commands by search text
- */
 export function filterBuiltinCommands(searchText: string): SlashCommandOption[] {
   if (!searchText) return BUILTIN_SLASH_COMMANDS
 

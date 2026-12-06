@@ -11,10 +11,6 @@ import {
   type HighlightRange,
 } from "./chat-search-atoms"
 
-// ============================================================================
-// CONTEXT TYPES
-// ============================================================================
-
 interface SearchHighlightContextValue {
   query: string
   isSearchActive: boolean
@@ -23,15 +19,10 @@ interface SearchHighlightContextValue {
 
 const SearchHighlightContext = createContext<SearchHighlightContextValue | null>(null)
 
-// ============================================================================
-// PROVIDER
-// ============================================================================
-
 interface SearchHighlightProviderProps {
   children: React.ReactNode
 }
 
-// Empty context value when search is closed - stable reference to avoid re-renders
 const EMPTY_HIGHLIGHT_RANGES: HighlightRange[] = []
 const emptyGetHighlightRanges = () => EMPTY_HIGHLIGHT_RANGES
 const CLOSED_SEARCH_VALUE: SearchHighlightContextValue = {
@@ -41,11 +32,8 @@ const CLOSED_SEARCH_VALUE: SearchHighlightContextValue = {
 }
 
 export function SearchHighlightProvider({ children }: SearchHighlightProviderProps) {
-  // Only subscribe to isOpen first - this is the gate
   const isOpen = useAtomValue(chatSearchOpenAtom)
 
-  // When search is closed, render with static empty context
-  // This prevents any subscriptions to query/matches/currentMatch
   if (!isOpen) {
     return (
       <SearchHighlightContext.Provider value={CLOSED_SEARCH_VALUE}>
@@ -54,18 +42,14 @@ export function SearchHighlightProvider({ children }: SearchHighlightProviderPro
     )
   }
 
-  // Search is open - render the active provider
   return <SearchHighlightProviderActive>{children}</SearchHighlightProviderActive>
 }
 
-// Separate component for when search is active
-// This isolates the subscriptions to query/matches/currentMatch
 function SearchHighlightProviderActive({ children }: SearchHighlightProviderProps) {
   const query = useAtomValue(chatSearchQueryAtom)
   const matches = useAtomValue(chatSearchMatchesAtom)
   const currentMatch = useAtomValue(chatSearchCurrentMatchAtom)
 
-  // Build lookup map for efficient highlight retrieval
   const matchesByKey = useMemo(() => {
     const map = new Map<string, SearchMatch[]>()
     for (const match of matches) {
@@ -108,21 +92,10 @@ function SearchHighlightProviderActive({ children }: SearchHighlightProviderProp
   return <SearchHighlightContext.Provider value={value}>{children}</SearchHighlightContext.Provider>
 }
 
-// ============================================================================
-// HOOKS
-// ============================================================================
-
-/**
- * Hook to access search highlight context
- */
 export function useSearchHighlightContext() {
   return useContext(SearchHighlightContext)
 }
 
-/**
- * Hook to get highlight ranges for a specific message part
- * Returns empty array if search is not active or no matches
- */
 export function useSearchHighlight(
   messageId: string,
   partIndex: number,
@@ -137,17 +110,11 @@ export function useSearchHighlight(
   return context.getHighlightRanges(messageId, partIndex, partType)
 }
 
-/**
- * Hook to check if search is currently active
- */
 export function useIsSearchActive(): boolean {
   const context = useContext(SearchHighlightContext)
   return context?.isSearchActive ?? false
 }
 
-/**
- * Hook to get the current search query
- */
 export function useSearchQuery(): string {
   const context = useContext(SearchHighlightContext)
   return context?.query ?? ""

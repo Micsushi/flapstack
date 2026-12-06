@@ -106,7 +106,6 @@ describe("direct Codex Runtime recovery", () => {
     })
     await expect(async () => {
       for await (const _event of adapter.streamActivity(context, session, turn)) {
-        // drain terminal event
       }
     }).rejects.toThrow("interrupted")
     expect(context.signal.aborted).toBe(false)
@@ -134,7 +133,6 @@ describe("direct Codex Runtime recovery", () => {
     client.queue.finish(new Error("process crashed"))
     await expect(async () => {
       for await (const _event of adapter.streamActivity(context, session, turn)) {
-        // crash before terminal
       }
     }).rejects.toThrow("process crashed")
     expect(await adapter.reconcile(context)).toBe("uncertain")

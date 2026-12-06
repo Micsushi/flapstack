@@ -13,8 +13,6 @@ export type DevSelectionSnapshot<P extends ProjectRow, C extends ChatRow> = {
   targetChat: C | null
 }
 
-/** Refresh direct-DB fixture state before renderer atoms can be validated
- * against stale query data. Exact chat refresh also evicts stale content. */
 export async function refreshDevSelectionSnapshot<P extends ProjectRow, C extends ChatRow>(
   deps: {
     invalidateProjects(): Promise<unknown>

@@ -3,7 +3,6 @@ import { Button } from "../../../components/ui/button"
 import { trpc } from "../../../lib/trpc"
 import { OrchestrationSharedWorktreeAdvisory } from "./orchestration-shared-worktree-advisory"
 
-/** Mounted only inside the deliberately opened mobile worktree disclosure. */
 export function MobileWorktreeAccess({
   projectId,
   taskId,

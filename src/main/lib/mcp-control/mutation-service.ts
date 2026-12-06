@@ -39,11 +39,7 @@ import type {
   McpControlResponse,
   McpMutationService,
 } from "./types"
-import {
-  AGENT_HARNESSES,
-  type AgentHarness,
-  type RunPermissionMode,
-} from "../../../shared/harness-types"
+import { AGENT_HARNESSES, type AgentHarness } from "../../../shared/harness-types"
 import {
   constructRuntimeSnapshot,
   runtimePermissionSnapshot,
@@ -165,9 +161,6 @@ export const mcpMutationInputShapes: Record<string, z.ZodRawShape | undefined> =
 )
 
 function refuseUnboundRecordsCaller(): McpControlResponse {
-  // The app connection is an owner credential. Native MCP caller validation
-  // does not exchange it for a Records worker grant, so forwarding it would
-  // let an agent manufacture owner responses and bypass record scope.
   return fail(
     "permission-denied",
     "Use the scoped Records MCP server provided to Board-launched agents. Desktop app-control callers cannot use the app's owner Records connection.",
@@ -175,10 +168,6 @@ function refuseUnboundRecordsCaller(): McpControlResponse {
 }
 
 type Row = Record<string, unknown>
-/**
- * Live calls use the desktop's active database. A verified offline owner can
- * use the same operations through a short-lived standalone connection.
- */
 export function createMcpMutationService(
   databasePath = process.env.FLAPSTACK_DB_PATH,
   activeDatabase?: () => Database.Database,
@@ -186,8 +175,6 @@ export function createMcpMutationService(
   if (!databasePath) throw new Error("FLAPSTACK_DB_PATH is required for MCP mutations.")
   return {
     async invoke(operation, caller, rawInput, context) {
-      // Older clients may still call the removed desktop Records tools.
-      // Only the Records launcher owns their claim-bound worker credentials.
       if (operation.startsWith("records_")) return refuseUnboundRecordsCaller()
       const schema = schemas[operation as keyof typeof schemas]
       if (!schema) return fail("invalid-input", "Unsupported mutation operation.")
@@ -697,7 +684,6 @@ function launchRun(
   input: z.infer<typeof schemas.launch_run>,
 ): McpControlResponse {
   target(db, scope, "chat", input.chatId)
-  // Internal service callers may supply just a chat ID. A run's grant always wins.
   if (!caller.permissionMode) {
     const source = (
       caller.runId
@@ -756,8 +742,6 @@ function waitForChats(
     ok: true,
     data: {
       ...registered,
-      // A replayed key can name an already settled wait. Telling the agent to
-      // stop then would strand the chat: nothing is left to resume it.
       instruction: registered.active
         ? "Stop this turn now. Flapstack will independently resume this chat after every target has finished its queued and running work."
         : `This wait already finished with state '${registered.state}' and will not resume this chat again. Continue this turn instead of stopping.`,
@@ -970,13 +954,6 @@ function createChat(
   return { ok: true, data: { id: chatId, created: true, ...destination } }
 }
 
-/**
- * Creates the target chat, its canonical conversation row, and (when asked)
- * its first run in one durable operation. Harness execution is deliberately
- * deferred to the target harness's normal consumer: this MCP child has no
- * renderer session to own a stream. A row therefore never claims success
- * before it is safely persisted.
- */
 async function spawnThread(
   db: Database.Database,
   caller: McpCallerIdentity,

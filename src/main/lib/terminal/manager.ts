@@ -68,7 +68,6 @@ export class TerminalManager extends EventEmitter {
     return this.createOrAttachInternal({ ...params, enableReplay })
   }
 
-  /** Use the product PTY path with the stable fallback shell for bounded test controls. */
   async createPerformanceTestControl(params: CreateSessionParams): Promise<SessionResult> {
     const result = await this.createOrAttachInternal({
       ...params,
@@ -116,13 +115,11 @@ export class TerminalManager extends EventEmitter {
     }
     const { paneId, cols, rows } = params
 
-    // Deduplicate concurrent calls (prevents race in React Strict Mode)
     const pending = this.pendingSessions.get(paneId)
     if (pending) {
       return pending.promise
     }
 
-    // Return existing session if alive
     const existing = this.sessions.get(paneId)
     if (existing && this.pendingStops.has(existing)) {
       throw new Error("Terminal is stopping. Retry after the stop completes.")
@@ -153,7 +150,6 @@ export class TerminalManager extends EventEmitter {
         }
     }
 
-    // Reattachment must not restart a shell during its exit cleanup grace period.
     const creationPromise =
       params.enableReplay && !params.restart && existing
         ? (async (): Promise<SessionResult> => {
@@ -201,7 +197,6 @@ export class TerminalManager extends EventEmitter {
     }
     const { paneId, workspaceId, initialCommands } = params
 
-    // Create the session
     const session = await createSession(params, (id, data) => {
       this.emit(`data:${id}`, data)
     })
@@ -213,10 +208,8 @@ export class TerminalManager extends EventEmitter {
       throw new Error("Terminal manager is shutting down.")
     }
 
-    // Set up initial commands (only for new sessions)
     setupInitialCommands(session, params.restart ? undefined : initialCommands)
 
-    // Set up exit handler with fallback logic
     this.setupExitHandler(session, params)
 
     const previous = this.sessions.get(paneId)
@@ -271,8 +264,12 @@ export class TerminalManager extends EventEmitter {
       this.stoppingSessions.has(session) ||
       this.shuttingDown ||
       this.stopExitedWindowsPty(session, this.captureCleanupProcessOwnership(session))
-    void releaseTerminalPtyResources(session.pty, this.cleanupOptions?.platform ?? process.platform)
-    // A late exit belongs to this PTY instance, never its replacement in the same pane.
+    void releaseTerminalPtyResources(
+      session.pty,
+      this.cleanupOptions?.platform ?? process.platform,
+    ).catch((error) => {
+      console.error("[TerminalManager] Terminal resource release failed:", error)
+    })
     if (this.sessions.get(paneId) !== session) return
     if (!exitedPtyStopped) {
       this.stoppingSessions.add(session)
@@ -280,7 +277,6 @@ export class TerminalManager extends EventEmitter {
       return
     }
 
-    // Check if shell crashed quickly - try fallback
     const sessionDuration = Date.now() - session.startTime
     const crashedQuickly = sessionDuration < SHELL_CRASH_THRESHOLD_MS && exitCode !== 0
 
@@ -298,7 +294,7 @@ export class TerminalManager extends EventEmitter {
       this.pendingSessions.set(paneId, { workspaceId: session.workspaceId, promise: fallback })
       try {
         await fallback
-        if (!this.shuttingDown) return // Recovered - don't emit exit
+        if (!this.shuttingDown) return
       } catch (fallbackError) {
         if (!this.shuttingDown) {
           console.error("[TerminalManager] Fallback shell also failed:", fallbackError)
@@ -317,12 +313,10 @@ export class TerminalManager extends EventEmitter {
     if (this.sessions.get(paneId) !== session) return
     session.replay?.finish(exitCode, signal)
     try {
-      // Unregister from port manager (also removes detected ports)
       portManager.unregisterSession(paneId)
 
       this.emit(`exit:${paneId}`, exitCode, signal)
 
-      // Clean up session after delay
       const timeout = setTimeout(() => {
         if (!this.stoppingSessions.has(session)) this.removeSession(session)
       }, 5000)
@@ -347,9 +341,7 @@ export class TerminalManager extends EventEmitter {
     session.isAlive = false
     try {
       session.pty.kill()
-    } catch {
-      // Continue through the guarded resource release.
-    }
+    } catch {}
     await releaseTerminalPtyResources(
       session.pty,
       this.cleanupOptions?.platform ?? process.platform,
@@ -371,7 +363,6 @@ export class TerminalManager extends EventEmitter {
   resize(params: { paneId: string; cols: number; rows: number }): void {
     const { paneId, cols, rows } = params
 
-    // Validate geometry: cols and rows must be positive integers
     if (
       !Number.isInteger(cols) ||
       !Number.isInteger(rows) ||
@@ -489,7 +480,6 @@ export class TerminalManager extends EventEmitter {
   }
 
   private async stopPane(paneId: string, workspaceId?: string): Promise<boolean> {
-    // Creation may fail after storing a PTY or be superseded by a fallback.
     for (
       let creation = this.pendingSessions.get(paneId);
       creation;
@@ -508,7 +498,8 @@ export class TerminalManager extends EventEmitter {
     this.stoppingSessions.add(session)
     const stop = this.stopSession(paneId, session)
     this.pendingStops.set(session, stop)
-    void stop.finally(() => this.pendingStops.delete(session))
+    const clearPending = () => this.pendingStops.delete(session)
+    void stop.then(clearPending, clearPending)
     return stop
   }
 
@@ -553,7 +544,6 @@ export class TerminalManager extends EventEmitter {
           let settled = false
           let escalation: ReturnType<typeof setTimeout> | undefined
           let timeout: ReturnType<typeof setTimeout> | undefined
-          // Observe this PTY generation, not a replacement using the same pane ID.
           const subscription = session.pty.onExit(() => finish(true))
           const finish = (success: boolean) => {
             if (settled) return
@@ -602,7 +592,6 @@ export class TerminalManager extends EventEmitter {
   private stopExitedWindowsPty(session: TerminalSession, processIds: number[]): boolean {
     this.stopProcessIds.set(session, processIds)
     if (!processIds.some((processId) => isTerminalProcessAlive(processId))) return true
-    // A natural shell exit can leave the winpty agent and its native handle alive.
     try {
       session.pty.kill()
       return true
@@ -622,10 +611,6 @@ export class TerminalManager extends EventEmitter {
     return Array.from(this.sessions.values()).filter((session) => session.isAlive).length
   }
 
-  /**
-   * Get all alive sessions for a given scope key.
-   * Used by new workspaces to discover shared terminals.
-   */
   getSessionsByScopeKey(
     scopeKey: string,
   ): Array<{ paneId: string; cwd: string; lastActive: number }> {
@@ -638,10 +623,6 @@ export class TerminalManager extends EventEmitter {
       }))
   }
 
-  /**
-   * Send a newline to all terminals in a workspace to refresh their prompts.
-   * Useful after switching branches to update the branch name in prompts.
-   */
   refreshPromptsForWorkspace(workspaceId: string): void {
     for (const [paneId, session] of this.sessions.entries()) {
       if (session.workspaceId === workspaceId && session.isAlive) {
@@ -693,7 +674,10 @@ export class TerminalManager extends EventEmitter {
 
   private async performCleanup(): Promise<TerminalCleanupResult> {
     await Promise.all(
-      Array.from(this.sessions.values(), (session) => session.replay?.flushRetainedOutput()),
+      Array.from(
+        this.sessions.values(),
+        (session) => session.replay?.flushRetainedOutput() ?? Promise.resolve(),
+      ),
     )
     if (this.usesLinuxOwnership) {
       return this.performLinuxCleanup()
@@ -742,7 +726,10 @@ export class TerminalManager extends EventEmitter {
       ),
     )
     await Promise.all(
-      Array.from(this.sessions.values(), (session) => session.replay?.flushRetainedOutput()),
+      Array.from(
+        this.sessions.values(),
+        (session) => session.replay?.flushRetainedOutput() ?? Promise.resolve(),
+      ),
     )
     for (const session of this.sessions.values()) session.replay?.dispose()
     this.sessions.clear()
@@ -877,5 +864,4 @@ export interface TerminalCleanupResult {
   ownershipIssues: string[]
 }
 
-/** Singleton terminal manager instance */
 export const terminalManager = new TerminalManager()

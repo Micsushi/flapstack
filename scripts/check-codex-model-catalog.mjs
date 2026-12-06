@@ -26,8 +26,6 @@ function listFromEnv(value) {
 }
 
 function sameList(left, right) {
-  // Order-insensitive: providers may report reasoning levels in a different
-  // order than the static catalog without that being real drift.
   if (left.length !== right.length) return false
   const rightSet = new Set(right)
   return left.every((value) => rightSet.has(value))

@@ -1,13 +1,12 @@
-// File upload hook for desktop app with base64 conversion for Claude API
 import { useState, useCallback } from "react"
 
 export interface UploadedImage {
   id: string
   filename: string
-  url: string // blob URL for preview
-  base64Data?: string // base64 encoded data for API
+  url: string
+  base64Data?: string
   isLoading: boolean
-  mediaType?: string // MIME type e.g. "image/png", "image/jpeg"
+  mediaType?: string
 }
 
 export interface UploadedFile {
@@ -20,9 +19,6 @@ export interface UploadedFile {
   type?: string
 }
 
-/**
- * Convert a blob URL to base64 data
- */
 async function blobUrlToBase64(blobUrl: string): Promise<string> {
   const response = await fetch(blobUrl)
   const blob = await response.blob()
@@ -30,7 +26,6 @@ async function blobUrlToBase64(blobUrl: string): Promise<string> {
     const reader = new FileReader()
     reader.onloadend = () => {
       const result = reader.result as string
-      // Remove the data:image/xxx;base64, prefix
       const base64 = result.split(",")[1]
       resolve(base64 || "")
     }
@@ -39,15 +34,11 @@ async function blobUrlToBase64(blobUrl: string): Promise<string> {
   })
 }
 
-/**
- * Convert a File to base64 data
- */
 async function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onloadend = () => {
       const result = reader.result as string
-      // Remove the data:image/xxx;base64, prefix
       const base64 = result.split(",")[1]
       resolve(base64 || "")
     }
@@ -70,7 +61,6 @@ export function useAgentsFileUpload() {
         const imageFiles = inputFiles.filter((f) => f.type.startsWith("image/"))
         const otherFiles = inputFiles.filter((f) => !f.type.startsWith("image/"))
 
-        // Process images with base64 conversion
         const newImages: UploadedImage[] = await Promise.all(
           imageFiles.map(async (file) => {
             const id = crypto.randomUUID()
@@ -78,7 +68,6 @@ export function useAgentsFileUpload() {
             const mediaType = file.type || "image/png"
             const url = URL.createObjectURL(file)
 
-            // Convert to base64 for API
             let base64Data: string | undefined
             try {
               base64Data = await fileToBase64(file)
@@ -139,7 +128,6 @@ export function useAgentsFileUpload() {
     setFiles([])
   }, [])
 
-  // Direct state setters for restoring from draft
   const setImagesFromDraft = useCallback((draftImages: UploadedImage[]) => {
     setImages(draftImages)
   }, [])

@@ -50,6 +50,7 @@ import {
 } from "lucide-react"
 import { trpc } from "../../../../lib/trpc"
 import { cn } from "../../../../lib/utils"
+import { writeClipboardText } from "../../../../lib/clipboard"
 import { usePRStatus } from "../../../../hooks/usePRStatus"
 import { PRIcon } from "../pr-icon"
 import { toast } from "sonner"
@@ -69,17 +70,13 @@ interface DiffSidebarHeaderProps {
   worktreePath: string
   currentBranch: string
   diffStats: DiffStats
-  // Sidebar width for responsive layout
   sidebarWidth?: number
-  // Sync state
   pushCount?: number
   pullCount?: number
   hasUpstream?: boolean
   isSyncStatusLoading?: boolean
-  // Commits relative to default branch
   aheadOfDefault?: number
   behindDefault?: number
-  // Actions
   onReview?: () => void
   isReviewing?: boolean
   onCreatePr?: () => void
@@ -90,26 +87,19 @@ interface DiffSidebarHeaderProps {
   isMergingPr?: boolean
   onClose: () => void
   onRefresh?: () => void
-  // PR state
   hasPrNumber?: boolean
   isPrOpen?: boolean
-  /** Whether PR has merge conflicts - shows warning and disables merge */
   hasMergeConflicts?: boolean
-  /** Handler for fixing merge conflicts - sends prompt to AI */
   onFixConflicts?: () => void
-  // Diff view controls
   onExpandAll?: () => void
   onCollapseAll?: () => void
   viewMode?: DiffViewMode
   onViewModeChange?: (mode: DiffViewMode) => void
-  // Viewed files controls
   viewedCount?: number
   onMarkAllViewed?: () => void
   onMarkAllUnviewed?: () => void
-  // Desktop window drag region
   isDesktop?: boolean
   isFullscreen?: boolean
-  // Diff view display mode (side-peek, center-peek, full-page)
   displayMode?: "side-peek" | "center-peek" | "full-page"
   onDisplayModeChange?: (mode: "side-peek" | "center-peek" | "full-page") => void
 }
@@ -162,10 +152,9 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
   displayMode = "side-peek",
   onDisplayModeChange,
 }: DiffSidebarHeaderProps) {
-  // Responsive breakpoints - progressive disclosure
   const isCompact = sidebarWidth < 350
-  const showViewModeToggle = sidebarWidth >= 450 // Show Split/Unified toggle
-  const showReviewButton = sidebarWidth >= 550 // Show Review button
+  const showViewModeToggle = sidebarWidth >= 450
+  const showReviewButton = sidebarWidth >= 550
 
   const [lastFetchTime, setLastFetchTime] = useState<Date | null>(null)
   const [createBranchOpen, setCreateBranchOpen] = useState(false)
@@ -178,12 +167,15 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
     { enabled: !!worktreePath },
   )
 
-  // Check if current branch is the default branch (main/master)
+  const refreshBranches = useCallback(() => {
+    refetchBranches({ throwOnError: true }).catch(() => toast.warning("Could not refresh branches"))
+  }, [refetchBranches])
+
   const isDefaultBranch = currentBranch === branchData?.defaultBranch
 
   const checkoutMutation = trpc.changes.checkout.useMutation({
     onSuccess: () => {
-      refetchBranches()
+      refreshBranches()
       onRefresh?.()
     },
     onError: (error: { message: string }) => toast.error(`Checkout failed: ${error.message}`),
@@ -202,7 +194,7 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
   const fetchMutation = trpc.changes.fetch.useMutation({
     onSuccess: () => {
       setLastFetchTime(new Date())
-      refetchBranches()
+      refreshBranches()
       onRefresh?.()
     },
   })
@@ -239,7 +231,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
     refetchInterval: 30000,
   })
 
-  // Update display time every minute
   useEffect(() => {
     if (!lastFetchTime) return
 
@@ -293,7 +284,7 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
 
   const handleCopyPRLink = () => {
     if (pr?.url) {
-      navigator.clipboard.writeText(pr.url)
+      writeClipboardText(pr.url).catch(() => toast.error("Could not copy the PR link"))
     }
   }
 
@@ -303,7 +294,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
     }
   }, [])
 
-  // Check pending states
   const isPullPending = pullMutation.isPending
   const isFetchPending = isRefreshing || fetchMutation.isPending
   const syncActionKind = getSyncActionKind({
@@ -312,15 +302,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
     pushCount,
     isSyncStatusLoading,
   })
-
-  // ============ NEW BUTTON LOGIC ============
-  // Priority:
-  // 1. !hasUpstream → Publish Branch
-  // 2. pushCount > 0 → Push (with pullCount > 0 showing Pull first)
-  // 3. pullCount > 0 → Pull
-  // 4. hasPR → Open PR
-  // 5. hasUpstream && !hasPR → Create PR (secondary) or Fetch (primary)
-  // 6. Default → Fetch
 
   interface ActionButton {
     label: string
@@ -335,7 +316,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
   }
 
   const getPrimaryAction = (): ActionButton => {
-    // 0. Loading state - show loading indicator
     if (syncActionKind === "loading") {
       return {
         label: "",
@@ -349,7 +329,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
       }
     }
 
-    // 1. Branch not published - must publish first
     if (syncActionKind === "publish") {
       return {
         label: "Publish",
@@ -362,7 +341,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
       }
     }
 
-    // 2. Remote has changes we need to pull first
     if (syncActionKind === "pull") {
       return {
         label: "Pull",
@@ -376,7 +354,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
       }
     }
 
-    // 3. We have commits to push
     if (syncActionKind === "push") {
       return {
         label: "Push",
@@ -390,7 +367,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
       }
     }
 
-    // 4. PR exists - Open PR as primary
     if (pr) {
       return {
         label: "Open PR",
@@ -401,9 +377,7 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
       }
     }
 
-    // 5. No PR, branch is synced - Create PR if ahead of default, otherwise Fetch
     if (hasUpstream && !pr) {
-      // Show Create PR if we have commits ahead of default branch (not on default branch)
       if (aheadOfDefault > 0 && !isDefaultBranch && onCreatePr) {
         return {
           label: "Create PR",
@@ -416,7 +390,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
           isPending: isCreatingPr,
         }
       }
-      // Otherwise show Fetch
       return {
         label: "Fetch",
         pendingLabel: "Fetching...",
@@ -428,7 +401,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
       }
     }
 
-    // 6. Fallback - Fetch
     return {
       label: "Fetch",
       pendingLabel: "Fetching...",
@@ -442,7 +414,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
 
   const primaryAction = getPrimaryAction()
 
-  // Override primary action when fetching from dropdown
   const displayAction: ActionButton =
     isFetchPending && !primaryAction.isPending
       ? {
@@ -458,25 +429,20 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
 
   return (
     <div className="relative flex items-center justify-between h-10 px-2 border-b border-border/50 bg-background flex-shrink-0">
-      {/* Drag region for window dragging */}
       {isDesktop && !isFullscreen && (
         <div
           className="absolute inset-0 z-0"
           style={{
-            // @ts-expect-error - WebKit-specific property
             WebkitAppRegion: "drag",
           }}
         />
       )}
-      {/* Left side: Close button + Branch selector */}
       <div
         className="relative z-10 flex items-center gap-1 min-w-0 flex-shrink"
         style={{
-          // @ts-expect-error - WebKit-specific property
           WebkitAppRegion: "no-drag",
         }}
       >
-        {/* Close button - X icon for dialog/fullpage modes, chevron for sidebar */}
         <Button
           variant="ghost"
           size="sm"
@@ -490,12 +456,10 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
           )}
         </Button>
 
-        {/* Display mode switcher (side-peek, center-peek, full-page) */}
         {onDisplayModeChange && (
           <DiffViewModeSwitcher mode={displayMode} onModeChange={onDisplayModeChange} />
         )}
 
-        {/* Branch selector: switch branches or create a new one */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="h-6 px-2 gap-1 text-xs font-medium min-w-0 flex items-center rounded-md hover:bg-foreground/10 transition-colors">
@@ -538,14 +502,12 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
           branches={dialogBranches}
           defaultBranch={branchData?.defaultBranch ?? currentBranch}
           switchAfterCreate
-          onBranchCreated={(branchName) => {
+          onBranchCreated={() => {
             setCreateBranchOpen(false)
-            void branchName
-            refetchBranches()
+            refreshBranches()
           }}
         />
 
-        {/* PR Status badge */}
         {pr && (
           <ContextMenu>
             <ContextMenuTrigger asChild>
@@ -571,15 +533,12 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
         )}
       </div>
 
-      {/* Right side: Review + View mode toggle + Primary action (split button) + Secondary action + Overflow menu */}
       <div
         className="relative z-10 flex items-center gap-1 flex-shrink-0"
         style={{
-          // @ts-expect-error - WebKit-specific property
           WebkitAppRegion: "no-drag",
         }}
       >
-        {/* Review button - visible when there's enough space */}
         {showReviewButton && diffStats.hasChanges && onReview && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -602,11 +561,9 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
           </Tooltip>
         )}
 
-        {/* Primary action button (solo when Fetch/Open PR, split when Push/Pull/Create PR) */}
         {displayAction.label === "Fetch" ||
         displayAction.label === "Fetching" ||
         displayAction.label === "Open PR" ? (
-          // Solo button - no dropdown (for Fetch and Open PR)
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -655,7 +612,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
             <TooltipContent side="bottom">{displayAction.tooltip}</TooltipContent>
           </Tooltip>
         ) : (
-          // Split button with dropdown for Push/Pull/PR actions
           <div className="inline-flex -space-x-px rounded-md">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -705,7 +661,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
               <TooltipContent side="bottom">{displayAction.tooltip}</TooltipContent>
             </Tooltip>
 
-            {/* Dropdown trigger for git operations */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -723,7 +678,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
-                {/* Fetch - available when primary action is NOT Fetch */}
                 <DropdownMenuItem
                   onClick={handleFetch}
                   disabled={isFetchPending}
@@ -738,7 +692,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   </div>
                 </DropdownMenuItem>
 
-                {/* Force Push - only when history diverged (remote has commits we don't have locally) */}
                 {hasUpstream && pullCount > 0 && (
                   <DropdownMenuItem
                     onClick={handleForcePush}
@@ -755,7 +708,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   </DropdownMenuItem>
                 )}
 
-                {/* Merge/Rebase from default branch */}
                 {!isDefaultBranch && hasUpstream && (
                   <>
                     <DropdownMenuSeparator />
@@ -802,7 +754,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   </>
                 )}
 
-                {/* PR actions separator */}
                 {((hasUpstream &&
                   !pr &&
                   onCreatePr &&
@@ -812,7 +763,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   pr ||
                   (hasPrNumber && isPrOpen && onMergePr)) && <DropdownMenuSeparator />}
 
-                {/* Create PR */}
                 {hasUpstream &&
                   !pr &&
                   onCreatePr &&
@@ -840,7 +790,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                     </DropdownMenuItem>
                   )}
 
-                {/* Create PR with AI */}
                 {hasUpstream && !pr && onCreatePrWithAI && !isDefaultBranch && (
                   <DropdownMenuItem
                     onClick={onCreatePrWithAI}
@@ -857,7 +806,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   </DropdownMenuItem>
                 )}
 
-                {/* Open PR */}
                 {pr && primaryAction.label !== "Open PR" && (
                   <DropdownMenuItem onClick={handleOpenPR} className="text-xs">
                     <ExternalLinkIcon className="mr-2 size-3.5" />
@@ -865,7 +813,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   </DropdownMenuItem>
                 )}
 
-                {/* Merge PR */}
                 {hasPrNumber && isPrOpen && onMergePr && !hasMergeConflicts && (
                   <DropdownMenuItem onClick={onMergePr} disabled={isMergingPr} className="text-xs">
                     <GitMerge className="mr-2 size-3.5" />
@@ -873,7 +820,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
                   </DropdownMenuItem>
                 )}
 
-                {/* Fix Conflicts */}
                 {hasPrNumber && isPrOpen && hasMergeConflicts && onFixConflicts && (
                   <DropdownMenuItem
                     onClick={onFixConflicts}
@@ -888,7 +834,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
           </div>
         )}
 
-        {/* View mode toggle - visible when there's enough space */}
         {showViewModeToggle && onViewModeChange && (
           <div className="inline-flex rounded-md border border-input">
             <Button
@@ -918,7 +863,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
           </div>
         )}
 
-        {/* Overflow menu (three dots) - view options, expand/collapse, hidden items */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -930,7 +874,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            {/* Review - shown here when button is hidden */}
             {!showReviewButton && diffStats.hasChanges && onReview && (
               <DropdownMenuItem onClick={onReview} disabled={isReviewing} className="text-xs">
                 <IconReview className="mr-2 size-3.5" />
@@ -938,10 +881,8 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
               </DropdownMenuItem>
             )}
 
-            {/* Separator only if we have hidden review above */}
             {!showReviewButton && diffStats.hasChanges && onReview && <DropdownMenuSeparator />}
 
-            {/* Refresh diff view */}
             {onRefresh && (
               <DropdownMenuItem onClick={onRefresh} className="text-xs">
                 <RefreshCw className="mr-2 size-3.5" />
@@ -949,10 +890,8 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
               </DropdownMenuItem>
             )}
 
-            {/* Separator after refresh if view mode submenu follows */}
             {onRefresh && !showViewModeToggle && onViewModeChange && <DropdownMenuSeparator />}
 
-            {/* View mode submenu - only shown when toggle is hidden */}
             {!showViewModeToggle && onViewModeChange && (
               <>
                 <DropdownMenuSub>
@@ -981,7 +920,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
               </>
             )}
 
-            {/* Expand/Collapse all */}
             {onExpandAll && (
               <DropdownMenuItem onClick={onExpandAll} className="text-xs">
                 <ChevronsUpDown className="mr-2 size-3.5" />
@@ -995,7 +933,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
               </DropdownMenuItem>
             )}
 
-            {/* Mark all as viewed/unviewed */}
             {(onMarkAllViewed || onMarkAllUnviewed) && (onExpandAll || onCollapseAll) && (
               <DropdownMenuSeparator />
             )}

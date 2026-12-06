@@ -17,10 +17,6 @@ import {
 } from "../../../../shared/terminal-replay"
 
 export const terminalRouter = router({
-  /**
-   * Create or attach to an existing terminal session.
-   * Returns serializedState for recovery if reattaching.
-   */
   createOrAttach: publicProcedure
     .input(
       z.object({
@@ -80,9 +76,6 @@ export const terminalRouter = router({
       terminalManager.resize(input)
     }),
 
-  /**
-   * Send a signal to the terminal process.
-   */
   signal: publicProcedure
     .input(
       z.object({
@@ -94,9 +87,6 @@ export const terminalRouter = router({
       terminalManager.signal(input)
     }),
 
-  /**
-   * Kill terminal session - actually terminate it.
-   */
   kill: publicProcedure
     .input(
       z.object({
@@ -107,10 +97,6 @@ export const terminalRouter = router({
       await terminalManager.kill(input)
     }),
 
-  /**
-   * Detach from terminal - keep session alive.
-   * Called on component unmount. Stores serialized state for recovery.
-   */
   detach: publicProcedure
     .input(
       z.object({
@@ -122,9 +108,6 @@ export const terminalRouter = router({
       terminalManager.detach(input)
     }),
 
-  /**
-   * Clear scrollback buffer for terminal (used by Cmd+K / clear command)
-   */
   clearScrollback: publicProcedure
     .input(z.object({ paneId: z.string().min(1), scopeKey: z.string().optional() }))
     .mutation(({ input }) => {
@@ -135,37 +118,22 @@ export const terminalRouter = router({
     return terminalManager.getSession(paneId)
   }),
 
-  /**
-   * Get count of active terminal sessions for a workspace
-   */
   getActiveSessionCount: publicProcedure
     .input(z.object({ workspaceId: z.string() }))
     .query(({ input }) => {
       return terminalManager.getSessionCountByWorkspaceId(input.workspaceId)
     }),
 
-  /**
-   * List alive terminal sessions for a given scope key.
-   * Used by new workspaces to discover shared terminals (local mode).
-   */
   listSessionsByScopeKey: publicProcedure
     .input(z.object({ scopeKey: z.string() }))
     .query(({ input }) => {
       return terminalManager.getSessionsByScopeKey(input.scopeKey)
     }),
 
-  /**
-   * Get workspace cwd for terminal initialization
-   */
   getWorkspaceCwd: publicProcedure.input(z.string()).query(({ input }) => {
-    // For now, just return null - the workspace path comes from the chat/project
-    // In the future this could look up the workspace's root directory
     return null
   }),
 
-  /**
-   * List directory contents for navigation
-   */
   listDirectory: publicProcedure
     .input(z.object({ rootPath: z.string(), relativePath: z.string().default(".") }))
     .query(async ({ input }) => {
@@ -193,13 +161,11 @@ export const terminalRouter = router({
             isDirectory: entry.isDirectory(),
           }))
           .sort((a, b) => {
-            // Directories first, then alphabetical
             if (a.isDirectory && !b.isDirectory) return -1
             if (!a.isDirectory && b.isDirectory) return 1
             return a.name.localeCompare(b.name)
           })
 
-        // Get parent directory
         const parentPath = path.dirname(dirPath)
         const hasParent = parentPath !== dirPath
 
@@ -251,7 +217,6 @@ export const terminalRouter = router({
       let completed = false
 
       const onExit = (exitCode: number, signal?: number) => {
-        // Flush first so trailing output never lands after the exit event.
         batcher.flush()
         completed = true
         emit.next({ type: "exit", exitCode, signal })
@@ -264,9 +229,6 @@ export const terminalRouter = router({
       return () => {
         terminalManager.off(`data:${paneId}`, onData)
         terminalManager.off(`exit:${paneId}`, onExit)
-        // Teardown can land mid-batch (up to TERMINAL_FLUSH_MS of output still
-        // buffered). Emit it before dropping the buffer so unsubscribing never
-        // loses terminal output; after completion nothing may be emitted.
         if (!completed) batcher.flush()
         batcher.dispose()
       }

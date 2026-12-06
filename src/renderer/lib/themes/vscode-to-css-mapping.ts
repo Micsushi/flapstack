@@ -1,20 +1,7 @@
-/**
- * VS Code theme colors to CSS variables mapping
- *
- * This module handles the conversion of VS Code theme colors to the app's CSS variables.
- * Uses a simplified mapping that extracts the essential colors for UI theming.
- */
-
-/**
- * Mapping from VS Code theme color keys to CSS variable names
- * Priority order: first matching key wins
- */
 export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
-  // Background colors
   "--background": ["editor.background", "editorPane.background"],
   "--foreground": ["editor.foreground", "foreground"],
 
-  // Primary colors (buttons, links, accents)
   "--primary": [
     "button.background",
     "focusBorder",
@@ -23,11 +10,9 @@ export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
   ],
   "--primary-foreground": ["button.foreground", "activityBarBadge.foreground"],
 
-  // Card/Panel colors
   "--card": ["sideBar.background", "panel.background", "editor.background"],
   "--card-foreground": ["sideBar.foreground", "foreground"],
 
-  // Popover/Dropdown colors
   "--popover": [
     "dropdown.background",
     "menu.background",
@@ -41,11 +26,9 @@ export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
     "foreground",
   ],
 
-  // Secondary colors (muted button backgrounds)
   "--secondary": ["button.secondaryBackground", "tab.inactiveBackground", "sideBar.background"],
   "--secondary-foreground": ["button.secondaryForeground", "sideBar.foreground", "foreground"],
 
-  // Muted colors
   "--muted": ["tab.inactiveBackground", "editorGroupHeader.tabsBackground", "sideBar.background"],
   "--muted-foreground": [
     "tab.inactiveForeground",
@@ -53,18 +36,15 @@ export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
     "editorLineNumber.foreground",
   ],
 
-  // Accent colors (hover states, selections)
   "--accent": [
     "list.hoverBackground",
     "list.activeSelectionBackground",
     "editor.selectionBackground",
   ],
 
-  // Text selection background
   "--selection": ["editor.selectionBackground", "selection.background"],
   "--accent-foreground": ["list.activeSelectionForeground", "list.hoverForeground", "foreground"],
 
-  // Border colors - includes fallbacks for themes with very transparent borders
   "--border": [
     "panel.border",
     "sideBar.border",
@@ -76,21 +56,15 @@ export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
     "contrastBorder",
   ],
 
-  // Input border color (used for input/select/textarea borders)
   "--input": ["input.border", "panel.border", "sideBar.border", "contrastBorder"],
 
-  // Input background color (used for chat input, search, etc.)
   "--input-background": ["input.background", "editorWidget.background", "dropdown.background"],
 
-  // Ring/Focus colors
   "--ring": ["focusBorder", "button.background"],
 
-  // Destructive colors
   "--destructive": ["errorForeground", "editorError.foreground", "inputValidation.errorBorder"],
   "--destructive-foreground": ["editorError.background", "inputValidation.errorBackground"],
 
-  // Timeline/Content background (used for sidebars, dialogs)
-  // sideBar.background has priority for consistent sidebar color
   "--tl-background": ["sideBar.background", "panel.background", "editor.background"],
 }
 
@@ -104,10 +78,8 @@ export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
  * @param preserveAlpha - If true, output alpha as "H S% L% / A%" instead of blending
  */
 export function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: boolean): string {
-  // Remove # if present
   hex = hex.replace(/^#/, "")
 
-  // Handle shorthand hex (e.g., #fff)
   if (hex.length === 3) {
     hex = hex
       .split("")
@@ -118,7 +90,6 @@ export function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: bo
   let r: number, g: number, b: number
   let outputAlpha: number | null = null
 
-  // Handle 8-char hex with alpha
   if (hex.length === 8) {
     const alpha = parseInt(hex.slice(6, 8), 16) / 255
     const fgR = parseInt(hex.slice(0, 2), 16)
@@ -126,24 +97,20 @@ export function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: bo
     const fgB = parseInt(hex.slice(4, 6), 16)
 
     if (preserveAlpha && alpha < 1) {
-      // Preserve alpha in output (for selection backgrounds, etc.)
       r = fgR / 255
       g = fgG / 255
       b = fgB / 255
       outputAlpha = alpha
     } else if (backgroundHex && alpha < 1) {
-      // Blend with background for solid color output
       const bg = backgroundHex.replace(/^#/, "")
       const bgR = parseInt(bg.slice(0, 2), 16)
       const bgG = parseInt(bg.slice(2, 4), 16)
       const bgB = parseInt(bg.slice(4, 6), 16)
 
-      // Alpha compositing: result = fg * alpha + bg * (1 - alpha)
       r = (fgR * alpha + bgR * (1 - alpha)) / 255
       g = (fgG * alpha + bgG * (1 - alpha)) / 255
       b = (fgB * alpha + bgB * (1 - alpha)) / 255
     } else {
-      // No background provided, just use the color as-is (ignore alpha)
       r = fgR / 255
       g = fgG / 255
       b = fgB / 255
@@ -180,7 +147,6 @@ export function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: bo
 
   const hsl = `${Math.round(h * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`
 
-  // Output with alpha if preserving
   if (outputAlpha !== null) {
     return `${hsl} / ${Math.round(outputAlpha * 100)}%`
   }
@@ -188,9 +154,6 @@ export function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: bo
   return hsl
 }
 
-/**
- * Determine if a color is "light" (should use dark text) or "dark" (should use light text)
- */
 export function isLightColor(hex: string): boolean {
   hex = hex.replace(/^#/, "")
   if (hex.length === 3) {
@@ -207,14 +170,10 @@ export function isLightColor(hex: string): boolean {
   const g = parseInt(hex.slice(2, 4), 16)
   const b = parseInt(hex.slice(4, 6), 16)
 
-  // Calculate perceived brightness using ITU-R BT.709 coefficients
   const brightness = r * 0.2126 + g * 0.7152 + b * 0.0722
   return brightness > 128
 }
 
-/**
- * Extract a color from VS Code theme colors using priority keys
- */
 function getColorFromTheme(colors: Record<string, string>, priorityKeys: string[]): string | null {
   for (const key of priorityKeys) {
     if (colors[key]) {
@@ -224,18 +183,11 @@ function getColorFromTheme(colors: Record<string, string>, priorityKeys: string[
   return null
 }
 
-// CSS variables that should preserve alpha instead of blending
 const PRESERVE_ALPHA_VARS = new Set(["--selection"])
 
-/**
- * Generate CSS variable values from VS Code theme colors
- * Transparent colors are blended with the background for accurate appearance
- * Exception: selection colors preserve alpha for proper overlay effect
- */
 export function generateCSSVariables(themeColors: Record<string, string>): Record<string, string> {
   const cssVariables: Record<string, string> = {}
 
-  // Get background color for blending transparent colors
   const backgroundColor =
     themeColors["editor.background"] || themeColors["editorPane.background"] || "#000000"
 
@@ -250,9 +202,6 @@ export function generateCSSVariables(themeColors: Record<string, string>): Recor
   return cssVariables
 }
 
-/**
- * Apply CSS variables to the document root
- */
 export function applyCSSVariables(
   variables: Record<string, string>,
   element: HTMLElement = document.documentElement,
@@ -262,18 +211,12 @@ export function applyCSSVariables(
   }
 }
 
-/**
- * Remove custom CSS variables from the document root (reset to defaults)
- */
 export function removeCSSVariables(element: HTMLElement = document.documentElement): void {
   for (const cssVar of Object.keys(VSCODE_TO_CSS_MAP)) {
     element.style.removeProperty(cssVar)
   }
 }
 
-/**
- * Get the theme type (light/dark) from VS Code theme colors
- */
 export function getThemeTypeFromColors(colors: Record<string, string>): "light" | "dark" {
   const bgColor = colors["editor.background"] || colors["editorPane.background"] || "#000000"
   return isLightColor(bgColor) ? "light" : "dark"

@@ -37,13 +37,10 @@ export interface CodexAppServerCoordinationTransportPort {
 
 export type CodexAppServerCoordinationOptions = {
   databasePath: string
-  /** F11 owns the process, permissions, notifications, and provider activity. */
   transport: CodexAppServerCoordinationTransportPort
   now?: () => Date
 }
 
-/** Direct App Server thread/turn transport. It never asks a model to invoke a
- * coordination tool and never parses provider activity streams. */
 export function createCodexAppServerCoordinationClient(
   options: CodexAppServerCoordinationOptions,
 ): CodexCoordinationClient {

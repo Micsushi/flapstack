@@ -4,19 +4,17 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { cn } from "../../../../lib/utils"
 import { IconSpinner } from "../../../../components/ui/icons"
 import { useCommitActions } from "./use-commit-actions"
+import { toast } from "sonner"
 
 interface CommitInputProps {
   worktreePath: string
   readOnly?: boolean
   hasStagedChanges: boolean
   onRefresh: () => void
-  /** Called after a successful commit to reset UI state */
   onCommitSuccess?: () => void
   stagedCount?: number
   currentBranch?: string
-  /** File paths selected for commit - will be staged before committing */
   selectedFilePaths?: string[]
-  /** Chat ID for AI-generated commit messages */
   chatId?: string
 }
 
@@ -33,6 +31,8 @@ export function CommitInput({
 }: CommitInputProps) {
   const [summary, setSummary] = useState("")
   const [description, setDescription] = useState("")
+  const draftRevision = useRef({ summary: 0, description: 0 })
+  const pendingDraft = useRef<typeof draftRevision.current | null>(null)
   const summaryRef = useRef<HTMLInputElement>(null)
   const commitButtonRef = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
@@ -44,14 +44,16 @@ export function CommitInput({
     chatId,
     onRefresh,
     onCommitSuccess: () => {
-      setSummary("")
-      setDescription("")
+      const submitted = pendingDraft.current
+      if (submitted?.summary === draftRevision.current.summary) setSummary("")
+      if (submitted?.description === draftRevision.current.description) setDescription("")
       onCommitSuccess?.()
     },
-    onMessageGenerated: (message) => setSummary(message),
+    onMessageGenerated: (message) => {
+      if (pendingDraft.current?.summary === draftRevision.current.summary) setSummary(message)
+    },
   })
 
-  // Build full commit message from summary and description
   const getCommitMessage = () => {
     const trimmedSummary = summary.trim()
     const trimmedDescription = description.trim()
@@ -61,17 +63,23 @@ export function CommitInput({
     return trimmedSummary
   }
 
-  // Can commit if files are selected (will auto-generate message if needed)
   const canCommit = !readOnly && hasStagedChanges
 
-  const handleCommit = async () => {
-    if (!canCommit) return
+  const handleCommit = () => {
+    if (!canCommit || isPending || pendingDraft.current) return
 
     const commitMessage = getCommitMessage()
-    await commit({ message: commitMessage, filePaths: selectedFilePaths })
+    const submitted = { ...draftRevision.current }
+    pendingDraft.current = submitted
+    void commit({ message: commitMessage, filePaths: selectedFilePaths })
+      .finally(() => {
+        if (pendingDraft.current === submitted) pendingDraft.current = null
+      })
+      .catch(() => {
+        toast.error("Could not finish the commit action")
+      })
   }
 
-  // Build dynamic commit label
   const getCommitLabel = () => {
     if (stagedCount && stagedCount > 0 && currentBranch) {
       return `Commit ${stagedCount} to ${currentBranch}`
@@ -91,14 +99,16 @@ export function CommitInput({
 
   return (
     <div className="flex flex-col gap-2 p-2 border-t border-border/50 bg-background">
-      {/* Summary input - single line */}
       <input
         ref={summaryRef}
         type="text"
         placeholder="Commit message"
         value={summary}
         readOnly={readOnly}
-        onChange={(e) => setSummary(e.target.value)}
+        onChange={(e) => {
+          draftRevision.current.summary++
+          setSummary(e.target.value)
+        }}
         className={cn(
           "w-full px-2 py-1.5 text-xs rounded-md",
           "bg-background border border-input",
@@ -113,12 +123,14 @@ export function CommitInput({
         }}
       />
 
-      {/* Description textarea - multiline */}
       <textarea
         placeholder="Description"
         value={description}
         readOnly={readOnly}
-        onChange={(e) => setDescription(e.target.value)}
+        onChange={(e) => {
+          draftRevision.current.description++
+          setDescription(e.target.value)
+        }}
         className={cn(
           "w-full px-2 py-1.5 text-xs rounded-md resize-none",
           "bg-background border border-input",
@@ -134,7 +146,6 @@ export function CommitInput({
         }}
       />
 
-      {/* Commit button - simple, no dropdown */}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

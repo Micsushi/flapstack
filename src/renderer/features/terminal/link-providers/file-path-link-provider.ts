@@ -1,31 +1,9 @@
 import type { IBufferLine, ILink, ILinkProvider, Terminal as XTerm } from "xterm"
 import { isModifierPressed, showLinkPopup, removeLinkPopup } from "./link-popup"
 
-/**
- * File path link provider for xterm.js.
- * Detects file paths with optional line and column numbers and makes them clickable.
- * Requires Cmd+Click (Mac) or Ctrl+Click (Windows/Linux) to activate.
- *
- * Supported formats:
- * - /absolute/path/to/file.ts
- * - /absolute/path/to/file.ts:10
- * - /absolute/path/to/file.ts:10:5
- * - ./relative/path/file.ts
- * - ./relative/path/file.ts:10:5
- * - ../parent/path/file.ts:10
- */
-
-// Pattern for file paths with optional line:column
-// Matches:
-// - Absolute paths starting with /
-// - Relative paths starting with ./ or ../
-// - Optionally followed by :line or :line:column
 const FILE_PATH_PATTERN =
   /(?:^|[\s'"({\[])((?:\.\.?\/|\/)[^\s:'")\]}>]+?)(?::(\d+))?(?::(\d+))?(?=[\s'")\]}>]|$)/g
 
-/**
- * Get the text content of a buffer line.
- */
 function getLineText(line: IBufferLine): string {
   let text = ""
   for (let i = 0; i < line.length; i++) {
@@ -34,23 +12,17 @@ function getLineText(line: IBufferLine): string {
   return text
 }
 
-/**
- * Check if a path looks like a file (has an extension or is a dotfile).
- */
 function looksLikeFile(path: string): boolean {
   const basename = path.split("/").pop() || ""
 
-  // Has an extension
   if (/\.[a-zA-Z0-9]+$/.test(basename)) {
     return true
   }
 
-  // Is a dotfile
   if (basename.startsWith(".") && basename.length > 1) {
     return true
   }
 
-  // Common extensionless files
   const extensionlessFiles = [
     "Makefile",
     "Dockerfile",
@@ -98,12 +70,10 @@ export class FilePathLinkProvider implements ILinkProvider {
       const lineNum = match[2] ? parseInt(match[2], 10) : undefined
       const colNum = match[3] ? parseInt(match[3], 10) : undefined
 
-      // Skip if it doesn't look like a file
       if (!looksLikeFile(path)) {
         continue
       }
 
-      // Calculate the actual start position (accounting for leading whitespace/quote)
       const leadingChars =
         fullMatch.length -
         path.length -
@@ -111,7 +81,6 @@ export class FilePathLinkProvider implements ILinkProvider {
         (match[3] ? match[3].length + 1 : 0)
       const startX = match.index + leadingChars
 
-      // Build the link text (path with optional :line:col)
       let linkText = path
       if (lineNum !== undefined) {
         linkText += `:${lineNum}`
@@ -133,7 +102,6 @@ export class FilePathLinkProvider implements ILinkProvider {
           underline: true,
         },
         activate: (event: MouseEvent) => {
-          // Require Cmd+Click (Mac) or Ctrl+Click (Windows/Linux)
           if (isModifierPressed(event)) {
             this.onClick(event, path, lineNum, colNum)
           }

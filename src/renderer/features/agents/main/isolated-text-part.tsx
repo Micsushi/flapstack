@@ -12,20 +12,8 @@ import {
 import { useSearchHighlight, useSearchQuery } from "../search"
 import { appStore } from "../../../lib/jotai-store"
 
-// ============================================================================
-// TEXT PART STORE - External store for text parts to avoid re-renders
-// ============================================================================
-// Problem: Jotai's derived atoms always call the getter when dependencies change,
-// even if the result is the same. This causes IsolatedTextPart to re-render
-// even when its specific text part hasn't changed.
-//
-// Solution: Use useSyncExternalStore with a custom store that only triggers
-// re-renders when the specific text part actually changes.
-
-// Cache for text content per part
 const textPartStore = new Map<string, string>()
 
-// Subscribers per part key
 const textPartSubscribers = new Map<string, Set<() => void>>()
 
 export function clearTextPartStoreByMessageIds(subChatId: string, messageIds: string[]) {
@@ -56,13 +44,11 @@ export function clearTextPartStoreByMessageIds(subChatId: string, messageIds: st
   }
 }
 
-// Get text from a specific part
 function getTextPart(subChatId: string, messageId: string, partIndex: number): string {
   const key = `${subChatId}:${messageId}:${partIndex}`
   const cached = textPartStore.get(key)
   if (cached !== undefined) return cached
 
-  // Get from Jotai store
   const message = appStore.get(messageAtomFamily(getPerChatMessageKey(subChatId, messageId)))
   const parts = message?.parts || []
   const part = parts[partIndex]
@@ -71,7 +57,6 @@ function getTextPart(subChatId: string, messageId: string, partIndex: number): s
   return text
 }
 
-// Subscribe to changes for a specific part
 function subscribeToTextPart(
   subChatId: string,
   messageId: string,
@@ -81,13 +66,11 @@ function subscribeToTextPart(
   const key = `${subChatId}:${messageId}:${partIndex}`
   const messageKey = getPerChatMessageKey(subChatId, messageId)
 
-  // Add to subscribers
   if (!textPartSubscribers.has(key)) {
     textPartSubscribers.set(key, new Set())
   }
   textPartSubscribers.get(key)!.add(callback)
 
-  // Subscribe to Jotai message atom
   const unsubscribe = appStore.sub(messageAtomFamily(messageKey), () => {
     const message = appStore.get(messageAtomFamily(messageKey))
     const parts = message?.parts || []
@@ -97,7 +80,6 @@ function subscribeToTextPart(
     const oldText = textPartStore.get(key)
     if (oldText !== newText) {
       textPartStore.set(key, newText)
-      // Only notify THIS part's subscribers
       const subs = textPartSubscribers.get(key)
       if (subs) {
         subs.forEach((cb) => cb())
@@ -111,7 +93,6 @@ function subscribeToTextPart(
   }
 }
 
-// Hook to get text part with minimal re-renders
 function useTextPart(subChatId: string, messageId: string, partIndex: number): string {
   const subscribe = useCallback(
     (callback: () => void) => subscribeToTextPart(subChatId, messageId, partIndex, callback),
@@ -126,30 +107,6 @@ function useTextPart(subChatId: string, messageId: string, partIndex: number): s
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// ============================================================================
-// ISOLATED TEXT PART - Subscribes to atom directly, parent doesn't get text
-// ============================================================================
-// This component is the KEY optimization for streaming performance.
-//
-// Problem: When text is passed as a prop, every parent component that
-// passes the text must re-render when text changes (every streaming chunk).
-//
-// Solution: This component receives only stable props (messageId, partIndex)
-// and subscribes DIRECTLY to the Jotai atom. The parent doesn't know about
-// the text content at all, so it doesn't re-render.
-//
-// Data flow:
-// Before (bad):
-//   AssistantMessageItem(message) → re-render on every chunk
-//     └─ MemoizedTextPart(text) → re-render on every chunk
-//         └─ Streamdown(content) → re-render on every chunk
-//
-// After (good):
-//   AssistantMessageItem(messageId) → NO re-render during streaming
-//     └─ IsolatedTextPart(messageId, partIndex) → subscribes to atom
-//         └─ Streamdown(content) → re-render on every chunk (only this!)
-// ============================================================================
-
 interface IsolatedTextPartProps {
   subChatId: string
   messageId: string
@@ -158,7 +115,6 @@ interface IsolatedTextPartProps {
   visibleStepsCount: number
 }
 
-// Stable comparison - only re-render if props change (they don't during streaming)
 function arePropsEqual(prev: IsolatedTextPartProps, next: IsolatedTextPartProps): boolean {
   return (
     prev.subChatId === next.subChatId &&
@@ -169,14 +125,11 @@ function arePropsEqual(prev: IsolatedTextPartProps, next: IsolatedTextPartProps)
   )
 }
 
-// Helper function to highlight text in DOM using TreeWalker
-// currentMatchIndex: which match (0-based) to mark as current, or null if none
 function highlightTextInDom(
   container: HTMLElement,
   searchText: string,
   currentMatchIndex: number | null = null,
 ) {
-  // Remove existing highlights first
   const existingHighlights = container.querySelectorAll(".search-highlight")
   existingHighlights.forEach((el) => {
     const parent = el.parentNode
@@ -208,17 +161,14 @@ function highlightTextInDom(
     let searchIndex = 0
 
     while ((searchIndex = lowerText.indexOf(lowerSearch, lastIndex)) !== -1) {
-      // Add text before match
       if (searchIndex > lastIndex) {
         fragments.push(text.slice(lastIndex, searchIndex))
       }
 
-      // Create highlight mark
       const mark = document.createElement("mark")
       mark.className = "search-highlight"
       mark.textContent = text.slice(searchIndex, searchIndex + searchText.length)
 
-      // Mark match as current if it's the one we're looking for
       if (currentMatchIndex !== null && matchCounter === currentMatchIndex) {
         mark.classList.add("search-highlight-current")
       }
@@ -228,12 +178,10 @@ function highlightTextInDom(
       lastIndex = searchIndex + searchText.length
     }
 
-    // Add remaining text
     if (lastIndex < text.length) {
       fragments.push(text.slice(lastIndex))
     }
 
-    // Replace text node with fragments
     if (fragments.length > 0) {
       const parent = textNode.parentNode
       if (parent) {
@@ -259,34 +207,22 @@ export const IsolatedTextPart = memo(function IsolatedTextPart({
 }: IsolatedTextPartProps) {
   const contentRef = useRef<HTMLDivElement>(null)
 
-  // Use external store to subscribe to ONLY this text part
-  // This prevents re-renders when other parts of the same message change
   const text = useTextPart(subChatId, messageId, partIndex)
 
-  // Use per-message streaming atom instead of global isStreamingAtom
-  // This prevents re-renders of old messages when streaming status changes
   const isTextStreaming = useAtomValue(isMessageStreamingAtomFamily(messageId))
 
-  // Get search highlights for this text part
   const highlights = useSearchHighlight(messageId, partIndex, "text")
 
-  // Get search query from context
   const searchQuery = useSearchQuery()
 
-  // Find current highlight (the one marked as current)
   const currentHighlight = highlights.find((h) => h.isCurrent)
-  // Memoize the current index to ensure stable dependency for useEffect
   const currentMatchIndexInPart = currentHighlight?.indexInPart ?? null
 
-  // Apply DOM-based highlighting after render
-  // If currentHighlight exists, use its indexInPart to mark the correct match as current
   useEffect(() => {
     if (!contentRef.current || isTextStreaming) return
 
-    // Apply highlighting
     highlightTextInDom(contentRef.current, searchQuery, currentMatchIndexInPart)
 
-    // Cleanup on unmount or when highlights change
     return () => {
       if (contentRef.current) {
         const existingHighlights = contentRef.current.querySelectorAll(".search-highlight")
@@ -325,20 +261,12 @@ export const IsolatedTextPart = memo(function IsolatedTextPart({
   )
 }, arePropsEqual)
 
-// ============================================================================
-// ISOLATED TEXT PARTS LIST - Renders all text parts for a message
-// ============================================================================
-// This component finds all text parts and renders IsolatedTextPart for each.
-// It only re-renders when the NUMBER of text parts changes (new part added),
-// NOT when text content changes within existing parts.
-
 interface IsolatedTextPartsProps {
   subChatId: string
   messageId: string
-  // For determining which parts to show and how
-  finalTextIndex: number // Index where "final text" starts (-1 if none)
+  finalTextIndex: number
   visibleStepsCount: number
-  showOnlyFinalText?: boolean // If true, only show parts >= finalTextIndex
+  showOnlyFinalText?: boolean
 }
 
 function areListPropsEqual(prev: IsolatedTextPartsProps, next: IsolatedTextPartsProps): boolean {
@@ -358,11 +286,8 @@ export const IsolatedTextPartsList = memo(function IsolatedTextPartsList({
   visibleStepsCount,
   showOnlyFinalText = false,
 }: IsolatedTextPartsProps) {
-  // Subscribe to message just to get parts structure (not content)
   const message = useAtomValue(messageAtomFamily(getPerChatMessageKey(subChatId, messageId)))
 
-  // Find indices of text parts that should be rendered
-  // This is a stable calculation - only changes when parts array structure changes
   const textPartIndices = useMemo(() => {
     const parts = message?.parts || []
     const indices: number[] = []
@@ -370,7 +295,6 @@ export const IsolatedTextPartsList = memo(function IsolatedTextPartsList({
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]
       if (part.type === "text" && part.text?.trim()) {
-        // Apply filtering based on finalTextIndex
         if (showOnlyFinalText) {
           if (finalTextIndex !== -1 && i >= finalTextIndex) {
             indices.push(i)

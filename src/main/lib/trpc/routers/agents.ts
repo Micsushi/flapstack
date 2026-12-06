@@ -14,7 +14,6 @@ import { discoverInstalledPlugins, getPluginComponentPaths } from "../../plugins
 import { getEnabledPlugins } from "./claude-settings"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
 
-// Shared procedure for listing agents
 const listAgentsProcedure = publicProcedure
   .input(
     z
@@ -34,7 +33,6 @@ const listAgentsProcedure = publicProcedure
       projectAgentsPromise = scanAgentsDirectory(projectAgentsDir, "project", projectRoot)
     }
 
-    // Discover plugin agents
     const [enabledPluginSources, installedPlugins] = await Promise.all([
       getEnabledPlugins(),
       discoverInstalledPlugins(),
@@ -50,7 +48,6 @@ const listAgentsProcedure = publicProcedure
       }
     })
 
-    // Scan all directories in parallel
     const [userAgents, projectAgents, ...pluginAgentsArrays] = await Promise.all([
       userAgentsPromise,
       projectAgentsPromise,
@@ -62,21 +59,10 @@ const listAgentsProcedure = publicProcedure
   })
 
 export const agentsRouter = router({
-  /**
-   * List all agents from filesystem
-   * - User agents: ~/.claude/agents/
-   * - Project agents: .claude/agents/ (relative to cwd)
-   */
   list: listAgentsProcedure,
 
-  /**
-   * Alias for list - used by @ mention
-   */
   listEnabled: listAgentsProcedure,
 
-  /**
-   * Get single agent by name
-   */
   get: publicProcedure
     .input(z.object({ name: z.string(), cwd: z.string().optional() }))
     .query(async ({ input }) => {
@@ -112,7 +98,6 @@ export const agentsRouter = router({
         }
       }
 
-      // Search in plugin directories
       const [enabledPluginSources, installedPlugins] = await Promise.all([
         getEnabledPlugins(),
         discoverInstalledPlugins(),
@@ -137,9 +122,6 @@ export const agentsRouter = router({
       return null
     }),
 
-  /**
-   * Create a new agent
-   */
   create: publicProcedure
     .input(
       z.object({
@@ -154,13 +136,11 @@ export const agentsRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
-      // Validate name (kebab-case, no special chars)
       const safeName = input.name.toLowerCase().replace(/[^a-z0-9-]/g, "-")
       if (!safeName || safeName.includes("..")) {
         throw new Error("Invalid agent name")
       }
 
-      // Determine target directory
       let targetDir: string
       if (input.source === "project") {
         if (!input.cwd) {
@@ -175,12 +155,10 @@ export const agentsRouter = router({
         targetDir = path.join(os.homedir(), ".claude", "agents")
       }
 
-      // Ensure directory exists
       await fs.mkdir(targetDir, { recursive: true })
 
       const agentPath = path.join(targetDir, `${safeName}.md`)
 
-      // Check if already exists
       try {
         await fs.access(agentPath)
         throw new Error(`Agent "${safeName}" already exists`)
@@ -190,7 +168,6 @@ export const agentsRouter = router({
         }
       }
 
-      // Generate and write file
       const content = generateAgentMd({
         name: safeName,
         description: input.description,
@@ -209,9 +186,6 @@ export const agentsRouter = router({
       }
     }),
 
-  /**
-   * Update an existing agent
-   */
   update: publicProcedure
     .input(
       z.object({
@@ -227,14 +201,12 @@ export const agentsRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
-      // Validate names
       const safeOriginalName = input.originalName.toLowerCase().replace(/[^a-z0-9-]/g, "-")
       const safeName = input.name.toLowerCase().replace(/[^a-z0-9-]/g, "-")
       if (!safeOriginalName || !safeName || safeName.includes("..")) {
         throw new Error("Invalid agent name")
       }
 
-      // Determine target directory
       let targetDir: string
       if (input.source === "project") {
         if (!input.cwd) {
@@ -252,14 +224,12 @@ export const agentsRouter = router({
       const originalPath = path.join(targetDir, `${safeOriginalName}.md`)
       const newPath = path.join(targetDir, `${safeName}.md`)
 
-      // Check original exists
       try {
         await fs.access(originalPath)
       } catch {
         throw new Error(`Agent "${safeOriginalName}" not found`)
       }
 
-      // If renaming, check new name doesn't exist
       if (safeOriginalName !== safeName) {
         try {
           await fs.access(newPath)
@@ -271,7 +241,6 @@ export const agentsRouter = router({
         }
       }
 
-      // Generate and write file
       const content = generateAgentMd({
         name: safeName,
         description: input.description,
@@ -281,7 +250,6 @@ export const agentsRouter = router({
         model: input.model,
       })
 
-      // Delete old file if renaming
       if (safeOriginalName !== safeName) {
         await fs.unlink(originalPath)
       }
@@ -295,9 +263,6 @@ export const agentsRouter = router({
       }
     }),
 
-  /**
-   * Delete an agent
-   */
   delete: publicProcedure
     .input(
       z.object({

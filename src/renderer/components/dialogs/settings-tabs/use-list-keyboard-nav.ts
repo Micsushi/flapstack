@@ -1,10 +1,5 @@
 import { useCallback, useRef } from "react"
 
-/**
- * Hook for arrow key navigation in settings sidebar lists.
- * Returns a ref for the scrollable container and an onKeyDown handler.
- * Items must have `data-item-id` attributes on their buttons.
- */
 export function useListKeyboardNav<T extends string>({
   items,
   selectedItem,
@@ -37,7 +32,6 @@ export function useListKeyboardNav<T extends string>({
       const nextItem = items[nextIndex]!
       onSelect(nextItem)
 
-      // Focus the item and scroll into view
       requestAnimationFrame(() => {
         const el = containerRef.current?.querySelector<HTMLElement>(
           `[data-item-id="${CSS.escape(nextItem)}"]`,

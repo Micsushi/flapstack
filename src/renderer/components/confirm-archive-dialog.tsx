@@ -81,7 +81,6 @@ export function ConfirmArchiveDialog({
     <AnimatePresence mode="wait" initial={false}>
       {isOpen && (
         <>
-          {/* Overlay */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{
@@ -99,7 +98,6 @@ export function ConfirmArchiveDialog({
             data-modal="confirm-archive-dialog"
           />
 
-          {/* Main Dialog */}
           <div className="fixed top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] z-[46] pointer-events-none">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -130,7 +128,6 @@ export function ConfirmArchiveDialog({
                   )}
                 </div>
 
-                {/* Footer with buttons */}
                 <div className="bg-muted p-4 flex justify-between border-t border-border rounded-b-xl">
                   <Button onClick={handleClose} variant="ghost" className="rounded-md">
                     Cancel

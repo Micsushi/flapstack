@@ -20,24 +20,14 @@ import { sleep } from "../../../../shared/sleep"
 
 const execFileAsync = promisify(execFile)
 
-/**
- * Encrypt token using Electron's safeStorage
- */
 function encryptToken(token: string): string {
   return encryptClaudeCredential(token, safeStorage)
 }
 
-/**
- * Decrypt token using Electron's safeStorage
- */
 function decryptToken(encrypted: string, migrateLegacy: (encrypted: string) => void): string {
   return decryptClaudeCredential(encrypted, safeStorage, migrateLegacy)
 }
 
-/**
- * Store OAuth token - now uses multi-account system
- * If setAsActive is true, also sets this account as active
- */
 function storeOAuthToken(oauthToken: string, setAsActive = true): string {
   const authManager = getAuthManager()
   const user = authManager.getUser()
@@ -46,7 +36,6 @@ function storeOAuthToken(oauthToken: string, setAsActive = true): string {
   const db = getDatabase()
   const newId = createId()
 
-  // Store in new multi-account table
   db.insert(anthropicAccounts)
     .values({
       id: newId,
@@ -58,7 +47,6 @@ function storeOAuthToken(oauthToken: string, setAsActive = true): string {
     .run()
 
   if (setAsActive) {
-    // Set as active account
     db.insert(anthropicSettings)
       .values({
         id: "singleton",
@@ -75,7 +63,6 @@ function storeOAuthToken(oauthToken: string, setAsActive = true): string {
       .run()
   }
 
-  // Also update legacy table for backward compatibility
   db.delete(claudeCodeCredentials).where(eq(claudeCodeCredentials.id, "default")).run()
 
   db.insert(claudeCodeCredentials)
@@ -114,9 +101,7 @@ async function getClaudeCliAuthState(): Promise<ClaudeCliAuthState> {
     const status = JSON.parse(output.stdout) as { loggedIn?: boolean }
     if (status.loggedIn === true) state = "connected"
     if (status.loggedIn === false) state = "not_logged_in"
-  } catch {
-    // An unavailable status command cannot distinguish a signed-out CLI from a broken probe.
-  }
+  } catch {}
   claudeAuthStatusCache = { checkedAt: Date.now(), state }
   return state
 }
@@ -295,10 +280,6 @@ function startLocalClaudeAuthSession(): LocalClaudeAuthStatus {
   return status
 }
 
-/**
- * Claude Code OAuth router for desktop
- * Uses server only for sandbox creation, stores token locally
- */
 const claudeCatalog = new ProviderProbeCache<
   {
     id: string
@@ -358,11 +339,6 @@ export const claudeCodeRouter = router({
       }
     })
   }),
-  /**
-   * Check if user has existing CLI config (API key or proxy)
-   * If true, user can skip OAuth onboarding
-   * Based on PR #29 by @sa4hnd
-   */
   hasExistingCliConfig: publicProcedure.query(() => {
     const shellEnv = getClaudeShellEnvironment()
     const hasSystemToken = !!getExistingClaudeToken()?.trim()
@@ -380,10 +356,6 @@ export const claudeCodeRouter = router({
     }
   }),
 
-  /**
-   * Check if user has Claude Code connected (local check)
-   * Now uses multi-account system - checks for active account
-   */
   getIntegration: publicProcedure.query(async () => {
     const db = getDatabase()
     const systemToken = getExistingClaudeToken()?.trim()
@@ -399,7 +371,6 @@ export const claudeCodeRouter = router({
       }
     }
 
-    // First try multi-account system
     const settings = db
       .select()
       .from(anthropicSettings)
@@ -431,13 +402,10 @@ export const claudeCodeRouter = router({
               displayName: account.displayName,
             }
           }
-        } catch {
-          // Keep checking other local auth sources. Encrypted-but-unreadable is not connected.
-        }
+        } catch {}
       }
     }
 
-    // Fallback to legacy table
     const cred = db
       .select()
       .from(claudeCodeCredentials)
@@ -469,9 +437,6 @@ export const claudeCodeRouter = router({
     }
   }),
 
-  /**
-   * Hosted sandbox OAuth is disabled in Flapstack.
-   */
   startAuth: publicProcedure.mutation(async () => {
     if (true) {
       throw new Error("Hosted Claude Code sandbox auth is disabled in Flapstack")
@@ -483,9 +448,6 @@ export const claudeCodeRouter = router({
     }
   }),
 
-  /**
-   * Poll for OAuth URL - calls sandbox directly
-   */
   pollStatus: publicProcedure
     .input(
       z.object({
@@ -502,9 +464,6 @@ export const claudeCodeRouter = router({
       }
     }),
 
-  /**
-   * Submit OAuth code - calls sandbox directly, stores token locally
-   */
   submitCode: publicProcedure
     .input(
       z.object({
@@ -518,9 +477,6 @@ export const claudeCodeRouter = router({
       throw new Error("Hosted Claude Code sandbox auth is disabled in Flapstack")
     }),
 
-  /**
-   * Import an existing OAuth token from the local machine
-   */
   importToken: publicProcedure
     .input(
       z.object({
@@ -536,9 +492,6 @@ export const claudeCodeRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Import Claude token from system credentials
-   */
   importSystemToken: publicProcedure.mutation(async () => {
     const token = getExistingClaudeToken()?.trim()
     if (token) {
@@ -555,7 +508,6 @@ export const claudeCodeRouter = router({
     throw new Error("Claude CLI is not logged in. Complete `claude auth login`, then retry.")
   }),
 
-  /** Start Claude Code OAuth in the background. The renderer owns the visible flow. */
   startLocalCliAuth: publicProcedure.mutation(() => startLocalClaudeAuthSession()),
 
   getLocalCliAuthStatus: publicProcedure
@@ -614,13 +566,9 @@ export const claudeCodeRouter = router({
       return { success: true }
     }),
 
-  /**
-   * Disconnect - delete active account from multi-account system
-   */
   disconnect: publicProcedure.mutation(() => {
     const db = getDatabase()
 
-    // Get active account
     const settings = db
       .select()
       .from(anthropicSettings)
@@ -628,10 +576,8 @@ export const claudeCodeRouter = router({
       .get()
 
     if (settings?.activeAccountId) {
-      // Remove active account
       db.delete(anthropicAccounts).where(eq(anthropicAccounts.id, settings.activeAccountId)).run()
 
-      // Try to set another account as active
       const firstRemaining = db.select().from(anthropicAccounts).limit(1).get()
 
       if (firstRemaining) {
@@ -653,16 +599,12 @@ export const claudeCodeRouter = router({
       }
     }
 
-    // Also clear legacy table
     db.delete(claudeCodeCredentials).where(eq(claudeCodeCredentials.id, "default")).run()
 
     console.log("[ClaudeCode] Disconnected")
     return { success: true }
   }),
 
-  /**
-   * Open OAuth URL in browser
-   */
   openOAuthUrl: publicProcedure.input(z.string()).mutation(async ({ input: url }) => {
     await openExternalSafe(url)
     return { success: true }

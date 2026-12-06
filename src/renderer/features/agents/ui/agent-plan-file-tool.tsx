@@ -1,7 +1,8 @@
 "use client"
 
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
 import { ChatMarkdownRenderer } from "../../../components/chat-markdown-renderer"
 import { Button } from "../../../components/ui/button"
 import {
@@ -14,6 +15,7 @@ import {
 import { Kbd } from "../../../components/ui/kbd"
 import { TextShimmer } from "../../../components/ui/text-shimmer"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
+import { writeClipboardText } from "../../../lib/clipboard"
 import { cn } from "../../../lib/utils"
 import {
   currentPlanPathAtomFamily,
@@ -27,7 +29,7 @@ import { areToolPropsEqual } from "./agent-tool-utils"
 
 interface AgentPlanFileToolProps {
   part: {
-    type: string // "tool-Write" | "tool-Edit"
+    type: string
     state?: string
     input?: {
       file_path?: string
@@ -37,14 +39,9 @@ interface AgentPlanFileToolProps {
   }
   chatStatus?: string
   subChatId: string
-  isEdit?: boolean // Whether this represents an edit operation (for messaging)
+  isEdit?: boolean
 }
 
-/**
- * AgentPlanFileTool - Unified component for plan files.
- * Shows plan content during streaming and after completion.
- * Features: expand/collapse, View plan (sidebar), Build button.
- */
 export const AgentPlanFileTool = memo(function AgentPlanFileTool({
   part,
   chatStatus,
@@ -53,46 +50,57 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
 }: AgentPlanFileToolProps) {
   const subChatStore = useAgentSubChatStoreApi()
   const [isExpanded, setIsExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
   const { isPending } = getToolStatus(part, chatStatus)
   const isWrite = part.type === "tool-Write"
-  // Get mode from per-subChat atomFamily
   const subChatModeAtom = useMemo(() => subChatModeAtomFamily(subChatId), [subChatId])
   const subChatMode = useAtomValue(subChatModeAtom)
   const setPendingBuildPlanSubChatId = useSetAtom(pendingBuildPlanSubChatIdAtom)
 
-  // Refs for scroll gradients (avoid re-renders)
   const contentRef = useRef<HTMLDivElement>(null)
   const topGradientRef = useRef<HTMLDivElement>(null)
   const bottomGradientRef = useRef<HTMLDivElement>(null)
 
-  // Plan sidebar atoms - per subChat
   const planSidebarOpenAtom = useMemo(() => planSidebarOpenAtomFamily(subChatId), [subChatId])
   const currentPlanPathAtom = useMemo(() => currentPlanPathAtomFamily(subChatId), [subChatId])
   const [, setIsPlanSidebarOpen] = useAtom(planSidebarOpenAtom)
   const [, setCurrentPlanPath] = useAtom(currentPlanPathAtom)
 
-  // Only consider streaming if chat is actively streaming
   const isActivelyStreaming = chatStatus === "streaming" || chatStatus === "submitted"
   const isInputStreaming = part.state === "input-streaming" && isActivelyStreaming
 
-  // Get plan content - for Write mode it's in input.content, for Edit it's in new_string
   const planContent = isWrite ? part.input?.content || "" : part.input?.new_string || ""
   const filePath = part.input?.file_path || ""
+  const copyScope = useMemo(
+    () => ({ subChatId, filePath, planContent }),
+    [subChatId, filePath, planContent],
+  )
+  const activeCopy = useRef<{ scope: typeof copyScope } | null>(null)
+  const [copiedRequest, setCopiedRequest] = useState<{ scope: typeof copyScope } | null>(null)
+  const copied = copiedRequest?.scope === copyScope
 
-  // Show shimmer during streaming/pending
+  useLayoutEffect(() => {
+    activeCopy.current = { scope: copyScope }
+    return () => {
+      activeCopy.current = null
+    }
+  }, [copyScope])
+
+  useEffect(() => {
+    if (copiedRequest?.scope !== copyScope) return
+    const timer = setTimeout(() => {
+      if (activeCopy.current === copiedRequest) setCopiedRequest(null)
+    }, 2000)
+    return () => clearTimeout(timer)
+  }, [copiedRequest, copyScope])
+
   const shouldShowShimmer = isPending || isInputStreaming
 
-  // View plan button enabled when there's content
   const viewPlanEnabled = planContent.length > 0
 
-  // Build button disabled during streaming
   const buildDisabled = shouldShowShimmer
 
-  // Check if we have content to show
   const hasVisibleContent = planContent.length > 0
 
-  // Update scroll gradients via DOM (no state, no re-renders)
   const updateScrollGradients = useCallback(() => {
     const content = contentRef.current
     const topGradient = topGradientRef.current
@@ -104,42 +112,34 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
     const isAtTop = scrollTop <= 1
     const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1
 
-    // Show top gradient when scrolled down
     topGradient.style.opacity = isScrollable && !isAtTop ? "1" : "0"
-    // Show bottom gradient when not at bottom
     bottomGradient.style.opacity = isScrollable && !isAtBottom ? "1" : "0"
   }, [])
 
-  // Update gradients on scroll and expand state change
   useEffect(() => {
     const content = contentRef.current
     if (!content) return
 
     content.addEventListener("scroll", updateScrollGradients)
-    // Initial check
     updateScrollGradients()
 
     return () => content.removeEventListener("scroll", updateScrollGradients)
   }, [updateScrollGradients, isExpanded])
 
-  // Also update gradients when content changes
   useEffect(() => {
     updateScrollGradients()
   }, [planContent, updateScrollGradients])
 
-  // Auto-set current plan path when plan file appears (so Details sidebar can show it immediately)
   useEffect(() => {
     if (filePath && hasVisibleContent) {
       setCurrentPlanPath(filePath)
     }
   }, [filePath, hasVisibleContent, setCurrentPlanPath])
 
-  // Handle expand/collapse
   const handleToggleExpand = useCallback(() => {
     setIsExpanded((prev) => !prev)
   }, [])
 
-  // Handle opening plan sidebar
   const handleOpenSidebar = useCallback(() => {
     if (filePath) {
       setCurrentPlanPath(filePath)
@@ -147,7 +147,6 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
     }
   }, [filePath, setCurrentPlanPath, setIsPlanSidebarOpen])
 
-  // Handle build plan - triggers via atom, consumed by ChatViewInner
   const handleBuildPlan = useCallback(() => {
     const activeSubChatId = subChatStore.getState().activeSubChatId
     if (activeSubChatId) {
@@ -155,14 +154,20 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
     }
   }, [setPendingBuildPlanSubChatId])
 
-  // Handle copy plan
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(planContent)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }, [planContent])
+    if (activeCopy.current?.scope !== copyScope) return
+    const request = { scope: copyScope }
+    activeCopy.current = request
+    setCopiedRequest(null)
+    writeClipboardText(planContent)
+      .then(() => {
+        if (activeCopy.current === request) setCopiedRequest(request)
+      })
+      .catch(() => {
+        if (activeCopy.current === request) toast.error("Could not copy the plan")
+      })
+  }, [copyScope, planContent])
 
-  // If no content yet, show minimal view with shimmer (no icon during shimmer)
   if (!hasVisibleContent) {
     return (
       <div className="flex items-center gap-1.5 px-2 py-0.5">
@@ -184,7 +189,6 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
 
   return (
     <div className="rounded-lg border border-border bg-muted/30 overflow-hidden mx-2">
-      {/* Header - title + expand/collapse button */}
       <div
         onClick={handleToggleExpand}
         className="flex items-center justify-between pl-2.5 pr-0.5 h-7 cursor-pointer hover:bg-muted/50 transition-colors duration-150"
@@ -201,7 +205,6 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
         </div>
 
         <div className="flex items-center gap-0.5">
-          {/* Copy button */}
           {hasVisibleContent && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -234,7 +237,6 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
             </Tooltip>
           )}
 
-          {/* Expand/Collapse button */}
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -260,9 +262,7 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
         </div>
       </div>
 
-      {/* Content - markdown preview with scroll gradients */}
       <div className="relative">
-        {/* Top scroll gradient - matches card background (muted/30) */}
         <div
           ref={topGradientRef}
           className="absolute top-0 left-0 right-0 h-6 pointer-events-none z-10 transition-opacity duration-150"
@@ -288,7 +288,6 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
           </div>
         </div>
 
-        {/* Bottom scroll gradient - matches card background (muted/30) */}
         <div
           ref={bottomGradientRef}
           className="absolute bottom-0 left-0 right-0 h-6 pointer-events-none z-10 transition-opacity duration-150"
@@ -300,7 +299,6 @@ export const AgentPlanFileTool = memo(function AgentPlanFileTool({
         />
       </div>
 
-      {/* Footer - action buttons */}
       <div className="flex items-center justify-between p-1.5">
         <div className="flex items-center">
           <Button

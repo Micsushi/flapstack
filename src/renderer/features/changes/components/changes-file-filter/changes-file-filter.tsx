@@ -20,11 +20,8 @@ interface ChangesFileFilterProps {
   onChange: (value: string) => void
   placeholder?: string
   className?: string
-  /** Available subchats for filtering */
   subChats?: SubChatFilterItem[]
-  /** Currently selected subchat ID for filtering */
   selectedSubChatId?: string | null
-  /** Callback when subchat filter changes */
   onSubChatFilterChange?: (subChatId: string | null) => void
 }
 
@@ -46,7 +43,6 @@ export function ChangesFileFilter({
 
   const handleSubChatSelect = useCallback(
     (subChat: SubChatFilterItem) => {
-      // Toggle off if same subchat selected
       if (selectedSubChatId === subChat.id) {
         onSubChatFilterChange?.(null)
       } else {
@@ -77,9 +73,7 @@ export function ChangesFileFilter({
 
   return (
     <div className={cn("flex flex-col gap-1.5 px-2 py-1.5", className)}>
-      {/* Search row */}
       <div className="flex items-center gap-1">
-        {/* Search input */}
         <div className="relative flex-1">
           <LuSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
@@ -100,7 +94,6 @@ export function ChangesFileFilter({
           )}
         </div>
 
-        {/* Subchat filter button */}
         {hasSubChats && (
           <SearchCombobox
             isOpen={isSubChatFilterOpen}
@@ -147,7 +140,6 @@ export function ChangesFileFilter({
         )}
       </div>
 
-      {/* Active subchat filter bar */}
       {selectedSubChat && (
         <div className="flex items-center justify-between gap-2 h-7 px-2 rounded-md bg-muted/80 border border-border/50">
           <div className="flex items-center gap-1.5 min-w-0">

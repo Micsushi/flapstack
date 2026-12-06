@@ -86,6 +86,19 @@ export interface AgentInputStatusEvent {
   message?: string
 }
 
+export type RegisteredAgentInput = { request: AgentInputRequest; requestRevision: number }
+
+export type AgentInputChunk = RegisteredAgentInput &
+  (
+    | { type: "agent-input-request" }
+    | { type: "agent-input-status"; revision: number; event: AgentInputStatusEvent }
+  )
+
+export type AgentInputSnapshot = {
+  revision: number
+  entries: Array<RegisteredAgentInput & { parentChatId: string | null }>
+}
+
 export function formatAgentInputQuestions(request: Pick<AgentInputRequest, "questions">): string {
   return request.questions.map((question, index) => `${index + 1}. ${question.question}`).join("\n")
 }

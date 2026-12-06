@@ -90,12 +90,10 @@ export interface DesktopNotificationOptions extends NotificationNavigationPayloa
 }
 
 export interface DesktopApi {
-  // Platform info
   platform: NodeJS.Platform
   arch: string
   getVersion: () => Promise<string>
 
-  // Window controls
   windowMinimize: () => Promise<void>
   windowMaximize: () => Promise<void>
   windowClose: () => Promise<void>
@@ -109,16 +107,13 @@ export interface DesktopApi {
   onFullscreenChange: (callback: (isFullscreen: boolean) => void) => () => void
   onFocusChange: (callback: (isFocused: boolean) => void) => () => void
 
-  // Zoom
   zoomIn: () => Promise<void>
   zoomOut: () => Promise<void>
   zoomReset: () => Promise<void>
   getZoom: () => Promise<number>
 
-  // DevTools
   toggleDevTools: () => Promise<void>
 
-  // Analytics
   getAnalyticsConsent: () => Promise<boolean>
   setAnalyticsOptOut: (optedOut: boolean) => Promise<void>
   captureAnalyticsEvent: (eventName: string, properties?: Record<string, unknown>) => Promise<void>
@@ -126,24 +121,20 @@ export interface DesktopApi {
   onFeatureVisibilityChanged: (callback: () => void) => () => void
   onAgentPersonalitiesChanged: (callback: () => void) => () => void
 
-  // Native features
   setBadge: (count: number | null) => Promise<void>
   showNotification: (options: DesktopNotificationOptions) => Promise<void>
   onNotificationClicked: (callback: (payload: NotificationNavigationPayload) => void) => () => void
   openExternal: (url: string) => Promise<void>
   getApiBaseUrl: () => Promise<string>
 
-  // Clipboard
   clipboardWrite: (text: string) => Promise<void>
   clipboardRead: () => Promise<string>
 
-  // Auth
   getUser: () => Promise<DesktopUser | null>
   isAuthenticated: () => Promise<boolean>
   logout: () => Promise<void>
   updateUser: (updates: { name?: string }) => Promise<DesktopUser | null>
 
-  // Multi-window
   newWindow: (options?: {
     chatId?: string
     subChatId?: string
@@ -155,7 +146,6 @@ export interface DesktopApi {
     callback: (failure: WorkbenchWindowCreationBlocked) => void,
   ) => () => void
 
-  // Chat ownership - prevent same chat open in multiple windows
   claimChat: (chatId: string) => Promise<{ ok: true } | { ok: false; ownerStableId: string }>
   takeChatOwnership: (
     chatId: string,
@@ -200,7 +190,6 @@ export interface DesktopApi {
     callback: (payload: WorkspaceOwnershipInvalidation) => void,
   ) => () => void
 
-  // Shortcuts
   onShortcutNewAgent: (callback: () => void) => () => void
   onShortcutOpenSettings: (callback: () => void) => () => void
   onAppCommand: (callback: (command: AppCommand) => void) => () => void
@@ -221,7 +210,6 @@ export interface DesktopApi {
     callback: (payload: ProductMcpRendererInvalidation) => void,
   ) => () => void
 
-  // Worktree setup failures
   onWorktreeSetupFailed: (callback: (payload: WorktreeSetupFailurePayload) => void) => () => void
 }
 

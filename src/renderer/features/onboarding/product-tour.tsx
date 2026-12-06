@@ -124,9 +124,7 @@ export function ProductTour() {
   const closeTour = useCallback((status: "completed" | "dismissed") => {
     try {
       writeProductTourState(localStorage, status)
-    } catch {
-      // Optional persistence must never prevent closing the tour.
-    }
+    } catch {}
     setIsOpen(false)
     setTargetRect(null)
     restoreTourFocus(restoreFocusRef.current)
@@ -148,13 +146,18 @@ export function ProductTour() {
   }, [stepIndex])
 
   useEffect(() => {
-    const handleManualStart = () => openTour()
+    let checkAutoStart = true
+    const handleManualStart = () => {
+      checkAutoStart = false
+      openTour()
+    }
     window.addEventListener(PRODUCT_TOUR_START_EVENT, handleManualStart)
 
-    void window.desktopApi
+    window.desktopApi
       ?.isPackaged()
       .then((isPackaged) => {
         if (
+          checkAutoStart &&
           shouldAutoStartProductTour({
             isPackaged,
             state: readProductTourState(localStorage),
@@ -165,7 +168,10 @@ export function ProductTour() {
       })
       .catch(() => undefined)
 
-    return () => window.removeEventListener(PRODUCT_TOUR_START_EVENT, handleManualStart)
+    return () => {
+      checkAutoStart = false
+      window.removeEventListener(PRODUCT_TOUR_START_EVENT, handleManualStart)
+    }
   }, [openTour])
 
   useEffect(() => {

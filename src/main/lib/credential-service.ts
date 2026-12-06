@@ -160,9 +160,7 @@ function defaultStorageDir(): string {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userData = electron.app?.getPath("userData")
     if (userData) return join(userData, "data")
-  } catch {
-    // Tests and node-only processes may not load Electron.
-  }
+  } catch {}
   return join(process.cwd(), ".flapstack", "data")
 }
 
@@ -422,8 +420,6 @@ export class CredentialService {
       if (!stored) return this.emptyStatus(id)
       return {
         id,
-        // Status polling is metadata-only. Decrypting here can prompt for a
-        // locked OS keychain; actual credential consumers validate on resolve.
         configured: true,
         persistence: "encrypted",
         source: "encrypted-store",
@@ -475,7 +471,6 @@ export class CredentialService {
         return { persistence: "encrypted" }
       } catch {
         if (options.requirePersistence) return { persistence: "session" }
-        // Fall through to session-only storage if the OS backend fails.
       }
     }
     if (options.requirePersistence) return { persistence: "session" }
@@ -499,7 +494,6 @@ export class CredentialService {
     return { persistence: "session" }
   }
 
-  // Backend-only snapshots. Never return these through IPC or put them in renderer history.
   snapshotOpaque(ids: string[]) {
     let store: CredentialStoreFile
     try {
@@ -638,9 +632,6 @@ export class CredentialService {
     } finally {
       if (fd !== null) closeSync(fd)
       if (existsSync(tempPath)) unlinkSync(tempPath)
-      // An ACL failure after publication is a failed credential write, not partial success.
-      // Restore the previous store so callers never observe data whose Windows ACLs were
-      // not proven secure; the original icacls error still propagates to explain the rollback.
       if (backupMoved && existsSync(backupPath)) {
         if (existsSync(this.storePath)) unlinkSync(this.storePath)
         renameSync(backupPath, this.storePath)

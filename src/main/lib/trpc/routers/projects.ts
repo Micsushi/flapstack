@@ -40,7 +40,6 @@ const customPermissionsSchema = z.custom<CustomPermissionToggles>(
 function prepareOpenedProject(project: typeof projects.$inferSelect) {
   trackProjectOpened({ id: project.id, hasGitRemote: !!project.gitRemoteUrl })
   if (project.archivedAt || project.defaultPermissionMode === "read-only") return
-  // The root is registered before this point. The composer can adopt the same preparation.
   void import("../../checkpoints")
     .then(({ prepareCheckpointOriginals }) => {
       prepareCheckpointOriginals(assertRegisteredWorktree(project.path).canonicalPath, randomUUID())
@@ -55,18 +54,11 @@ async function openProjectDirectory(path: string) {
 }
 
 export const projectsRouter = router({
-  /**
-   * Consume the next CLI launch directory and open it through the same
-   * registration path as the folder picker.
-   */
   openLaunchDirectory: publicProcedure.mutation(async () => {
     const launchDirectory = getLaunchDirectory()
     return launchDirectory ? openProjectDirectory(launchDirectory) : null
   }),
 
-  /**
-   * List all projects
-   */
   list: publicProcedure.query(() => {
     const db = getDatabase()
     return db
@@ -87,17 +79,11 @@ export const projectsRouter = router({
       .all()
   }),
 
-  /**
-   * Get a single project by ID
-   */
   get: publicProcedure.input(z.object({ id: z.string() })).query(({ input }) => {
     const db = getDatabase()
     return db.select().from(projects).where(eq(projects.id, input.id)).get()
   }),
 
-  /**
-   * Open folder picker and create project
-   */
   openFolder: publicProcedure.mutation(async ({ ctx }) => {
     const window = ctx.getWindow?.()
 
@@ -106,11 +92,9 @@ export const projectsRouter = router({
       return null
     }
 
-    // Ensure window is focused before showing dialog (fixes first-launch timing issue on macOS)
     if (!window.isFocused()) {
       console.log("[Projects] Window not focused, focusing before dialog...")
       window.focus()
-      // Small delay to ensure focus is applied by the OS
       await sleep(100)
     }
 
@@ -127,9 +111,6 @@ export const projectsRouter = router({
     return openProjectDirectory(result.filePaths[0]!)
   }),
 
-  /**
-   * Rename a project
-   */
   rename: publicProcedure
     .input(z.object({ id: z.string(), name: z.string().min(1) }))
     .mutation(({ input }) => {
@@ -212,33 +193,24 @@ export const projectsRouter = router({
       .get()
   }),
 
-  /**
-   * Delete a project and all its chats
-   */
   delete: publicProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => {
     const db = getDatabase()
     return db.delete(projects).where(eq(projects.id, input.id)).returning().get()
   }),
 
-  /**
-   * Refresh git info for a project (in case remote changed)
-   */
   refreshGitInfo: publicProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input }) => {
       const db = getDatabase()
 
-      // Get project
       const project = db.select().from(projects).where(eq(projects.id, input.id)).get()
 
       if (!project) {
         return null
       }
 
-      // Get fresh git info
       const gitInfo = await getGitRemoteInfo(project.path)
 
-      // Update project
       return db
         .update(projects)
         .set({
@@ -253,33 +225,26 @@ export const projectsRouter = router({
         .get()
     }),
 
-  /**
-   * Clone a GitHub repo and create a project
-   */
   cloneFromGitHub: publicProcedure
     .input(z.object({ repoUrl: z.string() }))
     .mutation(async ({ input }) => {
       const { repoUrl } = input
 
-      // Parse the URL to extract owner/repo
       let owner: string | null = null
       let repo: string | null = null
 
-      // Match HTTPS format: https://github.com/owner/repo
       const httpsMatch = repoUrl.match(/https?:\/\/github\.com\/([^/]+)\/([^/]+)/)
       if (httpsMatch) {
         owner = httpsMatch[1] || null
         repo = httpsMatch[2]?.replace(/\.git$/, "") || null
       }
 
-      // Match SSH format: git@github.com:owner/repo
       const sshMatch = repoUrl.match(/git@github\.com:([^/]+)\/(.+)/)
       if (sshMatch) {
         owner = sshMatch[1] || null
         repo = sshMatch[2]?.replace(/\.git$/, "") || null
       }
 
-      // Match short format: owner/repo
       const shortMatch = repoUrl.match(/^([^/]+)\/([^/]+)$/)
       if (shortMatch) {
         owner = shortMatch[1] || null
@@ -290,15 +255,12 @@ export const projectsRouter = router({
         throw new Error("Invalid GitHub URL or repo format")
       }
 
-      // Clone to ~/.flapstack/repos/{owner}/{repo}
       const homePath = app.getPath("home")
       const reposDir = join(homePath, ".flapstack", "repos", owner)
       const clonePath = join(reposDir, repo)
 
-      // Check if already cloned
       if (existsSync(clonePath)) {
         const projectPath = resolveCanonicalProjectPath(clonePath)
-        // Project might already exist in DB
         const db = getDatabase()
         const existing = findProjectByCanonicalPath(db.select().from(projects).all(), projectPath)
 
@@ -311,7 +273,6 @@ export const projectsRouter = router({
           return existing
         }
 
-        // Create project for existing clone
         const gitInfo = await getGitRemoteInfo(projectPath)
         bindFilesystemRootIdentity(projectPath)
         const newProject = db
@@ -334,14 +295,11 @@ export const projectsRouter = router({
         return newProject
       }
 
-      // Create repos directory
       await mkdir(reposDir, { recursive: true })
 
-      // Clone the repo
       const cloneUrl = `https://github.com/${owner}/${repo}.git`
       await execAsync(`git clone "${cloneUrl}" "${clonePath}"`, { windowsHide: true })
 
-      // Get git info and create project
       const db = getDatabase()
       const projectPath = resolveCanonicalProjectPath(clonePath)
       const gitInfo = await getGitRemoteInfo(projectPath)
@@ -368,10 +326,6 @@ export const projectsRouter = router({
       return newProject
     }),
 
-  /**
-   * Open folder picker to locate an existing clone of a specific repo
-   * Validates that the selected folder matches the expected owner/repo
-   */
   locateAndAddProject: publicProcedure
     .input(
       z.object({
@@ -386,7 +340,6 @@ export const projectsRouter = router({
         return { success: false as const, reason: "no-window" as const }
       }
 
-      // Ensure window is focused
       if (!window.isFocused()) {
         window.focus()
         await sleep(100)
@@ -405,7 +358,6 @@ export const projectsRouter = router({
       const folderPath = resolveCanonicalProjectPath(result.filePaths[0])
       const gitInfo = await getGitRemoteInfo(folderPath)
 
-      // Validate it's the correct repo
       if (gitInfo.owner !== input.expectedOwner || gitInfo.repo !== input.expectedRepo) {
         return {
           success: false as const,
@@ -417,13 +369,11 @@ export const projectsRouter = router({
         }
       }
 
-      // Create or update project
       const db = getDatabase()
       const existing = findProjectByCanonicalPath(db.select().from(projects).all(), folderPath)
 
       if (existing) {
         bindRegisteredFilesystemRoot(folderPath)
-        // Update git info in case it changed
         const updated = db
           .update(projects)
           .set({
@@ -457,9 +407,6 @@ export const projectsRouter = router({
       return { success: true as const, project }
     }),
 
-  /**
-   * Open folder picker to choose where to clone a repository
-   */
   pickCloneDestination: publicProcedure
     .input(z.object({ suggestedName: z.string() }))
     .mutation(async ({ input, ctx }) => {
@@ -469,13 +416,11 @@ export const projectsRouter = router({
         return { success: false as const, reason: "no-window" as const }
       }
 
-      // Ensure window is focused
       if (!window.isFocused()) {
         window.focus()
         await sleep(100)
       }
 
-      // Default to ~/.flapstack/repos/
       const homePath = app.getPath("home")
       const defaultPath = join(homePath, ".flapstack", "repos")
       await mkdir(defaultPath, { recursive: true })
@@ -495,9 +440,6 @@ export const projectsRouter = router({
       return { success: true as const, targetPath }
     }),
 
-  /**
-   * Upload a custom icon for a project (opens file picker for images)
-   */
   uploadIcon: publicProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
@@ -535,9 +477,6 @@ export const projectsRouter = router({
         .get()
     }),
 
-  /**
-   * Remove custom icon for a project
-   */
   removeIcon: publicProcedure.input(z.object({ id: z.string() })).mutation(async ({ input }) => {
     const db = getDatabase()
     const project = db.select().from(projects).where(eq(projects.id, input.id)).get()

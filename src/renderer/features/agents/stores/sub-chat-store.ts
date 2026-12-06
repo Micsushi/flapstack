@@ -29,19 +29,16 @@ export interface SubChatMeta {
 }
 
 export interface AgentSubChatStore {
-  // Current parent chat context
   chatId: string | null
 
-  // State
-  activeSubChatId: string | null // Currently selected tab
-  openSubChatIds: string[] // Open tabs (preserves order)
-  pinnedSubChatIds: string[] // Pinned sub-chats
-  allSubChats: SubChatMeta[] // All sub-chats for history
-  splitPaneIds: string[] // Ordered IDs of panes in split group (empty = no split)
-  splitRatios: number[] // Per-pane width ratios summing to 1.0
+  activeSubChatId: string | null
+  openSubChatIds: string[]
+  pinnedSubChatIds: string[]
+  allSubChats: SubChatMeta[]
+  splitPaneIds: string[]
+  splitRatios: number[]
   pendingNavigation: { chatId: string; subChatId: string } | null
 
-  // Actions
   setChatId: (chatId: string | null) => void
   queueNavigation: (chatId: string, subChatId: string) => void
   setActiveSubChat: (subChatId: string) => void
@@ -62,8 +59,6 @@ export interface AgentSubChatStore {
   reset: () => void
 }
 
-// localStorage helpers - store open tabs, active tab, and pinned tabs
-// Prefixed with windowId to isolate state per Electron window
 const getStorageKey = (
   chatId: string,
   type: "open" | "active" | "pinned" | "split" | "splitOrigin" | "splitPanes" | "splitRatios",
@@ -74,11 +69,9 @@ const getLegacyStorageKey = (
   type: "open" | "active" | "pinned" | "split" | "splitOrigin" | "splitPanes" | "splitRatios",
 ) => `agent-${type}-sub-chats-${chatId}`
 
-// Custom event for notifying other components when open sub-chats change
 export const OPEN_SUB_CHATS_CHANGE_EVENT = "open-sub-chats-change"
 export type OpenSubChatsChangeDetail = { chatId: string; openSubChatIds: string[] }
 
-// Debounce timer to avoid rapid-fire events
 let openSubChatsChangeTimer: ReturnType<typeof setTimeout> | null = null
 
 const saveToLS = (
@@ -88,7 +81,6 @@ const saveToLS = (
 ) => {
   if (typeof window === "undefined") return
   localStorage.setItem(getStorageKey(chatId, type), JSON.stringify(value))
-  // Dispatch debounced event when open sub-chats change so sidebar can update
   if (type === "open") {
     if (openSubChatsChangeTimer) clearTimeout(openSubChatsChangeTimer)
     openSubChatsChangeTimer = setTimeout(() => {
@@ -102,16 +94,13 @@ const saveToLS = (
   }
 }
 
-// Find data from old numeric window IDs (e.g., "1:agent-open-sub-chats-xxx")
 const findNumericWindowIdValue = (legacyKey: string, targetKey: string): string | null => {
-  // Only migrate for "main" window
   if (!targetKey.startsWith("main:")) return null
 
   for (let i = 0; i < localStorage.length; i++) {
     const storageKey = localStorage.key(i)
     if (!storageKey) continue
 
-    // Check if this key matches pattern: <number>:<legacyKey>
     const match = storageKey.match(/^(\d+):(.+)$/)
     if (match && match[2] === legacyKey) {
       const value = localStorage.getItem(storageKey)
@@ -134,7 +123,6 @@ const loadFromLS = <T>(
     const key = getStorageKey(chatId, type)
     let stored = localStorage.getItem(key)
 
-    // Migration 1: check for old numeric window ID keys
     if (stored === null) {
       const legacyKey = getLegacyStorageKey(chatId, type)
       const numericValue = findNumericWindowIdValue(legacyKey, key)
@@ -144,12 +132,10 @@ const loadFromLS = <T>(
       }
     }
 
-    // Migration 2: check legacy key if window-scoped key doesn't exist
     if (stored === null) {
       const legacyKey = getLegacyStorageKey(chatId, type)
       const legacyStored = localStorage.getItem(legacyKey)
       if (legacyStored !== null) {
-        // Migrate to window-scoped key
         localStorage.setItem(key, legacyStored)
         stored = legacyStored
         console.log(`[SubChatStore] Migrated ${legacyKey} to ${key}`)
@@ -186,8 +172,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
       return
     }
 
-    // Load open/active/pinned IDs from localStorage
-    // allSubChats will be populated from DB + placeholders in init effect
     let openSubChatIds = loadFromLS<string[]>(chatId, "open", [])
     let activeSubChatId = loadFromLS<string | null>(chatId, "active", null)
     const pinnedSubChatIds = loadFromLS<string[]>(chatId, "pinned", [])
@@ -202,7 +186,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
       saveToLS(chatId, "active", activeSubChatId)
     }
 
-    // Load split panes - migrate from old splitSubChatId/splitOriginId if needed
     let splitPaneIds = loadFromLS<string[]>(chatId, "splitPanes", [])
     if (splitPaneIds.length === 0) {
       const oldSplit = loadFromLS<string | null>(chatId, "split", null)
@@ -213,13 +196,11 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
       }
     }
 
-    // Validate splitPaneIds against openSubChatIds and pane cap
     splitPaneIds = splitPaneIds
       .filter((id) => openSubChatIds.includes(id))
       .slice(0, MAX_SPLIT_PANES)
     if (splitPaneIds.length < 2) splitPaneIds = []
 
-    // Load per-chat ratios, reset if length doesn't match pane count
     let splitRatios = loadFromLS<number[]>(chatId, "splitRatios", [])
     if (splitRatios.length !== splitPaneIds.length) {
       splitRatios = getDefaultRatios(splitPaneIds.length)
@@ -250,8 +231,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
 
   setActiveSubChat: (subChatId) => {
     const { chatId } = get()
-    // Split group is independent - navigating tabs never touches it.
-    // Split view shows automatically when active tab is part of the group.
     set({ activeSubChatId: subChatId })
     if (chatId) saveToLS(chatId, "active", subChatId)
   },
@@ -274,13 +253,11 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
     const { openSubChatIds, activeSubChatId, chatId, splitPaneIds, splitRatios } = get()
     const newIds = openSubChatIds.filter((id) => id !== subChatId)
 
-    // If closing active tab, switch to last remaining tab
     let newActive = activeSubChatId
     if (activeSubChatId === subChatId) {
       newActive = newIds[newIds.length - 1] || null
     }
 
-    // If closing a tab in the split group, remove it and update ratios
     let newSplitPaneIds = splitPaneIds
     let newRatios = splitRatios
     if (splitPaneIds.includes(subChatId)) {
@@ -308,8 +285,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
       }
     }
 
-    // Cleanup queue, streaming status, Chat instance, and task snapshot cache
-    // to prevent memory leaks and race conditions (QueueProcessor sending to closed subChat)
     useMessageQueueStore.getState().clearQueue(subChatId)
     useStreamingStatusStore.getState().clearStatus(subChatId)
     clearSubChatRuntimeCaches(subChatId)
@@ -335,7 +310,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
     const { allSubChats } = get()
     if (allSubChats.some((sc) => sc.id === subChat.id)) return
     set({ allSubChats: [...allSubChats, subChat] })
-    // No localStorage persistence - allSubChats is rebuilt from DB + open IDs on init
   },
 
   updateSubChatName: (subChatId, name) => {
@@ -343,7 +317,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
     set({
       allSubChats: allSubChats.map((sc) => (sc.id === subChatId ? { ...sc, name } : sc)),
     })
-    // No localStorage modification - just update in-memory state (like Canvas)
   },
 
   updateSubChatMode: (subChatId, mode) => {
@@ -372,7 +345,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
     let newPaneIds: string[]
     let newRatios: number[]
     if (splitPaneIds.length === 0) {
-      // Start new split group: [active, new]
       if (!activeSubChatId) return
       newPaneIds = [activeSubChatId, subChatId]
       newRatios = getDefaultRatios(2)
@@ -384,10 +356,9 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
           : getDefaultRatios(splitPaneIds.length),
       )
     } else {
-      return // Max split panes reached
+      return
     }
 
-    // Ensure the new pane is in open tabs
     let newOpenIds = openSubChatIds
     if (!openSubChatIds.includes(subChatId)) {
       newOpenIds = [...openSubChatIds, subChatId]
@@ -439,7 +410,6 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
     if (paneIds.length < 2) return
     const normalizedPaneIds = paneIds.slice(0, MAX_SPLIT_PANES)
     const { chatId, openSubChatIds } = get()
-    // Add all pane IDs to open tabs
     const newOpenIds = [...openSubChatIds]
     for (const id of normalizedPaneIds) {
       if (!newOpenIds.includes(id)) newOpenIds.push(id)

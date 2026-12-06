@@ -16,7 +16,6 @@ export function broadcastAgentActivityInvalidation(invalidation: AgentActivityIn
     try {
       window.webContents.send("agent-activity:invalidated", invalidation)
     } catch {
-      // A closing renderer must not fail an already committed activity write.
       continue
     }
   }

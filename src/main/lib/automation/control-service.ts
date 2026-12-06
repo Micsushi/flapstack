@@ -77,9 +77,7 @@ type CallerScope = {
 }
 
 export type AutomationControlHooks = {
-  /** Test seam for a version change after the read but before the update CAS. */
   beforeUpdateCas?: () => void
-  /** Test seam for a version change after the read but before the archive CAS. */
   beforeArchiveCas?: () => void
 }
 

@@ -1,11 +1,12 @@
 import { defineConfig, externalizeDepsPlugin } from "electron-vite"
-import { resolve } from "path"
+import { isAbsolute, relative, resolve, sep } from "node:path"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "tailwindcss"
 import autoprefixer from "autoprefixer"
 import { prepareProjectRecordsSource } from "./scripts/lib/project-records-source.mjs"
 
 const isDev = process.env.NODE_ENV !== "production"
+const mainSource = resolve(__dirname, "src/main")
 const recordsSource = prepareProjectRecordsSource(__dirname)
 
 export default defineConfig({
@@ -64,6 +65,21 @@ export default defineConfig({
       strictPort: true,
     },
     plugins: [
+      {
+        name: "renderer-process-boundary",
+        enforce: "pre",
+        load(id) {
+          const [filename] = id.split("?", 1)
+          if (!isAbsolute(filename)) return null
+          const file = relative(mainSource, filename)
+          if (file !== ".." && !file.startsWith(".." + sep) && !isAbsolute(file)) {
+            this.error(
+              `Renderer cannot load src/main/${file}. Move shared logic to src/shared or call the main process through preload.`,
+            )
+          }
+          return null
+        },
+      },
       react({
         // In dev mode, use WDYR as JSX import source to track ALL component re-renders
         jsxImportSource: isDev ? "@welldone-software/why-did-you-render" : undefined,

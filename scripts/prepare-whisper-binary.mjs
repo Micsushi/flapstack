@@ -62,7 +62,6 @@ export function validateWhisperDirectory(directory, platformKey, allowOtherFiles
 }
 
 export function installWhisperDirectory(stagingDir, outputDir, platformKey) {
-  // Validate downloaded content before adding existing sibling resources.
   validateWhisperDirectory(stagingDir, platformKey)
   recoverInterruptedDirectoryReplacement(outputDir)
   ensureRealDirectory(outputDir)

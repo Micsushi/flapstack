@@ -1,14 +1,3 @@
-/**
- * OpenCode HTTP/SSE client (Track E - E2).
- *
- * Small typed client over the OpenCode server, ported from Vibe Kanban's
- * `sdk.rs`. Auth is HTTP Basic `opencode:{password}` plus an
- * `x-opencode-directory` header; every request also carries `?directory=`.
- *
- * Request builders, auth, deadlines, cancellation, and JSON typing are used by
- * the persisted run loop in `session.ts`.
- */
-
 import { randomBytes } from "node:crypto"
 import type { OpencodeModelSpec, SidecarAttachment } from "./contract"
 import type { OpencodeSessionPermission } from "./permissions"
@@ -23,7 +12,6 @@ export type OpencodeClientOptions = {
 
 export type OpencodeHealth = { healthy: boolean; version: string }
 
-/** First-run OpenCode project discovery can exceed 30 seconds on macOS. */
 export const DEFAULT_OPENCODE_REQUEST_TIMEOUT_MS = 60_000
 
 export class OpencodeClient {
@@ -145,7 +133,6 @@ export class OpencodeClient {
     return body
   }
 
-  /** Poll health until healthy or the deadline passes. */
   async waitForHealth(timeoutMs = 20_000, signal?: AbortSignal): Promise<OpencodeHealth> {
     const deadline = Date.now() + timeoutMs
     let lastErr = "unknown error"
@@ -194,7 +181,6 @@ export class OpencodeClient {
     return body.id
   }
 
-  /** Apply the current Flapstack mode to a resumed OpenCode session. */
   async setSessionPermissions(
     sessionId: string,
     permission: OpencodeSessionPermission[],
@@ -212,10 +198,6 @@ export class OpencodeClient {
     if (!resp.ok) throw new Error(`OpenCode session permission update failed: HTTP ${resp.status}`)
   }
 
-  /**
-   * Start a prompt without waiting for the provider/tool loop to finish.
-   * OpenCode publishes progress and permission requests through the SSE stream.
-   */
   async promptAsync(
     sessionId: string,
     text: string,
@@ -255,9 +237,7 @@ export class OpencodeClient {
         undefined,
         3_000,
       )
-    } catch {
-      // Best-effort; process kill is the hard stop.
-    }
+    } catch {}
   }
 
   async replyPermission(
@@ -280,7 +260,6 @@ export class OpencodeClient {
     if (!resp.ok) throw new Error(`OpenCode permission reply failed: HTTP ${resp.status}`)
   }
 
-  /** Raw SSE event stream Response for the event bridge to consume. */
   async openEventStream(signal?: AbortSignal): Promise<Response> {
     const controller = new AbortController()
     const abort = () => controller.abort(signal?.reason)
@@ -300,8 +279,6 @@ export class OpencodeClient {
       )
     } finally {
       clearTimeout(timer)
-      // Keep the abort listener for the lifetime of the SSE body. The response
-      // stream is cancelled when the owning run signal aborts.
     }
     if (!resp.ok) throw new Error(`OpenCode event stream failed: HTTP ${resp.status}`)
     return resp
@@ -318,7 +295,6 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal, message: string)
   ])
 }
 
-/** Cryptographically-random per-run server password. */
 export function generateServerPassword(): string {
   return randomBytes(32).toString("base64url")
 }
