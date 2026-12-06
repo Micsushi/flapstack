@@ -41,7 +41,7 @@ import { AgentExploringGroup } from "../ui/agent-exploring-group"
 import { AgentTaskToolsGroup } from "../ui/agent-task-tools"
 import { AgentPlanFileTool } from "../ui/agent-plan-file-tool"
 import { isPlanFile } from "../ui/agent-tool-utils"
-import type { AgentMessageMetadata } from "../ui/agent-message-usage"
+import { resolveMessageTokenUsage, type AgentMessageMetadata } from "../ui/agent-message-usage"
 import { AgentPlanTool } from "../ui/agent-plan-tool"
 import { AgentTaskTool } from "../ui/agent-task-tool"
 import { AgentReasoningOutput } from "../ui/agent-reasoning-output"
@@ -672,6 +672,7 @@ function AssistantMessageOptionsMenu({
   onFork?: () => void
   onReply?: () => void
 }) {
+  const replySelected = useRef(false)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -682,7 +683,16 @@ function AssistantMessageOptionsMenu({
           <MoreHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[160px]">
+      <DropdownMenuContent
+        align="start"
+        className="min-w-[160px]"
+        onCloseAutoFocus={(event) => {
+          if (!replySelected.current) return
+          replySelected.current = false
+          event.preventDefault()
+          onReply?.()
+        }}
+      >
         {includeToolbarActions && (
           <div className="flex items-center gap-0.5 px-1 pb-1">
             <CopyButton text={text} isMobile={isMobile} />
@@ -695,7 +705,15 @@ function AssistantMessageOptionsMenu({
             />
           </div>
         )}
-        {onReply && <DropdownMenuItem onClick={onReply}>Reply</DropdownMenuItem>}
+        {onReply && (
+          <DropdownMenuItem
+            onSelect={() => {
+              replySelected.current = true
+            }}
+          >
+            Reply
+          </DropdownMenuItem>
+        )}
         {onFork && <DropdownMenuItem onClick={onFork}>Fork from here</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -913,6 +931,7 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
   )
 
   const msgMetadata = message?.metadata as AgentMessageMetadata
+  const messageTokens = resolveMessageTokenUsage(msgMetadata).totalTokens
   const wasStopped = Boolean(
     (msgMetadata as AgentMessageMetadata & { stoppedByUser?: boolean })?.stoppedByUser,
   )
@@ -1385,6 +1404,11 @@ export const AssistantMessageItem = memo(function AssistantMessageItem({
             />
           </span>
           {timestamp && <span className="ml-1 text-[10px] text-muted-foreground">{timestamp}</span>}
+          {messageTokens > 0 && (
+            <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+              {messageTokens.toLocaleString()} tokens
+            </span>
+          )}
         </div>
       )}
 

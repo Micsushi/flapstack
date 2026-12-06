@@ -3,8 +3,48 @@ import {
   CodexProtocolDriftError,
   mapCodexNotification,
 } from "../src/main/lib/agent-runtime/codex/events"
+import { projectRuntimeActivityRows } from "../src/renderer/features/agents/runtime-activity/runtime-activity-model"
+import { activity } from "./runtime-activity-test-helpers"
 
 describe("direct Codex Runtime event mapping", () => {
+  it("shows goal lifecycle states in Runtime Activity without exposing the objective", () => {
+    const states = [
+      ["active", "In progress"],
+      ["paused", "Paused"],
+      ["blocked", "Blocked"],
+      ["usageLimited", "Usage limit reached"],
+      ["budgetLimited", "Budget limit reached"],
+      ["complete", "Complete"],
+      ["futureState", "Status updated"],
+    ]
+    const source = [
+      ...states.map(([status]) =>
+        mapCodexNotification({
+          method: "thread/goal/updated",
+          params: { threadId: "goal-thread", goal: { status, objective: "private objective" } },
+        }),
+      ),
+      mapCodexNotification({
+        method: "thread/goal/cleared",
+        params: { threadId: "goal-thread" },
+      }),
+    ].flat()
+
+    expect(source.map((event) => event.providerThreadId)).toEqual(
+      Array(source.length).fill("goal-thread"),
+    )
+    expect(JSON.stringify(source)).not.toContain("private objective")
+    const rows = projectRuntimeActivityRows(
+      source.map((event, index) =>
+        activity(event.kind, event.payload, { ...event, sequence: index + 1 }),
+      ),
+    )
+    expect(rows.map((row) => [row.label, row.content])).toEqual([
+      ...states.map(([, message]) => ["Goal", message]),
+      ["Goal", "Cleared"],
+    ])
+  })
+
   it("keeps each worker in a batch and its individual result under the parent", () => {
     const events = mapCodexNotification({
       method: "item/completed",

@@ -22,6 +22,15 @@ export function getSteerableRun(subChatId: string) {
   return steerableRuns.get(subChatId)
 }
 
+export class DirectRuntimeAcknowledgmentError extends Error {
+  constructor(
+    readonly runId: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 type DirectRuntimeHarness = "codex" | "claude-code" | "antigravity"
 type RuntimeEffort = "minimal" | "none" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra"
 
@@ -112,7 +121,9 @@ export async function createDirectRuntimeStream(input: {
         await trpcClient.agentRuntimeChat.cancel.mutate({ runId }).catch(() => undefined)
         subscription?.unsubscribe()
         showClaudeRuntimeAuthenticationRequired(input)
-        controller.error(new Error("Claude Code authentication required"))
+        controller.error(
+          new DirectRuntimeAcknowledgmentError(runId, "Claude Code authentication required"),
+        )
       }
       const handleClaudeAuthenticationFailure = () => {
         failClaudeAuthentication().catch(() => {
@@ -245,10 +256,10 @@ export async function createDirectRuntimeStream(input: {
             chunks.cancel()
             input.abortSignal?.removeEventListener("abort", abort)
             subscription?.unsubscribe()
-            toast.error(`${runtimeLabel(input.harness)} Runtime failed`, {
+            toast.error(`${runtimeLabel(input.harness)} Runtime stream ended with an error`, {
               description: error.message,
             })
-            controller.error(error)
+            controller.error(new DirectRuntimeAcknowledgmentError(runId, error.message))
           },
           onComplete: close,
         },

@@ -21,7 +21,7 @@ function tokenCount(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0
 }
 
-function resolveMessageTokenUsage(metadata?: AgentMessageMetadata) {
+export function resolveMessageTokenUsage(metadata?: AgentMessageMetadata) {
   const inputTokens = tokenCount(metadata?.inputTokens)
   const cachedTokens =
     tokenCount(metadata?.cacheReadInputTokens) + tokenCount(metadata?.cacheCreationInputTokens)

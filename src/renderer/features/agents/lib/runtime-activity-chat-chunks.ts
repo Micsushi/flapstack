@@ -84,11 +84,28 @@ export class RuntimeActivityChatChunkMapper {
   ): UIMessageChunk[] {
     const toolCallId = this.partId(event, event.kind)
     const descriptor = toolDescriptor(event, this.toolNames.get(toolCallId))
+    const previousInput = this.toolInputs.get(toolCallId)
+    if (event.provider === "codex-app-server" && descriptor.name === "WebSearch") {
+      const previousQueries = (previousInput as { queries?: unknown } | null | undefined)?.queries
+      const observedQueries = (descriptor.input as { queries?: unknown } | null)?.queries
+      if (Array.isArray(previousQueries) && Array.isArray(observedQueries)) {
+        const queries = [...new Set([...previousQueries, ...observedQueries])].slice(0, 8)
+        descriptor.input = { query: queries[0], queries }
+      }
+    }
     this.toolNames.set(toolCallId, descriptor.name)
     if (descriptor.hasInput) this.toolInputs.set(toolCallId, descriptor.input)
     const output: UIMessageChunk[] = []
+    const terminal = isTerminal(event)
 
-    if (!this.toolStarted.has(toolCallId) && (descriptor.hasInput || isTerminal(event))) {
+    if (
+      (!this.toolStarted.has(toolCallId) && (descriptor.hasInput || terminal)) ||
+      (terminal &&
+        !this.toolCompleted.has(toolCallId) &&
+        descriptor.name === "WebSearch" &&
+        descriptor.hasInput &&
+        JSON.stringify(previousInput) !== JSON.stringify(descriptor.input))
+    ) {
       this.toolStarted.add(toolCallId)
       output.push({
         type: "tool-input-available",
@@ -101,7 +118,7 @@ export class RuntimeActivityChatChunkMapper {
 
     const outputText = toolOutputText(event)
     if (outputText) {
-      if (isTerminal(event)) {
+      if (terminal) {
         this.toolOutputs.set(toolCallId, [outputText])
       } else {
         const chunks = this.toolOutputs.get(toolCallId) ?? []
@@ -110,7 +127,7 @@ export class RuntimeActivityChatChunkMapper {
       }
     }
 
-    if (this.toolCompleted.has(toolCallId) || !isTerminal(event)) return output
+    if (this.toolCompleted.has(toolCallId) || !terminal) return output
     this.toolCompleted.add(toolCallId)
     if (event.phase === "failed" || descriptor.state === "failed") {
       output.push({

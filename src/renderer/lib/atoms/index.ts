@@ -555,6 +555,25 @@ export const alwaysExpandTodoListAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
+const storedAlwaysShowMessageControls = atomWithStorage(
+  "preferences:always-show-message-controls",
+  false,
+  undefined,
+  { getOnInit: true },
+)
+export const alwaysShowMessageControlsAtom = atom(
+  (get) => get(storedAlwaysShowMessageControls),
+  (get, set, enabled: boolean) => {
+    const previous = get(storedAlwaysShowMessageControls)
+    if (enabled === previous) return
+    set(storedAlwaysShowMessageControls, enabled)
+    recordAppAction({
+      label: "Change message controls visibility",
+      undo: () => set(storedAlwaysShowMessageControls, previous),
+      redo: () => set(storedAlwaysShowMessageControls, enabled),
+    })
+  },
+)
 export const fullThemeDataAtom = atom<VSCodeFullTheme | null>(null)
 
 export const importedThemesAtom = atomWithStorage<VSCodeFullTheme[]>(

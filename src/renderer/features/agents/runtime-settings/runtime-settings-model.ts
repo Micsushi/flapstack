@@ -18,7 +18,7 @@ export type RuntimeSettingsRow = {
   label: string
   selected: AgentRuntimePreference
   version: number
-  inherited: AgentRuntimePreference | null
+  effective: ReturnType<typeof resolveRuntimeDefault>
   options: Array<{
     value: AgentRuntimePreference
     label: string
@@ -73,15 +73,26 @@ export function resolveConfiguredRuntimePreference(input: {
           entry.preference !== "auto",
       )
     : null
-  if (project && project.preference !== "auto") return project.preference
   const global = input.defaults.find(
     (entry) =>
       entry.scope.type === "global" &&
       entry.harness === input.harness &&
       entry.preference !== "auto",
   )
-  if (global && global.preference !== "auto") return global.preference
-  return productRuntime(input.harness)
+  return resolveRuntimeDefault(input.harness, project?.preference, global?.preference).preference
+}
+
+function resolveRuntimeDefault(
+  harness: string,
+  project: AgentRuntimePreference | undefined,
+  global: AgentRuntimePreference | undefined,
+): {
+  preference: Exclude<AgentRuntimePreference, "auto">
+  source: "project" | "global" | "product"
+} {
+  if (project && project !== "auto") return { preference: project, source: "project" }
+  if (global && global !== "auto") return { preference: global, source: "global" }
+  return { preference: productRuntime(harness), source: "product" }
 }
 
 export function resolvedRuntimeAdapter(
@@ -113,15 +124,18 @@ export function buildRuntimeSettingsRows(input: {
   )
   return AGENT_HARNESSES.map((harness) => {
     const current = scoped.get(harness)
-    const inherited =
-      input.scope.type === "project" ? (global.get(harness)?.preference ?? null) : null
+    const effective = resolveRuntimeDefault(
+      harness,
+      input.scope.type === "project" ? current?.preference : undefined,
+      global.get(harness)?.preference,
+    )
     const allowed = allowedRuntimePreferences(harness)
     return {
       harness,
       label: LABELS[harness],
       selected: current?.preference ?? "auto",
       version: current?.version ?? 0,
-      inherited,
+      effective,
       options: (
         [
           "auto",

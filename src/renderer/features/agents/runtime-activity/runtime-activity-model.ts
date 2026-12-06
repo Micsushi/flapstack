@@ -10,6 +10,7 @@ import type {
   RuntimeCapabilitySnapshot,
   RuntimeLaunchControls,
 } from "../../../../shared/agent-runtime"
+import { CODEX_THREAD_NAME_RECEIPT_EVENT } from "../../../../shared/codex-thread-visibility"
 import {
   projectLegacyActivity,
   type LegacyActivityProjection,
@@ -288,8 +289,11 @@ function rowLabel(source: RuntimeActivitySource, runtime: ResolvedAgentRuntime):
   switch (source.kind) {
     case "lifecycle":
       return "Lifecycle"
-    case "status":
-      return payload(source, "status").code === "user-steer" ? "You steered" : "Activity summary"
+    case "status": {
+      const { code } = payload(source, "status")
+      if (code === "codex-goal") return "Goal"
+      return code === "user-steer" ? "You steered" : "Activity summary"
+    }
     case "agent-text":
       if (!isPersisted(source) && source.role === "user") return "User message"
       return runtime === "codex"
@@ -482,6 +486,14 @@ export function projectRuntimeActivityRows(sources: RuntimeActivitySource[]): Ru
   const rows: RuntimeActivityRow[] = []
   const mergeTargets = new Map<string, number>()
   for (const source of [...sources].sort(compareRuntimeActivity)) {
+    if (
+      isPersisted(source) &&
+      source.provider === "flapstack" &&
+      source.kind === "private-metadata" &&
+      source.payload.eventType === CODEX_THREAD_NAME_RECEIPT_EVENT
+    ) {
+      continue
+    }
     const row = formatRuntimeActivity(source)
     const mergeKey = mergeIdentity(source)
     const targetIndex = mergeKey ? mergeTargets.get(mergeKey) : undefined

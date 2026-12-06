@@ -14,34 +14,67 @@ const LOCAL_LAUNCH_PERMISSION_PATTERN =
   /(?:spawn\b[^\r\n]{0,512}\b(?:eperm|eacces)\b|access is denied)/i
 const AUTH_PATTERN = /(?:\b401\b|unauthori[sz]ed|authentication failed|sign[- ]?in required)/i
 
-export function shouldShowPersistedRunFailure(input: {
+export type ComposerRunIssue = "failed" | "interrupted" | "uncertain" | "completed"
+
+export function getComposerRunIssue(input: {
   run?: {
     id: string
     subChatId: string | null
     status: string
     promptMessageId: string | null
+    failureKind: "failed" | "interrupted" | "uncertain" | null
   } | null
   subChatId: string
   messages: readonly { id?: string; role?: string }[]
   status: string
   retryingRunId: string | null
-}): boolean {
-  if (input.status === "submitted" || input.status === "streaming") return false
+  unacknowledgedRunId?: string
+}): ComposerRunIssue | null {
+  if (input.status === "submitted" || input.status === "streaming") return null
   const latestUser = input.messages.findLast((message) => message.role === "user")
-  return Boolean(
-    input.run?.status === "failure" &&
-    input.run.subChatId === input.subChatId &&
-    input.run.promptMessageId &&
-    input.run.promptMessageId === latestUser?.id &&
-    input.run.id !== input.retryingRunId,
-  )
+  const run = input.run
+  const matches =
+    run &&
+    run.subChatId === input.subChatId &&
+    run.promptMessageId &&
+    run.promptMessageId === latestUser?.id &&
+    (!input.unacknowledgedRunId || run.id === input.unacknowledgedRunId)
+  if (matches && run.id === input.retryingRunId) return null
+  if (matches && run.status === "failure") return run.failureKind ?? "uncertain"
+  if (input.unacknowledgedRunId) {
+    if (matches && run.status === "success") return "completed"
+    if (matches && (run.status === "cancelled" || run.status === "interrupted"))
+      return "interrupted"
+    return "uncertain"
+  }
+  return input.status === "error" ? "failed" : null
 }
 
 export function presentRunError(
   rawMessage: string | null | undefined,
   platform: "darwin" | "win32" | "linux" | "unknown" = "unknown",
   persistedLimit?: "rate" | "quota" | "monthly-spend" | null,
+  issue?: ComposerRunIssue | null,
 ): RunErrorPresentation {
+  if (issue === "uncertain")
+    return {
+      title: "Run outcome unknown",
+      message: "Your message is still in the chat. Check the run status before sending it again.",
+      technicalDetail: null,
+    }
+  if (issue === "interrupted")
+    return {
+      title: "Run interrupted",
+      message:
+        "Your message is still in the chat. Send a new message when you’re ready to continue.",
+      technicalDetail: null,
+    }
+  if (issue === "completed")
+    return {
+      title: "Run completed",
+      message: "The host recorded this run as complete.",
+      technicalDetail: null,
+    }
   const detail = rawMessage?.trim()
   if (detail && LOCAL_LAUNCH_PERMISSION_PATTERN.test(detail)) {
     const message =

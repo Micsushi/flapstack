@@ -11,6 +11,7 @@ import {
   systemDarkThemeIdAtom,
   showWorkspaceIconAtom,
   alwaysExpandTodoListAtom,
+  alwaysShowMessageControlsAtom,
   importedThemesAtom,
   type VSCodeFullTheme,
 } from "../../../lib/atoms"
@@ -116,6 +117,9 @@ export function AgentsAppearanceTab() {
   const [showWorkspaceIcon, setShowWorkspaceIcon] = useAtom(showWorkspaceIconAtom)
 
   const [alwaysExpandTodoList, setAlwaysExpandTodoList] = useAtom(alwaysExpandTodoListAtom)
+  const [alwaysShowMessageControls, setAlwaysShowMessageControls] = useAtom(
+    alwaysShowMessageControlsAtom,
+  )
 
   const [isScanning, setIsScanning] = useState(false)
 
@@ -513,6 +517,22 @@ export function AgentsAppearanceTab() {
             aria-label="Always expand to-do list"
             checked={alwaysExpandTodoList}
             onCheckedChange={setAlwaysExpandTodoList}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-4 border-t border-border p-4">
+          <div className="flex flex-col space-y-1">
+            <span className="text-sm font-medium text-foreground">
+              Always show message controls
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Keep message actions visible without hovering or focusing a message.
+            </span>
+          </div>
+          <Switch
+            data-settings-id="always-show-message-controls"
+            aria-label="Always show message controls"
+            checked={alwaysShowMessageControls}
+            onCheckedChange={setAlwaysShowMessageControls}
           />
         </div>
       </div>

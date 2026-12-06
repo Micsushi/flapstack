@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react"
+import { useState } from "react"
 import { FolderOpen } from "lucide-react"
 import { useProjectIcon } from "../../lib/hooks/use-project-icon"
 import { cn } from "../../lib/utils"
@@ -19,10 +19,9 @@ interface ProjectIconProps {
 
 export function ProjectIcon({ project, className }: ProjectIconProps) {
   const { src, hasError } = useProjectIcon(project)
-  const [imgError, setImgError] = useState(false)
-  const handleError = useCallback(() => setImgError(true), [])
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
 
-  if (!project || hasError || !src || imgError) {
+  if (!project || hasError || !src || failedSrc === src) {
     return <FolderOpen className={cn("text-muted-foreground flex-shrink-0", className)} />
   }
 
@@ -31,7 +30,7 @@ export function ProjectIcon({ project, className }: ProjectIconProps) {
       src={src}
       alt=""
       className={cn("rounded-sm flex-shrink-0 object-cover", className)}
-      onError={handleError}
+      onError={() => setFailedSrc(src)}
     />
   )
 }

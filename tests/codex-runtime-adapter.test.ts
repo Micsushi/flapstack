@@ -16,6 +16,94 @@ import {
 } from "./codex-runtime-test-helpers"
 
 describe("direct Codex Runtime adapter", () => {
+  it("marks the /goal command as user-authored when setting the native goal", async () => {
+    const client = new FakeCodexProtocolClient()
+    const adapter = createCodexRuntimeAdapterFactory({
+      appendActivity: collectActivity().append,
+      resolveThreadParams: () => ({ cwd: "/fixture" }),
+      resolveCommand: () => "/fake/codex",
+      getBinaryVersion: async () => "0.172.0",
+      createClient: () => client,
+    })()
+    const context = runtimeContext()
+    try {
+      const session = await adapter.startSession(context)
+      client.queue.emit({
+        method: "turn/started",
+        params: { threadId: "thread-1", turn: { id: "native-goal-turn" } },
+      })
+
+      await expect(
+        adapter.startTurn(context, session, "/goal Preserve the objective"),
+      ).resolves.toEqual({
+        providerTurnId: "native-goal-turn",
+      })
+      expect(client.requests.filter(({ method }) => method.startsWith("turn/"))).toEqual([])
+      expect(client.requests.at(-1)).toMatchObject({
+        method: "thread/goal/set",
+        params: {
+          threadId: "thread-1",
+          objective: "Preserve the objective",
+          status: "active",
+          origin: "user",
+        },
+      })
+    } finally {
+      await adapter.cleanup(context)
+    }
+  })
+
+  it("streams the native paused goal snapshot after reopening the same thread", async () => {
+    const client = new FakeCodexProtocolClient()
+    const activity = collectActivity()
+    const adapter = createCodexRuntimeAdapterFactory({
+      appendActivity: activity.append,
+      resolveThreadParams: () => ({ cwd: "/fixture" }),
+      resolveCommand: () => "/fake/codex",
+      getBinaryVersion: async () => "0.172.0",
+      createClient: () => client,
+    })()
+    const context = runtimeContext()
+    try {
+      client.responses.set("thread/resume", () => {
+        client.queue.emit({
+          method: "thread/goal/updated",
+          params: {
+            threadId: "thread-1",
+            turnId: null,
+            goal: { threadId: "thread-1", objective: "Private fixture goal", status: "paused" },
+          },
+        })
+        return { thread: { id: "thread-1", sessionId: "session-1" } }
+      })
+      const session = await adapter.resumeSession(context, {
+        providerThreadId: "thread-1",
+        providerSessionId: "session-1",
+      })
+      const turn = await adapter.startTurn(context, session, "Continue this chat")
+      client.queue.emit({
+        method: "turn/completed",
+        params: { threadId: "thread-1", turn: { id: turn.providerTurnId, status: "completed" } },
+      })
+      for await (const _event of adapter.streamActivity(context, session, turn)) {
+        // Consume through normal turn completion so the runtime persists Activity.
+      }
+
+      const statuses = activity.flat().filter((event) => event.kind === "status")
+      expect(statuses).toMatchObject([
+        {
+          providerThreadId: "thread-1",
+          providerTurnId: null,
+          payload: { code: "codex-goal", message: "Paused" },
+        },
+      ])
+      expect(JSON.stringify(statuses)).not.toContain("Private fixture goal")
+      expect(client.requests.filter(({ method }) => method.startsWith("thread/goal/"))).toEqual([])
+    } finally {
+      await adapter.cleanup(context)
+    }
+  })
+
   it("targets steering to the active native turn and requires the matching provider receipt", async () => {
     const client = new FakeCodexProtocolClient()
     const adapter = createCodexRuntimeAdapterFactory({

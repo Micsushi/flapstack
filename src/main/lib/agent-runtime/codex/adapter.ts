@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { createHash } from "node:crypto"
 import { stat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
 import { app } from "electron"
@@ -39,6 +40,7 @@ import {
 import { sanitizeRuntimeText } from "../sanitizer"
 import { AGENT_INPUT_TIMEOUT_MS } from "../../../../shared/agent-input"
 import type { CodexThreadVisibility } from "../../../../shared/codex-thread-visibility"
+import { codexThreadNameReceipt } from "./thread-name"
 
 const execFileAsync = promisify(execFile)
 const PERMISSION_TIMEOUT_MS = AGENT_INPUT_TIMEOUT_MS
@@ -54,6 +56,8 @@ function parseReasoningSummary(value: unknown): CodexReasoningSummary | undefine
 type ClientPurpose = { cwd?: string; env?: NodeJS.ProcessEnv }
 type ReadyLaunchConnection = { client: CodexProtocolClient; models: LiveCodexModel[] }
 class CodexProtocolVersionError extends Error {}
+
+type NativeGoal = { identity: string; status: string }
 
 type CodexRunState = {
   effort: string | null
@@ -76,6 +80,8 @@ type CodexRunState = {
   fileChangeApprovals: CodexFileChangeApprovals
   acceptedTurnSettings?: AgentActivityAppend
   pendingNotifications: CodexProtocolNotification[]
+  pausedGoal?: NativeGoal
+  goalResume?: { goal: NativeGoal; startup: Promise<void>; settled?: Promise<void> }
 }
 
 type CodexRuntimeAdapterOptions = {
@@ -90,6 +96,7 @@ type CodexRuntimeAdapterOptions = {
   ) => Promise<unknown[]> | unknown[]
   resolveThreadName?: (
     context: RuntimeAdapterContext,
+    threadId: string,
     existingName?: string | null,
   ) => string | null
   resolveThreadVisibility?: (
@@ -248,6 +255,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
 
   async startSession(context: RuntimeAdapterContext): Promise<RuntimeAdapterSession> {
     this.assertContext(context)
+    if (context.goalControl) throw new Error("Goal controls require an existing Codex thread.")
     const { state, params } = await this.prepareThread(context, "start")
     try {
       return await this.startNewThread(context, state, params)
@@ -265,6 +273,28 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     const threadId = requiredThreadId(session, "resume")
     const { state, params: threadParams } = await this.prepareThread(context, "resume")
     try {
+      const control = context.goalControl
+      if (control) {
+        const current = await readNativeGoal(state.client, threadId)
+        context.signal.throwIfAborted()
+        if (!current || (current.status !== "active" && current.status !== "paused")) {
+          throw new Error("This Codex thread has no active or paused goal to control.")
+        }
+        if (control.action === "pause") {
+          // The pinned App Server can pause an unloaded thread without waking goal work.
+          state.pausedGoal =
+            current.status === "paused"
+              ? current
+              : await setNativeGoalStatus(state.client, threadId, current, "paused", true)
+          state.threadId = threadId
+          state.sessionId = session.providerSessionId ?? threadId
+          return sessionFromState(state)
+        }
+        if (current.status !== "paused" || current.identity !== control.pausedGoalIdentity) {
+          throw new Error("The saved Codex goal no longer matches this task chat's pause receipt.")
+        }
+        state.pausedGoal = current
+      }
       const params = withServiceTier(threadParams, context.launch.controls.serviceTier)
       let response: Record<string, unknown>
       try {
@@ -278,7 +308,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
             `[codex-runtime] thread/resume failed: no rollout found for thread id ${threadId}`
         ) {
           const prefix = this.options.cancelledFirstThreadContext?.(context, threadId)
-          if (prefix == null || context.signal.aborted) throw resumeError
+          if (control || prefix == null || context.signal.aborted) throw resumeError
           state.recoveredPromptPrefix = prefix
           return await this.startNewThread(context, state, threadParams)
         }
@@ -300,9 +330,11 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
           await state.client.request("thread/resume", { ...params, threadId, excludeTurns: true }),
         )
       }
-      this.captureThread(state, response, "thread/resume")
       const resumed = record(response.thread)
-      if ("name" in resumed) await this.applyThreadName(context, state, string(resumed.name))
+      if (resumed.id !== threadId) throw new Error("Codex reopened a different thread.")
+      this.captureThread(state, response, "thread/resume")
+      if (typeof resumed.name === "string" || resumed.name === null)
+        await this.applyThreadName(context, state, resumed.name)
       return sessionFromState(state)
     } catch (error) {
       await this.failState(state, error)
@@ -328,6 +360,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         }),
       )
       this.captureThread(state, response, "thread/fork")
+      if (state.threadId === threadId) throw new Error("Codex fork returned the original thread.")
       await this.applyThreadName(context, state)
       return sessionFromState(state)
     } catch (error) {
@@ -357,15 +390,60 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       )
     }
     const threadId = requiredThreadId(session, "start turn")
-    const goalObjective = parseGoalObjective(prompt)
+    if (context.goalControl?.action === "pause") {
+      if (!state.pausedGoal || threadId !== state.threadId)
+        throw new Error("Codex goal pause has no matching thread.")
+      return { providerTurnId: null }
+    }
+    const goalObjective = context.goalControl ? null : parseGoalObjective(prompt)
     let dispatched = false
     try {
       dispatched = true
-      if (goalObjective) {
+      if (context.goalControl?.action === "resume") {
+        if (!state.pausedGoal || threadId !== state.threadId)
+          throw new Error("Codex goal resume has no matching paused thread.")
+        const goal = state.pausedGoal
+        const current = await readNativeGoal(state.client, threadId)
+        if (current?.identity !== goal.identity || current.status !== "paused") {
+          throw new Error("The Codex goal changed while reopening this thread.")
+        }
+        context.signal.throwIfAborted()
+        // As in T3 Code, establish the run's native turn and settings before activating the goal.
+        const startup = (async () => {
+          await this.startPromptTurn(state, threadId, [])
+          if (state.acceptedTurnSettings) {
+            await this.append(context, [
+              state.acceptedTurnSettings,
+              {
+                provider: "flapstack",
+                providerThreadId: threadId,
+                providerTurnId: state.turnId,
+                kind: "opaque-metadata",
+                phase: "snapshot",
+                displayClass: "metadata",
+                privacyClass: "sensitive",
+                payload: {
+                  eventType: "codex.goal-owned-turn",
+                  metadata: {
+                    goalIdentity: goal.identity,
+                    taskIdentity: context.goalControl?.taskIdentity,
+                  },
+                },
+              },
+            ])
+            delete state.acceptedTurnSettings
+          }
+          if (!context.signal.aborted)
+            await setNativeGoalStatus(state.client, threadId, goal, "active", true)
+        })()
+        state.goalResume = { goal, startup }
+        await startup
+      } else if (goalObjective) {
         await state.client.request("thread/goal/set", {
           threadId,
           objective: goalObjective,
           status: "active",
+          origin: "user",
         })
         state.turnId = await this.waitForGoalTurn(state)
       } else {
@@ -379,35 +457,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         if (!Array.isArray(input) || input.length === 0) {
           throw new Error("[codex-runtime] Flapstack launch authority returned no turn input.")
         }
-        const settings = {
-          model: context.launch.model,
-          effort: state.effort,
-          summary: state.summary,
-        }
-        const response = record(
-          await state.client.request("turn/start", {
-            threadId,
-            clientUserMessageId: context.runId,
-            input,
-            ...settings,
-            ...(context.outputSchema ? { outputSchema: context.outputSchema } : {}),
-            ...(context.launch.controls.serviceTier
-              ? { serviceTier: context.launch.controls.serviceTier }
-              : {}),
-          }),
-        )
-        const turn = record(response.turn)
-        state.turnId = requiredString(turn.id, "turn/start did not return turn.id")
-        state.acceptedTurnSettings = {
-          provider: "flapstack",
-          providerThreadId: threadId,
-          providerTurnId: state.turnId,
-          kind: "opaque-metadata",
-          displayClass: "metadata",
-          privacyClass: "public",
-          phase: "snapshot",
-          payload: { eventType: "turn/start.settings-sent", metadata: settings },
-        }
+        await this.startPromptTurn(state, threadId, input)
       }
     } catch (error) {
       if (dispatched) state.uncertain = true
@@ -419,6 +469,35 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     context.signal.addEventListener("abort", state.abortListener, { once: true })
     if (context.signal.aborted) state.abortListener()
     return { providerTurnId: state.turnId }
+  }
+
+  private async startPromptTurn(state: CodexRunState, threadId: string, input: unknown[]) {
+    const { context } = state
+    const settings = { model: context.launch.model, effort: state.effort, summary: state.summary }
+    const response = record(
+      await state.client.request("turn/start", {
+        threadId,
+        clientUserMessageId: context.runId,
+        input,
+        ...settings,
+        ...(context.outputSchema ? { outputSchema: context.outputSchema } : {}),
+        ...(context.launch.controls.serviceTier
+          ? { serviceTier: context.launch.controls.serviceTier }
+          : {}),
+      }),
+    )
+    state.turnId = requiredString(record(response.turn).id, "turn/start did not return turn.id")
+    // Keep only these public request fields. Never copy the input, instructions or response.
+    state.acceptedTurnSettings = {
+      provider: "flapstack",
+      providerThreadId: threadId,
+      providerTurnId: state.turnId,
+      kind: "opaque-metadata",
+      displayClass: "metadata",
+      privacyClass: "public",
+      phase: "snapshot",
+      payload: { eventType: "turn/start.settings-sent", metadata: settings },
+    }
   }
 
   async *streamActivity(
@@ -439,6 +518,30 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     const childReplies = new Map<string, string>()
     const childFailures = new Map<string, string>()
     try {
+      if (context.goalControl?.action === "pause" && state.threadId && state.pausedGoal) {
+        const events = [
+          ...pausedGoalActivity(state.threadId),
+          {
+            provider: "flapstack",
+            providerThreadId: state.threadId,
+            kind: "opaque-metadata",
+            phase: "snapshot",
+            displayClass: "metadata",
+            privacyClass: "sensitive",
+            payload: {
+              eventType: "codex.goal-paused",
+              metadata: {
+                goalIdentity: state.pausedGoal.identity,
+                taskIdentity: context.goalControl.taskIdentity,
+              },
+            },
+          } satisfies AgentActivityAppend,
+        ]
+        await this.append(context, events)
+        state.terminal = true
+        yield* events
+        return
+      }
       for await (const notification of coalesceReasoningDeltas(notificationsForState(state))) {
         const notificationThread =
           string(notification.params.threadId) ?? string(record(notification.params.thread).id)
@@ -529,6 +632,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
           notificationTurnId(notification.params) === state.turnId
         ) {
           const turn = record(notification.params.turn)
+          if (state.goalResume) await this.settleGoalResume(state)
           state.terminal = true
           state.turnId = null
           if (turn.status === "failed" || turn.status === "interrupted") {
@@ -594,6 +698,10 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   async cancel(context: RuntimeAdapterContext, _reason: string): Promise<void> {
     const state = this.states.get(context.runId)
     if (!state) return await this.cancelPersisted(context)
+    if (state.goalResume && !state.terminal) {
+      state.cancelled = true
+      return await this.settleGoalResume(state)
+    }
     if (!state.threadId || !state.turnId || state.terminal || state.cancelled) {
       await state.cancellationPromise
       return
@@ -612,6 +720,35 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       }
     })()
     return await state.cancellationPromise
+  }
+
+  private async settleGoalResume(state: CodexRunState): Promise<void> {
+    const resume = state.goalResume
+    const threadId = state.threadId
+    if (!resume || !threadId) return
+    resume.settled ??= (async () => {
+      await resume.startup.catch(() => undefined)
+      try {
+        try {
+          const current = await readNativeGoal(state.client, threadId)
+          if (current?.identity !== resume.goal.identity) {
+            throw new Error("The Codex goal changed during this run.")
+          }
+          if (current.status === "active") {
+            await setNativeGoalStatus(state.client, threadId, current, "paused")
+            await this.append(state.context, pausedGoalActivity(threadId))
+          }
+        } finally {
+          // Codex can start its next turn between the terminal event and the pause receipt.
+          // It still belongs to this run's App Server and must stop before releasing the workspace.
+          await interruptActiveGoalTurns(state.client, threadId)
+        }
+      } catch (error) {
+        state.uncertain = true
+        throw error
+      }
+    })()
+    return await resume.settled
   }
 
   private async cancelPersisted(context: RuntimeAdapterContext): Promise<void> {
@@ -651,21 +788,87 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       if (existing.terminal) return "completed"
       if (existing.client.isAlive() && existing.turnId) return "running"
     }
-    const persisted = await this.options.resolvePersistedSession?.(context)
-    const threadId = persisted?.providerThreadId
-    const turn = await this.options.resolvePersistedTurn?.(context)
-    if (!threadId || !turn?.providerTurnId) return "uncertain"
+    const recovery = context.goalRecovery
+    const threadId =
+      recovery?.threadId ??
+      (await this.options.resolvePersistedSession?.(context))?.providerThreadId
+    const turnId =
+      recovery?.turnId ?? (await this.options.resolvePersistedTurn?.(context))?.providerTurnId
+    if (!threadId || !turnId) return "uncertain"
     let client: CodexProtocolClient | null = null
     try {
-      client = await this.createClient({ cwd: process.cwd() })
+      const command = recovery ? await this.resolveCommand() : undefined
+      if (
+        command &&
+        (await (this.options.getBinaryVersion ?? readCodexVersion)(command)) !==
+          PINNED_CODEX_APP_SERVER_VERSION
+      ) {
+        throw new Error("The Codex version changed before goal recovery.")
+      }
+      client = await this.createClient({ cwd: process.cwd() }, command)
       await initialize(client)
       const response = record(await client.request("thread/read", { threadId, includeTurns: true }))
-      return reconcileThread(record(response.thread), threadId, turn.providerTurnId)
+      if (recovery) await this.recoverGoal(context, client, record(response.thread), recovery)
+      return reconcileThread(record(response.thread), threadId, turnId)
     } catch (error) {
+      if (recovery) {
+        await this.append(context, [
+          {
+            provider: "flapstack",
+            providerThreadId: recovery.threadId,
+            providerTurnId: recovery.turnId,
+            kind: "warning",
+            phase: "failed",
+            displayClass: "status",
+            privacyClass: "sensitive",
+            dedupKey: "codex.goal-restart-blocked",
+            payload: { code: "codex-goal-recovery-blocked", message: safeMessage(error) },
+          },
+        ])
+      }
       return "uncertain"
     } finally {
       await this.closeForReconciliation(client, context)
     }
+  }
+
+  private async recoverGoal(
+    context: RuntimeAdapterContext,
+    client: CodexProtocolClient,
+    thread: Record<string, unknown>,
+    recovery: NonNullable<RuntimeAdapterContext["goalRecovery"]>,
+  ) {
+    const latest = record(array(thread.turns).at(-1))
+    if (
+      thread.id !== recovery.threadId ||
+      record(thread.status).type !== "notLoaded" ||
+      latest.id !== recovery.turnId ||
+      !["interrupted", "failed", "completed"].includes(String(latest.status))
+    ) {
+      throw new Error("Codex did not confirm a terminal receipt for the last owned goal turn.")
+    }
+    const goal = await readNativeGoal(client, recovery.threadId)
+    if (goal?.identity !== recovery.goalIdentity)
+      throw new Error("The saved Codex goal changed before recovery.")
+    if (goal.status === "active")
+      await setNativeGoalStatus(client, recovery.threadId, goal, "paused")
+    const message = `Codex goal turn ${latest.status} before restart.`
+    await this.append(context, [
+      ...(goal.status === "active" || goal.status === "paused"
+        ? pausedGoalActivity(recovery.threadId)
+        : []),
+      {
+        provider: "flapstack",
+        providerThreadId: recovery.threadId,
+        providerTurnId: recovery.turnId,
+        kind: "status",
+        phase: "snapshot",
+        displayClass: "status",
+        privacyClass: "sensitive",
+        dedupKey: "codex.goal-restart-recovery",
+        payload: { code: "codex-goal-recovery", message },
+      },
+    ])
   }
 
   async cleanup(context: RuntimeAdapterContext): Promise<void> {
@@ -674,6 +877,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     if (state.abortListener) context.signal.removeEventListener("abort", state.abortListener)
     this.states.delete(context.runId)
     try {
+      if (state.goalResume && !state.terminal) await this.settleGoalResume(state)
       await state.cancellationPromise?.catch(() => undefined)
       if ((state.terminal || state.cancelled) && !state.uncertain) {
         await this.archiveHiddenThread(state)
@@ -835,9 +1039,13 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     existingName?: string | null,
   ) {
     try {
-      const name = this.options.resolveThreadName?.(context, existingName)
-      if (name && name !== existingName)
-        await state.client.request("thread/name/set", { threadId: state.threadId, name }, 2000)
+      const threadId = state.threadId
+      if (!threadId) return
+      const name = this.options.resolveThreadName?.(context, threadId, existingName)
+      if (name && name !== existingName) {
+        await state.client.request("thread/name/set", { threadId, name }, 2000)
+        await this.options.appendActivity(context.runId, [codexThreadNameReceipt(threadId, name)])
+      }
     } catch (error) {
       this.options.onDiagnostic?.(context, `Could not name Codex thread: ${safeMessage(error)}`)
     }
@@ -948,7 +1156,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   }
 
   private async archiveHiddenThread(state: CodexRunState): Promise<void> {
-    if (state.archived || !state.threadId) return
+    if (state.archived || !state.threadId || state.context.goalControl?.action === "pause") return
     const visibility = (await this.options.resolveThreadVisibility?.(state.context)) ?? "project"
     if (visibility !== "hidden") return
     try {
@@ -1210,7 +1418,80 @@ function notificationTurnId(params: Record<string, unknown>): string | null {
   return string(params.turnId) ?? string(record(params.turn).id)
 }
 
+export function parseCodexGoalAction(prompt: string): "pause" | "resume" | undefined {
+  const action = /^\/goal\s+(pause|resume)$/i.exec(prompt.trim())?.[1]?.toLowerCase()
+  if (action === "pause" || action === "resume") return action
+}
+
+function nativeGoal(value: unknown, threadId: string): NativeGoal | null {
+  if (value === null) return null
+  const goal = record(value)
+  if (
+    goal.threadId !== threadId ||
+    typeof goal.objective !== "string" ||
+    typeof goal.createdAt !== "number" ||
+    !Number.isSafeInteger(goal.createdAt) ||
+    typeof goal.status !== "string"
+  ) {
+    throw new Error("Codex did not confirm the expected thread's goal identity.")
+  }
+  const identity = createHash("sha256")
+    .update(JSON.stringify([threadId, goal.createdAt, goal.objective]))
+    .digest("hex")
+  return { identity, status: goal.status }
+}
+
+async function interruptActiveGoalTurns(client: CodexProtocolClient, threadId: string) {
+  const response = record(await client.request("thread/read", { threadId, includeTurns: true }))
+  const thread = record(response.thread)
+  if (thread.id !== threadId || !Array.isArray(thread.turns)) {
+    throw new Error("Could not confirm the running Codex goal turn's identity.")
+  }
+  for (const entry of thread.turns) {
+    const turn = record(entry)
+    if (turn.status === "inProgress") {
+      const turnId = requiredString(turn.id, "Codex returned an active goal turn without an ID.")
+      await client.request("turn/interrupt", { threadId, turnId })
+    }
+  }
+}
+
+async function readNativeGoal(client: CodexProtocolClient, threadId: string) {
+  return nativeGoal(record(await client.request("thread/goal/get", { threadId })).goal, threadId)
+}
+
+async function setNativeGoalStatus(
+  client: CodexProtocolClient,
+  threadId: string,
+  expected: NativeGoal,
+  status: "active" | "paused",
+  userInitiated = false,
+): Promise<NativeGoal> {
+  const reply = record(
+    await client.request("thread/goal/set", {
+      threadId,
+      status,
+      ...(userInitiated ? { origin: "user" } : {}),
+    }),
+  )
+  const goal = nativeGoal(reply.goal, threadId)
+  if (goal?.status !== status || goal.identity !== expected.identity) {
+    throw new Error("Codex did not confirm the saved goal's status change.")
+  }
+  return goal
+}
+
+function pausedGoalActivity(threadId: string): AgentActivityAppend[] {
+  return mapCodexNotification({
+    method: "thread/goal/updated",
+    params: { threadId, goal: { status: "paused" } },
+  })
+}
+
 function parseGoalObjective(prompt: string): string | null {
+  if (parseCodexGoalAction(prompt)) {
+    throw new Error("Goal controls require an interactive Codex task chat.")
+  }
   const match = prompt.trim().match(/^\/goal\s+([\s\S]+)$/i)
   if (!match) return null
   const objective = match[1]?.trim() ?? ""

@@ -110,6 +110,7 @@ import {
 } from "../../components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip"
 import { Kbd } from "../../components/ui/kbd"
+import { ProjectIcon } from "../../components/ui/project-icon"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -1759,6 +1760,9 @@ interface ChatListSectionProps {
   projectsMap: Map<
     string,
     {
+      id: string
+      iconPath?: string | null
+      updatedAt?: Date | string | null
       gitOwner?: string | null
       gitProvider?: string | null
       gitRepo?: string | null
@@ -1983,8 +1987,14 @@ const ChatListSection = React.memo(function ChatListSection({
   const canCollapse = Boolean(
     sectionId && (isTopLevelScopedSection || isTaskSection || isReferenceSection),
   )
+  const headerProject =
+    lifecycleTarget?.type === "project" ? projectsMap.get(lifecycleTarget.id) : undefined
   const headerIcon = isProjectSection ? (
-    <FolderGit2 className="h-3.5 w-3.5 flex-shrink-0 text-foreground/90" />
+    headerProject?.iconPath ? (
+      <ProjectIcon project={headerProject} className="size-3.5" />
+    ) : (
+      <FolderGit2 className="h-3.5 w-3.5 flex-shrink-0 text-foreground/90" />
+    )
   ) : isGlobalSection ? (
     <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-foreground/90" />
   ) : isTaskSection ? (

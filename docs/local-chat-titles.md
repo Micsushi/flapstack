@@ -46,5 +46,8 @@ keeps the saved title.
 
 Flapstack names a newly created or forked native Codex thread with its project and
 conversation title. An untitled conversation uses a short local identifier.
-On resume, an empty name or the exact generated placeholder can pick up the saved local title. A custom external name is preserved. Hidden while idle archives the native
-thread after completion. An active thread can appear in Codex while it runs.
+On resume, an empty name, an exact legacy placeholder, or the last title Flapstack
+successfully wrote for that thread can pick up the saved local title. Flapstack
+preserves other names. Older descriptive titles without a receipt stay as they
+are. Hidden while idle archives the native thread after completion. An active
+thread can appear in Codex while it runs.

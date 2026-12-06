@@ -126,6 +126,7 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
   toolRegistry,
 }: IsolatedMessageGroupProps) {
   const onReply = useContext(MessageReplyContext)
+  const replySelected = useRef(false)
   const perChatKey = `${subChatId}:${userMsgId}`
   const userMsg = useAtomValue(messageAtomFamily(getPerChatMessageKey(subChatId, userMsgId)))
   const assistantIds = useAtomValue(assistantIdsPerChatAtomFamily(perChatKey))
@@ -238,7 +239,16 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
           <MoreHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[190px]">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-[190px]"
+        onCloseAutoFocus={(event) => {
+          if (!replySelected.current) return
+          replySelected.current = false
+          event.preventDefault()
+          onReply?.({ id: userMsgId, role: "user", text: textContent })
+        }}
+      >
         {includeToolbarActions && (
           <div className="flex items-center gap-0.5 px-1 pb-1">
             {textContent.trim() && (
@@ -258,7 +268,9 @@ export const IsolatedMessageGroup = memo(function IsolatedMessageGroup({
         )}
         {onReply && textContent.trim() && (
           <DropdownMenuItem
-            onClick={() => onReply({ id: userMsgId, role: "user", text: textContent })}
+            onSelect={() => {
+              replySelected.current = true
+            }}
           >
             Reply
           </DropdownMenuItem>

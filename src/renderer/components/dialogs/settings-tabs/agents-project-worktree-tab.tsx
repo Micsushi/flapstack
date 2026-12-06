@@ -160,6 +160,7 @@ function ProjectDetail({
       if (!data) return
       invalidateProjectIcon(projectId)
       reportProjectRefreshFailure(refetchProject())
+      reportProjectRefreshFailure(utils.projects.list.invalidate())
       toast.success("Icon updated")
     },
     onError: (err) => {
@@ -171,6 +172,7 @@ function ProjectDetail({
     onSuccess: () => {
       invalidateProjectIcon(projectId)
       reportProjectRefreshFailure(refetchProject())
+      reportProjectRefreshFailure(utils.projects.list.invalidate())
       toast.success("Icon removed")
     },
   })
@@ -503,9 +505,14 @@ function ProjectDetail({
               <div className="flex items-center gap-2 flex-shrink-0">
                 <button
                   type="button"
+                  aria-label="Choose project icon"
                   className="relative h-10 w-10 rounded-lg border border-border overflow-hidden flex items-center justify-center cursor-pointer bg-muted group/icon"
                   onClick={() => uploadIconMutation.mutate({ id: projectId })}
-                  disabled={projectUnavailable || uploadIconMutation.isPending}
+                  disabled={
+                    projectUnavailable ||
+                    uploadIconMutation.isPending ||
+                    removeIconMutation.isPending
+                  }
                   title="Click to change icon"
                 >
                   {iconSrc ? (
@@ -523,7 +530,11 @@ function ProjectDetail({
                     size="sm"
                     className="text-muted-foreground hover:text-foreground"
                     onClick={() => removeIconMutation.mutate({ id: projectId })}
-                    disabled={projectUnavailable || removeIconMutation.isPending}
+                    disabled={
+                      projectUnavailable ||
+                      uploadIconMutation.isPending ||
+                      removeIconMutation.isPending
+                    }
                   >
                     Reset
                   </Button>

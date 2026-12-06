@@ -67,7 +67,8 @@ import {
 } from "./chat-message-hydration"
 import { createPersistedMessageCache } from "./persisted-message-cache"
 import { normalizePersistedMessages } from "./normalize-persisted-messages"
-import { presentRunError, shouldShowPersistedRunFailure } from "./run-error-presentation"
+import { getComposerRunIssue, presentRunError } from "./run-error-presentation"
+import { RunErrorNotice } from "./run-error-notice"
 import {
   MAX_ATTACHMENT_BYTES,
   normalizeNonImageAttachmentMimeType,
@@ -75,6 +76,7 @@ import {
 import { getQueryClient } from "../../../contexts/TRPCProvider"
 import { trackMessageSent } from "../../../lib/analytics"
 import {
+  alwaysShowMessageControlsAtom,
   chatAutoTaggingConfidenceAtom,
   chatAutoTaggingEnabledAtom,
   chatSourceModeAtom,
@@ -96,7 +98,10 @@ import { appStore } from "../../../lib/jotai-store"
 import { api } from "../../../lib/mock-api"
 import { recordAppAction } from "../../../lib/app-action-history"
 import { matchesHotkey } from "../lib/agents-hotkeys-manager"
-import { getSteerableRun } from "../lib/direct-runtime-chat-transport"
+import {
+  DirectRuntimeAcknowledgmentError,
+  getSteerableRun,
+} from "../lib/direct-runtime-chat-transport"
 import { trpc, trpcClient } from "../../../lib/trpc"
 import { prepareReplyAudio } from "../../../lib/prepare-reply-audio"
 import { stopManagedSpeech } from "../../../lib/speech-playback"
@@ -2514,6 +2519,16 @@ const ChatViewInner = memo(function ChatViewInner({
   )
   const isLatestRunActive = latestRun?.status === "pending" || latestRun?.status === "running"
   const retryingPersistedRunId = useRef<string | null>(null)
+  const unacknowledgedRunId =
+    error instanceof DirectRuntimeAcknowledgmentError ? error.runId : undefined
+  const runIssue = getComposerRunIssue({
+    run: latestRun,
+    subChatId,
+    messages,
+    status,
+    retryingRunId: retryingPersistedRunId.current,
+    unacknowledgedRunId,
+  })
   useEffect(() => {
     if (isActive)
       refetchLatestRun({ throwOnError: true }).catch(warnOnFailure("Could not refresh latest run"))
@@ -2531,6 +2546,7 @@ const ChatViewInner = memo(function ChatViewInner({
   const isCompacting = compactingSubChats.has(subChatId)
 
   const isDesktop = useAtomValue(isDesktopAtom)
+  const alwaysShowMessageControls = useAtomValue(alwaysShowMessageControlsAtom)
   const isFullscreen = useAtomValue(isFullscreenAtom)
 
   const supportsManualCompact = provider === "claude-code" || provider === "antigravity"
@@ -3106,13 +3122,23 @@ const ChatViewInner = memo(function ChatViewInner({
       pendingAuthRetry.readyToRetry &&
       pendingAuthRetry.subChatId === subChatId &&
       pendingAuthRetry.provider === provider &&
-      !isStreaming
+      !isStreaming &&
+      (runIssue === "failed" || (runIssue === null && !unacknowledgedRunId))
     ) {
       setPendingAuthRetry(null)
 
       regenerate().catch(() => toast.error("Could not retry after authentication"))
     }
-  }, [pendingAuthRetry, provider, isStreaming, regenerate, setPendingAuthRetry, subChatId])
+  }, [
+    pendingAuthRetry,
+    provider,
+    isStreaming,
+    regenerate,
+    runIssue,
+    setPendingAuthRetry,
+    subChatId,
+    unacknowledgedRunId,
+  ])
 
   const handlePlanApproval = useCallback(async (toolUseId: string, approved: boolean) => {
     if (!toolUseId) return
@@ -4640,16 +4666,9 @@ const ChatViewInner = memo(function ChatViewInner({
   ).length
   const showStreamingCue =
     (isStreaming || isCompacting) && !hasAssistantOutputForLatestTurn(messages)
-  const persistedRunFailed = shouldShowPersistedRunFailure({
-    run: latestRun,
-    subChatId,
-    messages,
-    status,
-    retryingRunId: retryingPersistedRunId.current,
-  })
   const canResumeStoppedTurn =
     Boolean(stoppedPromptId) &&
-    !persistedRunFailed &&
+    runIssue === null &&
     !isArchived &&
     !isRollingBack &&
     !pendingRewindMessageId &&
@@ -4694,10 +4713,47 @@ const ChatViewInner = memo(function ChatViewInner({
       presentRunError(
         error?.message,
         getPlatform(),
-        persistedRunFailed ? latestRun?.limitKind : null,
+        runIssue === "failed" ? latestRun?.limitKind : null,
+        runIssue,
       ),
-    [error?.message, latestRun?.limitKind, persistedRunFailed],
+    [error?.message, latestRun?.limitKind, runIssue],
   )
+  const retryFailedRun = async () => {
+    if (runIssue !== "failed") return
+    const promptId = messages.findLast((message) => message.role === "user")?.id
+    if (latestRun?.status !== "failure" || latestRun.promptMessageId !== promptId) {
+      if (!unacknowledgedRunId) await regenerate()
+      return
+    }
+
+    const runId = latestRun.id
+    if (retryingPersistedRunId.current === runId) return
+    retryingPersistedRunId.current = runId
+    try {
+      const { data, isSuccess } = await refetchLatestRun()
+      if (
+        !isSuccess ||
+        data?.id !== runId ||
+        chatRef.current !== chat ||
+        chat.messages.findLast((message) => message.role === "user")?.id !== promptId
+      )
+        return
+      if (
+        getComposerRunIssue({
+          run: data,
+          subChatId,
+          messages: chat.messages,
+          status: chat.status,
+          retryingRunId: null,
+          unacknowledgedRunId,
+        }) === "failed"
+      )
+        await regenerate()
+    } finally {
+      if (retryingPersistedRunId.current === runId) retryingPersistedRunId.current = null
+      void refetchLatestRun()
+    }
+  }
   const jumpToTranscriptMarker = useCallback((marker: TranscriptMarker) => {
     if (
       messageVirtualizerRef.current?.scrollToMessage(marker.id, {
@@ -5069,6 +5125,7 @@ const ChatViewInner = memo(function ChatViewInner({
               className="relative min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden allow-text-selection outline-none"
               tabIndex={-1}
               data-chat-container
+              data-always-show-message-controls={alwaysShowMessageControls || undefined}
               data-active-sub-chat-id={subChatId}
               data-stage6-performance-message-count={messages.length}
               data-visible-activity-count={visibleActivityCount}
@@ -5102,54 +5159,25 @@ const ChatViewInner = memo(function ChatViewInner({
                     </MessageReplyContext.Provider>
                     {showStreamingCue && <StreamingCue compacting={isCompacting} />}
                     {latestRun?.status === "interrupted" && <InterruptedWorkerNotice />}
-                    {latestRun?.status !== "interrupted" &&
-                      (status === "error" || persistedRunFailed) && (
-                        <div
-                          role="alert"
-                          className="mx-1 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300"
-                        >
-                          <div className="font-medium">{runErrorPresentation.title}</div>
-                          <div className="mt-0.5 text-xs opacity-90">
-                            {runErrorPresentation.message}
-                          </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="mt-2 h-7 border-red-500/35 bg-background/60 px-2.5 text-xs hover:bg-red-500/10"
-                            aria-label="Retry failed message"
-                            onClick={(event) => {
-                              if (persistedRunFailed && latestRun) {
-                                retryingPersistedRunId.current = latestRun.id
-                              }
-                              if (document.activeElement === event.currentTarget)
-                                editorRef.current?.focus()
-                              regenerate()
-                                .finally(() =>
-                                  refetchLatestRun({ throwOnError: true }).catch(
-                                    warnOnFailure("Could not refresh the retried run"),
-                                  ),
-                                )
-                                .catch(() => {
-                                  retryingPersistedRunId.current = null
-                                  toast.error("Could not retry this response")
-                                })
-                            }}
-                          >
-                            Retry
-                          </Button>
-                          {runErrorPresentation.technicalDetail && (
-                            <details className="mt-1 text-xs opacity-80">
-                              <summary className="cursor-pointer select-none">
-                                Technical details
-                              </summary>
-                              <div className="mt-1 break-words font-mono">
-                                {runErrorPresentation.technicalDetail}
-                              </div>
-                            </details>
-                          )}
-                        </div>
-                      )}
+                    {latestRun?.status !== "interrupted" && runIssue && (
+                      <RunErrorNotice
+                        issue={runIssue}
+                        presentation={runErrorPresentation}
+                        checking={isCheckingLatestRun}
+                        onCheckStatus={() => {
+                          refetchLatestRun({ throwOnError: true }).catch(
+                            warnOnFailure("Could not refresh the run status"),
+                          )
+                        }}
+                        onRetry={(event) => {
+                          if (document.activeElement === event.currentTarget)
+                            editorRef.current?.focus()
+                          retryFailedRun().catch(
+                            warnOnFailure("Could not retry this response"),
+                          )
+                        }}
+                      />
+                    )}
                   </>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useMemo, useState } from "react"
-import { BookOpen, ChevronRight } from "lucide-react"
+import { BookOpen, ChevronRight, FileSearch, FileText, Files } from "lucide-react"
 import { CustomTerminalIcon, IconSpinner } from "../../../components/ui/icons"
 import { TextShimmer } from "../../../components/ui/text-shimmer"
 import { cn } from "../../../lib/utils"
@@ -56,7 +56,6 @@ export const AgentBashTool = memo(
 
     const exitCode = part.output?.exitCode ?? part.output?.exit_code
     const failed = isError || (exitCode != null && exitCode !== 0)
-    const Icon = skillName ? BookOpen : CustomTerminalIcon
     const step = part.input?.step
     let label =
       (typeof step === "string" && !/^(?:Ran|Running) a shell command$/.test(step)
@@ -67,6 +66,11 @@ export const AgentBashTool = memo(
           ? "Reading skill"
           : "Read skill"
         : commandStep(command, isPending, part.input?.commandActions))
+    let Icon: typeof CustomTerminalIcon | typeof BookOpen = CustomTerminalIcon
+    if (skillName) Icon = BookOpen
+    else if (/^Search(?:ed|ing)\b/.test(label)) Icon = FileSearch
+    else if (/^List(?:ed|ing) files\b/.test(label)) Icon = Files
+    else if (/^(?:Read|Reading)\b/.test(label)) Icon = FileText
     if (isInterrupted) label = skillName ? "Skill read interrupted" : "Command interrupted"
     if (failed) label = skillName ? "Skill read failed" : "Command failed"
 

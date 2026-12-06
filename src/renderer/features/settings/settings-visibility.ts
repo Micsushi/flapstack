@@ -251,6 +251,13 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabMetadata[] = [
 
 export const SETTINGS_CONTROL_REGISTRY: readonly SettingsControlMetadata[] = [
   control(
+    "always-show-message-controls",
+    "appearance",
+    "Always show message controls",
+    "Keep message actions visible without hovering or focusing a message",
+    ["chat toolbar", "reply", "copy", "read aloud"],
+  ),
+  control(
     "mobile-companion-bridge",
     "mobile-companion",
     "Private mobile bridge",

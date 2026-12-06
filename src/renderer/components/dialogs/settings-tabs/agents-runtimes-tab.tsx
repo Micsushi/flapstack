@@ -7,6 +7,12 @@ import {
   runtimePreferenceLabel,
 } from "../../../features/agents/runtime-settings"
 
+const SOURCE_LABELS = {
+  project: "Project override",
+  global: "Global default",
+  product: "Built-in default",
+}
+
 function RuntimeQueryStatus({
   label,
   isLoading,
@@ -118,7 +124,7 @@ export function AgentsRuntimesTab() {
 
   return (
     <section className="space-y-6 p-6" aria-labelledby="runtime-settings-heading">
-      <div data-settings-id="runtime-settings-table" tabIndex={-1}>
+      <div>
         <h1 id="runtime-settings-heading" className="text-lg font-semibold">
           Agent Runtimes
         </h1>
@@ -146,6 +152,7 @@ export function AgentsRuntimesTab() {
           <label className="block space-y-1 text-sm">
             <span className="font-medium">Scope</span>
             <select
+              data-settings-id="runtime-settings-table"
               aria-label="Runtime settings scope"
               value={projectId}
               onChange={(event) => setProjectId(event.target.value)}
@@ -194,7 +201,7 @@ export function AgentsRuntimesTab() {
                       Runtime
                     </th>
                     <th scope="col" className="px-3 py-2 font-medium">
-                      State
+                      Effective default
                     </th>
                     <th scope="col" className="px-3 py-2 font-medium">
                       Actions
@@ -203,7 +210,9 @@ export function AgentsRuntimesTab() {
                 </thead>
                 <tbody>
                   {rows.map((row) => {
-                    const selected = row.options.find((option) => option.value === row.selected)
+                    const effective = row.options.find(
+                      (option) => option.value === row.effective.preference,
+                    )
                     return (
                       <tr key={row.harness} className="border-t align-top">
                         <th scope="row" className="px-3 py-3 text-left font-medium">
@@ -245,11 +254,12 @@ export function AgentsRuntimesTab() {
                           </select>
                         </td>
                         <td className="max-w-xs px-3 py-3 text-xs text-muted-foreground">
-                          {projectId && row.version === 0
-                            ? `Inherited ${runtimePreferenceLabel(row.inherited ?? "auto")}`
-                            : `Version ${row.version || "new"}`}
-                          {selected?.reason ? (
-                            <span className="mt-1 block">{selected.reason}</span>
+                          <span className="block font-medium text-foreground">
+                            {runtimePreferenceLabel(row.effective.preference)}
+                          </span>
+                          <span className="block">{SOURCE_LABELS[row.effective.source]}</span>
+                          {effective?.reason ? (
+                            <span className="mt-1 block">{effective.reason}</span>
                           ) : null}
                         </td>
                         <td className="px-3 py-3">
@@ -258,7 +268,8 @@ export function AgentsRuntimesTab() {
                               type="button"
                               variant="ghost"
                               size="sm"
-                              disabled={settingsUnavailable || remove.isPending}
+                              aria-label={`Reset ${row.label} project override`}
+                              disabled={settingsUnavailable || write.isPending || remove.isPending}
                               onClick={() =>
                                 remove.mutate({
                                   scope,

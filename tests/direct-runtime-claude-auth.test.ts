@@ -20,7 +20,10 @@ vi.mock("../src/renderer/lib/trpc", () => ({
 vi.mock("../src/renderer/contexts/TRPCProvider", () => ({ getQueryClient: () => null }))
 vi.mock("sonner", () => ({ toast: { error: toastError } }))
 
-import { createDirectRuntimeStream } from "../src/renderer/features/agents/lib/direct-runtime-chat-transport"
+import {
+  createDirectRuntimeStream,
+  DirectRuntimeAcknowledgmentError,
+} from "../src/renderer/features/agents/lib/direct-runtime-chat-transport"
 import { pendingAuthRetryMessageAtom } from "../src/renderer/features/agents/atoms"
 import { agentsLoginModalOpenAtom, claudeLoginModalConfigAtom } from "../src/renderer/lib/atoms"
 import { appStore } from "../src/renderer/lib/jotai-store"
@@ -46,6 +49,39 @@ afterEach(() => {
   appStore.set(pendingAuthRetryMessageAtom, null)
   appStore.set(agentsLoginModalOpenAtom, false)
   appStore.set(claudeLoginModalConfigAtom, {})
+})
+
+it("retains the exact launched run when the direct subscription loses its acknowledgment", async () => {
+  prepare.mockResolvedValueOnce({ direct: true })
+  let observer: { onError(error: Error): void } | undefined
+  const unsubscribe = vi.fn()
+  launch.mockImplementationOnce((_input, nextObserver) => {
+    observer = nextObserver
+    return { unsubscribe }
+  })
+
+  const stream = await createDirectRuntimeStream({
+    ...input,
+    harness: "codex",
+    model: null,
+    prompt: "Keep this accepted turn.",
+    promptMessageId: "fixture-accepted-prompt",
+  })
+  const read = stream!.getReader().read()
+  expect(launch).toHaveBeenCalledOnce()
+  const attempt = launch.mock.calls[0]![0]
+  expect(attempt).toMatchObject({
+    runId: expect.any(String),
+    prompt: "Keep this accepted turn.",
+    promptMessageId: "fixture-accepted-prompt",
+  })
+
+  observer!.onError(new Error("Fixture connection closed before acknowledgment"))
+  await expect(read).rejects.toBeInstanceOf(DirectRuntimeAcknowledgmentError)
+  await expect(read).rejects.toMatchObject({ runId: attempt.runId })
+  expect(unsubscribe).toHaveBeenCalledOnce()
+  expect(cancel).not.toHaveBeenCalled()
+  expect(launch).toHaveBeenCalledOnce()
 })
 
 describe("direct Claude Runtime authentication", () => {

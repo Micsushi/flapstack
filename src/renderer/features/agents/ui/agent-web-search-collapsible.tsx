@@ -26,7 +26,11 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
 
   const { isPending, isError, isInterrupted } = getToolStatus(part, chatStatus)
 
-  const query = part.input?.query || ""
+  const inputQueries: unknown = part.input?.queries
+  const queries = Array.isArray(inputQueries)
+    ? inputQueries.filter((value): value is string => typeof value === "string" && !!value.trim())
+    : []
+  const query = queries[0] ?? (typeof part.input?.query === "string" ? part.input.query : "")
 
   const results = useMemo(() => {
     if (!part.output?.results) return []
@@ -49,7 +53,7 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
     return allResults
   }, [part.output?.results])
 
-  const hasResults = results.length > 0
+  const hasDetails = queries.length > 1 || results.length > 0
   const summary = (
     <>
       <Globe aria-hidden="true" className="size-3.5 shrink-0" />
@@ -67,6 +71,7 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
         )}
       </span>
       {query && <span className="min-w-0 truncate">{query}</span>}
+      {queries.length > 1 && <span className="shrink-0">+{queries.length - 1}</span>}
     </>
   )
   const rowClass =
@@ -74,7 +79,7 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
 
   return (
     <div>
-      {hasResults && !isPending ? (
+      {hasDetails && !isPending ? (
         <button
           type="button"
           aria-expanded={isExpanded}
@@ -94,8 +99,20 @@ export const AgentWebSearchCollapsible = memo(function AgentWebSearchCollapsible
         <div className={rowClass}>{summary}</div>
       )}
 
-      {isExpanded && hasResults && (
+      {isExpanded && hasDetails && (
         <div className="px-2 pb-1">
+          {queries.length > 1 && (
+            <ul
+              aria-label="Search queries"
+              className="space-y-1 px-2 py-1 text-xs text-muted-foreground"
+            >
+              {queries.map((text, index) => (
+                <li key={index} className="break-words">
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="space-y-1">
             {results.map((result, idx) => (
               <a

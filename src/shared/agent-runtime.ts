@@ -165,6 +165,12 @@ export type RuntimeAdapterTurn = {
   providerTurnId: string | null
 }
 
+export type RuntimeGoalControl = {
+  action: "pause" | "resume"
+  taskIdentity: string
+  pausedGoalIdentity: string | null
+}
+
 export type RuntimeAdapterContext = {
   runId: string
   chatId: string
@@ -172,6 +178,8 @@ export type RuntimeAdapterContext = {
   launch: ResolvedRuntimeLaunch
   instructions?: string | null
   outputSchema?: Record<string, unknown> | null
+  goalControl?: RuntimeGoalControl
+  goalRecovery?: { threadId: string; turnId: string; goalIdentity: string }
   waitForWorkspace?: () => Promise<void>
   signal: AbortSignal
 }

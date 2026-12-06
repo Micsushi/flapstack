@@ -275,14 +275,54 @@ export const runsRouter = router({
           subChatId: agentRuns.subChatId,
           status: agentRuns.status,
           promptMessageId: agentRuns.promptMessageId,
+          resolvedRuntime: agentRuns.resolvedRuntime,
         })
         .from(agentRuns)
         .where(and(eq(agentRuns.chatId, input.chatId), eq(agentRuns.subChatId, input.subChatId)))
         .orderBy(desc(agentRuns.startedAt), desc(sql`${agentRuns}.rowid`))
         .limit(1)
         .get()
-      if (run?.status !== "failure") return run && { ...run, limitKind: null }
-      const events = getSqliteDatabase()
+      if (!run) return
+      const { resolvedRuntime, ...intent } = run
+      if (run.status !== "failure") return { ...intent, limitKind: null, failureKind: null }
+      const db = getSqliteDatabase()
+      const receipts = db
+        .prepare(
+          `SELECT DISTINCT e.provider, json_extract(e.payload_json,'$.state') AS state, e.dedup_key AS key
+         FROM agent_activity_events e
+         WHERE e.run_id=? AND e.kind='lifecycle' AND json_valid(e.payload_json) AND (
+           (e.provider='runtime' AND e.dedup_key IN ('runtime:runtime:lifecycle:uncertain','runtime:runtime:lifecycle:failed'))
+           OR (e.provider='codex-app-server' AND e.provider_thread_id IS NOT NULL AND e.provider_turn_id IS NOT NULL
+             AND json_extract(e.payload_json,'$.state') IN ('turn-interrupted','turn-failed','turn-completed')
+             AND EXISTS (
+               SELECT 1 FROM agent_activity_events owned WHERE owned.run_id=e.run_id
+                 AND owned.provider='runtime' AND owned.dedup_key='runtime:runtime:turn-started'
+                 AND owned.provider_thread_id=e.provider_thread_id AND owned.provider_turn_id=e.provider_turn_id
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM agent_activity_events goal WHERE goal.run_id=e.run_id AND goal.provider='flapstack'
+                 AND goal.kind='opaque-metadata' AND json_valid(goal.payload_json)
+                 AND json_extract(goal.payload_json,'$.eventType')='codex.goal-owned-turn'
+             ))
+         )`,
+        )
+        .all(run.id) as Array<{ provider: string; state: string; key: string | null }>
+      const terminalStates = new Set(
+        receipts.filter((row) => row.provider === "codex-app-server").map((row) => row.state),
+      )
+      let failureKind: "failed" | "interrupted" | "uncertain" = "failed"
+      if (terminalStates.size === 1 && terminalStates.has("turn-interrupted"))
+        failureKind = "interrupted"
+      else if (
+        terminalStates.size > 1 ||
+        terminalStates.has("turn-completed") ||
+        (terminalStates.size === 0 &&
+          (receipts.some((row) => row.key === "runtime:runtime:lifecycle:uncertain") ||
+            (receipts.length === 0 &&
+              (resolvedRuntime === "codex" || resolvedRuntime === "claude-code"))))
+      )
+        failureKind = "uncertain"
+      const events = db
         .prepare(
           `SELECT coalesce(json_extract(payload_json,'$.message'),json_extract(payload_json,'$.detail')) message
          FROM agent_activity_events WHERE run_id=? AND phase='failed'
@@ -294,7 +334,7 @@ export const runsRouter = router({
         ? ("monthly-spend" as const)
         : (events.map((event) => classifyProviderLimitError(event.message ?? "")).find(Boolean) ??
           null)
-      return { ...run, limitKind }
+      return { ...intent, limitKind, failureKind }
     }),
 
   get: publicProcedure.input(z.object({ runId: z.string() })).query(({ input }) => {

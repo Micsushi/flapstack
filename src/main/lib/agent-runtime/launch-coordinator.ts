@@ -6,6 +6,7 @@ import type {
   RuntimeAdapterProbe,
   RuntimeAdapterSession,
   RuntimeAdapterTurn,
+  RuntimeGoalControl,
 } from "../../../shared/agent-runtime"
 import { AgentRuntimeRegistry, RuntimeRegistryError } from "./registry"
 import { sanitizeRuntimeText } from "./sanitizer"
@@ -23,6 +24,8 @@ export type RuntimeLaunchRequest = RuntimeLaunchIdentity & {
   prompt: string
   instructions?: string | null
   outputSchema?: Record<string, unknown> | null
+  goalControl?: RuntimeGoalControl
+  goalRecovery?: RuntimeAdapterContext["goalRecovery"]
   persistedSession?: RuntimeAdapterSession | null
   signal?: AbortSignal
 }
@@ -195,6 +198,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       launch: request.launch,
       instructions: request.instructions?.trim() || null,
       outputSchema: request.outputSchema ?? null,
+      goalControl: request.goalControl,
       signal: controller.signal,
       waitForWorkspace: async () => {
         await workspace
@@ -231,9 +235,10 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       assertNotCancelled(active)
       await this.hooks.onLifecycle?.(request, "session-started")
       const turn = await adapter.startTurn(context, session, request.prompt)
-      await this.hooks.persistTurn?.(request, session, turn)
+      const pauseOnly = request.goalControl?.action === "pause"
+      if (!pauseOnly) await this.hooks.persistTurn?.(request, session, turn)
       assertNotCancelled(active)
-      await this.hooks.onLifecycle?.(request, "turn-started")
+      if (!pauseOnly) await this.hooks.onLifecycle?.(request, "turn-started")
       let activityCount = 0
       await this.hooks.onLifecycle?.(request, "streaming")
       active.deliveryActive = true
@@ -457,6 +462,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       launch: request.launch,
       instructions: request.instructions?.trim() || null,
       signal: request.signal ?? new AbortController().signal,
+      goalRecovery: request.goalRecovery,
     }
     return safeReconcile(adapter, context)
   }

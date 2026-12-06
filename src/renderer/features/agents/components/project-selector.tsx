@@ -193,6 +193,8 @@ export function ProjectSelector({ onProjectChange }: ProjectSelectorProps = {}) 
     return {
       ...selectedProject,
       name: dbProject.name,
+      iconPath: dbProject.iconPath,
+      updatedAt: dbProject.updatedAt,
     }
   }, [selectedProject, projects, isLoadingProjects])
 

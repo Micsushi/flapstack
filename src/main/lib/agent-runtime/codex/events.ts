@@ -364,9 +364,25 @@ export function mapCodexNotification(
           },
         },
       ]
-    case "thread/name/updated":
     case "thread/goal/updated":
     case "thread/goal/cleared":
+      return [
+        {
+          ...base,
+          kind: "status",
+          phase: "updated",
+          displayClass: "status",
+          privacyClass: "sensitive",
+          payload: {
+            message:
+              notification.method === "thread/goal/cleared"
+                ? "Cleared"
+                : goalStatusLabel(record(params.goal).status),
+            code: "codex-goal",
+          },
+        },
+      ]
+    case "thread/name/updated":
     case "mcpServer/startupStatus/updated":
     case "model/verification":
     case "model/safetyBuffering/updated":
@@ -592,9 +608,13 @@ function mapItem(
       ]
     case "webSearch": {
       const action = record(item.action)
-      const query = [item.query, action.query, ...array(action.queries)].find(
-        (value): value is string => typeof value === "string" && Boolean(value.trim()),
-      )
+      const queries = new Set<string>()
+      for (const value of [item.query, action.query, ...array(action.queries)]) {
+        const query = string(value)?.trim().slice(0, 500)
+        if (query) queries.add(query)
+        if (queries.size === 8) break
+      }
+      const searchQueries = [...queries]
       return [
         {
           ...base,
@@ -605,7 +625,12 @@ function mapItem(
           payload: {
             name: "webSearch",
             state: boundedShort(state),
-            ...(query ? { input: { query: boundedText(query) } } : {}),
+            ...(searchQueries.length > 0
+              ? {
+                  input: { query: searchQueries[0], queries: searchQueries },
+                  inputSummary: searchQueries.join("\n"),
+                }
+              : {}),
           },
         },
       ]
@@ -862,6 +887,25 @@ function statusMessage(method: string, params: Record<string, unknown>): string 
     string(params.status) ??
     `${method} updated`
   )
+}
+
+function goalStatusLabel(status: unknown): string {
+  switch (status) {
+    case "active":
+      return "In progress"
+    case "paused":
+      return "Paused"
+    case "blocked":
+      return "Blocked"
+    case "usageLimited":
+      return "Usage limit reached"
+    case "budgetLimited":
+      return "Budget limit reached"
+    case "complete":
+      return "Complete"
+    default:
+      return "Status updated"
+  }
 }
 
 function firstChangePath(value: unknown): string | null {

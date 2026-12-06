@@ -1,7 +1,7 @@
 import { linkPastedText } from "./attachments/pasted-reference"
 import { buildVisibleContextManifest } from "./agent-runtime/context-manifest"
 import { fullContinuationHistory, type HandoffMessage } from "./chat-handoff"
-import { buildRecordTaskRunContext } from "./project-records/run-context"
+import { readRecordTaskRunContext } from "./project-records/run-context"
 import { recordRunTimingInterval } from "./run-timings"
 import { createAntigravityAdapter } from "./agent-runtime/antigravity/adapter"
 import { codexFileChangeQuestion } from "./agent-runtime/codex/file-change-approval"
@@ -47,6 +47,7 @@ import type {
   RuntimeAdapterContext,
   RuntimeAdapterSession,
   RuntimeAdapterTurn,
+  RuntimeGoalControl,
 } from "../../shared/agent-runtime"
 import {
   usesFlapstackRuntimeEnhancements,
@@ -64,7 +65,8 @@ import {
 import { AgentRuntimeRegistry, createAgentRuntimeRegistry } from "./agent-runtime/registry"
 import { providerProbeKey } from "./agent-runtime/probe-cache"
 import { createAgentActivityStore } from "./agent-runtime/activity-store"
-import { createCodexRuntimeAdapterFactory } from "./agent-runtime/codex"
+import { createCodexRuntimeAdapterFactory, parseCodexGoalAction } from "./agent-runtime/codex"
+import { resolveCodexThreadName } from "./agent-runtime/codex/thread-name"
 import { resolveCodexRuntimeCommand } from "./agent-runtime/codex/binary"
 import {
   CLAUDE_AGENT_SDK_VERSION,
@@ -333,23 +335,10 @@ export class MainRuntimeLaunchService {
             },
           }
         },
-        resolveThreadName: (context, existingName) => {
+        resolveThreadName: (context, threadId, existingName) => {
           const db = this.open()
           try {
-            const row = db
-              .prepare(
-                `SELECT p.name AS project, COALESCE(NULLIF(s.name, 'New Chat'), NULLIF(c.name, 'New Chat')) AS title
-               FROM chats c LEFT JOIN sub_chats s ON s.chat_id=c.id AND s.id=?
-               LEFT JOIN projects p ON p.id=c.project_id WHERE c.id=?`,
-              )
-              .get(context.subChatId, context.chatId) as
-              { project: string | null; title: string | null } | undefined
-            if (!row) return null
-            const project = row.project || "Flapstack"
-            const fallback = `Chat ${(context.subChatId ?? context.chatId).slice(0, 8)}`
-            if (existingName && existingName !== [project, fallback].join(" / ").slice(0, 160))
-              return null
-            return [project, row.title?.trim() || fallback].join(" / ").slice(0, 160)
+            return resolveCodexThreadName(db, context, threadId, existingName)
           } finally {
             db.close()
           }
@@ -479,13 +468,29 @@ export class MainRuntimeLaunchService {
         await this.attachGlobalRunDirectory(run)
       }
       const resolvedLaunch = run.runtimeLaunch ?? legacyLaunch(run)
+      const goalAction = parseCodexGoalAction(run.prompt)
+      if (
+        goalAction &&
+        (!run.interactiveChat ||
+          run.harness !== "codex" ||
+          resolvedLaunch.resolvedRuntime !== "codex" ||
+          run.images?.length ||
+          run.outputSchema)
+      ) {
+        throw new Error("Goal controls require a plain command in an interactive Codex task chat.")
+      }
       if (resolvedLaunch.resolvedRuntime !== "flapstack-native" || run.harness === "antigravity") {
         workspace = this.serializePersistedOperation(run.runId, () =>
           this.captureBeforeCheckpoint(run.runId),
         )
         void workspace.catch(() => {})
       }
+      // Validate task links after this command owns its workspace, including queued commands.
+      if (goalAction) await workspace
       const persistedSession = await this.loadPersistedSession(run.runId)
+      if (goalAction && !persistedSession?.providerThreadId) {
+        throw new Error("Goal controls require an existing Codex thread in this task chat.")
+      }
       const codexResume =
         this.usesBuiltInCodexAdapter &&
         resolvedLaunch.resolvedRuntime === "codex" &&
@@ -502,6 +507,7 @@ export class MainRuntimeLaunchService {
         throw new RuntimeLaunchCancelledError(run.runId)
       }
       let recordTaskContext = ""
+      let goalControl: RuntimeGoalControl | undefined
       if (
         resolvedLaunch.resolvedRuntime === "codex" ||
         resolvedLaunch.resolvedRuntime === "claude-code" ||
@@ -509,10 +515,41 @@ export class MainRuntimeLaunchService {
       ) {
         const sqlite = this.open()
         try {
-          recordTaskContext = await buildRecordTaskRunContext(drizzle(sqlite, { schema }), {
+          const recordTask = await readRecordTaskRunContext(drizzle(sqlite, { schema }), {
             chatId: run.chatId,
             cwd: run.worktreePath || run.projectPath || "",
           })
+          recordTaskContext = recordTask?.prompt ?? ""
+          if (goalAction) {
+            if (!recordTask) throw new Error("This chat is not linked to a Project Records task.")
+            const threadId = persistedSession?.providerThreadId
+            if (!ownsCodexGoalThread(sqlite, run, threadId))
+              throw new Error("This task chat does not exclusively own that Codex thread.")
+            const pausedGoal =
+              goalAction === "resume"
+                ? (sqlite
+                    .prepare(
+                      `SELECT json_extract(a.payload_json, '$.metadata.goalIdentity') AS identity
+               FROM agent_activity_events a JOIN agent_runs r ON r.id = a.run_id
+               WHERE a.chat_id=? AND a.sub_chat_id=? AND a.provider_thread_id=?
+                 AND a.provider='flapstack' AND a.kind='opaque-metadata' AND r.status='success'
+                 AND json_valid(a.payload_json)
+                 AND json_extract(a.payload_json, '$.eventType')='codex.goal-paused'
+                 AND json_extract(a.payload_json, '$.metadata.taskIdentity')=?
+               ORDER BY a.storage_id DESC LIMIT 1`,
+                    )
+                    .get(run.chatId, run.subChatId, threadId, recordTask.taskIdentity) as
+                    { identity: string } | undefined)
+                : undefined
+            if (goalAction === "resume" && !pausedGoal?.identity) {
+              throw new Error("Pause this goal in the same linked chat before resuming it.")
+            }
+            goalControl = {
+              action: goalAction,
+              taskIdentity: recordTask.taskIdentity,
+              pausedGoalIdentity: pausedGoal?.identity ?? null,
+            }
+          }
           const enabled = sqlite
             .prepare(
               "SELECT 1 FROM chats WHERE id = ? AND mcp_exposure_enabled = 1 AND archived_at IS NULL",
@@ -583,6 +620,7 @@ export class MainRuntimeLaunchService {
           prompt: recordTaskContext ? `${recordTaskContext}\n\n${prompt}` : prompt,
           instructions,
           outputSchema: run.outputSchema,
+          goalControl,
           persistedSession,
         },
         workspace,
@@ -693,6 +731,17 @@ export class MainRuntimeLaunchService {
       if (durableState !== "running") return durableState
       const durableRun = loadRunningAgentRun(this.databasePath, run.runId)
       if (!durableRun) return "uncertain"
+      let goalRecovery: RuntimeAdapterContext["goalRecovery"]
+      try {
+        goalRecovery = await this.loadGoalRecovery(durableRun)
+      } catch (error) {
+        const detail = sanitizeRuntimeText(error instanceof Error ? error.message : String(error), {
+          maxLength: 500,
+          mode: "diagnostic",
+        })
+        await this.persistLifecycle(run.runId, "uncertain", detail)
+        return "uncertain"
+      }
       const persistedSession = await this.loadPersistedSession(run.runId, false)
       if (!persistedSession?.providerSessionId && !persistedSession?.providerThreadId) {
         await this.persistLifecycle(run.runId, "uncertain", "Provider identity is missing.")
@@ -705,6 +754,7 @@ export class MainRuntimeLaunchService {
         launch: durableRun.runtimeLaunch ?? legacyLaunch(durableRun),
         prompt: durableRun.prompt,
         persistedSession,
+        goalRecovery,
       })
       const racedActive = this.activeReconciliationState(run.runId)
       if (racedActive) return racedActive
@@ -713,6 +763,57 @@ export class MainRuntimeLaunchService {
       await this.persistLifecycle(run.runId, state === "completed" ? "completed" : state)
       return loadAgentRunReconciliationState(this.databasePath, run.runId)
     })
+  }
+
+  private async loadGoalRecovery(
+    run: QueuedAgentRun,
+  ): Promise<RuntimeAdapterContext["goalRecovery"]> {
+    if (run.harness !== "codex" || run.runtimeLaunch?.resolvedRuntime !== "codex") return
+    const sqlite = this.open()
+    try {
+      const receipt = sqlite
+        .prepare(
+          `SELECT provider_thread_id AS threadId, provider_turn_id AS turnId,
+                json_extract(payload_json, '$.metadata.goalIdentity') AS goalIdentity,
+                json_extract(payload_json, '$.metadata.taskIdentity') AS taskIdentity
+         FROM agent_activity_events WHERE run_id=? AND chat_id=? AND sub_chat_id=?
+           AND runtime='codex' AND provider='flapstack' AND kind='opaque-metadata' AND phase='snapshot'
+           AND json_valid(payload_json) AND json_extract(payload_json, '$.eventType')='codex.goal-owned-turn'
+         LIMIT 2`,
+        )
+        .all(run.runId, run.chatId, run.subChatId) as Array<{
+        threadId: string | null
+        turnId: string | null
+        goalIdentity: unknown
+        taskIdentity: unknown
+      }>
+      if (receipt.length === 0) return
+      const { threadId, turnId, goalIdentity, taskIdentity } = receipt[0]
+      if (
+        receipt.length !== 1 ||
+        !threadId ||
+        !turnId ||
+        typeof goalIdentity !== "string" ||
+        !/^[a-f0-9]{64}$/.test(goalIdentity) ||
+        !ownsCodexGoalThread(sqlite, run, threadId)
+      ) {
+        throw new Error("The interrupted goal has no unique, owned Codex turn receipt.")
+      }
+      const task = await readRecordTaskRunContext(drizzle(sqlite, { schema }), {
+        chatId: run.chatId,
+        cwd: run.worktreePath || run.projectPath || "",
+      })
+      if (
+        !task ||
+        task.taskIdentity !== taskIdentity ||
+        !ownsCodexGoalThread(sqlite, run, threadId)
+      ) {
+        throw new Error("The interrupted Codex goal no longer belongs to its linked task chat.")
+      }
+      return { threadId, turnId, goalIdentity }
+    } finally {
+      sqlite.close()
+    }
   }
 
   async steer(runId: string, subChatId: string, text: string): Promise<void> {
@@ -2681,6 +2782,24 @@ function lifecycleActivity(
     },
     dedupKey: dedupKey ? `runtime:${dedupKey}` : null,
   }
+}
+
+function ownsCodexGoalThread(
+  sqlite: Database.Database,
+  run: Pick<QueuedAgentRun, "chatId" | "subChatId">,
+  threadId: string | null | undefined,
+): boolean {
+  return (
+    !!threadId &&
+    !!sqlite
+      .prepare(
+        `SELECT 1 FROM sub_chats s WHERE s.id=? AND s.chat_id=? AND s.harness='codex'
+     AND s.session_id=? AND NOT EXISTS (
+       SELECT 1 FROM sub_chats other WHERE other.session_id=s.session_id AND other.id<>s.id
+     )`,
+      )
+      .get(run.subChatId, run.chatId, threadId)
+  )
 }
 
 function terminalStatus(lifecycle: string): "success" | "failure" | "cancelled" | null {
