@@ -826,11 +826,6 @@ export function ChangesView({
     openInFinderMutation.mutate(absolutePath)
   }
 
-  const handleOpenInEditor = (filePath: string) => {
-    const absolutePath = `${worktreePath}/${filePath}`
-    openInEditorMutation.mutate({ path: absolutePath, cwd: worktreePath })
-  }
-
   const handleOpenInPreferredEditor = (filePath: string) => {
     const absolutePath = `${worktreePath}/${filePath}`
     openInAppMutation.mutate({ path: absolutePath, app: preferredEditor })

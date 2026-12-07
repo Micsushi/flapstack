@@ -53,7 +53,12 @@ const commandSteps = [
   },
   packageBinStep("lint", "eslint", "eslint", ["--max-warnings=0", "."], { root }),
   packageBinStep("style", "prettier", "prettier", ["--check", "."], { root }),
-  packageBinStep("typecheck", "typescript", "tsc", ["--noEmit"], { root }),
+  {
+    label: "typecheck and unused locals",
+    command: node,
+    args: [path.join(root, "scripts/check-types.mjs")],
+    cwd: root,
+  },
   {
     label: "native Node ABI",
     command: node,

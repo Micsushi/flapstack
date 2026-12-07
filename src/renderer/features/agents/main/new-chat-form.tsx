@@ -153,7 +153,6 @@ import {
   type NewChatAgentProfileSelectionState,
 } from "../../agent-profiles/new-chat-agent-profile-selector"
 import { useFeatureVisibility } from "../../settings/use-feature-visibility"
-type PlanType = string
 type ChatScope = "global" | "project" | "task"
 type NewChatPermissionMode = Exclude<RunPermissionMode, "custom">
 const DEFAULT_PROJECT_COLOR = "#38bdf8"
@@ -362,21 +361,9 @@ export function NewChatForm({
     worktreeConfigData &&
     !worktreeConfigData.config
 
-  const handleDismissWorktreeBanner = () => {
-    setWorktreeBannerDismissed(true)
-    try {
-      localStorage.setItem("worktree-banner-dismissed", "true")
-    } catch {}
-  }
-
   const handleConfigureWorktree = () => {
     setSettingsActiveTab("projects")
     setSettingsDialogOpen(true)
-  }
-  const parseGitHubUrl = (url: string) => {
-    const match = url.match(/(?:github\.com\/)?([^\/]+)\/([^\/\s#?]+)/)
-    if (!match) return null
-    return `${match[1]}/${match[2].replace(/\.git$/, "")}`
   }
   const enabledAgents = useMemo(() => agents.filter((agent) => !agent.disabled), [])
   const fallbackAgent = enabledAgents[0] ?? agents[0]!
@@ -871,7 +858,6 @@ export function NewChatForm({
       pushed_at?: string | null
     }>
   } = { repositories: [] }
-  const isLoadingRepos = false
 
   const repos = useMemo(() => {
     if (debugMode.enabled && debugMode.simulateNoRepos) {
@@ -1289,10 +1275,6 @@ export function NewChatForm({
       }
     },
   })
-
-  const handleOpenFolder = async () => {
-    await openFolder.mutateAsync()
-  }
 
   const trpcUtils = trpc.useUtils()
 

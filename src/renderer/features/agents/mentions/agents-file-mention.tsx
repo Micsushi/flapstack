@@ -999,7 +999,6 @@ export const AgentsFileMention = memo(function AgentsFileMention({
   useEffect(() => {
     if (!isOpen || !dropdownRef.current) return
 
-    const headerOffset = 1
     if (selectedIndex === 0) {
       dropdownRef.current.scrollTo({ top: 0, behavior: "auto" })
       return

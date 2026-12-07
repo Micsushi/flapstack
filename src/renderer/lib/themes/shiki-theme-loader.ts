@@ -163,15 +163,6 @@ export async function ensureThemeLoaded(themeId: string): Promise<void> {
   console.warn(`Theme ${themeId} not found, falling back to github-dark`)
 }
 
-function isThemeAvailable(themeId: string): boolean {
-  return (
-    isShikiBundledTheme(themeId) ||
-    fullThemesCache.has(themeId) ||
-    !!getBuiltinThemeById(themeId) ||
-    isBuiltinTheme(themeId)
-  )
-}
-
 export async function highlightCode(
   code: string,
   language: string,

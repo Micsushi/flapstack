@@ -497,7 +497,9 @@ already use Git hooks that call the Flapstack checks.
 - Pre-commit validates the staged diff for whitespace, disallowed comments, and
   new ESLint suppression entries.
 - Pre-push runs the full check on a clean checkout, including typed ESLint,
-  formatting, TypeScript, platform checks, tests, and the production build.
+  formatting, TypeScript, unused locals, platform checks, tests, and the production
+  build. Remove a finding from [the unused-locals list](scripts/unused-locals.json)
+  when you fix it.
   Commits entering `main` need `Reviewed-by` and `Review-thread` trailers from an
   independent review. Existing Git LFS hooks still run.
 

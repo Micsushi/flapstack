@@ -392,10 +392,6 @@ function getElementInsertPosition(element: HTMLElement, clientY: number): DragIn
   return clientY > rect.top + rect.height / 2 ? "after" : "before"
 }
 
-function getDragInsertPosition(event: React.DragEvent<HTMLElement>): DragInsertPosition {
-  return getElementInsertPosition(event.currentTarget, event.clientY)
-}
-
 function findSidebarPointerDropTarget(
   clientX: number,
   clientY: number,

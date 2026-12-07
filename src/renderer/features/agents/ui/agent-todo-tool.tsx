@@ -102,17 +102,6 @@ function getStatusVerb(status: TodoItem["status"], content: string): string {
   }
 }
 
-function getStatusIconComponent(status: TodoItem["status"]) {
-  switch (status) {
-    case "completed":
-      return CheckIcon
-    case "in_progress":
-      return IconSpinner
-    default:
-      return Circle
-  }
-}
-
 const ProgressCircle = ({
   completed,
   total,

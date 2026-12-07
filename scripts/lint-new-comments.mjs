@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { lstatSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -10,6 +11,7 @@ const jsFile = /\.(?:[cm]?[jt]s|[jt]sx)$/i
 const sourceFile = /\.(?:[cm]?[jt]s|[jt]sx|css)$/i
 const staged = process.argv.includes("--staged")
 const suppressionsFile = "eslint-suppressions.json"
+const unusedLocalsFile = "scripts/unused-locals.json"
 const today = new Date().toISOString().slice(0, 10)
 const paths = [
   "src",
@@ -68,22 +70,22 @@ function comparisonBase() {
     : "HEAD"
 }
 
-function readSuppressions(base) {
+function readGateFile(file, base) {
   if (base || staged) {
     const entry = base
-      ? git("ls-tree", "-z", base, "--", suppressionsFile)
-      : git("ls-files", "--stage", "-z", "--", suppressionsFile)
+      ? git("ls-tree", "-z", base, "--", file)
+      : git("ls-files", "--stage", "-z", "--", file)
     if (!entry) return undefined
     const parent = /^100(?:644|755) blob ([a-f0-9]+)\t[^\0]+\0$/
     const index = /^100(?:644|755) ([a-f0-9]+) 0\t[^\0]+\0$/
     const oid = (base ? parent : index).exec(entry)?.[1]
-    if (!oid) throw new Error(`${suppressionsFile} must be a regular, merged file.`)
+    if (!oid) throw new Error(`${file} must be a regular, merged file.`)
     return git("cat-file", "blob", oid)
   }
-  const status = lstatSync(suppressionsFile, { throwIfNoEntry: false })
+  const status = lstatSync(file, { throwIfNoEntry: false })
   if (!status) return undefined
-  if (!status.isFile()) throw new Error(`${suppressionsFile} must be a regular file.`)
-  return readFileSync(suppressionsFile, "utf8")
+  if (!status.isFile()) throw new Error(`${file} must be a regular file.`)
+  return readFileSync(file, "utf8")
 }
 
 function suppressionCounts(raw) {
@@ -107,8 +109,8 @@ function suppressionCounts(raw) {
 }
 
 function checkSuppressions(base) {
-  const previous = readSuppressions(base)
-  const current = readSuppressions()
+  const previous = readGateFile(suppressionsFile, base)
+  const current = readGateFile(suppressionsFile)
   if (current === undefined) return undefined
   const next = suppressionCounts(current)
   if (
@@ -126,6 +128,42 @@ function checkSuppressions(base) {
     }
   }
   return current
+}
+
+function checkUnusedLocals(base) {
+  const current = readGateFile(unusedLocalsFile)
+  let previous = readGateFile(unusedLocalsFile, base)
+  if (current === undefined) {
+    if (previous !== undefined) throw new Error(`Keep ${unusedLocalsFile} in the TypeScript gate.`)
+    return
+  }
+  if (previous === undefined) {
+    const introduced =
+      git("cat-file", "-t", base).trim() === "commit"
+        ? git(
+            "log",
+            "--reverse",
+            "--diff-filter=A",
+            "--format=%H",
+            "HEAD",
+            "--",
+            unusedLocalsFile,
+          ).split("\n")[0]
+        : ""
+    previous = introduced ? readGateFile(unusedLocalsFile, introduced) : current
+    const hash = createHash("sha256").update(previous.replaceAll("\r\n", "\n")).digest("hex")
+    if (hash !== "a65ff46eae901b69adb150d3acd9a605d6b1789d0406b7b52a59ba403f9b107a") {
+      throw new Error(`The initial ${unusedLocalsFile} must match the reviewed compiler findings.`)
+    }
+  }
+  const legacy = JSON.parse(previous)
+  for (const [file, findings] of Object.entries(JSON.parse(current))) {
+    for (const finding of Object.keys(findings)) {
+      if (!Object.hasOwn(legacy[file] ?? {}, finding)) {
+        throw new Error(`Fix ${file} ${finding} instead of adding an unused-local exception.`)
+      }
+    }
+  }
 }
 
 function comments(source, filePath) {
@@ -186,6 +224,7 @@ function permitted(text, file) {
 
 const base = comparisonBase()
 const suppressions = checkSuppressions(base)
+checkUnusedLocals(base)
 const fields = git(
   "-c",
   "core.safecrlf=false",

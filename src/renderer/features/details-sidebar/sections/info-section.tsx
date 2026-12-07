@@ -301,15 +301,6 @@ export const InfoSection = memo(function InfoSection({
     }
   }
 
-  const handleOpenSandbox = () => {
-    if (remoteInfo?.sandboxId) {
-      const sandboxUrl = `https://3003-${remoteInfo.sandboxId}.e2b.app`
-      window.desktopApi
-        .openExternal(sandboxUrl)
-        .catch(() => toast.error("Could not open the sandbox"))
-    }
-  }
-
   if (!isRemoteChat && (isBranchLoading || isMetadataLoading)) {
     return (
       <div className="px-2 py-1.5 flex flex-col gap-0.5">

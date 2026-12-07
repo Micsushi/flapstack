@@ -281,78 +281,6 @@ interface MessageItemWrapperProps {
   sandboxSetupStatus: "cloning" | "ready" | "error"
 }
 
-function useIsLastMessage(messageId: string) {
-  const store = useContext(MessageStoreContext)
-  if (!store) throw new Error("useIsLastMessage must be used within MessageStoreProvider")
-
-  const prevIsLastRef = useRef<boolean>(false)
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      return store.subscribe(() => {
-        const lastMsgId =
-          store.messages.length > 0 ? store.messages[store.messages.length - 1]?.id : null
-        const isLast = messageId === lastMsgId
-
-        if (prevIsLastRef.current !== isLast) {
-          prevIsLastRef.current = isLast
-          onStoreChange()
-        }
-      })
-    },
-    [store, messageId],
-  )
-
-  const getSnapshot = useCallback(() => {
-    const lastMsgId =
-      store.messages.length > 0 ? store.messages[store.messages.length - 1]?.id : null
-    const isLast = messageId === lastMsgId
-    prevIsLastRef.current = isLast
-    return isLast
-  }, [store, messageId])
-
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
-
-function useIsStreaming() {
-  const store = useContext(MessageStoreContext)
-  if (!store) throw new Error("useIsStreaming must be used within MessageStoreProvider")
-
-  const cacheRef = useRef<{ isStreaming: boolean; status: string } | null>(null)
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      return store.subscribe(() => {
-        const isStreaming = store.status === "streaming" || store.status === "submitted"
-        if (
-          !cacheRef.current ||
-          cacheRef.current.isStreaming !== isStreaming ||
-          cacheRef.current.status !== store.status
-        ) {
-          cacheRef.current = { isStreaming, status: store.status }
-          onStoreChange()
-        }
-      })
-    },
-    [store],
-  )
-
-  const getSnapshot = useCallback(() => {
-    const isStreaming = store.status === "streaming" || store.status === "submitted"
-    if (
-      cacheRef.current &&
-      cacheRef.current.isStreaming === isStreaming &&
-      cacheRef.current.status === store.status
-    ) {
-      return cacheRef.current
-    }
-    cacheRef.current = { isStreaming, status: store.status }
-    return cacheRef.current
-  }, [store])
-
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
-
 const NonStreamingMessageItem = memo(function NonStreamingMessageItem({
   messageId,
   subChatId,
@@ -421,52 +349,6 @@ const StreamingMessageItem = memo(function StreamingMessageItem({
     />
   )
 })
-
-function useMessageWithLastStatus(messageId: string) {
-  const store = useContext(MessageStoreContext)
-  if (!store) throw new Error("useMessageWithLastStatus must be used within MessageStoreProvider")
-
-  const lastReturnedRef = useRef<{ message: any; isLast: boolean } | null>(null)
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      return store.subscribe(() => {
-        const currentMsg = store.messages.find((m) => m.id === messageId)
-        const lastMsgId =
-          store.messages.length > 0 ? store.messages[store.messages.length - 1]?.id : null
-        const isLast = messageId === lastMsgId
-
-        const msgChanged = lastReturnedRef.current?.message !== currentMsg
-        const isLastChanged = lastReturnedRef.current?.isLast !== isLast
-
-        if (!lastReturnedRef.current || msgChanged || isLastChanged) {
-          onStoreChange()
-        }
-      })
-    },
-    [store, messageId],
-  )
-
-  const getSnapshot = useCallback(() => {
-    const currentMsg = store.messages.find((m) => m.id === messageId)
-    const lastMsgId =
-      store.messages.length > 0 ? store.messages[store.messages.length - 1]?.id : null
-    const isLast = messageId === lastMsgId
-
-    if (
-      lastReturnedRef.current &&
-      lastReturnedRef.current.message === currentMsg &&
-      lastReturnedRef.current.isLast === isLast
-    ) {
-      return lastReturnedRef.current
-    }
-
-    lastReturnedRef.current = { message: currentMsg, isLast }
-    return lastReturnedRef.current
-  }, [store, messageId])
-
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
 
 export const MessageItemWrapper = memo(function MessageItemWrapper({
   messageId,

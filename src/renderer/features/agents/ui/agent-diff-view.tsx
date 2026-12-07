@@ -473,14 +473,6 @@ const FileDiffCard = memo(function FileDiffCard({
     }
   }
 
-  const handleOpenInEditor = () => {
-    if (absolutePath && worktreePath) {
-      openInEditorMutation({ path: absolutePath, cwd: worktreePath }).catch(() =>
-        toast.error("Could not open the file in the editor"),
-      )
-    }
-  }
-
   const handleOpenInPreferredEditor = () => {
     if (absolutePath) {
       openInAppMutation({ path: absolutePath, app: preferredEditor }).catch(() =>
@@ -999,7 +991,6 @@ export const AgentDiffView = forwardRef<AgentDiffViewRef, AgentDiffViewProps>(
     const scrollContainerRef = useRef<HTMLDivElement>(null)
 
     const COLLAPSED_HEIGHT = 44
-    const EXPANDED_HEIGHT_ESTIMATE = 300
 
     const refreshDiff = useCallback(async () => {
       if (currentDiscardContext.current?.scope !== discardScope) return

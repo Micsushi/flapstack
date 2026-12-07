@@ -241,10 +241,6 @@ function sourceRuntime(source: RuntimeActivitySource): ResolvedAgentRuntime {
   return isPersisted(source) ? source.runtime : "flapstack-native"
 }
 
-function sourceProvider(source: RuntimeActivitySource): string {
-  return isPersisted(source) ? source.provider : "legacy"
-}
-
 function sourceTimestamp(source: RuntimeActivitySource): number | null {
   return isPersisted(source)
     ? (source.providerTimestamp ?? source.receivedAt)
