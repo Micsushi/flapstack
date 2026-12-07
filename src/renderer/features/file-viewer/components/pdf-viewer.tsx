@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { trpc } from "@/lib/trpc"
+import { trpc, trpcClient } from "@/lib/trpc"
 import { toRootedFileTarget } from "../../../lib/file-target"
 import {
+  pdfCopyByteLimit,
   pdfPreviewLimits,
   type PdfFailure,
   type PdfReply,
@@ -32,11 +33,14 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
     { enabled: !!target, retry: false },
   )
   const data = source.data
+  const pane = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const changePage = useRef<(page: number) => void>(() => undefined)
   const [view, setView] = useState<ViewState>({ status: "loading" })
   const savePending = useRef(false)
-  const [saveState, setSaveState] = useState<"saving" | "saved" | "unsaved" | null>(null)
+  const [saveState, setSaveState] = useState<"saving" | "saved" | "unsaved" | "too-large" | null>(
+    null,
+  )
   useEffect(() => {
     if (!data?.ok) return
     let worker: Worker | undefined
@@ -125,19 +129,28 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
           ? view.reason
           : null
   const page = view.status === "page" ? view : null
-  const canSave = target && !source.isError && data?.ok && view.status === "failed"
+  const canReadCopy =
+    data && !data.ok && data.reason === "too-large" && data.byteLength <= pdfCopyByteLimit
+  const canSave =
+    target && !source.isError && (canReadCopy || (data?.ok && view.status === "failed"))
 
   const savePdf = async () => {
     if (!canSave || savePending.current) return
     savePending.current = true
     setSaveState("saving")
     try {
+      const pdf = data?.ok ? data : await trpcClient.files.readPdfCopy.query(target)
+      if (!pane.current) return
+      if (!pdf.ok) {
+        setSaveState(pdf.reason === "too-large" ? "too-large" : "unsaved")
+        return
+      }
       const result = await window.desktopApi.saveFile({
-        base64Data: data.data,
+        base64Data: pdf.data,
         filename: target.relativePath.split(/[/\\]/).at(-1) || "document.pdf",
         filters: [{ name: "PDF documents", extensions: ["pdf"] }],
       })
-      setSaveState(result.success ? "saved" : "unsaved")
+      if (pane.current) setSaveState(result.success ? "saved" : "unsaved")
     } finally {
       savePending.current = false
     }
@@ -145,6 +158,7 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
 
   return (
     <section
+      ref={pane}
       className="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3"
       aria-label="PDF preview"
     >
@@ -161,13 +175,19 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
                 variant="outline"
                 aria-disabled={saveState === "saving"}
                 onClick={() => {
-                  savePdf().catch(() => setSaveState("unsaved"))
+                  savePdf().catch(() => {
+                    if (pane.current) setSaveState("unsaved")
+                  })
                 }}
               >
                 Save PDF…
               </Button>
+              {saveState === "saving" && <p role="status">Saving PDF copy…</p>}
               {saveState === "saved" && <p role="status">PDF copy saved.</p>}
               {saveState === "unsaved" && <p role="status">PDF copy wasn’t saved.</p>}
+              {saveState === "too-large" && (
+                <p role="status">This PDF exceeds the 20 MB copy limit.</p>
+              )}
             </>
           )}
         </div>

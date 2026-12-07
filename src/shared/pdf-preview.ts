@@ -1,3 +1,5 @@
+export const pdfCopyByteLimit = 20 * 1024 * 1024
+
 export const pdfPreviewLimits = {
   bytes: 10 * 1024 * 1024,
   pages: 100,

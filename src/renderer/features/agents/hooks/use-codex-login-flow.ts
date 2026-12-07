@@ -356,12 +356,7 @@ export function useCodexLoginFlow() {
 
     const attempt = activeAttemptRef.current
     if (attempt?.cancelling) return
-    if (
-      attempt?.named &&
-      attempt.sessionId &&
-      !attempt.sessionEnded &&
-      (attempt.opening || attempt.cancelUnconfirmed)
-    ) {
+    if (attempt?.named && attempt.sessionId && !attempt.sessionEnded) {
       const { sessionId } = attempt
       attempt.cancelling = true
       setIsCancelling(true)
