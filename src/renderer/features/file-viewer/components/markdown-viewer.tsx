@@ -43,6 +43,7 @@ interface MarkdownViewerProps {
 const MarkdownViewContext = createContext<
   MarkdownViewerProps & {
     frontmatterEnd: number
+    headingEditKey?: string
     focusPreviewEdit: RefObject<{ offset: number; content: string } | null>
   }
 >({
@@ -88,14 +89,33 @@ const TaskItem: NonNullable<Exclude<Components["li"], string | undefined>> = ({
   )
 }
 
+type HeadingTitleEdit = CellEdit & { key: string; stale?: boolean }
+
+function skipHeadingSpace(line: string, offset: number) {
+  while (line[offset] === " " || line[offset] === "\t") offset++
+  return offset
+}
+
+function headingTitleStart(line: string, markerEnd: number, title: string) {
+  const start = skipHeadingSpace(line, markerEnd)
+  if (start === markerEnd || !line.startsWith(title, start)) return
+  const end = start + title.length
+  if (end === line.length) return start
+  let closing = skipHeadingSpace(line, end)
+  if (closing === end) return
+  while (line[closing] === "#") closing++
+  if (skipHeadingSpace(line, closing) === line.length) return start
+}
+
 const Heading: NonNullable<Exclude<Components["h1"], string | undefined>> = ({
   node,
   children,
   className,
   ...attributes
 }) => {
-  const { content, editable, onChange, frontmatterEnd, focusPreviewEdit } =
+  const { content, editable, onChange, frontmatterEnd, focusPreviewEdit, headingEditKey } =
     useContext(MarkdownViewContext)
+  const [titleEdit, setTitleEdit] = useState<HeadingTitleEdit | null>(null)
   const tag = (node?.tagName ?? "h1") as keyof typeof headingLevels
   const level = Number(tag.slice(1))
   const offset = node?.position?.start.offset
@@ -114,47 +134,169 @@ const Heading: NonNullable<Exclude<Components["h1"], string | undefined>> = ({
     },
     children,
   )
-  if (
-    !editable ||
-    !match ||
-    match[2].length !== level ||
-    start !== marker ||
-    lineStart < frontmatterEnd ||
-    (lineStart > 0 && match[1].startsWith(bom))
-  )
-    return heading
+  const editableMarker =
+    editable &&
+    match &&
+    match[2].length === level &&
+    start === marker &&
+    lineStart >= frontmatterEnd &&
+    (lineStart === 0 || !match[1].startsWith(bom))
+  const text = node?.children.length === 1 ? node.children[0] : undefined
+  const rawTitle = text?.type === "text" ? text.value : ""
+  const lineEnd = lineStart + line.length
+  const titleOffset =
+    editableMarker &&
+    headingEditKey &&
+    isPlainCell(rawTitle) &&
+    (lineEnd === content.length || /[\r\n]/.test(content[lineEnd]))
+      ? headingTitleStart(line, marker - lineStart + level, rawTitle)
+      : undefined
+  const editableTitle = headingEditKey && titleOffset !== undefined
+  const titleStart = titleOffset === undefined ? marker : lineStart + titleOffset
+  const stale =
+    titleEdit &&
+    (titleEdit.stale ||
+      !editableTitle ||
+      titleEdit.before !== content ||
+      titleEdit.key !== headingEditKey ||
+      titleEdit.start !== titleStart)
+  if (titleEdit && stale && !titleEdit.stale) setTitleEdit({ ...titleEdit, stale: true })
+  if (!editableMarker && !titleEdit) return heading
+  const cancelTitle = () => {
+    focusPreviewEdit.current = { offset: editableTitle ? titleStart : marker, content }
+    setTitleEdit(null)
+  }
+  const applyTitle = () => {
+    if (!titleEdit || stale || !isPlainCell(titleEdit.value) || titleEdit.value === rawTitle) return
+    const after = content.slice(0, titleEdit.start) + titleEdit.value + content.slice(titleEdit.end)
+    if (onChange(content, after, true)) {
+      focusPreviewEdit.current = { offset: titleEdit.start, content: after }
+      setTitleEdit(null)
+    } else {
+      setTitleEdit({ ...titleEdit, stale: true })
+    }
+  }
   return (
     <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
       {heading}
-      <select
-        aria-label={`Heading level for ${line
-          .slice(match[0].length - 1)
-          .trim()
-          .slice(0, 96)}`}
-        className="h-7 rounded-md border border-input bg-background px-2 text-xs focus-visible:ring-2 focus-visible:ring-ring/40"
-        value={level}
-        ref={(select) => {
-          const focus = focusPreviewEdit.current
-          if (select && focus?.offset === marker && focus.content === content) {
-            focusPreviewEdit.current = null
-            select.focus()
-          }
-        }}
-        onChange={(event) => {
-          const next = Number(event.currentTarget.value)
-          if (!Number.isInteger(next) || next < 1 || next > 6 || next === level) return
-          const after = content.slice(0, marker) + "#".repeat(next) + content.slice(marker + level)
-          if (event.currentTarget.matches(":focus"))
-            focusPreviewEdit.current = { offset: marker, content: after }
-          onChange(content, after)
-        }}
-      >
-        {Object.keys(headingLevels).map((key) => (
-          <option key={key} value={key.slice(1)}>
-            Heading {key.slice(1)}
-          </option>
-        ))}
-      </select>
+      {editableMarker && (
+        <div className="flex flex-wrap items-center gap-1">
+          <select
+            disabled={titleEdit !== null}
+            aria-label={`Heading level for ${line
+              .slice(match[0].length - 1)
+              .trim()
+              .slice(0, 96)}`}
+            className="h-7 rounded-md border border-input bg-background px-2 text-xs focus-visible:ring-2 focus-visible:ring-ring/40"
+            value={level}
+            ref={(select) => {
+              const focus = focusPreviewEdit.current
+              if (select && focus?.offset === marker && focus.content === content) {
+                focusPreviewEdit.current = null
+                select.focus()
+              }
+            }}
+            onChange={(event) => {
+              const next = Number(event.currentTarget.value)
+              if (!Number.isInteger(next) || next < 1 || next > 6 || next === level) return
+              const after =
+                content.slice(0, marker) + "#".repeat(next) + content.slice(marker + level)
+              if (event.currentTarget.matches(":focus"))
+                focusPreviewEdit.current = { offset: marker, content: after }
+              onChange(content, after)
+            }}
+          >
+            {Object.keys(headingLevels).map((key) => (
+              <option key={key} value={key.slice(1)}>
+                Heading {key.slice(1)}
+              </option>
+            ))}
+          </select>
+          {editableTitle && titleEdit === null && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={`Edit heading title ${rawTitle}`}
+              ref={(button) => {
+                const focus = focusPreviewEdit.current
+                if (button && focus?.offset === titleStart && focus.content === content) {
+                  focusPreviewEdit.current = null
+                  button.focus()
+                }
+              }}
+              onClick={() =>
+                setTitleEdit({
+                  key: headingEditKey,
+                  before: content,
+                  start: titleStart,
+                  end: titleStart + rawTitle.length,
+                  value: rawTitle,
+                })
+              }
+            >
+              Edit title
+            </Button>
+          )}
+        </div>
+      )}
+      {titleEdit && (
+        <form
+          className="flex w-full flex-wrap items-center gap-1"
+          onSubmit={(event) => {
+            event.preventDefault()
+            applyTitle()
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return
+            event.stopPropagation()
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
+            cancelTitle()
+          }}
+        >
+          <input
+            autoFocus
+            aria-label={stale ? "Pending heading title" : "Heading title"}
+            readOnly={!!stale}
+            className="h-7 min-w-28 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+            value={titleEdit.value}
+            onChange={(event) => setTitleEdit({ ...titleEdit, value: event.currentTarget.value })}
+            onDragOver={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              event.dataTransfer.dropEffect = "none"
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+          />
+          {!stale && (
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              disabled={!isPlainCell(titleEdit.value) || titleEdit.value === rawTitle}
+            >
+              Apply
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="ghost" onClick={cancelTitle}>
+            Cancel
+          </Button>
+          {stale ? (
+            <span role="status" className="w-full text-xs text-muted-foreground">
+              This title edit is out of date. Copy the text before closing it.
+            </span>
+          ) : (
+            !isPlainCell(titleEdit.value) && (
+              <span role="status" className="w-full text-xs text-muted-foreground">
+                Use one line of plain text. Open Source to edit Markdown.
+              </span>
+            )
+          )}
+        </form>
+      )}
     </div>
   )
 }
@@ -429,7 +571,7 @@ const Table: NonNullable<Exclude<Components["table"], string | undefined>> = ({
     ? Object.entries(alignments).find(([, pair]) => pair.join("|") === markers[0])?.[0]
     : ""
   // Why: Streamdown can retain old cells after a source edit. Refresh the table without moving its controls.
-  const tableKey = valid ? content.slice(start, end) : undefined
+  const tableKey = valid ? `${start}:${content.slice(start, end)}` : undefined
 
   return (
     <div
@@ -700,6 +842,31 @@ const components: Components = {
   pre: ({ children }) => <pre className="overflow-auto rounded-md bg-muted p-3">{children}</pre>,
   input: () => null,
   li: TaskItem,
+  // Why: Streamdown memoizes these parents by line and column, which can retain stale child offsets.
+  ol: ({ node: _node, className, ...attributes }) => (
+    <ol
+      {...attributes}
+      className={cn("list-inside list-decimal whitespace-normal [li_&]:pl-6", className)}
+      data-streamdown="ordered-list"
+    />
+  ),
+  ul: ({ node: _node, className, ...attributes }) => (
+    <ul
+      {...attributes}
+      className={cn("list-inside list-disc whitespace-normal [li_&]:pl-6", className)}
+      data-streamdown="unordered-list"
+    />
+  ),
+  blockquote: ({ node: _node, className, ...attributes }) => (
+    <blockquote
+      {...attributes}
+      className={cn(
+        "my-4 border-muted-foreground/30 border-l-4 pl-4 text-muted-foreground italic",
+        className,
+      )}
+      data-streamdown="blockquote"
+    />
+  ),
 }
 
 export function MarkdownViewer(props: MarkdownViewerProps) {
@@ -717,6 +884,7 @@ export function MarkdownViewer(props: MarkdownViewerProps) {
         <MarkdownViewContext.Provider
           value={{
             ...props,
+            headingEditKey: props.linkKey,
             linkKey: linkMode ? props.linkKey : undefined,
             frontmatterEnd: frontmatterEnd(props.content),
             focusPreviewEdit,

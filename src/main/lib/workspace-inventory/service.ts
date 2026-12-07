@@ -1,4 +1,4 @@
-import { and, count, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { createHash } from "node:crypto"
 import { resolve } from "node:path"
 import type {
@@ -10,6 +10,7 @@ import {
   agentRuns,
   attachments,
   chats,
+  checkpoints,
   getDatabase,
   projects,
   tasks,
@@ -23,6 +24,7 @@ import { terminalManager } from "../terminal/manager"
 import { readWorkspaceGit } from "./git"
 
 const limit = 50
+const terminalScanLimit = 256
 type InventoryHost = { fingerprint: string; label: string; endpoint: string; connected: boolean }
 
 export async function scanWorkspaceInventory(
@@ -95,13 +97,35 @@ export async function scanWorkspaceInventory(
   } catch {
     sharedCheckout = undefined
   }
-  const terminals = terminalManager.getInventorySessions(
-    new Set(chatIds),
-    sharedCheckout,
-    limit + 1,
+  const terminals = terminalManager.getInventorySessions(sharedCheckout, terminalScanLimit)
+  const terminalOwners = new Map(
+    terminals.sessions.length
+      ? db
+          .select({ id: chats.id, path: chats.worktreePath })
+          .from(chats)
+          .where(
+            and(
+              eq(chats.projectId, projectId),
+              inArray(chats.id, [
+                ...new Set(terminals.sessions.map(({ workspaceId }) => workspaceId)),
+              ]),
+            ),
+          )
+          .all()
+          .map(({ id, path }) => [id, path] as const)
+      : [],
   )
-  for (const chatId of terminals.activeWorkspaceIds) activeIds.add(chatId)
-  const terminalRows = terminals.sessions.map((entry) =>
+  const projectTerminals = terminals.sessions.filter(({ workspaceId }) =>
+    terminalOwners.has(workspaceId),
+  )
+  const activeTerminalPaths = new Set<string>()
+  for (const terminal of projectTerminals) {
+    if (!terminal.isAlive) continue
+    activeIds.add(terminal.workspaceId)
+    const path = terminalOwners.get(terminal.workspaceId)
+    if (path) activeTerminalPaths.add(path)
+  }
+  const terminalRows = projectTerminals.slice(0, limit + 1).map((entry) =>
     row({
       id: createHash("sha256").update(entry.paneId).digest("hex").slice(0, 24),
       target: entry.shared ? "Shared terminal" : "Chat terminal",
@@ -126,14 +150,16 @@ export async function scanWorkspaceInventory(
         id: chat.id,
         target: chat.name ?? "Untitled chat",
         owner: project.name,
-        status: protectedChat ? "Active" : "Review",
+        status: protectedChat ? "Active" : terminals.incomplete ? "Unverified" : "Review",
         changedAt: chat.updatedAt?.getTime(),
         evidence: activeIds.has(chat.id)
           ? "Running or pending work."
           : chat.pinnedAt
             ? "Pinned."
             : chat.archivedAt
-              ? "Archived chat. Other references need revalidation."
+              ? terminals.incomplete
+                ? "Archived chat. Terminal ownership could not be fully checked."
+                : "Archived chat. Other references need revalidation."
               : "Unarchived chat.",
       })
     }),
@@ -142,7 +168,9 @@ export async function scanWorkspaceInventory(
     "Terminals",
     "Removal could stop a shell and lose terminal history.",
     terminalRows,
-    "Sessions still tracked by this desktop for recent project chats. Shared scopes require the verified project checkout. Recovered history is outside this view.",
+    terminals.incomplete
+      ? "Only the first 256 tracked sessions were checked. Other terminal ownership is unknown."
+      : "Sessions still tracked by this desktop. Shared scopes require the verified project checkout. Recovered history is outside this view.",
   )
 
   const artifacts = db
@@ -269,6 +297,47 @@ export async function scanWorkspaceInventory(
     "Attachments without verified owner links in this project are outside this view.",
   )
 
+  const runCheckpoints = db
+    .select({
+      id: checkpoints.id,
+      runId: agentRuns.id,
+      chatId: chats.id,
+      kind: checkpoints.kind,
+      createdAt: checkpoints.createdAt,
+    })
+    .from(checkpoints)
+    .innerJoin(agentRuns, eq(agentRuns.id, checkpoints.runId))
+    .innerJoin(chats, eq(chats.id, agentRuns.chatId))
+    .where(
+      and(
+        eq(chats.projectId, projectId),
+        ne(agentRuns.permissionMode, "read-only"),
+        isNotNull(checkpoints.worktreePath),
+        or(
+          and(eq(checkpoints.kind, "before"), eq(agentRuns.beforeCheckpointId, checkpoints.id)),
+          and(eq(checkpoints.kind, "after"), eq(agentRuns.afterCheckpointId, checkpoints.id)),
+        ),
+      ),
+    )
+    .orderBy(desc(checkpoints.createdAt), checkpoints.id)
+    .limit(limit + 1)
+    .all()
+  add(
+    "Run checkpoints",
+    "Removal could prevent restoring a checkout to the state captured for a run.",
+    runCheckpoints.map((checkpoint) =>
+      row({
+        id: checkpoint.id,
+        target: checkpoint.kind === "before" ? "Before-run checkpoint" : "After-run checkpoint",
+        owner: `Chat ${checkpoint.chatId} · Run ${checkpoint.runId}`,
+        status: "Unverified",
+        changedAt: checkpoint.createdAt?.getTime(),
+        evidence: "The saved run links to this checkpoint. Recovery data was not checked.",
+      }),
+    ),
+    "Saved checkout checkpoints linked by runs in this project. Restore availability is unknown.",
+  )
+
   const cache = Object.values(gitCache.getStats()).reduce(
     (total, stats) => ({
       entries: total.entries + stats.entries,
@@ -363,11 +432,10 @@ export async function scanWorkspaceInventory(
     const multiple = `Multiple references in ${project.name}`
     for (const task of taskOwners)
       if (task.path) owners.set(task.path, task.references === 1 ? `Task ${task.id}` : multiple)
-    const activePaths = new Set(
-      projectChats.flatMap((chat) =>
-        chat.path && activeIds.has(chat.id) ? [worktreeKey(chat.path)] : [],
-      ),
-    )
+    const activePaths = new Set([...activeTerminalPaths].map(worktreeKey))
+    for (const chat of projectChats) {
+      if (chat.path && activeIds.has(chat.id)) activePaths.add(worktreeKey(chat.path))
+    }
     for (const chat of chatOwners) {
       if (!chat.path) continue
       owners.set(

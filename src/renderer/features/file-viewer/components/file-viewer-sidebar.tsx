@@ -745,6 +745,8 @@ function CodeViewer({
 
   const preview = useFileContent(projectPath, filePath)
   const content = binding.state.draft ? binding.state.content : preview.content
+  const markdownBom = previewKind === "markdown" ? (/^\uFEFF+/.exec(content ?? "")?.[0] ?? "") : ""
+  const sourceValue = content?.slice(markdownBom.length) ?? ""
   const isLoading = !binding.state.draft && preview.isLoading
   const error = binding.state.draft ? null : preview.error
   const togglePreview = () => {
@@ -1523,6 +1525,12 @@ function CodeViewer({
       >
         {showPreview && previewKind === "markdown" && (
           <MarkdownViewer
+            key={JSON.stringify([
+              projectPath,
+              filePath,
+              workspaceScope?.projectId,
+              workspaceScope?.chatId,
+            ])}
             linkRoot={linkRoot}
             linkKey={linkKey}
             getFileLink={getMarkdownFileLink}
@@ -1549,33 +1557,36 @@ function CodeViewer({
               ])}
               height="100%"
               language={language}
-              value={content || ""}
+              value={sourceValue}
               theme={monacoTheme}
               options={editorOptions}
               loading={<LoadingSpinner />}
               onMount={handleEditorMount}
               onChange={(value) => {
                 const session = binding.session
+                const next = markdownBom + (value ?? "")
                 if (
                   !editable ||
                   !session ||
                   !binding.ownsEditor() ||
                   restoringInput.current ||
-                  value === binding.state.content
+                  next === binding.state.content
                 )
                   return
-                if (!session.setContent(value ?? "")) {
+                if (!session.setContent(next)) {
                   restoringInput.current = true
                   try {
                     const ed = editorRef.current
                     const previous = session.getSnapshot().content
+                    const previousSource =
+                      previewKind === "markdown" ? previous.replace(/^\uFEFF+/, "") : previous
                     ed?.trigger("draft-validation", "undo", null)
                     const model = ed?.getModel()
-                    if (ed && model && ed.getValue() !== previous) {
+                    if (ed && model && ed.getValue() !== previousSource) {
                       ed.executeEdits("draft-validation", [
                         {
                           range: model.getFullModelRange(),
-                          text: previous,
+                          text: previousSource,
                           forceMoveMarkers: true,
                         },
                       ])

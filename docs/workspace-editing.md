@@ -146,7 +146,8 @@ updates the label even when the file bytes stay the same.
 Markdown files opened in a connected editable worktree use the same draft,
 Save and conflict review as other text files. **Source** and **Preview** share
 the draft. Switching modes preserves the source. Preview can toggle a supported
-task marker, **Edit plain cells** in an eligible table, or **Align all table
+task marker, change an eligible heading level, **Edit title** for a plain
+heading, **Edit plain cells** in an eligible table, or **Align all table
 columns**. These controls change only the relevant source text and support
 Undo/Redo while the editor owns the draft. Source handles complete Markdown,
 including code fences, math, Mermaid and unrecognized syntax.

@@ -657,32 +657,22 @@ export class TerminalManager extends EventEmitter {
       }))
   }
 
-  getInventorySessions(
-    workspaceIds: ReadonlySet<string>,
-    sharedCheckout: string | undefined,
-    limit: number,
-  ): {
-    sessions: Array<{
-      paneId: string
-      workspaceId: string
-      lastActive: number
-      isAlive: boolean
-      shared: boolean
-    }>
-    activeWorkspaceIds: Set<string>
-  } {
-    const sessions = []
-    const activeWorkspaceIds = new Set<string>()
+  getInventorySessions(sharedCheckout: string | undefined, scanLimit: number) {
+    const sessions: Array<
+      Pick<TerminalSession, "paneId" | "workspaceId" | "lastActive" | "isAlive"> & {
+        shared: boolean
+      }
+    > = []
+    let inspected = 0
     for (const session of this.sessions.values()) {
+      if (inspected++ >= scanLimit) break
       const { paneId, workspaceId, scopeKey, cwd, lastActive, isAlive } = session
-      if (!workspaceIds.has(workspaceId)) continue
+      if (!workspaceId) continue
       const shared = sharedCheckout !== undefined && scopeKey === `path:${sharedCheckout}`
       if (shared ? cwd !== sharedCheckout : scopeKey !== `ws:${workspaceId}`) continue
-      if (isAlive) activeWorkspaceIds.add(workspaceId)
-      if (sessions.length < limit)
-        sessions.push({ paneId, workspaceId, lastActive, isAlive, shared })
+      sessions.push({ paneId, workspaceId, lastActive, isAlive, shared })
     }
-    return { sessions, activeWorkspaceIds }
+    return { sessions, incomplete: this.sessions.size > scanLimit }
   }
 
   refreshPromptsForWorkspace(workspaceId: string): void {
