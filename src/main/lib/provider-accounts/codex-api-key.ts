@@ -54,6 +54,8 @@ export class NamedCodexApiKeyEnrollment {
     try {
       const attempt = accounts.begin({ label: input.label, mode: "api-key" })
       revision = attempt.id
+      const assertCurrent = await accounts.prepareApiKey(revision, signal)
+      assertCurrent()
       const env = captureNamedCodexEnvironment(attempt.home, true)
       for (const name of Object.keys(env)) {
         if (name.toUpperCase().startsWith("CODEX_") && name.toUpperCase() !== "CODEX_HOME")
@@ -66,13 +68,14 @@ export class NamedCodexApiKeyEnrollment {
         clientInfo: { name: "flapstack", title: "Flapstack", version },
       })
       signal.throwIfAborted()
+      assertCurrent()
       const reply = await client.request("account/login/start", { type: "apiKey", apiKey: key })
       signal.throwIfAborted()
       if ((reply as { type?: unknown } | null)?.type !== "apiKey") throw new Error(publicFailure)
       const account = await client.request("account/read", { refreshToken: false })
       await close()
-      signal.throwIfAborted()
-      accounts.admitApiKey(revision, key, account)
+      assertCurrent()
+      await accounts.admitApiKey(revision, key, account, signal)
       return { status: "saved" }
     } catch {
       // Why: Native output and errors can contain the submitted key.

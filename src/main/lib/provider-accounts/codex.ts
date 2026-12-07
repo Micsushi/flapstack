@@ -3,6 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 
 import { join, resolve } from "node:path"
 import type Database from "better-sqlite3"
 import type { ProviderAccountSnapshot } from "../../../shared/provider-account"
+import { secureNewCodexHomeDirectory, verifyNewCodexAuthFile } from "./codex-home-permissions"
 
 const prefix = "codex-managed:"
 const ownedConfig = 'cli_auth_credentials_store = "file"\n'
@@ -254,26 +255,42 @@ export class NamedCodexAccounts {
     return true
   }
 
-  admitApiKey(revision: string, key: string, result: unknown) {
+  async prepareApiKey(revision: string, signal: AbortSignal): Promise<() => void> {
+    signal.throwIfAborted()
+    const attempt = this.pendingApiKey(revision)
+    const home = this.checkedHome(revision, "pending", attempt.account_id, false)
+    const config = join(home, "config.toml")
+    const stat = lstatSync(config, { bigint: true })
+    const assertCurrent = () => {
+      signal.throwIfAborted()
+      this.checkApiKeyAttempt(attempt, false)
+      const current = lstatSync(config, { bigint: true })
+      if (
+        current.dev !== stat.dev ||
+        current.ino !== stat.ino ||
+        current.birthtimeNs !== stat.birthtimeNs ||
+        current.mtimeNs !== stat.mtimeNs
+      )
+        throw new Error(unavailable)
+    }
+    await secureNewCodexHomeDirectory(home, signal)
+    assertCurrent()
+    return assertCurrent
+  }
+
+  async admitApiKey(revision: string, key: string, result: unknown, signal: AbortSignal) {
     if ((result as AccountRead | null)?.account?.type !== "apiKey") throw new Error(unavailable)
+    signal.throwIfAborted()
+    const attempt = this.pendingApiKey(revision)
+    const home = this.checkedHome(revision, "pending", attempt.account_id)
+    const authFile = join(home, "auth.json")
+    const identity = fileIdentity(authFile)
+    await verifyNewCodexAuthFile(authFile, signal)
+    signal.throwIfAborted()
     this.database
       .transaction(() => {
-        const attempt = this.database
-          .prepare("SELECT * FROM codex_managed_homes WHERE revision = ? AND state = 'pending'")
-          .get(revision) as Home | undefined
-        const account = attempt && this.account(attempt.account_id)
-        if (
-          !attempt ||
-          !account ||
-          account.auth_mode !== "api-key" ||
-          account.current_revision ||
-          account.removed ||
-          account.epoch !== attempt.expected_epoch
-        )
+        if (this.checkApiKeyAttempt(attempt) !== home || fileIdentity(authFile) !== identity)
           throw new Error(unavailable)
-        const home = this.checkedHome(revision, "pending", account.id)
-        const authFile = join(home, "auth.json")
-        const identity = fileIdentity(authFile)
         const auth = JSON.parse(readFileSync(authFile, "utf8")) as {
           OPENAI_API_KEY?: unknown
           tokens?: unknown
@@ -291,7 +308,7 @@ export class NamedCodexAccounts {
         UPDATE codex_managed_accounts SET current_revision = ?, epoch = epoch + 1 WHERE id = ?
       `,
           )
-          .run(revision, account.id)
+          .run(revision, attempt.account_id)
         this.database
           .prepare(
             `
@@ -301,6 +318,35 @@ export class NamedCodexAccounts {
           .run(identity, revision)
       })
       .immediate()
+  }
+
+  private pendingApiKey(revision: string): Home {
+    const attempt = this.database
+      .prepare("SELECT * FROM codex_managed_homes WHERE revision = ? AND state = 'pending'")
+      .get(revision) as Home | undefined
+    const account = attempt && this.account(attempt.account_id)
+    if (
+      !attempt ||
+      !account ||
+      account.auth_mode !== "api-key" ||
+      account.current_revision ||
+      account.removed ||
+      account.epoch !== attempt.expected_epoch
+    )
+      throw new Error(unavailable)
+    return attempt
+  }
+
+  private checkApiKeyAttempt(attempt: Home, requireAuth = true): string {
+    const current = this.pendingApiKey(attempt.revision)
+    if (
+      current.account_id !== attempt.account_id ||
+      current.expected_epoch !== attempt.expected_epoch ||
+      current.root_identity !== attempt.root_identity ||
+      current.home_identity !== attempt.home_identity
+    )
+      throw new Error(unavailable)
+    return this.checkedHome(attempt.revision, "pending", attempt.account_id, requireAuth)
   }
 
   abandon(revision: string) {
@@ -367,7 +413,12 @@ export class NamedCodexAccounts {
     return { ...account, current_revision: account.current_revision }
   }
 
-  private checkedHome(revision: string, state: Home["state"], accountId: string): string {
+  private checkedHome(
+    revision: string,
+    state: Home["state"],
+    accountId: string,
+    requireAuth = true,
+  ): string {
     try {
       const entry = this.database
         .prepare(
@@ -384,6 +435,7 @@ export class NamedCodexAccounts {
       const config = join(home, "config.toml")
       checkFile(config, 1024)
       if (readFileSync(config, "utf8") !== ownedConfig) throw new Error(unavailable)
+      if (!requireAuth) return home
       const authFile = join(home, "auth.json")
       checkFile(authFile, 1024 * 1024)
       if (
