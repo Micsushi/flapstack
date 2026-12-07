@@ -18,6 +18,7 @@ export type AppShutdownSteps = {
   purgePendingVisualCaptures?(): void | Promise<void>
   cleanupGitWatchers(): void | Promise<void>
   shutdownAnalytics(): void | Promise<void>
+  drainTerminals?(): void | Promise<void>
   closeDatabase(): void | Promise<void>
 }
 
@@ -75,6 +76,7 @@ export async function runAppShutdown(steps: AppShutdownSteps): Promise<void> {
   await run(steps.purgePendingVisualCaptures ?? (() => undefined))
   await run(steps.cleanupGitWatchers)
   await run(steps.shutdownAnalytics)
+  if (steps.drainTerminals) await run(steps.drainTerminals)
   await run(steps.closeDatabase)
 
   if (errors.length > 0) throw new AggregateError(errors, "Application shutdown was incomplete")

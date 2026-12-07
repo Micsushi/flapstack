@@ -1593,6 +1593,16 @@ if (gotTheLock) {
         purgePendingVisualCaptures: shutdownAppVisualCapturePendingStore,
         cleanupGitWatchers,
         shutdownAnalytics,
+        drainTerminals: async () => {
+          const result = await terminalManager.cleanupWithResult()
+          if (result.survivingProcessIds.length > 0 || !result.ownershipComplete) {
+            const issues = [
+              ...result.ownershipIssues,
+              ...result.survivingProcessIds.map((pid) => `PID ${pid} still running`),
+            ]
+            throw new Error(`Terminal drain incomplete: ${issues.join("; ")}`)
+          }
+        },
         closeDatabase,
       }),
     reportError: (error) => console.error("[App] Shutdown error:", error),

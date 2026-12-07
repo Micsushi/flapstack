@@ -339,12 +339,12 @@ export class TerminalManager extends EventEmitter {
       this.emit(`exit:${paneId}`, exitCode, signal)
 
       const timeout = setTimeout(() => {
-        if (!this.stoppingSessions.has(session)) this.removeSession(session)
+        if (!this.shuttingDown && !this.stoppingSessions.has(session)) this.removeSession(session)
       }, 5000)
       timeout.unref()
     } catch (error) {
       console.error("[TerminalManager] Failed to finalize terminal exit:", error)
-      if (!this.stoppingSessions.has(session)) this.removeSession(session)
+      if (!this.shuttingDown && !this.stoppingSessions.has(session)) this.removeSession(session)
     }
   }
 
@@ -363,13 +363,11 @@ export class TerminalManager extends EventEmitter {
     try {
       session.pty.kill()
     } catch {}
-    await releaseTerminalPtyResources(
-      session.pty,
-      this.cleanupOptions?.platform ?? process.platform,
-    )
+    await this.releaseCleanupResources(session)
   }
 
   write(params: { paneId: string; data: string }): void {
+    if (this.shuttingDown) throw new Error("Terminal manager is shutting down.")
     const { paneId, data } = params
     const session = this.sessions.get(paneId)
 
@@ -382,6 +380,7 @@ export class TerminalManager extends EventEmitter {
   }
 
   resize(params: { paneId: string; cols: number; rows: number }): void {
+    if (this.shuttingDown) throw new Error("Terminal manager is shutting down.")
     const { paneId, cols, rows } = params
 
     if (
@@ -421,6 +420,7 @@ export class TerminalManager extends EventEmitter {
   }
 
   signal(params: { paneId: string; signal?: string }): void {
+    if (this.shuttingDown) throw new Error("Terminal manager is shutting down.")
     const { paneId, signal = "SIGTERM" } = params
     const session = this.sessions.get(paneId)
 
@@ -440,6 +440,7 @@ export class TerminalManager extends EventEmitter {
   }
 
   detach(params: { paneId: string; serializedState?: string }): void {
+    if (this.shuttingDown) return
     const { paneId, serializedState } = params
     const session = this.sessions.get(paneId)
 
@@ -455,6 +456,7 @@ export class TerminalManager extends EventEmitter {
   }
 
   clearScrollback(params: { paneId: string; scopeKey?: string }): void {
+    if (this.shuttingDown) throw new Error("Terminal manager is shutting down.")
     const { paneId } = params
     const session = this.sessions.get(paneId)
 
@@ -523,6 +525,12 @@ export class TerminalManager extends EventEmitter {
     }
     const session = this.sessions.get(paneId)
     if (!session || (workspaceId !== undefined && session.workspaceId !== workspaceId)) return true
+    if (this.shuttingDown) {
+      const pending = this.pendingStops.get(session)
+      if (pending) return pending
+      const result = await this.cleanupPromise
+      return result?.ownershipComplete === true && result.survivingProcessIds.length === 0
+    }
     return this.killSessionWithTimeout(paneId, session)
   }
 
@@ -530,7 +538,7 @@ export class TerminalManager extends EventEmitter {
     const pending = this.pendingStops.get(session)
     if (pending) return pending
     this.stoppingSessions.add(session)
-    const stop = this.stopSession(paneId, session)
+    const stop = Promise.resolve().then(() => this.stopSession(paneId, session))
     this.pendingStops.set(session, stop)
     const clearPending = () => this.pendingStops.delete(session)
     void stop.then(clearPending, clearPending)
@@ -676,6 +684,7 @@ export class TerminalManager extends EventEmitter {
   }
 
   refreshPromptsForWorkspace(workspaceId: string): void {
+    if (this.shuttingDown) return
     for (const [paneId, session] of this.sessions.entries()) {
       if (session.workspaceId === workspaceId && session.isAlive) {
         try {
@@ -724,6 +733,15 @@ export class TerminalManager extends EventEmitter {
     return this.cleanupPromise
   }
 
+  private async releaseCleanupResources(session: TerminalSession): Promise<void> {
+    const released = await releaseTerminalPtyResources(
+      session.pty,
+      this.cleanupOptions?.platform ?? process.platform,
+    )
+    if (!released)
+      this.cleanupOwnershipIssues.push(`${session.paneId}: terminal resources not released.`)
+  }
+
   private async performCleanup(): Promise<TerminalCleanupResult> {
     await Promise.all(
       Array.from(
@@ -734,6 +752,10 @@ export class TerminalManager extends EventEmitter {
     if (this.usesLinuxOwnership) {
       return this.performLinuxCleanup()
     }
+    const pendingStops = Array.from(this.sessions.values(), (session) =>
+      this.pendingStops.get(session),
+    )
+    await Promise.all(pendingStops.filter((stop) => stop !== undefined))
     const platform = this.cleanupOptions?.platform ?? process.platform
     const stoppedOwnershipChecks: Promise<void>[] = []
     for (const session of this.sessions.values()) {
@@ -772,6 +794,9 @@ export class TerminalManager extends EventEmitter {
 
           timeoutId = setTimeout(() => {
             this.off(`exit:${paneId}`, exitHandler)
+            if (session.isAlive) {
+              this.cleanupOwnershipIssues.push(`${paneId}: terminal exit was not confirmed.`)
+            }
             resolve()
           }, 2000)
           timeoutId.unref()
@@ -791,9 +816,7 @@ export class TerminalManager extends EventEmitter {
       await Promise.allSettled(Array.from(this.inFlightCreations))
     }
     await Promise.all(
-      Array.from(this.sessions.values(), (session) =>
-        releaseTerminalPtyResources(session.pty, this.cleanupOptions?.platform ?? process.platform),
-      ),
+      Array.from(this.sessions.values(), (session) => this.releaseCleanupResources(session)),
     )
     await Promise.all(
       Array.from(

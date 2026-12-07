@@ -54,6 +54,7 @@ describe("application shutdown", () => {
       },
       cleanupGitWatchers: step("watchers"),
       shutdownAnalytics: step("analytics"),
+      drainTerminals: step("terminals"),
       closeDatabase: step("database"),
     })
 
@@ -78,6 +79,8 @@ describe("application shutdown", () => {
       "watchers:done",
       "analytics:start",
       "analytics:done",
+      "terminals:start",
+      "terminals:done",
       "database:start",
       "database:done",
     ])
