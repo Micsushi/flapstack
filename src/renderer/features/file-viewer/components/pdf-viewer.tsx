@@ -35,6 +35,8 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
   const canvas = useRef<HTMLCanvasElement>(null)
   const changePage = useRef<(page: number) => void>(() => undefined)
   const [view, setView] = useState<ViewState>({ status: "loading" })
+  const savePending = useRef(false)
+  const [saveState, setSaveState] = useState<"saving" | "saved" | "unsaved" | null>(null)
   useEffect(() => {
     if (!data?.ok) return
     let worker: Worker | undefined
@@ -123,6 +125,23 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
           ? view.reason
           : null
   const page = view.status === "page" ? view : null
+  const canSave = target && !source.isError && data?.ok && view.status === "failed"
+
+  const savePdf = async () => {
+    if (!canSave || savePending.current) return
+    savePending.current = true
+    setSaveState("saving")
+    try {
+      const result = await window.desktopApi.saveFile({
+        base64Data: data.data,
+        filename: target.relativePath.split(/[/\\]/).at(-1) || "document.pdf",
+        filters: [{ name: "PDF documents", extensions: ["pdf"] }],
+      })
+      setSaveState(result.success ? "saved" : "unsaved")
+    } finally {
+      savePending.current = false
+    }
+  }
 
   return (
     <section
@@ -130,9 +149,28 @@ export function PdfViewer({ filePath, projectPath }: { filePath: string; project
       aria-label="PDF preview"
     >
       {error ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {failureMessages[error]}
-        </p>
+        <div className="space-y-2">
+          <p role="status" className="text-sm text-muted-foreground">
+            {failureMessages[error]}
+          </p>
+          {canSave && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-disabled={saveState === "saving"}
+                onClick={() => {
+                  savePdf().catch(() => setSaveState("unsaved"))
+                }}
+              >
+                Save PDF…
+              </Button>
+              {saveState === "saved" && <p role="status">PDF copy saved.</p>}
+              {saveState === "unsaved" && <p role="status">PDF copy wasn’t saved.</p>}
+            </>
+          )}
+        </div>
       ) : (
         <>
           {!page && (
