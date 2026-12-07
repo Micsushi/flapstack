@@ -4,7 +4,7 @@ import { stat } from "node:fs/promises"
 import { isAbsolute } from "node:path"
 import { app } from "electron"
 import { CodexFileChangeApprovals } from "./file-change-approval"
-import { CodexReadinessConnection } from "./readiness"
+import { captureCodexSystemProcess, CodexReadinessConnection } from "./readiness"
 import { isChildThread, workerProgress, workerTurnItems } from "./worker-details"
 import { promisify } from "node:util"
 import type { AgentActivityAppend } from "../../../../shared/agent-activity"
@@ -200,11 +200,12 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   }
 
   private async probeOnce(harness: string): Promise<RuntimeAdapterProbe> {
+    const { cwd, env, source } = captureCodexSystemProcess()
     let client: CodexProtocolClient | null = null
     let reused = false
     try {
       const command = await this.resolveCommand()
-      const lease = await this.readiness?.take(command)
+      const lease = await this.readiness?.take(command, source)
       client = lease?.client ?? null
       reused = !!client
       const version = client
@@ -218,7 +219,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         )
       }
       if (!client) {
-        client = await this.createClient({ cwd: process.cwd() }, command)
+        client = await this.createClient({ cwd, env }, command)
         await initialize(client)
       }
       const account = record(await client.request("account/read", { refreshToken: false }))
@@ -903,6 +904,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   }
 
   private async openConnection(): Promise<ReadyLaunchConnection> {
+    const { cwd, env } = captureCodexSystemProcess()
     const command = await this.resolveCommand()
     const version = await (this.options.getBinaryVersion ?? readCodexVersion)(command)
     if (version !== PINNED_CODEX_APP_SERVER_VERSION) {
@@ -910,7 +912,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         `[codex-runtime] Refusing Codex ${version}; pinned protocol requires ${PINNED_CODEX_APP_SERVER_VERSION}.`,
       )
     }
-    const client = await this.createClient({ cwd: process.cwd() }, command)
+    const client = await this.createClient({ cwd, env }, command)
     try {
       await initialize(client)
       const account = record(await client.request("account/read", { refreshToken: false }))

@@ -21,6 +21,7 @@ import {
   writeFileInsideRoot,
 } from "../../path-safety"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
+import { ripgrepFileHints } from "./file-discovery-ripgrep"
 
 const IGNORED_DIRS = new Set([
   ".git",
@@ -80,21 +81,21 @@ interface FileEntry {
   type: "file" | "folder"
 }
 
+interface FileScanFlight {
+  controller: AbortController
+  users: number
+  promise: Promise<FileEntry[]>
+  partial: FileEntry[]
+  listeners: Set<(entries: FileEntry[]) => void>
+  hints?: Promise<FileEntry[]>
+}
+
 const MAX_CACHE_ENTRIES = 20
 const fileListCache = new Map<string, { entries: FileEntry[]; timestamp: number }>()
 const CACHE_TTL = 5000
 const MAX_SCAN_ENTRIES = 20_000
 const MAX_SCAN_DURATION_MS = 10_000
-const pendingScans = new Map<
-  string,
-  {
-    controller: AbortController
-    users: number
-    promise: Promise<FileEntry[]>
-    partial: FileEntry[]
-    listeners: Set<(entries: FileEntry[]) => void>
-  }
->()
+const pendingScans = new Map<string, FileScanFlight>()
 
 const rootedFileInput = z.object({
   rootPath: z.string().min(1),
@@ -116,6 +117,35 @@ function validateFileName(name: string): void {
   if (name === "." || name === "..") {
     throw new Error("Invalid file name")
   }
+}
+
+function ignoredDirectory(name: string): boolean {
+  return (
+    IGNORED_DIRS.has(name) ||
+    (name.startsWith(".") && !name.startsWith(".github") && !name.startsWith(".vscode"))
+  )
+}
+
+function ignoredFile(name: string): boolean {
+  const ext = name.includes(".") ? "." + name.split(".").pop()?.toLowerCase() : ""
+  return IGNORED_FILES.has(name) || (IGNORED_EXTENSIONS.has(ext) && !ALLOWED_LOCK_FILES.has(name))
+}
+
+function hintEntry(raw: string): FileEntry | null {
+  const normalized = process.platform === "win32" ? raw.replaceAll("/", sep) : raw
+  const path = normalized.startsWith(`.${sep}`) ? normalized.slice(2) : normalized
+  const parts = path.split(sep)
+  const name = parts.pop()!
+  if (
+    isAbsolute(path) ||
+    (process.platform === "win32" && path.includes(":")) ||
+    parts.length > 15 ||
+    [...parts, name].some((part) => !part || part === "." || part === "..") ||
+    parts.some(ignoredDirectory) ||
+    ignoredFile(name)
+  )
+    return null
+  return { path, type: "file" }
 }
 
 async function scanDirectory(
@@ -166,13 +196,7 @@ async function scanDirectory(
     const relativePath = relative(rootPath, fullPath)
 
     if (entry.isDirectory()) {
-      if (IGNORED_DIRS.has(entry.name)) continue
-      if (
-        entry.name.startsWith(".") &&
-        !entry.name.startsWith(".github") &&
-        !entry.name.startsWith(".vscode")
-      )
-        continue
+      if (ignoredDirectory(entry.name)) continue
 
       entries.push({ path: relativePath, type: "folder" })
       budget.onEntry?.(entries[entries.length - 1])
@@ -180,12 +204,7 @@ async function scanDirectory(
       const subEntries = await scanDirectory(rootPath, fullPath, depth + 1, maxDepth, budget)
       entries.push(...subEntries)
     } else if (entry.isFile()) {
-      if (IGNORED_FILES.has(entry.name)) continue
-
-      const ext = entry.name.includes(".") ? "." + entry.name.split(".").pop()?.toLowerCase() : ""
-      if (IGNORED_EXTENSIONS.has(ext)) {
-        if (!ALLOWED_LOCK_FILES.has(entry.name)) continue
-      }
+      if (ignoredFile(entry.name)) continue
 
       entries.push({ path: relativePath, type: "file" })
       budget.onEntry?.(entries[entries.length - 1])
@@ -202,6 +221,7 @@ async function getEntryList(
   projectPath: string,
   signal?: AbortSignal,
   onPartial?: (entries: FileEntry[]) => void,
+  onHints?: (entries: FileEntry[]) => Promise<void>,
 ): Promise<FileEntry[]> {
   signal?.throwIfAborted()
   const cached = fileListCache.get(projectPath)
@@ -216,7 +236,7 @@ async function getEntryList(
     if (pendingScans.size >= MAX_CACHE_ENTRIES)
       throw new Error("Too many file discovery scans are active")
     const controller = new AbortController()
-    const created = {
+    const created: FileScanFlight = {
       controller,
       users: 0,
       promise: Promise.resolve([] as FileEntry[]),
@@ -256,6 +276,7 @@ async function getEntryList(
       })
       .finally(() => {
         if (pendingScans.get(projectPath) === created) pendingScans.delete(projectPath)
+        created.controller.abort()
       })
     flight = created
   }
@@ -265,6 +286,17 @@ async function getEntryList(
     if (onPartial) {
       flight.listeners.add(onPartial)
       if (flight.partial.length) onPartial(flight.partial)
+    }
+    if (onHints) {
+      flight.hints ??= ripgrepFileHints(projectPath, IGNORED_DIRS, flight.controller.signal)
+        .then((paths) => paths.map(hintEntry).filter((entry): entry is FileEntry => entry !== null))
+        .catch(() => [])
+      const { controller } = flight
+      void flight.hints
+        .then(async (entries) => {
+          if (!controller.signal.aborted && !signal?.aborted) await onHints(entries)
+        })
+        .catch(() => {})
     }
     return await new Promise<FileEntry[]>((resolve, reject) => {
       onAbort = () => reject(signal?.reason ?? new Error("File discovery cancelled"))
@@ -387,13 +419,42 @@ export const filesRouter = router({
             results: filterEntries(entries, input.query, input.limit, input.typeFilter),
           }
         }
+        let walked: FileEntry[] = []
+        let hints: FileEntry[] = []
         const publishPartial = (entries: FileEntry[]) => {
           if (disposed) return
+          walked = entries
           try {
-            emit.next(searchResult(entries, "partial"))
+            const known = new Set(entries.map((entry) => entry.path))
+            const combined = [...entries, ...hints.filter((entry) => !known.has(entry.path))]
+            emit.next(searchResult(combined, "partial"))
           } catch (error) {
             controller.abort(error)
           }
+        }
+        const publishHints = async (
+          entries: FileEntry[],
+          root: ReturnType<typeof assertRegisteredWorktree>,
+        ) => {
+          const candidates = filterEntries(entries, input.query, Math.min(input.limit, 10), "file")
+          const verified: FileEntry[] = []
+          for (const { path } of candidates) {
+            if (disposed || controller.signal.aborted) return
+            const regular = await actOnPathInsideRoot(root.canonicalPath, path, async (target) =>
+              (await lstat(target)).isFile(),
+            ).catch(() => false)
+            if (regular) verified.push({ path, type: "file" })
+          }
+          if (!verified.length || disposed || controller.signal.aborted) return
+          const current = assertRegisteredWorktree(input.projectPath)
+          if (
+            current.canonicalPath !== root.canonicalPath ||
+            current.deviceId !== root.deviceId ||
+            current.inodeId !== root.inodeId
+          )
+            return
+          hints = verified
+          publishPartial(walked)
         }
         const search = async () => {
           let terminalEvent: WorkspaceFileSearchEvent
@@ -403,6 +464,7 @@ export const filesRouter = router({
               root.canonicalPath,
               controller.signal,
               publishPartial,
+              input.typeFilter === "file" ? (entries) => publishHints(entries, root) : undefined,
             )
             controller.signal.throwIfAborted()
             terminalEvent = searchResult(entries, "complete")

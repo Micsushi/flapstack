@@ -1,332 +1,88 @@
-import { useState, useMemo, useCallback, useEffect } from "react"
-import Editor from "@monaco-editor/react"
-import { useTheme } from "next-themes"
-import { useAtom } from "jotai"
-import { useAtomValue } from "jotai"
-import { Loader2, AlertCircle, Check, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  IconCloseSidebarRight,
-  IconSidePeek,
-  IconCenterPeek,
-  IconFullPage,
-  MarkdownIcon,
-  CodeIcon,
-} from "@/components/ui/icons"
-import { Kbd } from "@/components/ui/kbd"
-import { getFileIconByExtension } from "../../agents/mentions/agents-file-mention"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
-import { trpc } from "@/lib/trpc"
-import { preferredEditorAtom } from "@/lib/atoms"
-import { useResolvedHotkeyDisplay } from "@/lib/hotkeys"
-import { APP_META } from "../../../../shared/external-apps"
-import { ChatMarkdownRenderer } from "@/components/chat-markdown-renderer"
-import { CopyButton } from "../../agents/ui/message-action-buttons"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu"
-import { EDITOR_ICONS } from "@/lib/editor-icons"
-import { fileViewerWordWrapAtom, fileViewerDisplayModeAtom } from "../../agents/atoms"
+import { createContext, useContext } from "react"
+import { Streamdown, defaultRehypePlugins, type Components } from "streamdown"
 
-const FILE_VIEWER_MODES = [
-  { value: "side-peek" as const, label: "Sidebar", Icon: IconSidePeek },
-  { value: "center-peek" as const, label: "Dialog", Icon: IconCenterPeek },
-  { value: "full-page" as const, label: "Fullscreen", Icon: IconFullPage },
-]
-import { defaultEditorOptions, getMonacoTheme } from "./monaco-config"
-import { getFileName } from "../utils/file-utils"
-import { isAbsolutePath, toRootedFileTarget } from "../../../lib/file-target"
-import { useFileChangeRefresh } from "../hooks/use-file-change-refresh"
-import { getErrorMessage } from "../hooks/use-file-content"
+const previewLimit = 120_000
+const taskMarker = /^(?:[-+*]|\d{1,9}[.)])[\t ]+\[([ xX])\][\t ]*(.*)/
+const previewRehype = [defaultRehypePlugins.sanitize]
 
 interface MarkdownViewerProps {
-  filePath: string
-  projectPath: string
-  onClose: () => void
+  content: string
+  editable: boolean
+  onChange: (before: string, after: string) => void
 }
 
-export function MarkdownViewer({ filePath, projectPath, onClose }: MarkdownViewerProps) {
-  const fileName = getFileName(filePath)
-  const { resolvedTheme } = useTheme()
-  const monacoTheme = getMonacoTheme(resolvedTheme || "dark")
+const MarkdownViewContext = createContext<MarkdownViewerProps>({
+  content: "",
+  editable: false,
+  onChange: () => undefined,
+})
 
-  const [showPreview, setShowPreview] = useState(true)
-  const [wordWrap] = useAtom(fileViewerWordWrapAtom)
-
-  const handleToggleView = useCallback(() => {
-    setShowPreview((prev) => !prev)
-  }, [])
-
-  const fileTarget = useMemo(
-    () => toRootedFileTarget(projectPath, filePath),
-    [filePath, projectPath],
-  )
-
-  const { data, isLoading, error, refetch } = trpc.files.readTextFile.useQuery(
-    fileTarget ?? { rootPath: projectPath, relativePath: "invalid" },
-    { enabled: !!fileTarget, staleTime: 30000 },
-  )
-
-  useFileChangeRefresh(fileTarget, refetch)
-
-  const editorOptions = useMemo(
-    () => ({
-      ...defaultEditorOptions,
-      wordWrap: wordWrap ? ("on" as const) : ("off" as const),
-    }),
-    [wordWrap],
-  )
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [onClose])
-
-  if (isLoading) {
-    return (
-      <div className="flex flex-col h-full bg-background">
-        <Header
-          fileName={fileName}
-          filePath={filePath}
-          showPreview={showPreview}
-          onToggleView={handleToggleView}
-          onClose={onClose}
-        />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3 text-muted-foreground">
-            <Loader2 className="h-8 w-8 animate-spin" />
-            <span className="text-sm">Loading file...</span>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (error || (data && !data.ok)) {
-    let errorMessage = "Failed to load file"
-    if (data && !data.ok) {
-      errorMessage = getErrorMessage(data.reason)
-    }
-
-    return (
-      <div className="flex flex-col h-full bg-background">
-        <Header
-          fileName={fileName}
-          filePath={filePath}
-          showPreview={showPreview}
-          onToggleView={handleToggleView}
-          onClose={onClose}
-        />
-        <div className="flex-1 flex items-center justify-center p-4">
-          <div className="flex flex-col items-center gap-3 text-center max-w-[300px]">
-            <AlertCircle className="h-10 w-10 text-muted-foreground" />
-            <p className="font-medium text-foreground">{errorMessage}</p>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  const content = data?.ok ? data.content : ""
-
+const TaskItem: NonNullable<Exclude<Components["li"], string | undefined>> = ({
+  node,
+  className,
+  children,
+}) => {
+  const { content, editable, onChange } = useContext(MarkdownViewContext)
+  const start = node?.position?.start.offset
+  const sourceLine =
+    start === undefined ? "" : content.slice(start, start + 4096).split(/\r\n|\r|\n/, 1)[0]
+  const match = className?.split(" ").includes("task-list-item") && taskMarker.exec(sourceLine)
+  if (start === undefined || !match) return <li className={className}>{children}</li>
+  const mark = start + match[0].indexOf("[") + 1
   return (
-    <div className="flex flex-col h-full bg-background">
-      <Header
-        fileName={fileName}
-        filePath={filePath}
-        showPreview={showPreview}
-        onToggleView={handleToggleView}
-        onClose={onClose}
-        content={content}
+    <li className={className}>
+      <input
+        className="mr-2 align-middle"
+        type="checkbox"
+        aria-label={match[2].trim().slice(0, 160) || "Markdown task"}
+        checked={match[1] !== " "}
+        disabled={!editable}
+        onChange={(event) =>
+          onChange(
+            content,
+            content.slice(0, mark) +
+              (event.currentTarget.checked ? "x" : " ") +
+              content.slice(mark + 1),
+          )
+        }
       />
-      <div
-        className="flex-1 min-h-0 overflow-hidden allow-text-selection"
-        data-file-viewer-path={filePath}
-      >
-        {showPreview ? (
-          <div className="h-full overflow-auto p-6">
-            <ChatMarkdownRenderer content={content} size="md" />
-          </div>
-        ) : (
-          <Editor
-            height="100%"
-            language="markdown"
-            value={content}
-            theme={monacoTheme}
-            options={editorOptions}
-            loading={
-              <div className="flex items-center justify-center h-full">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            }
-          />
-        )}
-      </div>
-    </div>
+      {children}
+    </li>
   )
 }
 
-function Header({
-  fileName,
-  filePath,
-  showPreview,
-  onToggleView,
-  onClose,
-  content,
-}: {
-  fileName: string
-  filePath: string
-  showPreview: boolean
-  onToggleView: () => void
-  onClose: () => void
-  content?: string
-}) {
-  const Icon = getFileIconByExtension(filePath)
-  const [displayMode, setDisplayMode] = useAtom(fileViewerDisplayModeAtom)
-  const preferredEditor = useAtomValue(preferredEditorAtom)
-  const editorMeta = APP_META[preferredEditor]
-  const openInAppMutation = trpc.external.openInApp.useMutation()
-  const openInEditorHotkey = useResolvedHotkeyDisplay("open-in-editor")
+const components: Components = {
+  a: ({ children }) => <span className="underline">{children}</span>,
+  img: ({ alt }) => <span className="text-muted-foreground">[Image{alt ? ` · ${alt}` : ""}]</span>,
+  code: ({ children, className }) => <code className={className}>{children}</code>,
+  pre: ({ children }) => <pre className="overflow-auto rounded-md bg-muted p-3">{children}</pre>,
+  input: () => null,
+  li: TaskItem,
+}
 
-  const handleOpenInEditor = useCallback(() => {
-    const absolutePath = isAbsolutePath(filePath) ? filePath : undefined
-    if (absolutePath) {
-      openInAppMutation.mutate({ path: absolutePath, app: preferredEditor })
-    }
-  }, [filePath, preferredEditor, openInAppMutation])
-
+export function MarkdownViewer(props: MarkdownViewerProps) {
   return (
-    <div className="@container flex items-center justify-between px-2 h-10 border-b border-border/50 bg-background flex-shrink-0">
-      <div className="flex items-center gap-1 min-w-0 flex-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-6 w-6 p-0 flex-shrink-0 hover:bg-foreground/10"
-          onClick={onClose}
-        >
-          {displayMode === "side-peek" ? (
-            <IconCloseSidebarRight className="size-4 text-muted-foreground" />
-          ) : (
-            <X className="size-4 text-muted-foreground" />
-          )}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0 flex-shrink-0 hover:bg-foreground/10"
-            >
-              {(() => {
-                const CurrentIcon =
-                  FILE_VIEWER_MODES.find((m) => m.value === displayMode)?.Icon ?? IconSidePeek
-                return <CurrentIcon className="size-4 text-muted-foreground" />
-              })()}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-[140px]">
-            {FILE_VIEWER_MODES.map(({ value, label, Icon: ModeIcon }) => (
-              <DropdownMenuItem
-                key={value}
-                onClick={() => setDisplayMode(value)}
-                className="flex items-center gap-2"
-              >
-                <ModeIcon className="size-4 text-muted-foreground" />
-                <span className="flex-1">{label}</span>
-                {displayMode === value && (
-                  <Check className="size-4 text-muted-foreground ml-auto" />
-                )}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <div className="flex items-center gap-2 min-w-0 flex-1 ml-1">
-          {Icon && <Icon className="h-3.5 w-3.5 flex-shrink-0" />}
-          <span className="text-sm font-medium truncate">{fileName}</span>
-        </div>
-      </div>
-      <div className="flex items-center gap-1 flex-shrink-0">
-        <Tooltip delayDuration={500}>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={handleOpenInEditor}
-              aria-label={`Open in ${editorMeta.label}`}
-              className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer rounded-md px-1.5 py-1 hover:bg-accent hover:text-accent-foreground transition-colors"
-            >
-              <span className="hidden @[400px]:inline">Open in</span>
-              {EDITOR_ICONS[preferredEditor] && (
-                <img
-                  src={EDITOR_ICONS[preferredEditor]}
-                  alt=""
-                  className="h-3.5 w-3.5 flex-shrink-0"
-                />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" showArrow={false}>
-            Open in {editorMeta.label}
-            {openInEditorHotkey && (
-              <Kbd className="normal-case font-sans">{openInEditorHotkey}</Kbd>
-            )}
-          </TooltipContent>
-        </Tooltip>
-
-        {content && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onToggleView}
-                className="h-6 w-6 p-0 hover:bg-foreground/10 text-muted-foreground hover:text-foreground"
-                aria-label={showPreview ? "Show source" : "Show rendered"}
-              >
-                <div className="relative w-4 h-4">
-                  <MarkdownIcon
-                    className={cn(
-                      "absolute inset-0 w-4 h-4 transition-[opacity,transform] duration-200 ease-out",
-                      showPreview ? "opacity-100 scale-100" : "opacity-0 scale-75",
-                    )}
-                  />
-                  <CodeIcon
-                    className={cn(
-                      "absolute inset-0 w-4 h-4 transition-[opacity,transform] duration-200 ease-out",
-                      !showPreview ? "opacity-100 scale-100" : "opacity-0 scale-75",
-                    )}
-                  />
-                </div>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" showArrow={false}>
-              {showPreview ? "View source" : "View rendered"}
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        {content && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div>
-                <CopyButton text={content} />
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" showArrow={false}>
-              Copy file content
-            </TooltipContent>
-          </Tooltip>
-        )}
-      </div>
-    </div>
+    <section className="h-full overflow-auto px-4 py-3" aria-label="Rendered Markdown">
+      {props.content.length > previewLimit ? (
+        <p className="text-sm text-muted-foreground">
+          This document is too large to render. Open Source to read or edit it.
+        </p>
+      ) : (
+        <MarkdownViewContext.Provider value={props}>
+          <Streamdown
+            mode="static"
+            className="space-y-3 break-words text-sm"
+            controls={false}
+            skipHtml
+            normalizeHtmlIndentation={false}
+            parseIncompleteMarkdown={false}
+            rehypePlugins={previewRehype}
+            components={components}
+          >
+            {props.content}
+          </Streamdown>
+        </MarkdownViewContext.Provider>
+      )}
+    </section>
   )
 }

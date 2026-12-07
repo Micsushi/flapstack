@@ -29,6 +29,7 @@ export const terminalRouter = router({
         cwd: z.string().optional(),
         initialCommands: z.array(z.string()).optional(),
         restart: z.boolean().optional(),
+        attachOnly: z.boolean().optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -43,6 +44,7 @@ export const terminalRouter = router({
           serializedState: result.serializedState,
           replayEnabled: result.replayEnabled ?? false,
           recoveredOutput: result.recoveredOutput,
+          unavailable: result.unavailable,
         }
       } catch (err) {
         console.error("[TerminalRouter] createOrAttach error:", err)

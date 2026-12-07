@@ -57,6 +57,7 @@ import { configureAgentPersonalityResolutionPort } from "../../agent-profiles/pe
 import { betaFeaturesRouter } from "./beta-features"
 import { sleepPreventionRouter } from "./sleep-prevention"
 import { diffAnnotationsRouter } from "./diff-annotations"
+import { workspaceInventoryRouter } from "./workspace-inventory"
 import { workspaceEditingRouter } from "./workspace-editing"
 import { visualCaptureRouter } from "./visual-capture"
 import { projectRecordsRouter } from "./project-records"
@@ -97,6 +98,7 @@ export function createAppRouter(getWindow: () => BrowserWindow | null) {
     sleepPrevention: sleepPreventionRouter,
     diffAnnotations: diffAnnotationsRouter,
     workspaceEditing: workspaceEditingRouter,
+    workspaceInventory: workspaceInventoryRouter,
     agentInput: agentInputRouter,
     projects: projectsRouter,
     tasks: tasksRouter,

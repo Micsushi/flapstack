@@ -40,18 +40,17 @@ export class SleepPreventionController {
     } catch {
       this.agentWork = false
       this.terminals = 0
-      this.error = "Cannot verify active work; automatic sleep prevention is paused."
+      this.error =
+        this.mode === "automatic"
+          ? "Cannot verify active work; automatic sleep prevention is paused."
+          : "Cannot verify active work."
     }
     const wanted =
       !this.disposed &&
       (this.mode === "on" ||
         (this.mode === "automatic" && !this.error && (this.agentWork || this.terminals > 0)))
     try {
-      if (this.assertion && !this.assertion.isStarted()) {
-        this.assertion.stop()
-        this.assertion = null
-      }
-      if (!wanted && this.assertion) {
+      if (this.assertion && (!wanted || !this.assertion.isStarted())) {
         this.assertion.stop()
         this.assertion = null
       }
@@ -67,15 +66,18 @@ export class SleepPreventionController {
 
   status(): SleepPreventionStatus {
     let active = false
+    let error = this.error
     try {
       active = this.assertion?.isStarted() ?? false
-    } catch {}
+    } catch {
+      error ??= "Could not verify whether sleep prevention is active."
+    }
     return {
       mode: this.mode,
       active,
       agentWork: this.agentWork,
       terminals: this.terminals,
-      error: this.error,
+      error,
     }
   }
 

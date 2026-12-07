@@ -1,3 +1,4 @@
+import { allowTerminalLaunch } from "./launch-intent"
 import { useEffect, useCallback, useMemo, useRef, useState } from "react"
 import { useAtom, useAtomValue } from "jotai"
 import { useTheme } from "next-themes"
@@ -121,6 +122,7 @@ export function TerminalSidebar({
       createdAt: Date.now(),
     }
 
+    allowTerminalLaunch(paneId)
     setTerminals((current) => [...current, newTerminal])
 
     setActiveTerminalId(id)
@@ -254,6 +256,7 @@ export function TerminalSidebar({
               transition={{ duration: 0 }}
             >
               <Terminal
+                requireLaunchIntent
                 paneId={activeTerminal.paneId}
                 cwd={cwd}
                 workspaceId={workspaceId}
@@ -349,6 +352,7 @@ export function TerminalSidebar({
               transition={{ duration: 0 }}
             >
               <Terminal
+                requireLaunchIntent
                 paneId={activeTerminal.paneId}
                 cwd={cwd}
                 workspaceId={workspaceId}
@@ -428,6 +432,7 @@ export function TerminalBottomPanelContent({
     const paneId = generatePaneId(currentScopeKey, id)
     const name = getNextTerminalName(currentTerminals)
     const newTerminal: TerminalInstance = { id, paneId, name, createdAt: Date.now() }
+    allowTerminalLaunch(paneId)
     setTerminals((current) => [...current, newTerminal])
     setActiveTerminalId(id)
   }, [setTerminals, setActiveTerminalId])
@@ -534,6 +539,7 @@ export function TerminalBottomPanelContent({
             transition={{ duration: 0 }}
           >
             <Terminal
+              requireLaunchIntent
               paneId={activeTerminal.paneId}
               cwd={cwd}
               workspaceId={workspaceId}

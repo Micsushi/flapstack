@@ -33,6 +33,7 @@ interface TerminalExitEvent {
 export type TerminalEvent = TerminalDataEvent | TerminalExitEvent
 
 export interface SessionResult {
+  unavailable?: true
   recoveredOutput?: { cols: number; rows: number }
   replayEnabled?: boolean
   isNew: boolean
@@ -40,6 +41,7 @@ export interface SessionResult {
 }
 
 export interface CreateSessionParams {
+  attachOnly?: boolean
   restart?: boolean
   paneId: string
   tabId?: string

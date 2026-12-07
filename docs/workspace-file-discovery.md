@@ -15,7 +15,7 @@ Unreadable directories, changed roots and exceeded limits are errors, not
 successful empty results. A failed or cancelled scan can be retried immediately.
 Existing dependency/build-directory and file-extension exclusions still apply.
 
-This is the bounded filesystem fallback, not the complete S7 Quick Open feature.
+The bounded filesystem scan determines the final results.
 The file dialog exposes discovery failures with an accessible alert and retry
 action instead of reporting no matches. Loading has a separate status, and old
 query results are not reused while another query loads. The dialog remains
@@ -25,10 +25,19 @@ Enable **Streamed File Search** in Beta Features to receive partial file results
 in the file dialog. It defaults off. Streams share the existing scan/cache with
 ordinary queries, carry a unique request identity, and stop receiving events
 when superseded or closed. One remaining consumer keeps a shared scan alive.
-At most 20 streams are active; progress is rate-limited to ten updates per second
-plus the final result. Directory identity is checked before publishing entries.
+At most 20 streams are active. Filesystem progress is rate-limited to ten updates
+per second plus the final result. Directory identity is checked before publishing
+entries.
 Partial results remain visible with an error if discovery fails; Retry starts
-fresh work. Ripgrep discovery and unified cross-provider Quick Open remain open.
+fresh work.
+
+When a trusted Ripgrep executable is available, a file-only stream can show one
+earlier batch of validated file matches while the filesystem scan finishes. The
+main process checks common installation paths or an explicit absolute
+`FLAPSTACK_RIPGREP_EXECUTABLE` set before launch. It never runs an executable
+inside the workspace. If Ripgrep is unavailable or exceeds its hint budget, the
+filesystem scan continues with the same limits and errors. Folder results,
+final ordering and the in-memory cache still come from the filesystem scan.
 
 Recent-file lookup accepts Windows drive and UNC paths with mixed separators and
 casing, without crossing a neighboring root/share boundary. POSIX path casing

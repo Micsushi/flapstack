@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Kbd } from "@/components/ui/kbd"
 import { useResolvedHotkeyDisplay } from "@/lib/hotkeys"
 import { Terminal } from "@/features/terminal/terminal"
+import { allowTerminalLaunch } from "@/features/terminal/launch-intent"
 import { TerminalTabs } from "@/features/terminal/terminal-tabs"
 import { getDefaultTerminalBg } from "@/features/terminal/helpers"
 import {
@@ -107,6 +108,7 @@ export const TerminalWidget = memo(function TerminalWidget({
       createdAt: Date.now(),
     }
 
+    allowTerminalLaunch(paneId)
     setTerminals((current) => [...current, newTerminal])
     setActiveTerminalId(id)
   }, [setTerminals, setActiveTerminalId])
@@ -274,6 +276,7 @@ export const TerminalWidget = memo(function TerminalWidget({
               transition={{ duration: 0 }}
             >
               <Terminal
+                requireLaunchIntent
                 paneId={activeTerminal.paneId}
                 cwd={cwd}
                 workspaceId={workspaceId}

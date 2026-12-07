@@ -13,6 +13,10 @@ import { getExistingClaudeToken } from "../../claude-token"
 import { decryptClaudeCredential, encryptClaudeCredential } from "../../claude-credential-storage"
 import { anthropicAccounts, anthropicSettings, claudeCodeCredentials, getDatabase } from "../../db"
 import { createId } from "../../db/utils"
+import {
+  readSelectedClaudeAccount,
+  readSelectedClaudeAccountToken,
+} from "../../provider-accounts/claude-token"
 import { publicProcedure, router } from "../index"
 import { childHarnessEnvironment } from "../../mcp-control/child-registration"
 import { ProviderProbeCache, providerProbeKey } from "../../agent-runtime/probe-cache"
@@ -358,9 +362,24 @@ export const claudeCodeRouter = router({
 
   getIntegration: publicProcedure.query(async () => {
     const db = getDatabase()
-    const systemToken = getExistingClaudeToken()?.trim()
-
     const cliAuthState = await getClaudeCliAuthState().catch(() => "unknown" as const)
+    const selection = readSelectedClaudeAccount(db)
+    if (selection) {
+      let isConnected = false
+      try {
+        isConnected = Boolean(readSelectedClaudeAccountToken(db, selection, decryptToken).trim())
+      } catch {
+        // Why: An unusable selected account cannot fall through to another identity.
+      }
+      return {
+        cliAuthState,
+        isConnected,
+        connectedAt: selection.account?.connectedAt?.toISOString() ?? null,
+        accountId: selection.id,
+        displayName: selection.account?.displayName ?? null,
+      }
+    }
+
     if (cliAuthState === "connected") {
       return {
         cliAuthState,
@@ -371,41 +390,7 @@ export const claudeCodeRouter = router({
       }
     }
 
-    const settings = db
-      .select()
-      .from(anthropicSettings)
-      .where(eq(anthropicSettings.id, "singleton"))
-      .get()
-
-    if (settings?.activeAccountId) {
-      const account = db
-        .select()
-        .from(anthropicAccounts)
-        .where(eq(anthropicAccounts.id, settings.activeAccountId))
-        .get()
-
-      if (account) {
-        try {
-          if (
-            decryptToken(account.oauthToken, (oauthToken) => {
-              db.update(anthropicAccounts)
-                .set({ oauthToken })
-                .where(eq(anthropicAccounts.id, account.id))
-                .run()
-            }).trim()
-          ) {
-            return {
-              cliAuthState,
-              isConnected: true,
-              connectedAt: account.connectedAt?.toISOString() ?? null,
-              accountId: account.id,
-              displayName: account.displayName,
-            }
-          }
-        } catch {}
-      }
-    }
-
+    const systemToken = getExistingClaudeToken()?.trim()
     const cred = db
       .select()
       .from(claudeCodeCredentials)

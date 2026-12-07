@@ -500,9 +500,15 @@ export function BillingMethodPage() {
   const codexAuthLabel = codexState === "connected_api_key" ? "API key" : "Subscription"
   const codexConnected =
     codexState === "connected_chatgpt" || (codexState === "connected_api_key" && !codexKey)
+  const claudeCliAuthState = claude.data?.cliAuthState
+  const claudeState = claude.data?.isConnected
+    ? "connected"
+    : claudeCliAuthState === "connected"
+      ? "not_logged_in"
+      : claudeCliAuthState
   const states: Record<NativeProvider, ProviderState> = {
     "claude-code": providerState(
-      claude.data?.isConnected ? "connected" : claude.data?.cliAuthState,
+      claudeState,
       claude.isError,
       keySaved("anthropic") || keySaved("custom"),
     ),

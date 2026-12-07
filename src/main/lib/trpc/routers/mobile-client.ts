@@ -8,6 +8,10 @@ import {
 } from "../../../../shared/mobile-control"
 import { mobileSideQuestionSchema } from "../../mobile-bridge/side-questions"
 import { remoteRunActivityInput } from "../../../../shared/remote-run-activity"
+import {
+  remotePeerSearchInput,
+  type RemotePeerSearchResult,
+} from "../../../../shared/remote-peer-search"
 import { RemoteComputerClient } from "../../mobile-client/service"
 import { RemoteIdentityStore } from "../../mobile-client/identity"
 
@@ -20,6 +24,12 @@ const selectedHost = z
   .object({
     deviceId: z.string().min(1).max(200),
     fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  })
+  .strict()
+const peerSearch = z
+  .object({
+    connectionId: z.string().uuid(),
+    request: remotePeerSearchInput,
   })
   .strict()
 
@@ -74,6 +84,25 @@ export const mobileClientRouter = router({
   runActivity: publicProcedure
     .input(remoteRunActivityInput.extend({ connectionId: z.string().uuid() }))
     .query(({ input }) => client().runActivity(input)),
+  peerSearch: publicProcedure
+    .input(peerSearch)
+    .query(({ input, signal }) => client().peerSearch(input.connectionId, input.request, signal)),
+  peerSearchStream: publicProcedure.input(peerSearch).subscription(({ input }) =>
+    observable<RemotePeerSearchResult>((emit) => {
+      const controller = new AbortController()
+      void client()
+        .peerSearch(input.connectionId, input.request, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return
+          emit.next(result)
+          emit.complete()
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) emit.error(error)
+        })
+      return () => controller.abort()
+    }),
+  ),
   chat: publicProcedure
     .input(
       z

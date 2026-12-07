@@ -1,3 +1,4 @@
+import { allowTerminalLaunch } from "./launch-intent"
 import { useEffect, useMemo } from "react"
 import { useAtom, useAtomValue } from "jotai"
 import { useTheme } from "next-themes"
@@ -32,6 +33,7 @@ export function WorkbenchTerminalPane({
       name: "Terminal",
       createdAt: Date.now(),
     }
+    allowTerminalLaunch(instance.paneId)
     setTerminals([instance])
     setActiveId(id)
   }, [cwd, scopeKey, setActiveId, setTerminals, terminal])
@@ -65,6 +67,7 @@ export function WorkbenchTerminalPane({
     >
       {terminal ? (
         <Terminal
+          requireLaunchIntent
           paneId={terminal.paneId}
           cwd={cwd}
           workspaceId={chatId}

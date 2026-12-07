@@ -44,7 +44,7 @@ export type QuickOpenItem = {
   id: string
   label: string
   context: string
-  kind: "Chat" | "Project" | "Worktree" | "Settings" | "Command"
+  kind: "Chat" | "Project" | "Worktree" | "Settings" | "Command" | "Message" | "Branch"
   onSelect: () => void | Promise<boolean>
 }
 
@@ -54,6 +54,8 @@ interface FileSearchDialogProps {
   projectPath: string
   onSelectFile: (filePath: string) => void
   getNavigationItems?: (query: string) => QuickOpenItem[]
+  onQueryChange?: (query: string) => void
+  providerNotice?: string
   navigationBusy?: boolean
   providerErrors?: Array<{ label: string; message: string; retry: () => void }>
 }
@@ -64,6 +66,8 @@ export const FileSearchDialog = memo(function FileSearchDialog({
   projectPath,
   onSelectFile,
   getNavigationItems,
+  onQueryChange,
+  providerNotice,
   providerErrors = [],
   navigationBusy = false,
 }: FileSearchDialogProps) {
@@ -92,11 +96,12 @@ export const FileSearchDialog = memo(function FileSearchDialog({
   useEffect(() => {
     if (open) {
       setQuery("")
+      onQueryChange?.("")
       setDebouncedQuery("")
       setSelection(null)
       setScope("All")
     }
-  }, [open])
+  }, [open, onQueryChange])
 
   const streamed = useBetaFeatures().streamedFileSearch
   const legacySearch = trpc.files.search.useQuery(
@@ -276,9 +281,13 @@ export const FileSearchDialog = memo(function FileSearchDialog({
     [allItems, selectedIndex, handleSelect, selectionScope, projectPath],
   )
 
-  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setQuery(e.target.value)
-  }, [])
+  const handleSearchChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setQuery(e.target.value)
+      onQueryChange?.(e.target.value)
+    },
+    [onQueryChange],
+  )
 
   const handleSetRef = useCallback((index: number, el: HTMLDivElement | null) => {
     itemRefs.current[index] = el
@@ -349,7 +358,16 @@ export const FileSearchDialog = memo(function FileSearchDialog({
               }}
               className="rounded-none border-x-0"
             >
-              {["All", "File", "Chat", "Project", "Worktree", "Settings", "Command"].map((kind) => (
+              {[
+                "All",
+                "File",
+                "Chat",
+                "Project",
+                "Worktree",
+                "Settings",
+                "Command",
+                ...(onQueryChange ? ["Message", "Branch"] : []),
+              ].map((kind) => (
                 <option key={kind} value={kind}>
                   {kind === "All" ? "All sources" : kind}
                 </option>
@@ -433,6 +451,11 @@ export const FileSearchDialog = memo(function FileSearchDialog({
               ))}
             </div>
           </div>
+          {providerNotice && (
+            <p role="status" className="px-3 pb-2 text-xs text-muted-foreground">
+              {providerNotice}
+            </p>
+          )}
           {recentItems.length > 0 && (
             <NativeSelect
               aria-label="Remove recent file"

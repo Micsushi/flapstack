@@ -6,6 +6,7 @@ export interface TerminalProps {
   tabId?: string
   initialCommands?: string[]
   initialCwd?: string
+  requireLaunchIntent?: boolean
 }
 
 export interface TerminalStreamEvent {

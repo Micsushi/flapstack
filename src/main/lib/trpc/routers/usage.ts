@@ -23,6 +23,7 @@ import { getAppUsageSecret } from "../../usage/app-secrets"
 import { validateOpenAiOrganizationBinding } from "../../usage/providers/codex"
 import { validateAnthropicOrganizationBinding } from "../../usage/providers/anthropic"
 import { syncOnWatchUsageHistory } from "../../usage/onwatch-history"
+import { collectCodexRolloutLedger } from "../../usage/codex-rollout-ledger"
 import { readDaemonStatus } from "../../usage-daemon/lifecycle"
 import {
   describeInstall,
@@ -79,6 +80,8 @@ import { randomUUID } from "node:crypto"
 const providerIdSchema = z.enum(USAGE_PROVIDER_IDS)
 const sampleSourceSchema = z.enum(SAMPLE_SOURCES)
 const accountTagSchema = z.string().max(500).optional()
+const rolloutTimestampSchema = z.number().int().min(0).max(8_640_000_000_000_000)
+let scanningCodexRollouts = false
 const thresholdSchema = z.object({
   quotaPercent: z.array(z.number().min(0).max(100)).optional(),
   spendUsd: z.array(z.number().min(0)).optional(),
@@ -100,6 +103,23 @@ function engineDeps() {
 }
 
 export const usageRouter = router({
+  scanCodexRollouts: publicProcedure
+    .input(
+      z
+        .object({ fromMs: rolloutTimestampSchema, toMs: rolloutTimestampSchema })
+        .strict()
+        .refine(({ fromMs, toMs }) => fromMs < toMs),
+    )
+    .mutation(async ({ input }) => {
+      if (scanningCodexRollouts) throw new Error("A local Codex scan is already running.")
+      scanningCodexRollouts = true
+      try {
+        return await collectCodexRolloutLedger(input)
+      } finally {
+        scanningCodexRollouts = false
+      }
+    }),
+
   getCapabilities: publicProcedure.query(() => ({
     enabled: true,
     daemonInstall: describeInstall(join(app.getPath("userData"), "data")),

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai"
 import { toast } from "sonner"
 import { CHAT_WORKBENCH_SELECT_CHAT_EVENT } from "../../../shared/chat-workbench-navigation"
-import { trpc } from "../../lib/trpc"
+import type { RemotePeerSearchResult } from "../../../shared/remote-peer-search"
+import { trpc, trpcClient } from "../../lib/trpc"
 import {
   agentsSettingsDialogActiveTabAtom,
   devToolsUnlockedAtom,
@@ -30,6 +31,9 @@ import { FileSearchDialog, type QuickOpenItem } from "../file-viewer/components/
 import { searchSettings } from "../settings/settings-search"
 import { getVisibleSettingsTabs } from "../settings/settings-visibility"
 import { useBetaFeatures } from "../settings/use-beta-features"
+import { remoteHostKey, remoteTargetAtom, useRemoteComputer } from "../agents/main/remote-chat"
+
+type PeerHit = Extract<RemotePeerSearchResult, { operation: "search" }>["hits"][number]
 
 export function QuickOpen({ actions }: { actions: AgentActionContext }) {
   const [open, setOpen] = useAtom(fileSearchDialogOpenAtom)
@@ -38,8 +42,65 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
   const developer = useAtomValue(devToolsUnlockedAtom)
   const store = useStore()
   const utils = trpc.useUtils()
+  const [remoteTarget, setRemoteTarget] = useAtom(remoteTargetAtom)
+  const peer = useRemoteComputer(open && Boolean(remoteTarget))
+  const peerHost = peer.data?.host
+  const peerConnection = peer.data?.connectionId
+  const peerProject = remoteTarget?.projectId
+  const peerReady = Boolean(
+    !peer.error &&
+    peer.data?.current &&
+    peer.data.peerSearchAvailable &&
+    peerHost &&
+    remoteTarget?.hostKey === remoteHostKey(peerHost),
+  )
+  const [peerQuery, setPeerQuery] = useState("")
+  const peerKey = JSON.stringify([peerConnection, peerProject, peerQuery])
+  const [peerRows, setPeerRows] = useState<{ key: string; hits: PeerHit[]; notice: string }>()
+  useEffect(() => {
+    if (!open || !peerReady || !peerConnection || !peerProject || !peerQuery) return
+    let active = true
+    let subscription: { unsubscribe(): void } | undefined
+    const timer = setTimeout(() => {
+      subscription = trpcClient.mobileClient.peerSearchStream.subscribe(
+        {
+          connectionId: peerConnection,
+          request: { operation: "search", projectId: peerProject, query: peerQuery },
+        },
+        {
+          onData: (result) => {
+            if (!active || result.operation !== "search") return
+            setPeerRows({
+              key: peerKey,
+              hits: result.hits,
+              notice: result.incomplete
+                ? "Peer search covers recent saved messages and chat-linked branches."
+                : "",
+            })
+          },
+          onError: () => {
+            if (!active) return
+            setPeerRows({
+              key: peerKey,
+              hits: [],
+              notice: "Search unavailable on the paired computer.",
+            })
+          },
+        },
+      )
+    }, 200)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      subscription?.unsubscribe()
+    }
+  }, [open, peerReady, peerConnection, peerProject, peerKey, peerQuery])
   const navigationRequest = useRef(0)
   const pendingChatId = useRef<string | null>(null)
+  const updatePeerQuery = useCallback((query: string) => {
+    navigationRequest.current++
+    setPeerQuery(query.trim().slice(0, 160))
+  }, [])
   const changeOpen = useCallback(
     (value: boolean) => {
       if (!value) {
@@ -59,7 +120,9 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
     { enabled: open && Boolean(selectedChatId) && !remote },
   )
   const projectPath =
-    !remote && current.data?.id === selectedChatId ? (current.data.worktreePath ?? "") : ""
+    !remoteTarget && !remote && current.data?.id === selectedChatId
+      ? (current.data.worktreePath ?? "")
+      : ""
   const projectNames = useMemo(
     () => new Map(projects.data?.map((project) => [project.id, project.name])),
     [projects.data],
@@ -237,6 +300,63 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
             },
           })
       }
+      if (
+        peerReady &&
+        peerRows?.key === peerKey &&
+        peerHost &&
+        peerConnection &&
+        remoteTarget &&
+        term &&
+        query.trim().slice(0, 160) === peerQuery
+      ) {
+        for (const hit of peerRows.hits) {
+          items.push({
+            id: `peer:${JSON.stringify(hit.locator)}`,
+            label: hit.label,
+            context: `${peerHost.label} · ${hit.chatName}`,
+            kind: hit.locator.kind === "message" ? "Message" : "Branch",
+            onSelect: async () => {
+              const request = ++navigationRequest.current
+              const result = await trpcClient.mobileClient.peerSearch
+                .query({
+                  connectionId: peerConnection,
+                  request: {
+                    operation: "resolve",
+                    projectId: remoteTarget.projectId,
+                    locator: hit.locator,
+                  },
+                })
+                .catch(() => null)
+              if (
+                request !== navigationRequest.current ||
+                store.get(remoteTargetAtom) !== remoteTarget
+              )
+                return false
+              if (result?.operation !== "resolve" || !result.hit) {
+                toast.error("This match is no longer available on the paired computer.")
+                return false
+              }
+              const { locator, chatName } = result.hit
+              store.set(selectedAgentChatIdAtom, null)
+              store.set(selectedDraftIdAtom, null)
+              store.set(showNewChatFormAtom, false)
+              setRemoteTarget({
+                hostKey: remoteTarget.hostKey,
+                host: peerHost.label,
+                projectId: remoteTarget.projectId,
+                project: remoteTarget.project,
+                chatId: locator.chatId,
+                chat: chatName,
+                ...(locator.kind === "message"
+                  ? { anchor: { connectionId: peerConnection, locator } }
+                  : {}),
+              })
+              setView(null)
+              return true
+            },
+          })
+        }
+      }
       return items.map((item) => ({
         ...item,
         onSelect: () => {
@@ -256,6 +376,14 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       developer,
       beta,
       actions,
+      peerReady,
+      peerRows,
+      peerKey,
+      peerHost,
+      peerConnection,
+      peerQuery,
+      remoteTarget,
+      setRemoteTarget,
     ],
   )
   const failures = [
@@ -288,6 +416,16 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
         setView(null)
       }}
       getNavigationItems={getNavigationItems}
+      onQueryChange={remoteTarget ? updatePeerQuery : undefined}
+      providerNotice={
+        remoteTarget && peerQuery
+          ? !peerReady
+            ? "Search unavailable on the paired computer."
+            : peerRows?.key === peerKey
+              ? peerRows.notice
+              : "Searching paired computer…"
+          : undefined
+      }
       navigationBusy={open && (chats.isLoading || projects.isLoading)}
       providerErrors={failures}
     />

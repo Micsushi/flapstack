@@ -28,6 +28,12 @@ import {
   type RemoteRunActivityPage,
 } from "../../../shared/remote-run-activity"
 import type { MobileSideQuestionRequest } from "../mobile-bridge/side-questions"
+import {
+  remotePeerSearchRequest,
+  remotePeerSearchResponse,
+  type RemotePeerSearchInput,
+  type RemotePeerSearchResult,
+} from "../../../shared/remote-peer-search"
 import type { RemoteIdentity } from "./identity"
 import {
   RemoteAccessDiscoveryUnavailable,
@@ -142,6 +148,7 @@ export class RemoteComputerClient {
   private accessTransport: ClientTransport | null = null
   private notifying = false
   private composer: RemoteComposerCatalog | null = null
+  private peerSearchAvailable = false
   private requestComposer = true
   private identity: RemoteIdentity | null = null
   private transport: ClientTransport | null = null
@@ -166,6 +173,7 @@ export class RemoteComputerClient {
   private receipt: Receipt | null = null
   private readers = new Set<(page: ConversationPage | null) => void>()
   private activityReaders = new Map<string, (page: RemoteRunActivityPage | null) => void>()
+  private peerReaders = new Map<string, (result: RemotePeerSearchResult | null) => void>()
   private sentTargets = new Set<string>()
   private error: string | null = null
   private busy = false
@@ -254,6 +262,7 @@ export class RemoteComputerClient {
       grantId: this.grant,
       snapshot: current ? this.snapshot : null,
       composer: current ? this.composer : null,
+      peerSearchAvailable: current && this.peerSearchAvailable,
       pending: this.pending,
       receipt: this.receipt,
       error: this.error,
@@ -293,8 +302,10 @@ export class RemoteComputerClient {
     this.partialSnapshot = null
     this.snapshot = null
     this.composer = null
+    this.peerSearchAvailable = false
     for (const reader of this.readers) reader(null)
     for (const reader of this.activityReaders.values()) reader(null)
+    for (const reader of this.peerReaders.values()) reader(null)
     this.busy = false
     this.ready = false
     this.clock = null
@@ -519,6 +530,7 @@ export class RemoteComputerClient {
       this.session
     ) {
       this.composer = remoteComposerCatalogSchema.parse(value.providers)
+      this.peerSearchAvailable = "peerSearch" in value && value.peerSearch === true
       this.notifyStatus()
       return
     }
@@ -541,6 +553,11 @@ export class RemoteComputerClient {
     if (value && typeof value === "object" && "kind" in value && value.kind === "run.activity") {
       const { requestId, page } = remoteRunActivityResponse.parse(value)
       this.activityReaders.get(requestId)?.(page)
+      return
+    }
+    if (value && typeof value === "object" && "kind" in value && value.kind === "peer.search") {
+      const { requestId, result } = remotePeerSearchResponse.parse(value)
+      this.peerReaders.get(requestId)?.(result)
       return
     }
     const snapshot = parseMobileSnapshotEnvelope(value)
@@ -749,6 +766,60 @@ export class RemoteComputerClient {
           if (error) finish(null)
         },
       )
+    })
+  }
+
+  async peerSearch(connectionId: string, input: RemotePeerSearchInput, signal?: AbortSignal) {
+    const canRead = () =>
+      connectionId === this.connectionId &&
+      this.status().current &&
+      this.peerSearchAvailable &&
+      this.snapshot?.items.some((item) => item.kind === "project" && item.id === input.projectId)
+    signal?.throwIfAborted()
+    if (!canRead() || this.peerReaders.size >= 4)
+      throw new Error("Search is unavailable on this paired computer.")
+    return new Promise<RemotePeerSearchResult>((resolve, reject) => {
+      const requestId = randomUUID()
+      const finish = (result: RemotePeerSearchResult | null) => {
+        clearTimeout(timer)
+        this.peerReaders.delete(requestId)
+        signal?.removeEventListener("abort", abort)
+        const hasChat = (chatId: string) =>
+          this.snapshot?.items.some(
+            (item) =>
+              item.kind === "chat" && item.id === chatId && item.projectId === input.projectId,
+          )
+        if (!result || !canRead() || signal?.aborted || result.operation !== input.operation) {
+          reject(new Error("Search is unavailable on this paired computer."))
+        } else if (result.operation === "search") {
+          resolve({ ...result, hits: result.hits.filter((hit) => hasChat(hit.locator.chatId)) })
+        } else if (
+          input.operation === "resolve" &&
+          (!result.hit ||
+            (hasChat(result.hit.locator.chatId) &&
+              JSON.stringify(result.hit.locator) === JSON.stringify(input.locator)))
+        ) {
+          resolve(result)
+        } else {
+          reject(new Error("This match is no longer available on the paired computer."))
+        }
+      }
+      const abort = () => finish(null)
+      const timer = setTimeout(abort, 8000)
+      signal?.addEventListener("abort", abort, { once: true })
+      this.peerReaders.set(requestId, finish)
+      try {
+        this.socket!.send(
+          JSON.stringify(
+            remotePeerSearchRequest.parse({ kind: "peer.search.read", requestId, input }),
+          ),
+          (error) => {
+            if (error) finish(null)
+          },
+        )
+      } catch {
+        finish(null)
+      }
     })
   }
 

@@ -3,6 +3,8 @@ import { lstatSync, realpathSync } from "node:fs"
 import { isUtf8 } from "node:buffer"
 import { basename, dirname, join, relative, sep } from "node:path"
 import { lstat } from "node:fs/promises"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import * as schema from "../db/schema"
@@ -42,12 +44,15 @@ type Row = typeof schema.workspaceEdits.$inferSelect
 type Draft = typeof schema.workspaceDrafts.$inferSelect
 type EditInput = Omit<SaveWorkspaceEdit, "expectedSha256"> & { expectedSha256: string | null }
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex")
+const runGit = promisify(execFile)
+const unmergedGitStates = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"])
 const locks = new Map<string, Promise<void>>()
 export type WorkspaceDraftOwner = { windowId: number; isAlive: (id: number) => boolean }
 const draftOwners = new Map<
   string,
   {
     windowId: number
+    isAlive: () => boolean
     token: string
     canonicalPath: string
     fileIdentity: string
@@ -164,6 +169,37 @@ export class WorkspaceEditingService {
     return { content: text(bytes), sha256: hash(bytes), byteLength: bytes.byteLength }
   }
 
+  async gitStatus(input: z.infer<typeof workspaceEditTargetSchema>) {
+    const value = workspaceEditTargetSchema.parse(input)
+    const { root, identity } = this.scope(value)
+    const path = this.path(root.canonicalPath, value.relativePath).split(sep).join("/")
+    const result = await runGit(
+      "git",
+      [
+        "--no-optional-locks",
+        "--literal-pathspecs",
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--no-renames",
+        "--untracked-files=all",
+        "--ignored=matching",
+        "--",
+        path,
+      ],
+      { cwd: root.canonicalPath, windowsHide: true, timeout: 3000, maxBuffer: 16 * 1024 },
+    ).catch(() => null)
+    if (this.scope(value).identity !== identity) throw new Error("Editor root changed")
+    if (!result) return "unavailable" as const
+    const state = result.stdout.slice(0, 2)
+    if (!state) return "clean" as const
+    if (state === "??") return "untracked" as const
+    if (state === "!!") return "ignored" as const
+    if (unmergedGitStates.has(state)) return "unmerged" as const
+    if (state[0] === " ") return "unstaged" as const
+    return state[1] === " " ? ("staged" as const) : ("staged-and-unstaged" as const)
+  }
+
   private dto(row: Row) {
     return {
       id: row.id,
@@ -242,6 +278,7 @@ export class WorkspaceEditingService {
     if (
       !owner.isAlive(owner.windowId) ||
       lease?.windowId !== owner.windowId ||
+      !lease.isAlive() ||
       lease.token !== token
     )
       throw new Error("Draft is not owned by this editor. Reopen it to recover the buffer.")
@@ -420,7 +457,7 @@ export class WorkspaceEditingService {
       const inspectOwners = () => {
         const replacedLeases: string[] = []
         for (const [id, lease] of draftOwners) {
-          if (!owner.isAlive(lease.windowId) && !lease.saving) {
+          if ((!owner.isAlive(lease.windowId) || !lease.isAlive()) && !lease.saving) {
             replacedLeases.push(id)
             continue
           }
@@ -436,7 +473,7 @@ export class WorkspaceEditingService {
             if (lease.saving) throw new Error("A save is in progress; reopen after it finishes")
             if (lease.windowId !== owner.windowId)
               throw new Error("This file is already editable in another window")
-            if (recovery && (id !== recovery.draftId || lease.token !== recovery.leaseToken))
+            if (!recovery || id !== recovery.draftId || lease.token !== recovery.leaseToken)
               throw new Error(
                 "Another editor owns this draft. Close that editor before retrying; your local text is preserved.",
               )
@@ -513,6 +550,7 @@ export class WorkspaceEditingService {
       for (const id of replacedLeases) draftOwners.delete(id)
       draftOwners.set(draft.id, {
         windowId: owner.windowId,
+        isAlive: () => owner.isAlive(owner.windowId),
         token,
         canonicalPath,
         fileIdentity: before,

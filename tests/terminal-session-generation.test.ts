@@ -24,6 +24,8 @@ function fixture() {
   }
   const session = {
     paneId: "generation-pane",
+    workspaceId: "generation-workspace",
+    scopeKey: "ws:generation-workspace",
     isAlive: true,
     startTime: 0,
     usedFallback: true,
@@ -74,13 +76,22 @@ it("keeps an exited terminal stopped across remount and delayed cleanup until ex
     replayEnabled: true,
   })
   internals.finishSessionExit(session, 0)
-  const input = { paneId: session.paneId, initialCommands: ["must not run again"] }
+  const input = {
+    paneId: session.paneId,
+    workspaceId: session.workspaceId,
+    scopeKey: session.scopeKey,
+    attachOnly: true,
+    initialCommands: ["must not run again"],
+  }
   const expected = {
     isNew: false,
     replayEnabled: false,
     serializedState: output.data,
     recoveredOutput: { cols: 100, rows: 30 },
   }
+  await expect(
+    manager.createOrAttach({ ...input, workspaceId: "other-workspace" }, true),
+  ).rejects.toThrow("Terminal belongs to a different workspace.")
   await expect(manager.createOrAttach(input, true)).resolves.toEqual(expected)
   expect(flush).toHaveBeenCalledOnce()
   expect(create).not.toHaveBeenCalled()
@@ -88,8 +99,11 @@ it("keeps an exited terminal stopped across remount and delayed cleanup until ex
   expect(internals.sessions.has(session.paneId)).toBe(false)
   await expect(manager.createOrAttach(input, true)).resolves.toEqual(expected)
   expect(create).not.toHaveBeenCalled()
-  await expect(manager.createOrAttach({ ...input, restart: true }, true)).resolves.toMatchObject({
-    isNew: true,
-  })
+  await expect(
+    manager.createOrAttach(
+      { ...input, attachOnly: false, restart: true, initialCommands: [] },
+      true,
+    ),
+  ).resolves.toMatchObject({ isNew: true })
   expect(create).toHaveBeenCalledOnce()
 })

@@ -64,7 +64,7 @@ export function createSleepAssertionStarter(ports: {
     return {
       isStarted: () => ports.blocker.isStarted(id),
       stop: () => {
-        if (ports.blocker.isStarted(id) && !ports.blocker.stop(id)) {
+        if (!ports.blocker.stop(id) && ports.blocker.isStarted(id)) {
           throw new Error("Could not release owned power assertion")
         }
       },

@@ -20,6 +20,11 @@ import {
 } from "../../../shared/mobile-control"
 import type { ProductMcpRendererInvalidation } from "../../../shared/product-mcp-invalidation"
 import {
+  remotePeerSearchRequest,
+  type RemotePeerSearchInput,
+  type RemotePeerSearchResult,
+} from "../../../shared/remote-peer-search"
+import {
   remoteRunActivityRequest,
   type RemoteRunActivityInput,
   type RemoteRunActivityPage,
@@ -106,6 +111,7 @@ export class MobileEventService {
         desktop?: boolean,
       ) => unknown
       readRunActivity?: (input: RemoteRunActivityInput) => RemoteRunActivityPage | null
+      readPeerSearch?: (input: RemotePeerSearchInput) => RemotePeerSearchResult
       readComposerCatalog?: () => Promise<RemoteComposerCatalog>
       listAgentInputs?: ConstructorParameters<typeof MobileSnapshotProjector>[2]
     },
@@ -323,7 +329,13 @@ export class MobileEventService {
               .then((providers) => {
                 if (client.closed) return
                 this.authorize(client.session, client.grantId)
-                client.transport.send(JSON.stringify({ kind: "composer.catalog", providers }))
+                client.transport.send(
+                  JSON.stringify({
+                    kind: "composer.catalog",
+                    providers,
+                    peerSearch: Boolean(this.options.readPeerSearch),
+                  }),
+                )
               })
               .catch(() => {})
           }
@@ -406,6 +418,30 @@ export class MobileEventService {
             }
           }
           connection.transport.send(JSON.stringify({ kind: "run.activity", requestId, page }))
+          return
+        }
+        if (
+          value &&
+          typeof value === "object" &&
+          "kind" in value &&
+          value.kind === "peer.search.read"
+        ) {
+          const { requestId, input } = remotePeerSearchRequest.parse(value)
+          const { grant } = this.authorize(connection.session, connection.grantId)
+          let result: RemotePeerSearchResult | null = null
+          if (
+            connection.desktop &&
+            !connection.snapshotPending &&
+            grant.resources.some(
+              (resource) => resource.kind === "project" && resource.id === input.projectId,
+            ) &&
+            this.projector.readResource(grant, "project", input.projectId)
+          ) {
+            try {
+              result = this.options.readPeerSearch?.(input) ?? null
+            } catch {}
+          }
+          connection.transport.send(JSON.stringify({ kind: "peer.search", requestId, result }))
           return
         }
         const command = mobileCommandEnvelopeSchema.safeParse(value)

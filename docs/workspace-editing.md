@@ -4,8 +4,8 @@ The Workspace Editing beta is off by default. Its desktop API currently supports
 UTF-8 text files in a connected chat worktree: read, compare-and-save,
 save-as to a new path, same-directory rename, history and reversal. Connected
 chat text viewers now support durable drafts, explicit Save, disk review,
-reviewed draft discard and shared file undo/redo. Unbound viewers, Markdown/image previews and beta-disabled
-viewers remain read-only. Autosave is opt-in per editor; full conflict recovery
+reviewed draft discard and shared file undo/redo. Unbound viewers, image
+previews and beta-disabled viewers remain read-only. Autosave is opt-in per editor; full conflict recovery
 UI remains unfinished.
 The compare-and-save authority subtask (S7-F4-T1) is accepted independently of
 those unfinished editor surfaces.
@@ -63,11 +63,12 @@ the save applied: pending metadata remains and another save is blocked until
 explicit recovery is available. A saving lease cannot be released or replaced,
 even if its window closes, until the in-flight operation finishes.
 
-The main process derives window identity from trusted IPC context. It permits
-one live editable lease per file across windows, including case and hard-link
-aliases. A new mount in the same window gets a fresh token; delayed updates and
-releases from an older mount cannot affect the new lease. Closed windows are
-pruned when another editor opens. Draft revisions reject stale updates, and
+The main process derives window and renderer lifetime from trusted IPC context.
+It permits one live editable lease per file, including case and hard-link aliases.
+A duplicate open cannot take a live lease from another view. Explicit recovery
+uses the current lease token. Closing or reloading the original renderer lets
+the next open recover the saved buffer with a fresh token. Delayed updates and
+releases from an older mount cannot affect the new lease. Draft revisions reject stale updates, and
 permissions plus registered root identity are rechecked before persistence.
 Leases are process-local and do not survive application restart; buffers do.
 File identities use bigint device/inode values serialized as decimal strings;
@@ -114,22 +115,46 @@ reported when opening. Conflicts and failed/uncertain requests stop automatic
 writes; no background retry loop resolves them. The buffer stays available for
 explicit retry/review. Autosave uses the same journal and file undo as Save.
 
-Panes for the same chat/root/path share one renderer session. Navigation releases
-the lease after persistence; reopening restores the durable buffer, not a fresh
-disk preview. Failed persistence retains the in-memory session for retry. File,
+Panes for the same chat/root/path share one renderer session with one editable
+view. Other views display the draft read-only. After the editable view closes,
+an existing read-only view can choose **Edit here**. This transfer turns off
+autosave. Leaving the last view releases the lease after persistence. Reopening
+restores the durable buffer. Failed persistence retains the in-memory session for retry. File,
 chat and editable/read-only transitions use separate Monaco models so preview
 replacement cannot fire an old draft callback. Local editor undo history does
 not survive those model transitions; durable text does.
 
 Watcher events refresh disk evidence without replacing text. Changed or missing
-disk content disables Save and offers a separate disk review. This first surface
-offers **Replace reviewed version** for an existing readable file: it explicitly
-saves the draft against the digest currently displayed in disk review. Another
-external change rejects that replacement. The reviewed digest is bound into the
+disk content disables Save and offers a comparison between the saved file and the
+draft. The review keeps the selected disk snapshot visible if the disk changes
+again. **Review latest saved file** refreshes the snapshot before either
+resolution becomes available. **Replace reviewed version** saves the draft
+against the selected digest. Another external change rejects that replacement.
+The reviewed digest is bound into the
 operation's retry identity and pending recovery metadata; autosave cannot use it.
 The journal retains the reviewed version for undo. Child-process interruption
 tests cover this path both before journal completion and after commit, including
 later external edits; reopening never replays the replacement.
+
+The editor shows Git state for the selected worktree file, including when it has
+both staged and unstaged changes. The label comes from a scoped read-only Git
+query. Draft typing alone does not change Git state, and staging in a terminal
+updates the label even when the file bytes stay the same.
+
+## Markdown source and preview
+
+Markdown files opened in a connected editable worktree use the same draft,
+Save and conflict review as other text files. **Source** and **Preview** share
+the draft. Switching modes does not rewrite the source. In Preview, a supported
+task checkbox changes only its marker in the source. Undo/Redo can reverse the
+task change while the editor owns the draft. Other edits are made in Source,
+where tables, code fences, math, Mermaid and unrecognized syntax retain their
+original source text.
+
+Preview does not follow links, fetch images or run HTML or diagram code. Image
+descriptions appear in place of image loads. Larger documents can be opened in
+Source when preview is unavailable. Paste and drop use the text editor's normal
+input behavior. The Markdown preview does not import attachments.
 
 **Reacquire editor** requests a fresh lease after an editor error. It preserves
 local typing, keeps uncertain update/save revisions and UUIDs, and changes only

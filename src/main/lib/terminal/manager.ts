@@ -35,7 +35,7 @@ export class TerminalManager extends EventEmitter {
   private sessions = new Map<string, TerminalSession>()
   private pendingSessions = new Map<
     string,
-    { workspaceId: string; promise: Promise<SessionResult> }
+    { workspaceId: string; scopeKey: string; promise: Promise<SessionResult> }
   >()
   private pendingStops = new WeakMap<TerminalSession, Promise<boolean>>()
   private stoppingSessions = new WeakSet<TerminalSession>()
@@ -113,14 +113,26 @@ export class TerminalManager extends EventEmitter {
     if (this.shuttingDown) {
       throw new Error("Terminal manager is shutting down.")
     }
+    if (params.attachOnly && params.restart) throw new Error("Choose attach or start, not both.")
     const { paneId, cols, rows } = params
+    const workspaceId = params.workspaceId || ""
+    const scopeKey = params.scopeKey || workspaceId
+    const validateScope = (entry: { workspaceId: string; scopeKey: string }) => {
+      if (
+        entry.scopeKey !== scopeKey ||
+        (!scopeKey.startsWith("path:") && entry.workspaceId !== workspaceId)
+      )
+        throw new Error("Terminal belongs to a different workspace.")
+    }
 
     const pending = this.pendingSessions.get(paneId)
     if (pending) {
+      validateScope(pending)
       return pending.promise
     }
 
     const existing = this.sessions.get(paneId)
+    if (existing) validateScope(existing)
     if (existing && this.pendingStops.has(existing)) {
       throw new Error("Terminal is stopping. Retry after the stop completes.")
     }
@@ -139,8 +151,8 @@ export class TerminalManager extends EventEmitter {
       }
     }
 
-    if (params.enableReplay && !params.restart && !existing) {
-      const output = readTerminalOutput(params.scopeKey || params.workspaceId || "", paneId)
+    if ((params.enableReplay || params.attachOnly) && !params.restart && !existing) {
+      const output = params.enableReplay ? readTerminalOutput(scopeKey, paneId) : null
       if (output)
         return {
           isNew: false,
@@ -148,6 +160,10 @@ export class TerminalManager extends EventEmitter {
           serializedState: output.data,
           recoveredOutput: { cols: output.cols, rows: output.rows },
         }
+    }
+
+    if (params.attachOnly && !params.restart && (!existing || !params.enableReplay)) {
+      return { isNew: false, serializedState: "", unavailable: true }
     }
 
     const creationPromise =
@@ -167,7 +183,8 @@ export class TerminalManager extends EventEmitter {
           })()
         : this.doCreateSession(params)
     this.pendingSessions.set(paneId, {
-      workspaceId: params.workspaceId || "",
+      workspaceId,
+      scopeKey,
       promise: creationPromise,
     })
 
@@ -291,7 +308,11 @@ export class TerminalManager extends EventEmitter {
       )
 
       const fallback = this.doCreateSession({ ...params, useFallbackShell: true })
-      this.pendingSessions.set(paneId, { workspaceId: session.workspaceId, promise: fallback })
+      this.pendingSessions.set(paneId, {
+        workspaceId: session.workspaceId,
+        scopeKey: session.scopeKey,
+        promise: fallback,
+      })
       try {
         await fallback
         if (!this.shuttingDown) return

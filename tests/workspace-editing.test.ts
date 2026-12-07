@@ -200,7 +200,14 @@ it("does not resume a write when a pending save never reached its journal", asyn
       }),
     })
     .run()
-  const reopened = await service.openDraft({ ...scope, relativePath: "file.txt" }, owner)
+  const reopened = await service.openDraft(
+    {
+      ...scope,
+      relativePath: "file.txt",
+      recovery: { draftId: buffer.id, leaseToken: opened.leaseToken, content: buffer.content },
+    },
+    owner,
+  )
   expect(reopened.draft).toMatchObject({
     content: buffer.content,
     baseSha256: hash(original),

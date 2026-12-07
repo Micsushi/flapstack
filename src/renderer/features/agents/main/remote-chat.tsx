@@ -46,6 +46,7 @@ import { syncMessagesWithStatusAtom, type Message } from "../stores/message-stor
 import { useStreamingStatusStore } from "../stores/streaming-status-store"
 import type { AgentsMentionsEditorHandle } from "../mentions/agents-mentions-editor"
 import type { RemoteComposerCatalog, remoteRunAction } from "../../../../shared/mobile-control"
+import type { RemotePeerSearchInput } from "../../../../shared/remote-peer-search"
 import {
   remoteRunActivityPageSize,
   type RemoteRunActivityStep,
@@ -62,6 +63,13 @@ export type RemoteTarget = {
   project: string
   chatId?: string
   chat?: string
+  anchor?: {
+    connectionId: string
+    locator: Extract<
+      Extract<RemotePeerSearchInput, { operation: "resolve" }>["locator"],
+      { kind: "message" }
+    >
+  }
 }
 export const remoteTargetAtom = atom<RemoteTarget | null>(null)
 const remoteDraftsAtom = atom<Record<string, string>>({})
@@ -134,7 +142,7 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
   const utils = trpc.useUtils()
   const [monitoring, setMonitoring] = useState(false)
   const status = useRemoteComputer(true, true, monitoring)
-  const [subChatId, setSubChatId] = useState<string>()
+  const [subChatId, setSubChatId] = useState<string | undefined>(target.anchor?.locator.subChatId)
   const [before, setBefore] = useState<number>()
   const [choice, setChoice] = useState<RemoteModelChoice>()
   const [showWorkers, setShowWorkers] = useState(false)
@@ -153,6 +161,39 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
       : item.kind === "project" && item.id === target.projectId,
   )
   const connectionId = host ? (state?.connectionId ?? "") : ""
+  const anchor = target.anchor?.connectionId === connectionId ? target.anchor : undefined
+  const matchRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (anchor) {
+      setSubChatId(anchor.locator.subChatId)
+      setBefore(undefined)
+    }
+  }, [anchor])
+  const exact = trpc.mobileClient.peerSearch.useQuery(
+    {
+      connectionId,
+      request: {
+        operation: "resolve",
+        projectId: target.projectId,
+        locator: anchor?.locator ?? { kind: "branch", chatId: "", branch: "" },
+      },
+    },
+    {
+      enabled: Boolean(anchor && current && resource?.kind === "chat"),
+      retry: false,
+      gcTime: 0,
+      trpc: { abortOnUnmount: true },
+    },
+  )
+  const match =
+    current &&
+    anchor &&
+    !exact.isFetching &&
+    resource?.kind === "chat" &&
+    exact.data?.operation === "resolve" &&
+    exact.data.hit
+      ? exact.data.text
+      : undefined
   const page = trpc.mobileClient.conversation.useQuery(
     { connectionId, chatId: target.chatId ?? "", subChatId, before },
     {
@@ -323,6 +364,13 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
     if (followLatest.current && scroll.current && before == null)
       scroll.current.scrollTop = scroll.current.scrollHeight
   }, [before, selected])
+  useLayoutEffect(() => {
+    if (match !== undefined && matchRef.current) {
+      followLatest.current = false
+      matchRef.current.focus({ preventScroll: true })
+      matchRef.current.scrollIntoView?.({ block: "nearest" })
+    }
+  }, [anchor, match])
   const reconnecting = Boolean(host && (state?.busy || state?.reconnecting || retry.isPending))
   const connection = current ? "Connected" : reconnecting ? "Reconnecting…" : "Offline"
   const allowed = Boolean(
@@ -487,6 +535,24 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
           }}
         >
           <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+            {match !== undefined && (
+              <section
+                ref={matchRef}
+                aria-label="Matched message"
+                tabIndex={-1}
+                className="space-y-1 rounded-md border border-border p-3"
+              >
+                <h2 className="text-xs font-medium text-muted-foreground">Matched message</h2>
+                <p className="whitespace-pre-wrap break-words text-sm">{match}</p>
+              </section>
+            )}
+            {anchor &&
+              current &&
+              (exact.error || (exact.data?.operation === "resolve" && !exact.data.hit)) && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  This message is no longer available.
+                </p>
+              )}
             {selected && (
               <>
                 {selected.conversations.length > 1 && (
@@ -502,6 +568,7 @@ export function RemoteChat({ target, onBack }: { target: RemoteTarget; onBack?: 
                         <DropdownMenuItem
                           key={item.id}
                           onSelect={() => {
+                            if (target.anchor) setTarget({ ...target, anchor: undefined })
                             followLatest.current = true
                             setBefore(undefined)
                             setSubChatId(item.id)

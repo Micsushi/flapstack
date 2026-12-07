@@ -4,6 +4,7 @@ import { z } from "zod"
 import { getAuthManager } from "../../../index"
 import { anthropicAccounts, anthropicSettings, claudeCodeCredentials, getDatabase } from "../../db"
 import { createId } from "../../db/utils"
+import { readSelectedClaudeAccount } from "../../provider-accounts/claude-token"
 import { publicProcedure, router } from "../index"
 import { clearClaudeCaches } from "./claude"
 import { decryptClaudeCredential, encryptClaudeCredential } from "../../claude-credential-storage"
@@ -68,33 +69,18 @@ export const anthropicAccountsRouter = router({
   getActive: publicProcedure.query(() => {
     const db = getDatabase()
 
-    try {
-      const settings = db
-        .select()
-        .from(anthropicSettings)
-        .where(eq(anthropicSettings.id, "singleton"))
-        .get()
-
-      if (settings?.activeAccountId) {
-        const account = db
-          .select({
-            id: anthropicAccounts.id,
-            email: anthropicAccounts.email,
-            displayName: anthropicAccounts.displayName,
-            connectedAt: anthropicAccounts.connectedAt,
-          })
-          .from(anthropicAccounts)
-          .where(eq(anthropicAccounts.id, settings.activeAccountId))
-          .get()
-
-        if (account) {
-          return {
-            ...account,
+    const selection = readSelectedClaudeAccount(db)
+    if (selection) {
+      const account = selection.account
+      return account
+        ? {
+            id: account.id,
+            email: account.email,
+            displayName: account.displayName,
             connectedAt: account.connectedAt?.toISOString() ?? null,
           }
-        }
-      }
-    } catch {}
+        : null
+    }
 
     try {
       const legacyCred = db

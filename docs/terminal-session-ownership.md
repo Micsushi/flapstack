@@ -64,11 +64,18 @@ closes an unresponsive view before it receives final status, the view reports th
 closure explicitly and offers keyboard reattachment; it does not invent an exit
 code or claim that all trailing output was recovered.
 
-This state is currently in memory, not a durable terminal journal. App-restart
-process restoration, persisted retention/garbage collection, cold parking and
-mobile attachment acceptance remain separate S7 terminal work. No terminal input
-or output is separately indexed or logged by this recovery service. Existing
-shutdown ownership and platform teardown checks remain in force.
+Terminal Recovery also retains a local output snapshot for each workspace and
+pane. It keeps up to 1,000 serialized scrollback rows and bounds disk retention
+to 32 recovery files, 8 MiB per file, and 30 days since the last snapshot. Expired
+snapshots are skipped on read and removed during subsequent writes. Cleanup
+only affects recovery files. An active PTY stays owned by the terminal manager.
+
+Restored panes can reattach to an owned session within the same workspace.
+After app restart, they show a retained screen as read-only when available.
+**Start new terminal** opens a fresh shell in the pane without replaying saved
+startup commands. Process restoration across app restarts, cold parking, and
+mobile attachment remain separate S7 terminal work. Recovery stores the
+terminal screen locally.
 
 Verification includes the real renderer component attached to the production
 recovery service over an isolated local test transport, with detach/reattach,

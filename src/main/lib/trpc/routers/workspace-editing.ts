@@ -24,14 +24,29 @@ import {
 
 const procedure = betaProcedure("workspaceEditing")
 const service = () => new WorkspaceEditingService(getDatabase())
+const rendererLifetimes = new WeakMap<BrowserWindow, symbol>()
 function draftOwner(ctx: Context) {
   const window = ctx.getWindow()
   if (!window || window.isDestroyed()) throw new Error("An active desktop window is required")
+  if (!rendererLifetimes.has(window)) {
+    const renew = () => rendererLifetimes.set(window, Symbol())
+    renew()
+    window.webContents.on("did-frame-navigate", (_event, _url, _code, _status, isMainFrame) => {
+      if (isMainFrame) renew()
+    })
+    window.webContents.on("render-process-gone", renew)
+  }
+  const lifetime = rendererLifetimes.get(window)
+  const windowId = window.id
   return {
-    windowId: window.id,
+    windowId,
     isAlive: (id: number) => {
       const candidate = BrowserWindow.fromId(id)
-      return !!candidate && !candidate.isDestroyed()
+      return (
+        !!candidate &&
+        !candidate.isDestroyed() &&
+        (id !== windowId || rendererLifetimes.get(window) === lifetime)
+      )
     },
   }
 }
@@ -97,6 +112,9 @@ export const workspaceEditingRouter = router({
     }
   }),
   read: procedure.input(workspaceEditTargetSchema).query(({ input }) => service().read(input)),
+  gitStatus: procedure
+    .input(workspaceEditTargetSchema)
+    .query(({ input }) => service().gitStatus(input)),
   history: procedure.input(workspaceEditScopeSchema).query(({ input }) => service().history(input)),
   save: procedure
     .input(saveWorkspaceEditSchema)

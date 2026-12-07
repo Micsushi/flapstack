@@ -437,6 +437,8 @@ export function AdvancedUsageExplorer() {
         </button>
       </form>
 
+      <CodexRolloutUsage fromMs={state.query.fromMs} toMs={state.query.toMs} />
+
       <div className="flex flex-wrap items-end gap-2 rounded border border-border bg-background p-3">
         <FilterSelect
           label="Saved views"
@@ -909,6 +911,117 @@ export function AdvancedUsageExplorer() {
   )
 }
 
+function CodexRolloutUsage({ fromMs, toMs }: { fromMs?: number; toMs?: number }) {
+  const scan = trpc.usage.scanCodexRollouts.useMutation()
+  const ready = fromMs !== undefined && toMs !== undefined && fromMs < toMs
+  const result = scan.data
+  const metrics = result
+    ? ([
+        ["Sessions", result.sessionCount],
+        ["Uncached input tokens", result.inputTokens],
+        ["Cached input tokens", result.cachedInputTokens],
+        ["Output tokens", result.outputTokens],
+        ["Reasoning tokens within output", result.reasoningOutputTokens],
+        ["Total tokens", result.totalTokens],
+      ] as const)
+    : []
+
+  return (
+    <details className="border-t border-border pt-3 text-xs">
+      <summary className="w-fit cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2">
+        Local Codex rollout usage
+      </summary>
+      <div className="mt-3 space-y-3">
+        <p className="text-muted-foreground">
+          Set and apply a start and end time, then scan active and archived Codex rollouts on this
+          device.
+        </p>
+        <button
+          type="button"
+          className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+          disabled={!ready || scan.isPending}
+          onClick={() => {
+            if (ready) scan.mutate({ fromMs, toMs })
+          }}
+        >
+          {scan.isPending ? "Scanning local rollouts…" : "Scan local rollouts"}
+        </button>
+        <div aria-live="polite" aria-busy={scan.isPending}>
+          {scan.isError && <p>Could not complete the scan. Try again.</p>}
+          {result && (
+            <div className="space-y-2 break-words">
+              <p className="text-muted-foreground">{result.host} · Codex · Account unknown</p>
+              <p className="text-muted-foreground">
+                <span className="inline-block">
+                  {new Date(result.fromMs).toISOString()} inclusive
+                </span>
+                {" to "}
+                <span className="inline-block">
+                  {new Date(result.toMs).toISOString()} exclusive
+                </span>
+              </p>
+              <p className="text-muted-foreground">
+                Scanned {new Date(result.collectedAtMs).toLocaleString()}
+              </p>
+              <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 tabular-nums sm:max-w-sm">
+                {metrics.map(([label, count]) => (
+                  <div key={label} className="contents">
+                    <dt>{label}</dt>
+                    <dd className="text-right">{count.toLocaleString()}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="space-y-1 border-y border-border py-2">
+                <p className="font-medium">
+                  API-equivalent estimate ·{" "}
+                  {result.apiEquivalent.costUsd === null
+                    ? "Unavailable"
+                    : result.apiEquivalent.costUsd.toLocaleString(undefined, {
+                        style: "currency",
+                        currency: "USD",
+                        maximumFractionDigits: 8,
+                      })}
+                </p>
+                <p className="text-muted-foreground">
+                  {result.apiEquivalent.pricedTokens.toLocaleString()} priced tokens ·{" "}
+                  {result.apiEquivalent.unpricedTokens.toLocaleString()} unpriced tokens
+                </p>
+                <p className="text-muted-foreground">
+                  {result.apiEquivalent.rate.model} Standard rate snapshot (
+                  {result.apiEquivalent.rate.snapshotDate}). Per million tokens, $
+                  {result.apiEquivalent.rate.inputPerMTok} uncached input, $
+                  {result.apiEquivalent.rate.cachedInputPerMTok} cached input, and $
+                  {result.apiEquivalent.rate.outputPerMTok} output.
+                </p>
+                <p className="text-muted-foreground">
+                  Provider-reported speed and long-context rates unavailable in the scan.
+                </p>
+                <p className="text-muted-foreground">
+                  Provider-reported subscription quota comes from the account's quota feed in Usage.
+                </p>
+              </div>
+              <ul className="space-y-1 text-muted-foreground">
+                {(
+                  [
+                    ["Active logs", result.coverage.sessions],
+                    ["Archived logs", result.coverage.archived_sessions],
+                  ] as const
+                ).map(([label, coverage]) => (
+                  <li key={label}>
+                    {label} {coverage.state === "missing" ? "missing" : `· ${coverage.files} read`}
+                    {coverage.state === "partial" && " · partial coverage"}
+                    {coverage.skipped > 0 && ` · ${coverage.skipped} skipped`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+    </details>
+  )
+}
+
 function FilterInput({
   label,
   hint,
@@ -1137,6 +1250,16 @@ function truthfulMetric(
   metric: UsageExplorerMetric,
   quality: UsageRollupQuality,
 ): string {
+  if (metric === "cost-usd-micros") {
+    const amounts = []
+    if (metrics.costUsdMicros !== null) {
+      amounts.push(`Recorded ${formatExplorerMetric(metrics.costUsdMicros, metric)}`)
+    }
+    if (metrics.costUsdEstimatedMicros !== null) {
+      amounts.push(`Estimated ${formatExplorerMetric(metrics.costUsdEstimatedMicros, metric)}`)
+    }
+    return amounts.length ? amounts.join(" · ") : "Unavailable"
+  }
   const formatted = formatExplorerMetric(metricValue(metrics, metric), metric)
   return quality === "estimated"
     ? `Approximately ${formatted}`

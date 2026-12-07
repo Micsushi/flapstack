@@ -9,7 +9,10 @@ import {
 
 type Target = WorkspaceEditScope & { rootPath: string; relativePath: string }
 type Session = ReturnType<typeof createWorkspaceDraftSession>
-const sessions = new Map<string, { session: Session; users: number }>()
+const sessions = new Map<
+  string,
+  { session: Session; users: number; owner: symbol | null; listeners: Set<() => void> }
+>()
 const keyFor = (target: Target) =>
   JSON.stringify([target.projectId, target.chatId, target.rootPath, target.relativePath])
 const idleState: WorkspaceDraftSessionState = {
@@ -26,6 +29,8 @@ const idleState: WorkspaceDraftSessionState = {
 }
 const idleSnapshot = () => idleState
 const idleSubscribe = () => () => undefined
+const idleOwner = () => null
+const doesNotOwnEditor = () => false
 
 function protectUnpersistedText(event: BeforeUnloadEvent) {
   if (![...sessions.values()].some(({ session }) => session.hasUnpersistedText())) return
@@ -91,22 +96,43 @@ function acquireWorkspaceDraft(target: Target) {
         })
       },
     )
-    entry = { users: 0, session }
+    entry = { users: 0, session, owner: null, listeners: new Set() }
     sessions.set(key, entry)
     if (sessions.size === 1) window.addEventListener("beforeunload", protectUnpersistedText)
   }
   const current = entry
+  const view = Symbol()
+  if (current.users === 0 && !current.owner) current.owner = view
   current.users++
   void current.session.open().catch(() => console.warn("[Workspace draft] Background open failed"))
   void current.session.refreshDisk().catch(() => {
     console.warn("[Workspace draft] Background refresh failed")
   })
   let released = false
+  const setOwner = (owner: symbol | null) => {
+    current.owner = owner
+    for (const listener of current.listeners) listener()
+  }
   return {
     session: current.session,
+    view,
+    getOwner: () => current.owner,
+    ownsEditor: () => !released && current.owner === view,
+    subscribeOwnership: (listener: () => void) => {
+      current.listeners.add(listener)
+      return () => current.listeners.delete(listener)
+    },
+    requestEdit: () => {
+      if (!released && !current.owner && current.session.getSnapshot().phase === "ready")
+        setOwner(view)
+    },
     release: () => {
       if (released) return
       released = true
+      if (current.owner === view) {
+        current.session.setAutosave(false)
+        setOwner(null)
+      }
       if (--current.users > 0) return
       void current.session
         .release(() => current.users === 0)
@@ -158,25 +184,31 @@ export function useWorkspaceDraft(input: Target | null) {
   const key = target ? keyFor(target) : null
   const [binding, setBinding] = useState<{
     key: string
-    session: Session | null
+    view: ReturnType<typeof acquireWorkspaceDraft> | null
     error: string | null
   } | null>(null)
   useEffect(() => {
     if (!target) return
     try {
       const acquired = acquireWorkspaceDraft(target)
-      setBinding({ key: keyFor(target), session: acquired.session, error: null })
+      setBinding({ key: keyFor(target), view: acquired, error: null })
       return acquired.release
     } catch (error) {
       setBinding({
         key: keyFor(target),
-        session: null,
+        view: null,
         error: error instanceof Error ? error.message : "Editor unavailable.",
       })
     }
   }, [target])
   const active = binding?.key === key ? binding : null
-  const session = active?.session ?? null
+  const view = active?.view
+  const session = view?.session ?? null
+  const owner = useSyncExternalStore(
+    view?.subscribeOwnership ?? idleSubscribe,
+    view?.getOwner ?? idleOwner,
+    idleOwner,
+  )
   const state = useSyncExternalStore(
     session?.subscribe ?? idleSubscribe,
     session?.getSnapshot ?? idleSnapshot,
@@ -184,7 +216,12 @@ export function useWorkspaceDraft(input: Target | null) {
   )
   return {
     session,
-    setAutosave: (enabled: boolean) => changeAutosave(key, enabled),
+    ownsEditor: view?.ownsEditor ?? doesNotOwnEditor,
+    owned: !!view && owner === view.view,
+    canRequestEdit: !!view && owner === null && state.phase === "ready",
+    requestEdit: () => view?.requestEdit(),
+    setAutosave: (enabled: boolean) =>
+      !!view && view.getOwner() === view.view && changeAutosave(key, enabled),
     state: active?.error ? { ...state, phase: "error" as const, error: active.error } : state,
   }
 }

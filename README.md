@@ -138,6 +138,10 @@ sidebar Chat.
 - Harness/model chips in chat tabs and messages.
 - One visible conversation per sidebar chat; no nested chat tabs or split view.
 - Project checkout defaults, task worktree defaults, and a worktree dropdown.
+- In **Projects Settings**, use **Sparse checkout preview** to test folder rules
+  or Git patterns against a registered worktree. It lists included and excluded
+  tracked paths and flags excluded dirty, untracked, ignored, or submodule paths.
+  Use **Workspace inventory** to inspect resources before cleanup.
 - Simple permission modes plus copy-on-create inheritance.
 - Basic file and pasted-text attachments.
 - Pin/archive for projects, tasks, and chats.
@@ -164,6 +168,17 @@ Usage tracking (reuses onWatch):
 - Provider quota/spend polling for Anthropic, Codex, Cursor, OpenRouter, and
   NanoGPT.
 - Historical usage in SQLite with threshold alerts before throttling or budget.
+- In **Advanced explorer**, apply a date range and open **Local Codex rollout
+  usage** to scan this device's active and archived Codex sessions. The scan
+  reads rollout logs from `CODEX_HOME` (default `~/.codex`) on demand and counts
+  matching token events once across duplicate copies. It shows the exact UTC
+  window, host, scan time, and missing or partial log coverage. Input excludes
+  cached input, and output includes reasoning tokens. The local report uses
+  unknown account attribution and stays outside billing and quota rollups.
+  Its API-equivalent estimate uses the pinned [GPT-5.3-Codex Standard rate](https://developers.openai.com/api/docs/models/gpt-5.3-codex)
+  snapshot dated 2026-12-07. The snapshot prices eligible uncached input, cached
+  input, and output separately. Local events with insufficient model or token
+  data appear as unpriced. Provider subscription limits remain in Usage.
 - Provider quota and reset details appear above the sidebar footer at startup.
   Five-hour and weekly limits appear left to right when the provider supplies
   both. Hover over or focus a provider row to see its limits and reset

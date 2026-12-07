@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Editor, { type Monaco } from "@monaco-editor/react"
 import type { editor } from "monaco-editor"
+import { diffLines } from "diff"
 import { useAtom } from "jotai"
 import { useAtomValue } from "jotai"
 import { useTheme } from "next-themes"
@@ -35,9 +36,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ViewerErrorBoundary } from "@/components/ui/error-boundary"
 import { trpc, trpcClient } from "@/lib/trpc"
+import { recordAppAction } from "@/lib/app-action-history"
 import { isAbsolutePath, toRootedFileTarget } from "@/lib/file-target"
 import type { WorkspaceEditScope } from "../../../../shared/workspace-edits"
 import { useWorkspaceDraft } from "../hooks/use-workspace-draft"
+import type { WorkspaceDraftSessionState } from "../workspace-draft-session"
 import { useFileChangeRefresh } from "../hooks/use-file-change-refresh"
 import { useBetaFeatures } from "../../settings/use-beta-features"
 import { preferredEditorAtom } from "@/lib/atoms"
@@ -66,6 +69,17 @@ interface FileViewerSidebarProps {
   projectPath: string
   onClose: () => void
   workspaceScope?: WorkspaceEditScope
+}
+
+const gitStatusText = {
+  clean: "Clean",
+  ignored: "Ignored",
+  untracked: "Untracked",
+  unmerged: "Merge conflict",
+  staged: "Staged",
+  unstaged: "Unstaged",
+  "staged-and-unstaged": "Staged and unstaged",
+  unavailable: "Status unavailable",
 }
 
 function FileIcon({ filePath }: { filePath: string }) {
@@ -184,11 +198,13 @@ function CodeViewerHeader({
   filePath,
   onClose,
   content,
+  markdownView,
 }: {
   fileName: string
   filePath: string
   onClose: () => void
   content?: string | null
+  markdownView?: { rendered: boolean; toggle: () => void }
 }) {
   const [wordWrap, setWordWrap] = useAtom(fileViewerWordWrapAtom)
   const [minimap, setMinimap] = useAtom(fileViewerMinimapAtom)
@@ -271,6 +287,17 @@ function CodeViewerHeader({
             </TooltipContent>
           </Tooltip>
         )}
+        {markdownView && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={markdownView.toggle}
+            aria-label={markdownView.rendered ? "Show Markdown source" : "Show rendered Markdown"}
+          >
+            {markdownView.rendered ? "Source" : "Preview"}
+          </Button>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -329,20 +356,16 @@ export function FileViewerSidebar({
       )
     case "unsupported":
       return <UnsupportedViewer filePath={filePath} onClose={onClose} />
-    case "markdown":
-      return (
-        <ViewerErrorBoundary viewerType="markdown" onReset={onClose}>
-          <MarkdownViewer filePath={filePath} projectPath={projectPath} onClose={onClose} />
-        </ViewerErrorBoundary>
-      )
     default:
       return (
         <ViewerErrorBoundary viewerType="file" onReset={onClose}>
           <CodeViewer
+            key={viewerType}
             filePath={filePath}
             projectPath={projectPath}
             onClose={onClose}
             workspaceScope={workspaceScope}
+            markdown={viewerType === "markdown"}
           />
         </ViewerErrorBoundary>
       )
@@ -467,11 +490,13 @@ function CodeViewer({
   projectPath,
   onClose,
   workspaceScope,
+  markdown,
 }: {
   filePath: string
   projectPath: string
   onClose: () => void
   workspaceScope?: WorkspaceEditScope
+  markdown: boolean
 }) {
   const fileName = getFileName(filePath)
   const language = getMonacoLanguage(filePath)
@@ -491,8 +516,13 @@ function CodeViewer({
   const containerRef = useRef<HTMLDivElement>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
+  const [showMarkdown, setShowMarkdown] = useState(markdown)
+  const [openedSource, setOpenedSource] = useState(!markdown)
   const restoringInput = useRef(false)
-  const [reviewDisk, setReviewDisk] = useState(false)
+  const [reviewDisk, setReviewDisk] = useState<
+    { disk: WorkspaceDraftSessionState["disk"] } | undefined
+  >()
+  const editFocus = useRef<HTMLElement | null>(null)
   const [savedCopy, setSavedCopy] = useState<{
     draftId: string
     content: string
@@ -509,13 +539,37 @@ function CodeViewer({
   )
   const activeSession = useRef(binding.session)
   activeSession.current = binding.session
-  const editable = !!binding.session && binding.state.phase === "ready"
+  const { ownsEditor, session } = binding
+  const editorPhase = binding.state.phase
+  const editable = binding.owned && binding.state.phase === "ready"
+  const gitStatus = trpc.workspaceEditing.gitStatus.useQuery(
+    {
+      projectId: workspaceScope?.projectId ?? "",
+      chatId: workspaceScope?.chatId ?? "",
+      relativePath: fileTarget?.relativePath ?? "",
+    },
+    {
+      enabled: editingEnabled && !!workspaceScope && !!fileTarget,
+      refetchInterval: 3000,
+    },
+  )
   useFileChangeRefresh(editingEnabled && workspaceScope ? fileTarget : null, () =>
-    binding.session?.refreshDisk(),
+    Promise.all([binding.session?.refreshDisk(), gitStatus.refetch()]),
+  )
+  const reviewedDisk = reviewDisk?.disk
+  const reviewChanged = !!reviewDisk && reviewedDisk?.sha256 !== binding.state.disk?.sha256
+  const comparison = useMemo(
+    () =>
+      reviewedDisk &&
+      diffLines(reviewedDisk.content, binding.state.content, {
+        timeout: 20,
+        maxEditLength: 2000,
+      }),
+    [reviewedDisk, binding.state.content],
   )
   const close = useCallback(async () => {
-    if (binding.session && binding.state.phase === "ready" && !(await binding.session.flush())) {
-      const current = binding.session.getSnapshot()
+    if (ownsEditor() && session && editorPhase === "ready" && !(await session.flush())) {
+      const current = session.getSnapshot()
       if (
         !savedCopy ||
         !workspaceScope ||
@@ -530,11 +584,11 @@ function CodeViewer({
         })
         if (
           copy.content !== savedCopy.content ||
-          binding.session.getSnapshot().content !== savedCopy.content
+          session.getSnapshot().content !== savedCopy.content
         )
           throw new Error("The saved copy or local text changed. Save another copy before closing.")
-        if (!(await binding.session.releaseLeasePreservingText())) return
-        if (binding.session.getSnapshot().content !== savedCopy.content)
+        if (!(await session.releaseLeasePreservingText())) return
+        if (session.getSnapshot().content !== savedCopy.content)
           throw new Error("Local text changed while closing. Save another copy before closing.")
       } catch (error) {
         setCopyError(
@@ -545,20 +599,47 @@ function CodeViewer({
         return
       }
     }
-    if (activeSession.current === binding.session) onClose()
-  }, [binding.session, binding.state.phase, workspaceScope, savedCopy, onClose])
+    if (activeSession.current === session) onClose()
+  }, [ownsEditor, session, editorPhase, workspaceScope, savedCopy, onClose])
   const requestClose = useCallback(() => {
     void close().catch(() => toast.error("Could not close the file viewer. Try again."))
   }, [close])
-  const saveDraft = (reviewedDiskSha256?: string) => {
+  const saveDraft = (reviewedDiskSha256?: string, origin?: HTMLButtonElement) => {
+    const session = binding.session
+    if (!session || !binding.ownsEditor()) return
+    void session
+      .save("save", reviewedDiskSha256)
+      .then((saved) => {
+        if (!saved) return
+        if (reviewedDiskSha256 && session === activeSession.current) {
+          setReviewDisk((current) =>
+            current?.disk?.sha256 === reviewedDiskSha256 ? undefined : current,
+          )
+          if (
+            origin &&
+            (document.activeElement === origin ||
+              (document.activeElement === document.body &&
+                (origin.disabled || !origin.isConnected)))
+          )
+            editorRef.current?.focus()
+        }
+        return gitStatus.refetch()
+      })
+      .catch(() => toast.error("Could not save the file. Your draft is still open."))
+  }
+  const refreshReview = () => {
     const session = binding.session
     if (!session) return
-    void session.save("save", reviewedDiskSha256).catch(() => {
-      toast.error("Could not save the file. Your draft is still open.")
-    })
+    void session
+      .refreshDisk()
+      .then(() => {
+        if (session === activeSession.current) setReviewDisk({ disk: session.getSnapshot().disk })
+      })
+      .catch(() => toast.error("Could not review the saved file."))
   }
   useEffect(() => {
-    setReviewDisk(false)
+    setReviewDisk(undefined)
+    editFocus.current = null
   }, [filePath, projectPath, workspaceScope?.chatId])
 
   useEffect(() => {
@@ -590,6 +671,36 @@ function CodeViewer({
   const content = binding.state.draft ? binding.state.content : preview.content
   const isLoading = !binding.state.draft && preview.isLoading
   const error = binding.state.draft ? null : preview.error
+  const toggleMarkdown = () => {
+    setContextMenu(null)
+    if (showMarkdown) setOpenedSource(true)
+    setShowMarkdown(!showMarkdown)
+  }
+  const changeMarkdownTask = (before: string, after: string) => {
+    if (!session || !ownsEditor() || session.getSnapshot().content !== before) return
+    if (!session.setContent(after)) return
+    const restore = async (expected: string, replacement: string) => {
+      if (!ownsEditor()) throw new Error("Open this Markdown editor to reverse the task change.")
+      const current = session.getSnapshot().content
+      if (current !== expected && current !== replacement)
+        throw new Error("The Markdown draft has newer edits. Those edits are preserved.")
+      if (!session.setContent(replacement) || !(await session.flush()))
+        throw new Error("Could not persist the restored Markdown draft. Retry the reversal.")
+    }
+    void session
+      .flush()
+      .then((persisted) => {
+        if (persisted)
+          recordAppAction({
+            label: "Change Markdown task",
+            undo: () => restore(after, before),
+            redo: () => restore(before, after),
+          })
+      })
+      .catch(() =>
+        toast.error("Could not record the Markdown task change. Your draft is still open."),
+      )
+  }
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -652,6 +763,15 @@ function CodeViewer({
     (monacoEditor: editor.IStandaloneCodeEditor, monacoInstance: Monaco) => {
       editorRef.current = monacoEditor
       monacoRef.current = monacoInstance
+      const origin = editFocus.current
+      if (origin && editable) {
+        editFocus.current = null
+        if (
+          document.activeElement === origin ||
+          (!origin.isConnected && document.activeElement === document.body)
+        )
+          monacoEditor.focus()
+      }
 
       if (currentTheme) {
         const themeName = registerMonacoTheme(monacoInstance, currentTheme)
@@ -685,7 +805,7 @@ function CodeViewer({
         setHasSelection(hasText)
       })
     },
-    [currentTheme],
+    [currentTheme, editable],
   )
 
   const handleCopy = useCallback(() => {
@@ -972,6 +1092,7 @@ function CodeViewer({
 
         onClose={requestClose}
         content={content}
+        markdownView={markdown ? { rendered: showMarkdown, toggle: toggleMarkdown } : undefined}
       />
       {editingEnabled && workspaceScope && (
         <div
@@ -985,18 +1106,45 @@ function CodeViewer({
                 ? "Opening editor…"
                 : binding.state.phase !== "ready"
                   ? "Read-only"
-                  : binding.state.conflict
-                    ? "Conflict · draft preserved"
-                    : binding.session?.needsRetry()
-                      ? "Draft needs retry"
-                      : binding.state.interruptedSave
-                        ? "Saving file…"
-                        : binding.session?.hasUnpersistedText()
-                          ? "Saving draft…"
-                          : binding.state.disk?.content === binding.state.content
-                            ? "Saved to file"
-                            : "Draft saved locally"}
+                  : !binding.owned
+                    ? binding.state.conflict
+                      ? "Read-only · draft conflict"
+                      : "Read-only view"
+                    : binding.state.conflict
+                      ? "Conflict · draft preserved"
+                      : binding.session?.needsRetry()
+                        ? "Draft needs retry"
+                        : binding.state.interruptedSave
+                          ? "Saving file…"
+                          : binding.session?.hasUnpersistedText()
+                            ? "Saving draft…"
+                            : binding.state.disk?.content === binding.state.content
+                              ? "Saved to file"
+                              : "Draft saved locally"}
           </span>
+          {fileTarget && (
+            <span className="text-xs text-muted-foreground" aria-label="Git state">
+              Git ·{" "}
+              {gitStatus.isError
+                ? gitStatusText.unavailable
+                : gitStatus.data
+                  ? gitStatusText[gitStatus.data]
+                  : "Checking…"}
+            </span>
+          )}
+          {binding.canRequestEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7"
+              onClick={(event) => {
+                editFocus.current = event.currentTarget
+                binding.requestEdit()
+              }}
+            >
+              Edit here
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -1013,7 +1161,7 @@ function CodeViewer({
           >
             Save
           </Button>
-          {binding.state.autosaveAllowed && (
+          {binding.owned && binding.state.autosaveAllowed && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="ghost" className="h-7" aria-label="File editing options">
@@ -1040,21 +1188,15 @@ function CodeViewer({
             variant="ghost"
             className="h-7"
             disabled={!binding.session || binding.state.busy}
-            aria-expanded={reviewDisk}
+            aria-expanded={!!reviewDisk}
             onClick={() => {
-              const session = binding.session
-              if (!session) return
-              void session
-                .refreshDisk()
-                .then(() => {
-                  if (session === activeSession.current) setReviewDisk((value) => !value)
-                })
-                .catch(() => toast.error("Could not review the saved file."))
+              if (reviewDisk) setReviewDisk(undefined)
+              else refreshReview()
             }}
           >
             Review saved file
           </Button>
-          {binding.state.error && binding.session && (
+          {binding.owned && binding.state.error && binding.session && (
             <Button
               size="sm"
               variant="outline"
@@ -1062,7 +1204,7 @@ function CodeViewer({
               disabled={binding.state.busy}
               onClick={() => {
                 const session = binding.session
-                if (!session) return
+                if (!session || !binding.ownsEditor()) return
                 const retry = binding.state.phase === "ready" ? session.retry() : session.open()
                 void retry.catch(() => toast.error("Could not recover the editor. Try again."))
               }}
@@ -1075,7 +1217,7 @@ function CodeViewer({
               {binding.state.error}
             </p>
           )}
-          {binding.state.error && binding.state.phase === "ready" && binding.session && (
+          {editable && binding.state.error && binding.session && (
             <Button
               size="sm"
               variant="outline"
@@ -1083,7 +1225,7 @@ function CodeViewer({
               disabled={binding.state.busy}
               onClick={() => {
                 const session = binding.session
-                if (!session) return
+                if (!session || !binding.ownsEditor()) return
                 void session.reopen().catch(() => toast.error("Could not reacquire the editor."))
               }}
               title="Request an editing lease again while keeping your local text"
@@ -1093,7 +1235,7 @@ function CodeViewer({
           )}
         </div>
       )}
-      {binding.state.error && binding.state.draft && workspaceScope && (
+      {binding.owned && binding.state.error && binding.state.draft && workspaceScope && (
         <details className="max-h-[50%] shrink-0 overflow-auto border-b p-3 text-sm">
           <summary className="cursor-pointer">Save local text as a separate file</summary>
           <div className="pt-3">
@@ -1119,31 +1261,90 @@ function CodeViewer({
         </details>
       )}
       {reviewDisk && binding.session && (
-        <section aria-label="Saved file" className="shrink-0 border-b border-border/50 px-3 py-2">
-          <h3 className="mb-1 text-sm font-medium">Saved file</h3>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">
-            {binding.state.disk?.content ?? "Saved file unavailable. Your draft is preserved."}
-          </pre>
-          {binding.state.disk &&
-            (binding.state.conflict || binding.state.content !== binding.state.disk.content) && (
+        <section
+          aria-label="Saved file and draft"
+          className="max-h-[50%] shrink-0 overflow-auto border-b border-border/50 px-3 py-2"
+        >
+          <h3 className="mb-1 text-sm font-medium">Saved file and draft</h3>
+          {reviewedDisk ? (
+            <>
+              {comparison?.some((change) => change.added || change.removed) ? (
+                <pre
+                  className="overflow-auto whitespace-pre-wrap break-words text-xs"
+                  aria-label="Differences between the saved file and draft"
+                >
+                  {comparison.map((change, index) => (
+                    <span
+                      key={index}
+                      className={
+                        change.removed
+                          ? "bg-destructive/10 text-foreground"
+                          : change.added
+                            ? "bg-green-500/10 text-foreground"
+                            : undefined
+                      }
+                    >
+                      {(change.added || change.removed) && (
+                        <span className="font-semibold">
+                          {change.removed ? "Saved file: " : "Draft: "}
+                        </span>
+                      )}
+                      {change.value}
+                    </span>
+                  ))}
+                </pre>
+              ) : (
+                <pre className="overflow-auto whitespace-pre-wrap break-words text-xs">
+                  {reviewedDisk.content}
+                </pre>
+              )}
+              {!comparison && (
+                <p className="text-xs text-muted-foreground">
+                  Comparison is too large. The saved file is shown above and your draft remains in
+                  the editor.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Saved file unavailable. Your draft is preserved.
+            </p>
+          )}
+          {reviewChanged && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <p role="status" className="text-muted-foreground">
+                The saved file changed again.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={binding.state.busy}
+                onClick={refreshReview}
+              >
+                Review latest saved file
+              </Button>
+            </div>
+          )}
+          {reviewedDisk &&
+            (binding.state.conflict || binding.state.content !== reviewedDisk.content) && (
               <Button
                 size="sm"
                 variant="outline"
                 className="mt-2"
                 disabled={
                   !editable ||
+                  reviewChanged ||
                   binding.state.busy ||
                   binding.session.needsRetry() ||
                   !!binding.state.draft?.pendingSave
                 }
                 onClick={(event) => {
                   const { session } = binding
-                  const disk = binding.state.disk
-                  if (!session || !disk) return
+                  if (!session || !binding.ownsEditor()) return
                   const button = event.currentTarget
                   const activeEditor = editorRef.current
                   void session
-                    .discard(disk.sha256)
+                    .discard(reviewedDisk.sha256)
                     .then((discarded) => {
                       if (
                         discarded &&
@@ -1161,7 +1362,7 @@ function CodeViewer({
                 Discard draft
               </Button>
             )}
-          {binding.state.conflict && binding.state.disk && (
+          {binding.state.conflict && reviewedDisk && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <p className="min-w-0 flex-1 text-muted-foreground">
                 Replace this disk version with your draft. Undo restores this version.
@@ -1171,11 +1372,12 @@ function CodeViewer({
                 variant="outline"
                 disabled={
                   !editable ||
+                  reviewChanged ||
                   binding.state.busy ||
                   binding.session.needsRetry() ||
                   !!binding.state.draft?.pendingSave
                 }
-                onClick={() => saveDraft(binding.state.disk!.sha256)}
+                onClick={(event) => saveDraft(reviewedDisk.sha256, event.currentTarget)}
               >
                 Replace reviewed version
               </Button>
@@ -1201,44 +1403,65 @@ function CodeViewer({
           }
         }}
       >
-        <Editor
-          key={JSON.stringify([
-            projectPath,
-            filePath,
-            workspaceScope?.projectId,
-            workspaceScope?.chatId,
-            editable,
-          ])}
-          height="100%"
-          language={language}
-          value={content || ""}
-          theme={monacoTheme}
-          options={editorOptions}
-          loading={<LoadingSpinner />}
-          onMount={handleEditorMount}
-          onChange={(value) => {
-            const session = binding.session
-            if (!editable || !session || restoringInput.current || value === binding.state.content)
-              return
-            if (!session.setContent(value ?? "")) {
-              restoringInput.current = true
-              try {
-                const ed = editorRef.current
-                const previous = session.getSnapshot().content
-                ed?.trigger("draft-validation", "undo", null)
-                const model = ed?.getModel()
-                if (ed && model && ed.getValue() !== previous) {
-                  ed.executeEdits("draft-validation", [
-                    { range: model.getFullModelRange(), text: previous, forceMoveMarkers: true },
-                  ])
-                  ed.pushUndoStop()
+        {showMarkdown && (
+          <MarkdownViewer
+            content={content ?? ""}
+            editable={editable}
+            onChange={changeMarkdownTask}
+          />
+        )}
+        {openedSource && (
+          <div className={showMarkdown ? "hidden" : "h-full"}>
+            <Editor
+              key={JSON.stringify([
+                projectPath,
+                filePath,
+                workspaceScope?.projectId,
+                workspaceScope?.chatId,
+                editable,
+              ])}
+              height="100%"
+              language={language}
+              value={content || ""}
+              theme={monacoTheme}
+              options={editorOptions}
+              loading={<LoadingSpinner />}
+              onMount={handleEditorMount}
+              onChange={(value) => {
+                const session = binding.session
+                if (
+                  !editable ||
+                  !session ||
+                  !binding.ownsEditor() ||
+                  restoringInput.current ||
+                  value === binding.state.content
+                )
+                  return
+                if (!session.setContent(value ?? "")) {
+                  restoringInput.current = true
+                  try {
+                    const ed = editorRef.current
+                    const previous = session.getSnapshot().content
+                    ed?.trigger("draft-validation", "undo", null)
+                    const model = ed?.getModel()
+                    if (ed && model && ed.getValue() !== previous) {
+                      ed.executeEdits("draft-validation", [
+                        {
+                          range: model.getFullModelRange(),
+                          text: previous,
+                          forceMoveMarkers: true,
+                        },
+                      ])
+                      ed.pushUndoStop()
+                    }
+                  } finally {
+                    restoringInput.current = false
+                  }
                 }
-              } finally {
-                restoringInput.current = false
-              }
-            }
-          }}
-        />
+              }}
+            />
+          </div>
+        )}
       </div>
       {contextMenu && (
         <EditorContextMenu

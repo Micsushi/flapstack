@@ -19,6 +19,7 @@ import { MobileSnapshotProjector } from "./projector"
 import { openAppDatabase } from "../db/access"
 import { readMobileConversation } from "../mobile-actions/conversation"
 import { readRemoteRunActivity } from "../mobile-actions/run-activity"
+import { readPeerSearch } from "../mobile-actions/peer-search"
 import { readRemoteComposerCatalog } from "../mobile-actions/composer-catalog"
 import { mobileSteerTarget } from "../mobile-actions/service"
 import type { RuntimeCoordinatorRunState } from "../agent-runtime/launch-coordinator"
@@ -95,6 +96,14 @@ export class MobileControlRuntime {
       ...(options.databasePath
         ? {
             readComposerCatalog: () => readRemoteComposerCatalog(options.databasePath!),
+            readPeerSearch: (input) => {
+              const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
+              try {
+                return sqlite.transaction(() => readPeerSearch(sqlite, input))()
+              } finally {
+                sqlite.close()
+              }
+            },
             readRunActivity: (input) => {
               const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
               try {

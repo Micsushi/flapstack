@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useState,
   useEffect,
   useCallback,
@@ -7,6 +8,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react"
+import { WorkspaceInventorySection } from "./workspace-inventory"
+import { SparseCheckoutPreview } from "./sparse-checkout-preview"
 import { useListKeyboardNav } from "./use-list-keyboard-nav"
 import { useAtomValue, useSetAtom } from "jotai"
 import { trpc } from "../../../lib/trpc"
@@ -781,6 +784,13 @@ function ProjectDetail({
             )}
           </div>
         </div>
+
+        {!projectUnavailable && (
+          <Fragment key={projectId}>
+            <SparseCheckoutPreview projectId={projectId} />
+            <WorkspaceInventorySection projectId={projectId} />
+          </Fragment>
+        )}
 
         <div>
           <h4 className="text-sm font-medium text-foreground mb-2">Danger Zone</h4>

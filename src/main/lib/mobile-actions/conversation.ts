@@ -59,6 +59,22 @@ function visibleTool(value: unknown): RemoteTool[] {
   ]
 }
 
+export function mobilePublicMessageText(text: string) {
+  const separator = text.indexOf("\n\n")
+  let reference = separator >= 0 ? parseMessageReply(text.slice(0, separator)) : null
+  if (reference) text = text.slice(separator + 2)
+  text = text.replace(/@\[quote:[^:\]]*:([A-Za-z0-9+/=]+)\]\s*/g, (_token, encoded: string) => {
+    const decoded = Buffer.from(encoded, "base64").toString("utf8")
+    const reply = parseMessageReply(decoded)
+    if (reply && !reference) {
+      reference = reply
+      return ""
+    }
+    return "Quoted context:\n" + (reply?.text ?? decoded) + "\n\n"
+  })
+  return { text: redactMobileText(text, text.length), reference }
+}
+
 export function readMobileConversation(
   database: Database.Database,
   chatId: string,
@@ -102,18 +118,7 @@ export function readMobileConversation(
     runId?: string,
     durationMs?: number,
   ) => {
-    const separator = text.indexOf("\n\n")
-    let reference = separator >= 0 ? parseMessageReply(text.slice(0, separator)) : null
-    if (reference) text = text.slice(separator + 2)
-    text = text.replace(/@\[quote:[^:\]]*:([A-Za-z0-9+/=]+)\]\s*/g, (_token, encoded: string) => {
-      const decoded = Buffer.from(encoded, "base64").toString("utf8")
-      const reply = parseMessageReply(decoded)
-      if (reply && !reference) {
-        reference = reply
-        return ""
-      }
-      return "Quoted context:\n" + (reply?.text ?? decoded) + "\n\n"
-    })
+    const { text: safe, reference } = mobilePublicMessageText(text)
     const reply = reference
       ? {
           ...reference,
@@ -121,7 +126,6 @@ export function readMobileConversation(
           text: redactMobileText(reference.text, reference.text.length),
         }
       : undefined
-    const safe = redactMobileText(text, text.length)
     for (let offset = 0; offset < Math.max(1, safe.length); offset += 8_000)
       messages.push({
         id: `${id}:${offset}`,
