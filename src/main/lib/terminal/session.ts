@@ -409,14 +409,15 @@ function spawnPty(params: {
   cwd: string
   env: Record<string, string>
   performanceOwnershipToken?: string
-}): pty.IPty {
+}): { ptyProcess: pty.IPty; cwd: string } {
   const { shell, cols, rows, cwd, env, performanceOwnershipToken } = params
   const shellArgs = terminalShellArgs(shell, performanceOwnershipToken)
   const resolvedCwd = validateAndResolveCwd(cwd)
   const resolvedShell = resolveShellPath(shell)
 
+  let child: pty.IPty
   try {
-    return pty.spawn(resolvedShell, shellArgs, {
+    child = pty.spawn(resolvedShell, shellArgs, {
       name: "xterm-256color",
       cols,
       rows,
@@ -427,15 +428,20 @@ function spawnPty(params: {
   } catch (error) {
     console.error(`[Terminal] Failed to spawn PTY with ${resolvedShell}:`, error)
     console.log(`[Terminal] Retrying with fallback shell: ${FALLBACK_SHELL}`)
-    return pty.spawn(FALLBACK_SHELL, terminalShellArgs(FALLBACK_SHELL, performanceOwnershipToken), {
-      name: "xterm-256color",
-      cols,
-      rows,
-      cwd: resolvedCwd,
-      env,
-      ...terminalPtyPlatformOptions(),
-    })
+    child = pty.spawn(
+      FALLBACK_SHELL,
+      terminalShellArgs(FALLBACK_SHELL, performanceOwnershipToken),
+      {
+        name: "xterm-256color",
+        cols,
+        rows,
+        cwd: resolvedCwd,
+        env,
+        ...terminalPtyPlatformOptions(),
+      },
+    )
   }
+  return { ptyProcess: child, cwd: resolvedCwd }
 }
 
 export async function createSession(
@@ -471,16 +477,16 @@ export async function createSession(
     rootPath,
   })
 
-  let ptyProcess: pty.IPty
+  let spawned: ReturnType<typeof spawnPty>
   assertTerminalGeometry(terminalCols, terminalRows)
   const replay = params.enableReplay
     ? new TerminalReplay(terminalCols, terminalRows, {
-        pause: () => ptyProcess.pause(),
-        resume: () => ptyProcess.resume(),
+        pause: () => spawned.ptyProcess.pause(),
+        resume: () => spawned.ptyProcess.resume(),
       })
     : undefined
   try {
-    ptyProcess = spawnPty({
+    spawned = spawnPty({
       shell,
       cols: terminalCols,
       rows: terminalRows,
@@ -493,13 +499,14 @@ export async function createSession(
     throw error
   }
 
+  const { ptyProcess, cwd: spawnedCwd } = spawned
   const session: TerminalSession = {
     replay,
     pty: ptyProcess,
     paneId,
     workspaceId: workspaceId || "",
     scopeKey: params.scopeKey || workspaceId || "",
-    cwd: workingDir,
+    cwd: spawnedCwd,
     cols: terminalCols,
     rows: terminalRows,
     lastActive: Date.now(),
