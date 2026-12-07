@@ -1,4 +1,3 @@
-import React from "react"
 import { SearchFeedback } from "../../search/search-feedback"
 
 export function FileSearchFeedback(props: {

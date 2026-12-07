@@ -1,7 +1,7 @@
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { randomUUID } from "node:crypto"
-import { lstat, mkdir, opendir, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { lstat, mkdir, opendir, realpath, rename, rm, stat } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { z } from "zod"
 import * as appDatabaseSchema from "../db/schema"
@@ -39,7 +39,6 @@ import {
   copyRegularFileNoFollow,
   listFiles,
   readJsonFile,
-  removeIfExists,
   resolveInsideRoot,
   sha256,
   sha256File,

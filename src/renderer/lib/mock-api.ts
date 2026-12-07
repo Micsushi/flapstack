@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { normalizeCodexToolPart } from "../../shared/codex-tool-normalizer"
 import type { ChatMode } from "../../shared/chat-mode"
-import { trpc, trpcClient } from "./trpc"
+import { trpc } from "./trpc"
 
 type AnyFn = (...args: any[]) => any
 type AnyObj = Record<string, any>

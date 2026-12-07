@@ -1,6 +1,6 @@
 "use client"
 
-import { Check, ChevronDown, UserRound } from "lucide-react"
+import { ChevronDown, UserRound } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,

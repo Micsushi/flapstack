@@ -21,8 +21,6 @@ import {
   IconFetch,
   IconForcePush,
   IconSpinner,
-  AgentIcon,
-  CircleFilterIcon,
   IconReview,
   ExternalLinkIcon,
 } from "../../../../components/ui/icons"

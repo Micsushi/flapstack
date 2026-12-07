@@ -24,7 +24,6 @@ import { fallbackChatMetadata } from "../../shared/chat-metadata"
 import { claimPendingRunWithinUsageBudget } from "./usage/budgets"
 import { createDatabaseLocalModelRunPersistence } from "./harness/local-model-stream"
 import {
-  orchestrationAgentDefinitionSchema,
   orchestrationPermissionModeSchema,
   type OrchestrationAgentDefinition,
 } from "../../shared/agent-orchestration"

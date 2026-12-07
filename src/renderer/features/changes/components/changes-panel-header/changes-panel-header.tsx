@@ -9,7 +9,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../components/ui/tooltip"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { HiArrowPath, HiChevronDown } from "react-icons/hi2"
-import { LuGitBranch, LuGitPullRequest } from "react-icons/lu"
+import { LuGitBranch } from "react-icons/lu"
 import { toast } from "sonner"
 import { trpc } from "../../../../lib/trpc"
 import { cn } from "../../../../lib/utils"

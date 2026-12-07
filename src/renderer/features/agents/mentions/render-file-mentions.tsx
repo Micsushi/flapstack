@@ -8,7 +8,6 @@ import { SkillIcon, CustomAgentIcon, OriginalMCPIcon } from "../../../components
 import { UnknownFileIcon } from "../../../icons/framework-icons"
 import { base64ToUtf8 } from "../utils/base64"
 import { MENTION_PREFIXES } from "./mention-prefixes"
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "../../../components/ui/hover-card"
 
 type FileOpenHandler = (filePath: string) => void
 const FileOpenContext = createContext<FileOpenHandler | null>(null)

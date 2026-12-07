@@ -8,7 +8,7 @@ import {
 import { useAtom, useAtomValue } from "jotai"
 import { useCallback, useEffect } from "react"
 import { selectedTeamIdAtom } from "../atoms"
-import { remoteApi, type RemoteChat, type RemoteChatWithSubChats } from "../remote-api"
+import { remoteApi } from "../remote-api"
 
 function refreshRemoteChatQueries(queryClient: QueryClient, ...keys: QueryKey[]): void {
   void Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))).catch(

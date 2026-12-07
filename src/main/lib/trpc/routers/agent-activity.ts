@@ -12,7 +12,7 @@ import { listChildWorkers, workerRetryKey } from "../../agent-runtime/chat-worke
 import { queueChatRun } from "../../run-launch-service"
 import { nowEpochSeconds } from "../../db/timestamps"
 import { agentActivityQuerySchema } from "../../../../shared/agent-activity"
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, desc, eq } from "drizzle-orm"
 import { readMobileConversation } from "../../mobile-actions/conversation"
 import { agentRuns, getDatabase, getSqliteDatabase } from "../../db"
 import { z } from "zod"

@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import {
   CREDENTIAL_IDS,
   type CredentialId,

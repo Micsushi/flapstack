@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
-import { agentRuns, subChats } from "./db"
+import { subChats } from "./db"
 import type * as schema from "./db/schema"
 
 type AppDatabase = BetterSQLite3Database<typeof schema>

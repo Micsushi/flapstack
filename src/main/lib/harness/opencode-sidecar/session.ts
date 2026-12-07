@@ -6,7 +6,7 @@ import {
   decideAutoApproval,
 } from "./permissions"
 import { eventSessionId, OpencodeEventNormalizer, parseSseChunk } from "./events"
-import { startSidecar, stopSidecar, type SidecarHandle } from "./launcher"
+import { startSidecar, type SidecarHandle } from "./launcher"
 import type {
   NormalizedSidecarEvent,
   SidecarApprovalCallback,

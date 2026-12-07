@@ -22,14 +22,7 @@ import { getFileManagerName } from "../../../../lib/utils/platform"
 import { useState } from "react"
 import { HiMiniMinus, HiMiniPlus } from "react-icons/hi2"
 import { trpc } from "../../../../lib/trpc"
-import {
-  ClipboardIcon,
-  ExternalLinkIcon,
-  FolderIcon,
-  PlusIcon,
-  TrashIcon,
-  UndoIcon,
-} from "../../../../components/ui/icons"
+import { ClipboardIcon, ExternalLinkIcon, FolderIcon } from "../../../../components/ui/icons"
 import { Minus, Plus } from "lucide-react"
 import { toast } from "sonner"
 import type { ChangedFile } from "../../../../../shared/changes-types"

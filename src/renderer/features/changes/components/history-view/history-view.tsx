@@ -5,7 +5,6 @@ import { FileText, ArrowUp } from "lucide-react"
 import { cn } from "../../../../lib/utils"
 import { writeClipboardText } from "../../../../lib/clipboard"
 import { getStatusIndicator } from "../../utils/status"
-import { Button } from "../../../../components/ui/button"
 import type { ChangedFile } from "../../../../../shared/changes-types"
 import {
   ContextMenu,

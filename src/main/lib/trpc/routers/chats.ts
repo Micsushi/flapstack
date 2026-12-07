@@ -9,7 +9,6 @@ import { TRPCError } from "@trpc/server"
 import { z } from "zod"
 import { AGENT_HARNESSES } from "../../../../shared/harness-types"
 import { markStoppedChatTurns } from "../../../../shared/stopped-chat-turn"
-import { getAuthManager } from "../../../index"
 import {
   trackPRCreated,
   trackWorkspaceArchived,

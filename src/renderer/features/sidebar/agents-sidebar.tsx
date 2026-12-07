@@ -35,7 +35,6 @@ import {
   isFullscreenAtom,
   chatSourceModeAtom,
   selectedTeamIdAtom,
-  type ChatSourceMode,
   showWorkspaceIconAtom,
   newChatDraftReminderEnabledAtom,
 } from "../../lib/atoms"
@@ -54,7 +53,6 @@ import { markNewChatPhase } from "../agents/lib/new-chat-performance"
 import { configureChatDragFeedback } from "../agents/lib/chat-drag-feedback"
 import {
   ChevronDown,
-  ChevronRight,
   AlertCircle,
   Loader2,
   MoreHorizontal,
@@ -86,7 +84,6 @@ import {
   Zap,
   Trees,
 } from "lucide-react"
-import { DiscordIcon } from "../../icons"
 import { AgentsRenameSubChatDialog } from "../agents/components/agents-rename-subchat-dialog"
 import { RenameDialog } from "../../components/rename-dialog"
 import { OpenLocallyDialog } from "../agents/components/open-locally-dialog"
@@ -124,8 +121,6 @@ import {
 import {
   IconDoubleChevronLeft,
   SettingsIcon,
-  PlusIcon,
-  PublisherStudioIcon,
   SearchIcon,
   GitHubLogo,
   ArchiveIcon,
@@ -133,7 +128,6 @@ import {
   TrashIcon,
   DiffIcon,
   QuestionCircleIcon,
-  KeyboardIcon,
   CloudIcon,
 } from "../../components/ui/icons"
 import { Input } from "../../components/ui/input"
@@ -180,7 +174,7 @@ import {
   type ChatWorkbenchNavigation,
 } from "../../../shared/chat-workbench-navigation"
 import { AgentsHelpPopover } from "../agents/components/agents-help-popover"
-import { getPlatform, getShortcutKey, isDesktopApp } from "../../lib/utils/platform"
+import { getPlatform, isDesktopApp } from "../../lib/utils/platform"
 import { recordAppAction } from "../../lib/app-action-history"
 import { useResolvedHotkeyDisplay, useResolvedHotkeyDisplayWithAlt } from "../../lib/hotkeys"
 import { pluralize } from "../agents/utils/pluralize"
@@ -189,7 +183,6 @@ import {
   useNewChatDrafts,
   deleteNewChatDraft,
   openNewChatDraft,
-  type NewChatDraft,
 } from "../agents/lib/drafts"
 import { TrafficLightSpacer, TrafficLights } from "../agents/components/traffic-light-spacer"
 import { useHotkeys } from "react-hotkeys-hook"

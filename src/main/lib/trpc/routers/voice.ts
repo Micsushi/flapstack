@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { resolveAvailableSttAdapter, sttAdapterImplementations } from "../../speech/registry"
 import { getVoiceSettings } from "../../speech/settings"
-import { clearOpenAIKeyCache, getOpenAIApiKey } from "../../speech/stt-cloud"
+import { getOpenAIApiKey } from "../../speech/stt-cloud"
 import { getCredentialService } from "../../credential-service"
 import { recordTranscription } from "../../speech/history"
 import { parakeetSidecar } from "../../speech/stt-parakeet-streaming"

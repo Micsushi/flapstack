@@ -25,8 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../components/ui/dropdown-menu"
-import { AttachIcon, CheckIcon, IconSpinner, OriginalMCPIcon } from "../../../components/ui/icons"
-import { Kbd } from "../../../components/ui/kbd"
+import { AttachIcon, CheckIcon, IconSpinner } from "../../../components/ui/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover"
 import { Switch } from "../../../components/ui/switch"
@@ -123,7 +122,6 @@ import { AgentPastedTextItem } from "../ui/agent-pasted-text-item"
 import { AgentTextContextItem } from "../ui/agent-text-context-item"
 import { VoiceWaveIndicator } from "../ui/voice-wave-indicator"
 import { VisualCaptureDialog } from "../ui/visual-capture-dialog"
-import { McpStatusDot } from "../../../components/dialogs/settings-tabs/agents-mcp-tab"
 import { handlePasteEvent } from "../utils/paste-text"
 import type { PastedTextFile } from "../hooks/use-pasted-text-files"
 import { useLocalDictationSetup } from "../hooks/use-local-dictation-setup"
@@ -140,11 +138,7 @@ import {
   disabledCustomPermissions,
   type CustomPermissionCapabilities,
 } from "../../../../shared/permission-capabilities"
-import {
-  formatPermissionMode,
-  getSelectableRunPermissionModes,
-  RUN_PERMISSION_MODE_LABELS,
-} from "../constants"
+import { getSelectableRunPermissionModes, RUN_PERMISSION_MODE_LABELS } from "../constants"
 import { ChatAgentProfileControl } from "../../agent-profiles/chat-agent-profile-control"
 import { useFeatureVisibility } from "../../settings/use-feature-visibility"
 

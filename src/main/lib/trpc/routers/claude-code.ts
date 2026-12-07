@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { app, safeStorage } from "electron"
 import { openExternalSafe } from "../../open-external"
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process"

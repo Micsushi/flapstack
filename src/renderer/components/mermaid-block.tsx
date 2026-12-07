@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import { TransformWrapper, TransformComponent, useControls } from "react-zoom-pan-pinch"
 import { cn } from "../lib/utils"
-import { Dialog, DialogContent, DialogPortal, DialogTitle } from "./ui/dialog"
+import { Dialog, DialogPortal, DialogTitle } from "./ui/dialog"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden"
 

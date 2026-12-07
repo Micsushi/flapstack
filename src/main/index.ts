@@ -84,7 +84,6 @@ import {
   type MobileBridgeService,
 } from "./lib/mobile-bridge"
 import { MobileControlRuntime, setAppMobileControlRuntime } from "./lib/mobile-events"
-import { getUsageSecret } from "./lib/usage/secrets"
 import {
   recordRunningRunUsageBudgetStop,
   stopRunningRunsOverUsageBudget,
@@ -110,24 +109,14 @@ import {
   getAllMcpConfigHandler,
   hasActiveClaudeSessions,
   abortAllClaudeSessions,
-  cancelActiveClaudeSession,
 } from "./lib/trpc/routers/claude"
 import {
   getAllCodexMcpConfigHandler,
   hasActiveCodexStreams,
   abortAllCodexStreams,
-  cancelActiveCodexRun,
 } from "./lib/trpc/routers/codex"
-import {
-  abortAllCursorStreams,
-  cancelActiveCursorRun,
-  hasActiveCursorStreams,
-} from "./lib/trpc/routers/cursor"
-import {
-  abortAllOpencodeStreams,
-  cancelActiveOpencodeRun,
-  hasActiveOpencodeStreams,
-} from "./lib/trpc/routers/opencode"
+import { abortAllCursorStreams, hasActiveCursorStreams } from "./lib/trpc/routers/cursor"
+import { abortAllOpencodeStreams, hasActiveOpencodeStreams } from "./lib/trpc/routers/opencode"
 import {
   notifyNativeWorkbenchWindowCreationBlocked,
   restoreNextDormantWorkbenchWindow,
@@ -138,7 +127,6 @@ import {
   setIsQuitting,
   setWindowsTaskbarDetails,
 } from "./windows/main"
-import { windowManager } from "./windows/window-manager"
 import {
   getBetaFeatureSettings,
   isBetaFeatureEnabled,

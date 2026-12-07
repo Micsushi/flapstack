@@ -1,4 +1,3 @@
-import { FolderOpen as FolderOpenIcon, Files as FilesIcon } from "lucide-react"
 import { trpcClient } from "../../../lib/trpc"
 import {
   createMentionProvider,

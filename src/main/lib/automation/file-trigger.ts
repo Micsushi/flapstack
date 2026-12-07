@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3"
 import { openAppDatabase } from "../db/access"
 import { randomUUID } from "node:crypto"
 import { lstatSync } from "node:fs"

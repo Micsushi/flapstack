@@ -23,11 +23,7 @@ import {
   desktopViewAtom,
 } from "../agents/atoms"
 import { AutomationCard } from "./_components"
-import {
-  AUTOMATION_A11Y,
-  filterAutomationRecords,
-  type AutomationUiState,
-} from "./automation-ui-model"
+import { AUTOMATION_A11Y, filterAutomationRecords } from "./automation-ui-model"
 
 type StateFilter = "all" | "active" | "draft" | "paused" | "error"
 

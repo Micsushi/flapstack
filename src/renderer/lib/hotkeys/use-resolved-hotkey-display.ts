@@ -4,7 +4,6 @@ import {
   getResolvedHotkey,
   hotkeyToDisplay,
   getShortcutAction,
-  keysToDisplay,
   keysToHotkeyString,
   migrateHotkeysConfig,
 } from "./shortcut-registry"

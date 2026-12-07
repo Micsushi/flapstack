@@ -9,7 +9,6 @@ import {
 } from "../path-safety"
 import type { RunPermissionMode } from "../../../shared/harness-types"
 import type {
-  LocalModelNormalizedToolCall,
   LocalModelReadToolExecutor,
   LocalModelToolResult,
   LocalModelToolSchema,

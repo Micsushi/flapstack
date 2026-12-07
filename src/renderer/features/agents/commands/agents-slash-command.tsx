@@ -5,7 +5,7 @@ import { trpc } from "../../../lib/trpc"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react"
 import { createPortal } from "react-dom"
 import { IconSpinner } from "../../../components/ui/icons"
-import type { SlashCommandOption, SlashTriggerPayload } from "./types"
+import type { SlashCommandOption } from "./types"
 import { BUILTIN_SLASH_COMMANDS } from "./builtin-commands"
 import type { AgentMode } from "../atoms"
 
