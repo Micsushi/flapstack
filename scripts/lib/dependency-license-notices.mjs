@@ -48,6 +48,14 @@ PERFORMANCE OF THIS SOFTWARE.
 
 const LGPL_3_OR_LATER_SHA256 = "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1"
 
+// Why: The renderer ships the bundled worker and needs its source license without Node-only Canvas.
+export const bundledRendererLicenses = new Map([
+  [
+    "node_modules/pdfjs-dist",
+    /^resources\/app\.asar\/out\/renderer\/assets\/pdf-render\.worker-[\w-]+\.js$/,
+  ],
+])
+
 function referencedNotice(license) {
   const match = /^SEE LICENSE IN (.+)$/i.exec(String(license || ""))
   if (!match) return null
@@ -88,7 +96,8 @@ export function prepareDependencyLicenseNotices(options = {}) {
   const staged = []
   const dependencies = []
   for (const [location, value] of Object.entries(lock.packages ?? {})) {
-    if (!location.startsWith("node_modules/") || value.dev) continue
+    const bundled = bundledRendererLicenses.has(location)
+    if (!location.startsWith("node_modules/") || (value.dev && !bundled)) continue
     const name = location.slice("node_modules/".length)
     const packageRoot = path.resolve(root, ...location.split("/"))
     try {
@@ -97,7 +106,7 @@ export function prepareDependencyLicenseNotices(options = {}) {
         throw new Error(`${name}: installed dependency must be a real directory`)
       }
     } catch (error) {
-      if (error?.code === "ENOENT") continue
+      if (error?.code === "ENOENT" && !bundled) continue
       throw error
     }
     const license = value.license || overrides[`${name}@${value.version}`] || overrides[name]

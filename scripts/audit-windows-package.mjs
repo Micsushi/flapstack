@@ -8,6 +8,7 @@ import { createReadStream } from "node:fs"
 import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
+import { bundledRendererLicenses } from "./lib/dependency-license-notices.mjs"
 import { inspectBinaryArchitecture, sha256File } from "./lib/packaged-binary.mjs"
 import { packageProvenanceDigest, readPackageSourceState } from "./lib/package-provenance.mjs"
 
@@ -281,9 +282,13 @@ export function summarizeDependencyLicenses(lock, overrides = {}, options = {}) 
     throw new Error("Packaged dependency license manifest is missing or unsupported")
   }
   for (const [location, value] of Object.entries(packages)) {
-    if (!location.startsWith("node_modules/") || value.dev) continue
+    const bundledAsset = bundledRendererLicenses.get(location)
+    if (!location.startsWith("node_modules/") || (value.dev && !bundledAsset)) continue
     const name = location.slice("node_modules/".length)
-    if (options.includedPaths) {
+    if (options.includedPaths && bundledAsset) {
+      if (![...options.includedPaths].some((included) => bundledAsset.test(included)))
+        throw new Error(`${name}: bundled renderer asset is missing`)
+    } else if (options.includedPaths) {
       const prefixes = [
         `resources/app.asar/${location}/`,
         `resources/app.asar.unpacked/${location}/`,
