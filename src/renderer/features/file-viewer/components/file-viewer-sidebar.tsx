@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Editor, { type Monaco } from "@monaco-editor/react"
 import type { editor } from "monaco-editor"
 import { diffLines } from "diff"
@@ -62,6 +62,8 @@ import { defaultEditorOptions, getMonacoTheme, registerMonacoTheme } from "./mon
 import { useVSCodeTheme } from "@/lib/themes"
 import { ImageViewer } from "./image-viewer"
 import { MarkdownViewer } from "./markdown-viewer"
+import { HtmlViewer } from "./html-viewer"
+import { NotebookPreview, NotebookViewer } from "./notebook-viewer"
 import { DraftRecovery, RecoverySaveAs } from "./draft-recovery"
 
 interface FileViewerSidebarProps {
@@ -81,6 +83,9 @@ const gitStatusText = {
   "staged-and-unstaged": "Staged and unstaged",
   unavailable: "Status unavailable",
 }
+
+const previewNames = { markdown: "Markdown", html: "HTML", notebook: "Notebook" } as const
+type PreviewKind = keyof typeof previewNames
 
 function FileIcon({ filePath }: { filePath: string }) {
   const Icon = getFileIconByExtension(filePath)
@@ -154,7 +159,17 @@ function ErrorDisplay({ error }: { error: string }) {
   )
 }
 
-function UnsupportedViewer({ filePath, onClose }: { filePath: string; onClose: () => void }) {
+function ReadOnlyFileViewer({
+  filePath,
+  onClose,
+  actions,
+  children,
+}: {
+  filePath: string
+  onClose: () => void
+  actions?: ReactNode
+  children?: ReactNode
+}) {
   const fileName = getFileName(filePath)
   const [displayMode, setDisplayMode] = useAtom(fileViewerDisplayModeAtom)
 
@@ -167,6 +182,7 @@ function UnsupportedViewer({ filePath, onClose }: { filePath: string; onClose: (
             size="sm"
             className="h-6 w-6 p-0 flex-shrink-0 hover:bg-foreground/10"
             onClick={onClose}
+            aria-label="Close file viewer"
           >
             {displayMode === "side-peek" ? (
               <IconCloseSidebarRight className="size-4 text-muted-foreground" />
@@ -182,13 +198,16 @@ function UnsupportedViewer({ filePath, onClose }: { filePath: string; onClose: (
             </span>
           </div>
         </div>
+        {actions}
       </div>
-      <div className="flex-1 flex items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-3 text-center max-w-[300px]">
-          <FileWarning className="h-10 w-10 text-muted-foreground" />
-          <p className="font-medium text-foreground">Cannot view this file</p>
+      {children ?? (
+        <div className="flex-1 flex items-center justify-center p-4">
+          <div className="flex flex-col items-center gap-3 text-center max-w-[300px]">
+            <FileWarning className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium text-foreground">Cannot view this file</p>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
@@ -198,13 +217,13 @@ function CodeViewerHeader({
   filePath,
   onClose,
   content,
-  markdownView,
+  previewView,
 }: {
   fileName: string
   filePath: string
   onClose: () => void
   content?: string | null
-  markdownView?: { rendered: boolean; toggle: () => void }
+  previewView?: { kind: (typeof previewNames)[PreviewKind]; rendered: boolean; toggle: () => void }
 }) {
   const [wordWrap, setWordWrap] = useAtom(fileViewerWordWrapAtom)
   const [minimap, setMinimap] = useAtom(fileViewerMinimapAtom)
@@ -287,15 +306,19 @@ function CodeViewerHeader({
             </TooltipContent>
           </Tooltip>
         )}
-        {markdownView && (
+        {previewView && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={markdownView.toggle}
-            aria-label={markdownView.rendered ? "Show Markdown source" : "Show rendered Markdown"}
+            onClick={previewView.toggle}
+            aria-label={
+              previewView.rendered
+                ? `Show ${previewView.kind} source`
+                : `Show rendered ${previewView.kind}`
+            }
           >
-            {markdownView.rendered ? "Source" : "Preview"}
+            {previewView.rendered ? "Source" : "Preview"}
           </Button>
         )}
 
@@ -354,8 +377,25 @@ export function FileViewerSidebar({
           <ImageViewer filePath={filePath} projectPath={projectPath} onClose={onClose} />
         </ViewerErrorBoundary>
       )
+    case "notebook":
+      return (
+        <ViewerErrorBoundary viewerType="file" onReset={onClose}>
+          <NotebookFileViewer
+            key={JSON.stringify([
+              projectPath,
+              filePath,
+              workspaceScope?.projectId,
+              workspaceScope?.chatId,
+            ])}
+            filePath={filePath}
+            projectPath={projectPath}
+            onClose={onClose}
+            workspaceScope={workspaceScope}
+          />
+        </ViewerErrorBoundary>
+      )
     case "unsupported":
-      return <UnsupportedViewer filePath={filePath} onClose={onClose} />
+      return <ReadOnlyFileViewer filePath={filePath} onClose={onClose} />
     default:
       return (
         <ViewerErrorBoundary viewerType="file" onReset={onClose}>
@@ -365,11 +405,31 @@ export function FileViewerSidebar({
             projectPath={projectPath}
             onClose={onClose}
             workspaceScope={workspaceScope}
-            markdown={viewerType === "markdown"}
+            previewKind={
+              viewerType === "markdown" || viewerType === "html" ? viewerType : undefined
+            }
           />
         </ViewerErrorBoundary>
       )
   }
+}
+
+function NotebookFileViewer(props: FileViewerSidebarProps) {
+  const [sourceOpened, setSourceOpened] = useState(false)
+  if (sourceOpened) return <CodeViewer {...props} previewKind="notebook" />
+  return (
+    <ReadOnlyFileViewer
+      filePath={props.filePath}
+      onClose={props.onClose}
+      actions={
+        <Button type="button" variant="ghost" size="sm" onClick={() => setSourceOpened(true)}>
+          Source
+        </Button>
+      }
+    >
+      <NotebookViewer filePath={props.filePath} projectPath={props.projectPath} />
+    </ReadOnlyFileViewer>
+  )
 }
 
 function EditorContextMenu({
@@ -490,13 +550,13 @@ function CodeViewer({
   projectPath,
   onClose,
   workspaceScope,
-  markdown,
+  previewKind,
 }: {
   filePath: string
   projectPath: string
   onClose: () => void
   workspaceScope?: WorkspaceEditScope
-  markdown: boolean
+  previewKind?: PreviewKind
 }) {
   const fileName = getFileName(filePath)
   const language = getMonacoLanguage(filePath)
@@ -514,10 +574,13 @@ function CodeViewer({
   const monacoRef = useRef<Monaco | null>(null)
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+  const [contextMenu, setContextMenu] = useState<{
+    x: number
+    y: number
+  } | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
-  const [showMarkdown, setShowMarkdown] = useState(markdown)
-  const [openedSource, setOpenedSource] = useState(!markdown)
+  const [showPreview, setShowPreview] = useState(previewKind === "markdown")
+  const [openedSource, setOpenedSource] = useState(previewKind !== "markdown")
   const restoringInput = useRef(false)
   const [reviewDisk, setReviewDisk] = useState<
     { disk: WorkspaceDraftSessionState["disk"] } | undefined
@@ -671,16 +734,16 @@ function CodeViewer({
   const content = binding.state.draft ? binding.state.content : preview.content
   const isLoading = !binding.state.draft && preview.isLoading
   const error = binding.state.draft ? null : preview.error
-  const toggleMarkdown = () => {
+  const togglePreview = () => {
     setContextMenu(null)
-    if (showMarkdown) setOpenedSource(true)
-    setShowMarkdown(!showMarkdown)
+    if (showPreview) setOpenedSource(true)
+    setShowPreview(!showPreview)
   }
-  const changeMarkdownTask = (before: string, after: string) => {
+  const changeMarkdownPreview = (before: string, after: string) => {
     if (!session || !ownsEditor() || session.getSnapshot().content !== before) return
     if (!session.setContent(after)) return
     const restore = async (expected: string, replacement: string) => {
-      if (!ownsEditor()) throw new Error("Open this Markdown editor to reverse the task change.")
+      if (!ownsEditor()) throw new Error("Open this Markdown editor to reverse the preview edit.")
       const current = session.getSnapshot().content
       if (current !== expected && current !== replacement)
         throw new Error("The Markdown draft has newer edits. Those edits are preserved.")
@@ -692,13 +755,13 @@ function CodeViewer({
       .then((persisted) => {
         if (persisted)
           recordAppAction({
-            label: "Change Markdown task",
+            label: "Edit Markdown preview",
             undo: () => restore(after, before),
             redo: () => restore(before, after),
           })
       })
       .catch(() =>
-        toast.error("Could not record the Markdown task change. Your draft is still open."),
+        toast.error("Could not record the Markdown preview edit. Your draft is still open."),
       )
   }
 
@@ -1092,7 +1155,15 @@ function CodeViewer({
 
         onClose={requestClose}
         content={content}
-        markdownView={markdown ? { rendered: showMarkdown, toggle: toggleMarkdown } : undefined}
+        previewView={
+          previewKind
+            ? {
+                kind: previewNames[previewKind],
+                rendered: showPreview,
+                toggle: togglePreview,
+              }
+            : undefined
+        }
       />
       {editingEnabled && workspaceScope && (
         <div
@@ -1242,12 +1313,19 @@ function CodeViewer({
             <RecoverySaveAs
               key={binding.state.draft.id}
               scope={workspaceScope}
-              draft={{ ...binding.state.draft, content: binding.state.content }}
+              draft={{
+                ...binding.state.draft,
+                content: binding.state.content,
+              }}
               onSavedCopy={(content, relativePath) => {
                 setSavedCopy(
                   content === null
                     ? null
-                    : { draftId: binding.state.draft!.id, content, relativePath },
+                    : {
+                        draftId: binding.state.draft!.id,
+                        content,
+                        relativePath,
+                      },
                 )
                 setCopyError(null)
               }}
@@ -1403,15 +1481,21 @@ function CodeViewer({
           }
         }}
       >
-        {showMarkdown && (
+        {showPreview && previewKind === "markdown" && (
           <MarkdownViewer
             content={content ?? ""}
             editable={editable}
-            onChange={changeMarkdownTask}
+            onChange={changeMarkdownPreview}
           />
         )}
+        {showPreview && previewKind === "html" && <HtmlViewer content={content ?? ""} />}
+        {showPreview && previewKind === "notebook" && (
+          <div className="flex h-full min-h-0">
+            <NotebookPreview content={content} />
+          </div>
+        )}
         {openedSource && (
-          <div className={showMarkdown ? "hidden" : "h-full"}>
+          <div className={showPreview ? "hidden" : "h-full"}>
             <Editor
               key={JSON.stringify([
                 projectPath,

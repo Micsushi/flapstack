@@ -112,6 +112,20 @@ type RuntimeChatEvent =
     }
   | { type: "finished"; runId: string; durationMs: number }
 
+import { selectedNamedCodexAccount } from "../../provider-accounts/codex"
+
+function assertSameNamedAccount(
+  before: ReturnType<typeof selectedNamedCodexAccount>,
+  after: ReturnType<typeof selectedNamedCodexAccount>,
+) {
+  if (
+    before?.accountId !== after?.accountId ||
+    before?.credentialRevision !== after?.credentialRevision
+  ) {
+    throw new Error("The selected Codex account changed. Try the launch again.")
+  }
+}
+
 export const agentRuntimeChatRouter = router({
   antigravityModels: publicProcedure.query(() => antigravityModels()),
   antigravityIntegration: publicProcedure.query(() => antigravityIntegration()),
@@ -150,7 +164,14 @@ export const agentRuntimeChatRouter = router({
     const database = openAppDatabase(path, { readonly: true })
     try {
       const preliminary = resolveInteractiveRuntime(database, input)
-      const probe = await authority.probe(preliminary.resolvedRuntime, input.harness)
+      const namedAccount = input.harness === "codex" ? selectedNamedCodexAccount(database) : null
+      const probe = await authority.probe(
+        preliminary.resolvedRuntime,
+        input.harness,
+        namedAccount ?? undefined,
+      )
+      if (input.harness === "codex")
+        assertSameNamedAccount(namedAccount, selectedNamedCodexAccount(database))
       return resolveInteractiveRuntime(database, input, {
         [preliminary.resolvedRuntime]: probe,
       })
@@ -163,17 +184,25 @@ export const agentRuntimeChatRouter = router({
     const path = getDatabasePath()
     const preliminaryDatabase = openAppDatabase(path, { readonly: true })
     let preliminary
+    let namedAccount: ReturnType<typeof selectedNamedCodexAccount> = null
     try {
       preliminary = resolveInteractiveRuntime(preliminaryDatabase, input)
+      if (input.harness === "codex") namedAccount = selectedNamedCodexAccount(preliminaryDatabase)
     } finally {
       preliminaryDatabase.close()
     }
-    if (preliminary.direct) return preliminary
+    if (preliminary.direct && !namedAccount) return preliminary
     await assertRuntimeCheckoutReady(input.chatId)
     const authority = requireRuntimeLaunchAuthority(path)
-    const probe = await authority.probe(preliminary.resolvedRuntime, input.harness)
+    const probe = await authority.probe(
+      preliminary.resolvedRuntime,
+      input.harness,
+      namedAccount ?? undefined,
+    )
     const database = openAppDatabase(path)
     try {
+      if (input.harness === "codex")
+        assertSameNamedAccount(namedAccount, selectedNamedCodexAccount(database))
       return prepareInteractiveRuntimeLaunch(
         database,
         input,
@@ -209,7 +238,15 @@ export const agentRuntimeChatRouter = router({
             input.expectedRuntimePreference,
             preliminary.runtimePreference,
           )
-          const probe = await launcher.probe(preliminary.resolvedRuntime, input.harness)
+          const namedAccount =
+            input.harness === "codex" ? selectedNamedCodexAccount(database) : null
+          const probe = await launcher.probe(
+            preliminary.resolvedRuntime,
+            input.harness,
+            namedAccount ?? undefined,
+          )
+          if (input.harness === "codex")
+            assertSameNamedAccount(namedAccount, selectedNamedCodexAccount(database))
           const providerProbed = Date.now()
           run = materializeInteractiveRuntimeRun(
             database,

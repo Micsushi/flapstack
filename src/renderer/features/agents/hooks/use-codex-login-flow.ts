@@ -8,7 +8,10 @@ export type CodexAuthMethod = "chatgpt" | "api_key"
 
 export type CodexLoginFlowState = "idle" | "running" | "success" | "error" | "cancelled"
 
+type NamedAccountIntent = { label: string } | { accountId: string }
+
 type LoginAttempt = {
+  named?: NamedAccountIntent
   sessionId: string | null
   sessionEnded: boolean
   verifying: boolean
@@ -108,20 +111,24 @@ export function useCodexLoginFlow() {
     }
   }, [cancelSession, queueSessionWork])
 
-  const beginAttempt = useCallback(() => {
-    retireAttempt()?.catch(() => {})
-    const attempt: LoginAttempt = {
-      sessionId: null,
-      sessionEnded: false,
-      verifying: false,
-      opening: false,
-    }
-    activeAttemptRef.current = attempt
-    setSession(null)
-    setCanOpenBrowser(false)
-    lastErrorToastRef.current = null
-    return attempt
-  }, [retireAttempt])
+  const beginAttempt = useCallback(
+    (named?: NamedAccountIntent) => {
+      retireAttempt()?.catch(() => {})
+      const attempt: LoginAttempt = {
+        named,
+        sessionId: null,
+        sessionEnded: false,
+        verifying: false,
+        opening: false,
+      }
+      activeAttemptRef.current = attempt
+      setSession(null)
+      setCanOpenBrowser(false)
+      lastErrorToastRef.current = null
+      return attempt
+    },
+    [retireAttempt],
+  )
 
   const verifyConnectedSession = useCallback(
     async (owner: LoginAttempt) => {
@@ -237,80 +244,84 @@ export function useCodexLoginFlow() {
     return attempt ? await openAttemptBrowser(attempt) : false
   }, [openAttemptBrowser])
 
-  const start = useCallback(async () => {
-    if (method === "api_key") {
-      await saveApiKey()
-      return
-    }
-
-    const attempt = beginAttempt()
-    setError(null)
-    setState("running")
-
-    try {
-      const integration = await trpcClient.codex.getIntegration.query()
-      if (activeAttemptRef.current !== attempt) return
-      if (
-        isConnectedForMethod({
-          integrationState: integration.state,
-          method,
-        })
-      ) {
-        await trpcUtils.codex.getIntegration.invalidate()
-        if (activeAttemptRef.current !== attempt) return
-        setState("success")
+  const start = useCallback(
+    async (named?: NamedAccountIntent) => {
+      if (method === "api_key") {
+        await saveApiKey()
         return
       }
-    } catch {}
 
-    if (activeAttemptRef.current !== attempt) return
+      const attempt = beginAttempt(named)
+      setError(null)
+      setState("running")
 
-    try {
-      await queueSessionWork(async () => {
-        if (activeAttemptRef.current !== attempt) return
-        const started = await startLoginMutation.mutateAsync({ browser })
-        const sessionEnded = isTerminalState(started.state)
-        if (activeAttemptRef.current !== attempt) {
-          if (started.sessionId && !sessionEnded) await cancelSession(started.sessionId)
-          return
-        }
+      if (!named)
+        try {
+          const integration = await trpcClient.codex.getIntegration.query()
+          if (activeAttemptRef.current !== attempt) return
+          if (
+            isConnectedForMethod({
+              integrationState: integration.state,
+              method,
+            })
+          ) {
+            await trpcUtils.codex.getIntegration.invalidate()
+            if (activeAttemptRef.current !== attempt) return
+            setState("success")
+            return
+          }
+        } catch {}
 
-        attempt.sessionId = started.sessionId
-        attempt.sessionEnded = sessionEnded
-        setBrowser(started.browser)
-        setSession(started.sessionId ? { id: started.sessionId, attempt } : null)
-        setState(started.state === "success" ? "running" : started.state)
-        setCanOpenBrowser(started.canOpenBrowser)
-        setError(started.error || null)
-        if (
-          started.state === "running" &&
-          started.canOpenBrowser &&
-          (await openAttemptBrowser(attempt))
-        ) {
-          toast.info("Waiting for Codex sign-in in your browser")
-        }
-        if (started.state === "error" && started.error) notifyError(started.error)
-      })
-    } catch (startError) {
       if (activeAttemptRef.current !== attempt) return
 
-      const message = toErrorMessage(startError, "Failed to start Codex login. Please try again.")
-      setState("error")
-      setError(message)
-      notifyError(message)
-    }
-  }, [
-    beginAttempt,
-    browser,
-    cancelSession,
-    method,
-    notifyError,
-    openAttemptBrowser,
-    queueSessionWork,
-    saveApiKey,
-    startLoginMutation,
-    trpcUtils,
-  ])
+      try {
+        await queueSessionWork(async () => {
+          if (activeAttemptRef.current !== attempt) return
+          const started = await startLoginMutation.mutateAsync({ browser, named })
+          const sessionEnded = isTerminalState(started.state)
+          if (activeAttemptRef.current !== attempt) {
+            if (started.sessionId && !sessionEnded) await cancelSession(started.sessionId)
+            return
+          }
+
+          attempt.sessionId = started.sessionId
+          attempt.sessionEnded = sessionEnded
+          setBrowser(started.browser)
+          setSession(started.sessionId ? { id: started.sessionId, attempt } : null)
+          setState(started.state === "success" ? "running" : started.state)
+          setCanOpenBrowser(started.canOpenBrowser)
+          setError(started.error || null)
+          if (
+            started.state === "running" &&
+            started.canOpenBrowser &&
+            (await openAttemptBrowser(attempt))
+          ) {
+            toast.info("Waiting for Codex sign-in in your browser")
+          }
+          if (started.state === "error" && started.error) notifyError(started.error)
+        })
+      } catch (startError) {
+        if (activeAttemptRef.current !== attempt) return
+
+        const message = toErrorMessage(startError, "Failed to start Codex login. Please try again.")
+        setState("error")
+        setError(message)
+        notifyError(message)
+      }
+    },
+    [
+      beginAttempt,
+      browser,
+      cancelSession,
+      method,
+      notifyError,
+      openAttemptBrowser,
+      queueSessionWork,
+      saveApiKey,
+      startLoginMutation,
+      trpcUtils,
+    ],
+  )
 
   const cancel = useCallback(async () => {
     if (state === "success") {
@@ -349,6 +360,12 @@ export function useCodexLoginFlow() {
 
     setCanOpenBrowser(data.canOpenBrowser)
     if (data.state === "success") {
+      if (attempt.named) {
+        setState("success")
+        setError(null)
+        void trpcUtils.codex.listNamedAccounts.invalidate().catch(() => {})
+        return
+      }
       if (attempt.verifying) return
       attempt.verifying = true
       setState("running")
@@ -365,7 +382,7 @@ export function useCodexLoginFlow() {
         notifyError(message)
       }
     }
-  }, [notifyError, session, sessionQuery.data, state, verifyConnectedSession])
+  }, [notifyError, session, sessionQuery.data, state, trpcUtils, verifyConnectedSession])
 
   useLayoutEffect(() => {
     return () => {

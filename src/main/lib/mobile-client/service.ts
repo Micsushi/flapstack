@@ -209,6 +209,24 @@ export class RemoteComputerClient {
       endpoint,
     }))
   }
+
+  inventoryHosts() {
+    const fingerprint = this.hasFreshConnection(this.now()) ? this.identity?.fingerprint : undefined
+    return this.hosts().map((host) => ({ ...host, connected: host.fingerprint === fingerprint }))
+  }
+
+  private hasFreshConnection(now: number | null): boolean {
+    return (
+      this.ready &&
+      this.socket?.readyState === WebSocket.OPEN &&
+      now !== null &&
+      this.snapshot !== null &&
+      now < this.snapshot.freshUntil &&
+      now < (this.session?.session.idleExpiresAt ?? 0) &&
+      now < (this.session?.session.absoluteExpiresAt ?? 0)
+    )
+  }
+
   selectHost(fingerprint: string) {
     if (this.busy || this.status().pending)
       throw new Error("Wait for the current operation to finish before changing computers.")
@@ -237,14 +255,7 @@ export class RemoteComputerClient {
       }
       this.pending = null
     }
-    const current =
-      this.ready &&
-      this.socket?.readyState === WebSocket.OPEN &&
-      now !== null &&
-      this.snapshot !== null &&
-      now < this.snapshot.freshUntil &&
-      now < (this.session?.session.idleExpiresAt ?? 0) &&
-      now < (this.session?.session.absoluteExpiresAt ?? 0)
+    const current = this.hasFreshConnection(now)
     return {
       host: this.identity
         ? {

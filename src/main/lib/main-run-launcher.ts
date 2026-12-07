@@ -65,6 +65,7 @@ import {
 import { AgentRuntimeRegistry, createAgentRuntimeRegistry } from "./agent-runtime/registry"
 import { providerProbeKey } from "./agent-runtime/probe-cache"
 import { createAgentActivityStore } from "./agent-runtime/activity-store"
+import { isNamedCodexAccount, NamedCodexAccounts } from "./provider-accounts/codex"
 import { createCodexRuntimeAdapterFactory, parseCodexGoalAction } from "./agent-runtime/codex"
 import { resolveCodexThreadName } from "./agent-runtime/codex/thread-name"
 import { resolveCodexRuntimeCommand } from "./agent-runtime/codex/binary"
@@ -345,6 +346,55 @@ export class MainRuntimeLaunchService {
         },
         resolveThreadVisibility: (context) =>
           this.runs.get(context.runId)?.codexThreadVisibility ?? "hidden",
+        resolveNamedHome: async (snapshot) => {
+          const { app } = await import("electron")
+          const db = this.open()
+          try {
+            return new NamedCodexAccounts(db, app.getPath("userData")).resolve(snapshot)
+          } finally {
+            db.close()
+          }
+        },
+        verifyNamedIdentity: async (snapshot, response) => {
+          const { app } = await import("electron")
+          const db = this.open()
+          try {
+            new NamedCodexAccounts(db, app.getPath("userData")).verifyIdentity(snapshot, response)
+          } finally {
+            db.close()
+          }
+        },
+        verifyThreadAccount: (context, threadId) => {
+          const expected = context.providerAccount
+          const db = this.open()
+          try {
+            const row = db
+              .prepare(
+                `
+              SELECT r.provider_account_id AS accountId, r.provider_credential_revision AS revision
+              FROM agent_runs r
+              JOIN agent_activity_events a ON a.run_id = r.id
+              WHERE r.id <> ? AND r.chat_id = ? AND r.sub_chat_id = ? AND a.provider_thread_id = ?
+              ORDER BY a.storage_id DESC LIMIT 1
+            `,
+              )
+              .get(context.runId, context.chatId, context.subChatId, threadId) as
+              { accountId: string | null; revision: string | null } | undefined
+            const savedNamed = isNamedCodexAccount(row?.accountId ?? "")
+            const expectedNamed = isNamedCodexAccount(expected?.accountId ?? "")
+            if (
+              (savedNamed || expectedNamed) &&
+              (row?.accountId !== expected?.accountId ||
+                row?.revision !== expected?.credentialRevision)
+            ) {
+              throw new Error(
+                "This Codex thread belongs to a different account. Start a new chat after switching accounts.",
+              )
+            }
+          } finally {
+            db.close()
+          }
+        },
         resolvePersistedSession: (context) => this.loadPersistedSession(context.runId),
         cancelledFirstThreadContext: (context, threadId) =>
           this.cancelledFirstCodexThreadContext(context.runId, threadId),
@@ -466,6 +516,14 @@ export class MainRuntimeLaunchService {
         throw new RuntimeLaunchCancelledError(run.runId)
       if (!run.worktreePath && !run.projectPath) {
         await this.attachGlobalRunDirectory(run)
+      }
+      if (
+        isNamedCodexAccount(run.providerAccount?.accountId ?? "") &&
+        run.runtimeLaunch?.resolvedRuntime !== "codex"
+      ) {
+        throw new Error(
+          "Named Codex accounts require Codex App Server. Choose Default to use this runtime.",
+        )
       }
       const resolvedLaunch = run.runtimeLaunch ?? legacyLaunch(run)
       const goalAction = parseCodexGoalAction(run.prompt)
@@ -640,6 +698,7 @@ export class MainRuntimeLaunchService {
           chatId: run.chatId,
           subChatId: run.subChatId,
           launch: resolvedLaunch,
+          providerAccount: run.providerAccount,
           prompt: recordTaskContext ? `${recordTaskContext}\n\n${prompt}` : prompt,
           instructions,
           outputSchema: run.outputSchema,
@@ -712,8 +771,28 @@ export class MainRuntimeLaunchService {
     }
   }
 
-  async probe(runtime: ResolvedAgentRuntime, harness: string): Promise<RuntimeAdapterProbe> {
-    return await this.registry.probe(runtime, harness)
+  async probe(
+    runtime: ResolvedAgentRuntime,
+    harness: string,
+    account?: RuntimeAdapterContext["providerAccount"],
+  ): Promise<RuntimeAdapterProbe> {
+    if (!account || !isNamedCodexAccount(account.accountId))
+      return await this.registry.probe(runtime, harness)
+    if (runtime !== "codex" || harness !== "codex") {
+      throw new Error(
+        "Named Codex accounts require Codex App Server. Choose Default to use this runtime.",
+      )
+    }
+    const adapter = this.registry.forNewLaunch(runtime, harness)
+    const probeId = randomUUID()
+    const release = adapter.prepareConnection?.(probeId, account)
+    try {
+      if (!release || !adapter.probePreparedConnection)
+        throw new Error("This Codex adapter cannot use named accounts.")
+      return await adapter.probePreparedConnection(harness, probeId)
+    } finally {
+      await release?.()
+    }
   }
 
   async pause(runId: string): Promise<boolean> {
@@ -775,6 +854,7 @@ export class MainRuntimeLaunchService {
         chatId: durableRun.chatId,
         subChatId: durableRun.subChatId,
         launch: durableRun.runtimeLaunch ?? legacyLaunch(durableRun),
+        providerAccount: durableRun.providerAccount,
         prompt: durableRun.prompt,
         persistedSession,
         goalRecovery,
@@ -1096,6 +1176,7 @@ export class MainRuntimeLaunchService {
         chatId: run.chatId,
         subChatId: run.subChatId,
         launch: run.runtimeLaunch ?? legacyLaunch(run),
+        providerAccount: run.providerAccount,
         prompt: run.prompt,
         persistedSession,
       },

@@ -1,3 +1,5 @@
+import { ONWATCH_UNASSIGNED_ACCOUNT } from "../../../../shared/advanced-usage"
+
 export interface UsageSummaryRow {
   providerId: string
   accountTag?: string | null
@@ -215,6 +217,7 @@ export function buildCurrentUsageSummaries(rows: UsageSummaryRow[]): CurrentUsag
 }
 
 export function accountLabel(accountTag: string | null | undefined): string {
+  if (accountTag === ONWATCH_UNASSIGNED_ACCOUNT) return "Unassigned onWatch history"
   return accountTag ? accountTag : "Default account"
 }
 
@@ -398,7 +401,12 @@ export function buildUsageHistorySeries(
     if (!series) {
       series = {
         key,
-        label: [row.providerId, account || "default", metricKey, sourceTag]
+        label: [
+          row.providerId,
+          account === ONWATCH_UNASSIGNED_ACCOUNT ? accountLabel(account) : account || "default",
+          metricKey,
+          sourceTag,
+        ]
           .filter(Boolean)
           .join(" · "),
         points: [],

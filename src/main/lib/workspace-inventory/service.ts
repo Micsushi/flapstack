@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, count, desc, eq, exists, inArray, sql } from "drizzle-orm"
 import { resolve } from "node:path"
 import type {
   InventoryGroup,
@@ -20,11 +20,12 @@ import { terminalManager } from "../terminal/manager"
 import { readWorkspaceGit } from "./git"
 
 const limit = 50
+type InventoryHost = { fingerprint: string; label: string; endpoint: string; connected: boolean }
 
 export async function scanWorkspaceInventory(
   projectId: string,
   signal: AbortSignal,
-  readPairedHosts: () => Promise<Array<{ fingerprint: string; label: string; endpoint: string }>>,
+  readPairedHosts: () => InventoryHost[] | Promise<InventoryHost[]>,
 ) {
   signal.throwIfAborted()
   const db = getDatabase()
@@ -215,12 +216,13 @@ export async function scanWorkspaceInventory(
           id: host.fingerprint,
           target: `${host.label} · ${host.endpoint}`,
           owner: "Flapstack · paired computer",
-          status: "Unverified",
-          evidence:
-            "Paired identity recorded. Current connection and workspace activity are unknown.",
+          status: host.connected ? "Active" : "Unverified",
+          evidence: host.connected
+            ? "This desktop has a current connection. Activity on the paired computer is unknown."
+            : "Paired identity recorded. Current connection and workspace activity are unknown.",
         }),
       ),
-      "Pairing records only. This scan does not contact remote computers.",
+      "Saved pairings and this desktop's connection state. Scanning does not contact paired computers.",
     )
   } catch {
     signal.throwIfAborted()
@@ -238,33 +240,59 @@ export async function scanWorkspaceInventory(
       current.inodeId !== registration.inodeId
     )
       throw new Error("Project checkout changed during the scan.")
-    const registeredTasks = db
-      .select({ id: tasks.id, path: tasks.primaryWorktreePath })
+    const windows = process.platform === "win32"
+    const worktreeKey = (path: string) =>
+      windows ? resolve(path).replaceAll("\\", "/") : resolve(path)
+    const displayedPaths = git.worktrees.slice(0, limit + 1).map(({ path }) => worktreeKey(path))
+    const taskPath = windows
+      ? sql<string | null>`replace(${tasks.primaryWorktreePath}, char(92), '/')`
+      : sql<string | null>`${tasks.primaryWorktreePath}`
+    const chatPath = windows
+      ? sql<string | null>`replace(${chats.worktreePath}, char(92), '/')`
+      : sql<string | null>`${chats.worktreePath}`
+    const taskOwners = db
+      .select({ id: sql<string>`min(${tasks.id})`, path: taskPath, references: count() })
       .from(tasks)
-      .where(eq(tasks.projectId, projectId))
-      .limit(limit + 1)
+      .where(and(eq(tasks.projectId, projectId), inArray(taskPath, displayedPaths)))
+      .groupBy(taskPath)
+      .all()
+    const activeRun = db
+      .select({ present: sql`1` })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.chatId, chats.id), inArray(agentRuns.status, ["pending", "running"])))
+    const chatOwners = db
+      .select({
+        id: sql<string>`min(${chats.id})`,
+        path: chatPath,
+        references: count(),
+        active: sql<number>`max(case when ${chats.archivedAt} is null or ${chats.pinnedAt} is not null
+          or ${exists(activeRun)} then 1 else 0 end)`,
+      })
+      .from(chats)
+      .where(and(eq(chats.projectId, projectId), inArray(chatPath, displayedPaths)))
+      .groupBy(chatPath)
       .all()
     const owners = new Map<string, string>()
-    for (const task of registeredTasks)
-      if (task.path) owners.set(resolve(task.path), `Task ${task.id}`)
-    for (const chat of projectChats)
-      if (chat.path) {
-        const key = resolve(chat.path)
-        owners.set(
-          key,
-          owners.has(key) ? `Multiple references in ${project.name}` : `Chat ${chat.id}`,
-        )
-      }
+    const multiple = `Multiple references in ${project.name}`
+    for (const task of taskOwners)
+      if (task.path) owners.set(task.path, task.references === 1 ? `Task ${task.id}` : multiple)
     const activePaths = new Set(
       projectChats.flatMap((chat) =>
-        chat.path && (!chat.archivedAt || chat.pinnedAt || activeIds.has(chat.id))
-          ? [resolve(chat.path)]
-          : [],
+        chat.path && activeIds.has(chat.id) ? [worktreeKey(chat.path)] : [],
       ),
     )
+    for (const chat of chatOwners) {
+      if (!chat.path) continue
+      owners.set(
+        chat.path,
+        owners.has(chat.path) || chat.references > 1 ? multiple : `Chat ${chat.id}`,
+      )
+      if (chat.active) activePaths.add(chat.path)
+    }
+    const projectCheckout = worktreeKey(registration.canonicalPath)
     const worktrees = git.worktrees.map((worktree) => {
-      const path = resolve(worktree.path)
-      const primary = path === resolve(registration.canonicalPath)
+      const path = worktreeKey(worktree.path)
+      const primary = path === projectCheckout
       return row({
         id: worktree.path,
         target: worktree.path,
@@ -285,7 +313,7 @@ export async function scanWorkspaceInventory(
       "Worktrees",
       "Removal could erase checkout files, including untracked work.",
       worktrees,
-      "Ownership uses a bounded sample of recent chats and task references. Checkout contents were not scanned.",
+      "Ownership uses project chat and task references for the listed paths. Checkout contents were not scanned.",
     )
     const checkedOut = new Set(git.worktrees.map((entry) => entry.branch))
     add(

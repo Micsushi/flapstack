@@ -4,7 +4,7 @@ import type { WorkspaceInventory } from "../../../../shared/workspace-inventory"
 import { acquireConfiguredAppDatabaseOperation } from "../../db/access"
 import { scanWorkspaceInventory } from "../../workspace-inventory/service"
 import { publicProcedure, router } from "../index"
-import { mobileClientRouter } from "./mobile-client"
+import { readInventoryPeerHosts } from "./mobile-client"
 
 type ScanEvent = { result: WorkspaceInventory } | { error: string }
 let activeScans = 0
@@ -12,7 +12,7 @@ let activeScans = 0
 export const workspaceInventoryRouter = router({
   scan: publicProcedure
     .input(z.object({ projectId: z.string().min(1).max(200) }).strict())
-    .subscription(({ input, ctx }) =>
+    .subscription(({ input }) =>
       observable<ScanEvent>((emit) => {
         if (activeScans >= 4) {
           emit.next({ error: "Too many workspace scans are running. Try again shortly." })
@@ -25,8 +25,10 @@ export const workspaceInventoryRouter = router({
           let release: (() => void) | undefined
           try {
             release = acquireConfiguredAppDatabaseOperation()
-            const result = await scanWorkspaceInventory(input.projectId, controller.signal, () =>
-              mobileClientRouter.createCaller(ctx).hosts(),
+            const result = await scanWorkspaceInventory(
+              input.projectId,
+              controller.signal,
+              readInventoryPeerHosts,
             )
             if (!controller.signal.aborted) emit.next({ result })
           } catch {

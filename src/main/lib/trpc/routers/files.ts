@@ -21,6 +21,7 @@ import {
   writeFileInsideRoot,
 } from "../../path-safety"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
+import { rasterPreviewFailure } from "../../raster-preview"
 import { ripgrepFileHints } from "./file-discovery-ripgrep"
 
 const IGNORED_DIRS = new Set([
@@ -605,6 +606,11 @@ export const filesRouter = router({
         ".bmp": "image/bmp",
       }
       const mimeType = mimeMap[ext] || "application/octet-stream"
+      if (["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mimeType)) {
+        const reason = await rasterPreviewFailure(buffer, mimeType)
+        target.verifyAfterRead()
+        if (reason) return { ok: false as const, reason, byteLength: buffer.byteLength }
+      }
 
       return {
         ok: true as const,

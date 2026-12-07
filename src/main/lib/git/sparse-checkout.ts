@@ -3,6 +3,7 @@ import { lstat, mkdtemp, realpath, rmdir, unlink, writeFile } from "node:fs/prom
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import { promisify, TextDecoder } from "node:util"
+import { z } from "zod"
 
 const execGit = promisify(execFile)
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
@@ -11,11 +12,15 @@ const MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 const MAX_PATHS = 50_000
 const TIMEOUT_MS = 5_000
 
-type SparseCheckoutPreset = {
-  name: string
-  mode: "cone" | "non-cone"
-  rules: string[]
-}
+export const sparseCheckoutPresetSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    mode: z.enum(["cone", "non-cone"]),
+    rules: z.array(z.string().max(4096)).min(1).max(256),
+  })
+  .strict()
+
+type SparseCheckoutPreset = z.infer<typeof sparseCheckoutPresetSchema>
 
 export class SparseCheckoutPreviewError extends Error {
   constructor(
@@ -35,7 +40,7 @@ function relativePath(path: string): boolean {
   )
 }
 
-function presetRules(preset: SparseCheckoutPreset): string {
+export function validateSparseCheckoutPreset(preset: SparseCheckoutPreset): string {
   if (
     !preset.name.trim() ||
     preset.name.length > 80 ||
@@ -155,8 +160,27 @@ function checkedPath(path: string): string {
   return path
 }
 
+export async function sparseWorktreeGitIdentity(root: string): Promise<string[]> {
+  const location = (
+    await git(root, ["rev-parse", "--is-inside-work-tree", "--show-prefix", "--absolute-git-dir"])
+  ).toString()
+  const match = /^true\r?\n\r?\n([^\r\n]+)\r?\n$/.exec(location)
+  if (!match || !isAbsolute(match[1])) {
+    throw new SparseCheckoutPreviewError("invalid-worktree", "Choose an available worktree root.")
+  }
+  const path = await realpath(match[1])
+  const identity = await lstat(path, { bigint: true })
+  if (!identity.isDirectory() || (identity.dev === 0n && identity.ino === 0n)) {
+    throw new SparseCheckoutPreviewError(
+      "invalid-worktree",
+      "Git worktree identity is unavailable.",
+    )
+  }
+  return [path, identity.dev.toString(), identity.ino.toString()]
+}
+
 export async function previewSparseCheckout(worktreeRoot: string, preset: SparseCheckoutPreset) {
-  const ruleBytes = presetRules(preset)
+  const ruleBytes = validateSparseCheckoutPreset(preset)
   if (!isAbsolute(worktreeRoot)) {
     throw new SparseCheckoutPreviewError("invalid-worktree", "Choose a registered worktree root.")
   }

@@ -6,6 +6,8 @@ import {
 } from "../../../shared/provider-account"
 import { getCredentialService, type CredentialService } from "../credential-service"
 
+import { selectedNamedCodexAccount } from "./codex"
+
 type Row = Record<string, unknown>
 
 const APP_CREDENTIALS = {
@@ -27,6 +29,10 @@ export function resolveProviderAccountSnapshot(
   harness: AgentHarness | string,
   credentialStatus: () => Pick<CredentialService, "status"> = getCredentialService,
 ): ProviderAccountSnapshot {
+  if (harness === "codex") {
+    const selected = selectedNamedCodexAccount(database)
+    if (selected) return selected
+  }
   const credentialId = APP_CREDENTIALS[harness as keyof typeof APP_CREDENTIALS]
   if (credentialId) {
     const status = credentialStatus().status(credentialId)

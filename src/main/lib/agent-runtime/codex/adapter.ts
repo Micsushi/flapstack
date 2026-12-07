@@ -37,6 +37,7 @@ import {
   type CodexProtocolNotification,
   type CodexProtocolServerRequest,
 } from "./protocol-client"
+import { captureNamedCodexEnvironment, isNamedCodexAccount } from "../../provider-accounts/codex"
 import { sanitizeRuntimeText } from "../sanitizer"
 import { AGENT_INPUT_TIMEOUT_MS } from "../../../../shared/agent-input"
 import type { CodexThreadVisibility } from "../../../../shared/codex-thread-visibility"
@@ -90,6 +91,14 @@ type CodexRunState = {
 }
 
 type CodexRuntimeAdapterOptions = {
+  verifyNamedIdentity?: (
+    snapshot: NonNullable<RuntimeAdapterContext["providerAccount"]>,
+    response: unknown,
+  ) => Promise<void> | void
+  resolveNamedHome?: (
+    snapshot: NonNullable<RuntimeAdapterContext["providerAccount"]>,
+  ) => Promise<string> | string
+  verifyThreadAccount?: (context: RuntimeAdapterContext, threadId: string) => Promise<void> | void
   appendActivity: (runId: string, events: AgentActivityAppend[]) => Promise<void> | void
   resolveThreadParams: (
     context: RuntimeAdapterContext,
@@ -160,8 +169,8 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     }
   }
 
-  prepareConnection(runId: string) {
-    const connection = this.openConnection()
+  prepareConnection(runId: string, providerAccount?: RuntimeAdapterContext["providerAccount"]) {
+    const connection = this.openConnection(providerAccount)
     this.connections.set(runId, connection)
     void connection.catch(() => undefined)
     return async () => {
@@ -277,6 +286,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   ): Promise<RuntimeAdapterSession> {
     this.assertContext(context)
     const threadId = requiredThreadId(session, "resume")
+    await this.options.verifyThreadAccount?.(context, threadId)
     const { state, params: threadParams } = await this.prepareThread(context, "resume")
     try {
       const control = context.goalControl
@@ -356,6 +366,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   ): Promise<RuntimeAdapterSession> {
     this.assertContext(context)
     const threadId = requiredThreadId(parent, "fork")
+    await this.options.verifyThreadAccount?.(context, threadId)
     const { state, params } = await this.prepareThread(context, "fork")
     try {
       const response = record(
@@ -776,11 +787,14 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     )
     const turnId = requiredString(turn?.providerTurnId, "Cannot cancel without providerTurnId")
     const threadParams = await this.options.resolveThreadParams(context, "resume")
+    const processContext = await this.launchProcess(context.providerAccount)
     const client = await this.createClient({
-      cwd: typeof threadParams.cwd === "string" ? threadParams.cwd : process.cwd(),
+      cwd: typeof threadParams.cwd === "string" ? threadParams.cwd : processContext.cwd,
+      env: processContext.env,
     })
     try {
       await initialize(client)
+      await this.verifyNamedAccount(client, context.providerAccount)
       await client.request("turn/interrupt", { threadId, turnId })
     } finally {
       await this.closeForReconciliation(client, context)
@@ -821,8 +835,9 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       ) {
         throw new Error("The Codex version changed before goal recovery.")
       }
-      client = await this.createClient({ cwd: process.cwd() }, command)
+      client = await this.createClient(await this.launchProcess(context.providerAccount), command)
       await initialize(client)
+      await this.verifyNamedAccount(client, context.providerAccount)
       const response = record(await client.request("thread/read", { threadId, includeTurns: true }))
       if (recovery) await this.recoverGoal(context, client, record(response.thread), recovery)
       return reconcileThread(record(response.thread), threadId, turnId)
@@ -903,8 +918,32 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     }
   }
 
-  private async openConnection(): Promise<ReadyLaunchConnection> {
-    const { cwd, env } = captureCodexSystemProcess()
+  private async launchProcess(
+    snapshot?: RuntimeAdapterContext["providerAccount"],
+  ): Promise<ClientPurpose> {
+    if (!snapshot || !isNamedCodexAccount(snapshot.accountId)) return captureCodexSystemProcess()
+    if (!this.options.resolveNamedHome)
+      throw new Error("Named Codex accounts are unavailable in this runtime.")
+    const home = await this.options.resolveNamedHome(snapshot)
+    return { cwd: home, env: captureNamedCodexEnvironment(home) }
+  }
+
+  private async verifyNamedAccount(
+    client: CodexProtocolClient,
+    snapshot?: RuntimeAdapterContext["providerAccount"],
+  ) {
+    if (!snapshot || !isNamedCodexAccount(snapshot.accountId)) return
+    const response = await client.request("account/read", { refreshToken: false })
+    if (record(record(response).account).type !== "chatgpt") {
+      throw new Error("[codex-runtime] Codex account authentication unavailable.")
+    }
+    await this.options.verifyNamedIdentity?.(snapshot, response)
+  }
+
+  private async openConnection(
+    snapshot?: RuntimeAdapterContext["providerAccount"],
+  ): Promise<ReadyLaunchConnection> {
+    const { cwd, env } = await this.launchProcess(snapshot)
     const command = await this.resolveCommand()
     const version = await (this.options.getBinaryVersion ?? readCodexVersion)(command)
     if (version !== PINNED_CODEX_APP_SERVER_VERSION) {
@@ -915,9 +954,13 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     const client = await this.createClient({ cwd, env }, command)
     try {
       await initialize(client)
-      const account = record(await client.request("account/read", { refreshToken: false }))
-      if (!account.account)
-        throw new Error("[codex-runtime] Codex account authentication unavailable.")
+      if (snapshot && isNamedCodexAccount(snapshot.accountId)) {
+        await this.verifyNamedAccount(client, snapshot)
+      } else {
+        const account = record(await client.request("account/read", { refreshToken: false }))
+        if (!account.account)
+          throw new Error("[codex-runtime] Codex account authentication unavailable.")
+      }
       const models = await discoverModels(client)
       if (models.length === 0)
         throw new Error("[codex-runtime] Codex App Server returned no available models.")
@@ -934,7 +977,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     }
     const connection = this.connections.get(context.runId)
     this.connections.delete(context.runId)
-    const { client, models } = await (connection ?? this.openConnection())
+    const { client, models } = await (connection ?? this.openConnection(context.providerAccount))
     const state: CodexRunState = {
       effort: normalizeCodexRuntimeEffort(context.launch.controls.modelEffort),
       summary: context.launch.controls.reasoningDisplay ? "auto" : "none",

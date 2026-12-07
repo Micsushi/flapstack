@@ -166,10 +166,22 @@ type CodexProviderSession = {
   serviceTier: "fast" | null
 }
 
+import {
+  captureNamedCodexEnvironment,
+  isNamedCodexAccount,
+  NamedCodexAccounts,
+  selectedNamedCodexAccount,
+} from "../../provider-accounts/codex"
+
+function namedCodexAccounts() {
+  return new NamedCodexAccounts(getSqliteDatabase(), app.getPath("userData"))
+}
+
 type CodexLoginSessionState = "running" | "success" | "error" | "cancelled"
 
 type CodexLoginSession = {
   id: string
+  namedRevision?: string
   client: CodexProtocolClient
   browser: ProviderSignInBrowser
   state: CodexLoginSessionState
@@ -404,6 +416,13 @@ function finishCodexLogin(
   session.url = null
   session.cleanup = (async () => {
     try {
+      if (session.namedRevision && state !== "success") {
+        try {
+          namedCodexAccounts().abandon(session.namedRevision)
+        } catch {
+          console.warn("Could not record unfinished named Codex account")
+        }
+      }
       if (cancelProvider && session.loginId && session.client.isAlive()) {
         await session.client.request("account/login/cancel", { loginId: session.loginId }, 2_000)
       }
@@ -425,12 +444,27 @@ async function followCodexLogin(session: CodexLoginSession): Promise<void> {
         notification.params.loginId !== session.loginId
       )
         continue
-      const success = notification.params.success === true
-      await finishCodexLogin(
-        session,
-        success ? "success" : "error",
-        success ? null : "Codex could not complete sign-in. Start a new attempt.",
-      )
+      let success = notification.params.success === true
+      let error: string | null = success
+        ? null
+        : "Codex could not complete sign-in. Start a new attempt."
+      if (success && session.namedRevision) {
+        try {
+          const admitted = await namedCodexAccounts().admitChatGpt(
+            session.namedRevision,
+            () => session.client.request("account/read", { refreshToken: false }),
+            () => loginSession === session && session.state === "running",
+          )
+          if (!admitted) return
+        } catch (reason) {
+          success = false
+          error =
+            reason instanceof Error && reason.message.startsWith("Sign in with the same ChatGPT")
+              ? reason.message
+              : "Could not verify the named Codex account. Start a new attempt."
+        }
+      }
+      await finishCodexLogin(session, success ? "success" : "error", error)
       return
     }
   } finally {
@@ -1616,7 +1650,18 @@ function cleanupAllCodexProviders(): void {
 const codexCatalog = new ProviderProbeCache<LiveCodexModel[]>(0)
 
 export const codexRouter = router({
-  listModels: publicProcedure.query(() => {
+  listModels: publicProcedure.query(async () => {
+    const named = selectedNamedCodexAccount(getSqliteDatabase())
+    if (named) {
+      const probe = await requireRuntimeLaunchAuthority(getDatabasePath()).probe(
+        "codex",
+        "codex",
+        named,
+      )
+      if (!probe.available || !probe.codexModels?.length)
+        throw new Error(probe.reason?.message ?? "Codex models unavailable.")
+      return probe.codexModels
+    }
     const key = providerProbeKey(
       resolveCodexRuntimeCommand(),
       process.env,
@@ -1694,25 +1739,67 @@ export const codexRouter = router({
     }
   }),
 
+  listNamedAccounts: publicProcedure.query(() => namedCodexAccounts().list()),
+
+  selectNamedAccount: publicProcedure
+    .input(z.object({ accountId: z.string().max(80).nullable() }).strict())
+    .mutation(({ input }) => namedCodexAccounts().select(input.accountId)),
+
+  renameNamedAccount: publicProcedure
+    .input(
+      z.object({ accountId: z.string().max(80), label: z.string().trim().min(1).max(80) }).strict(),
+    )
+    .mutation(({ input }) => namedCodexAccounts().rename(input.accountId, input.label)),
+
+  setNamedAccountRemoved: publicProcedure
+    .input(z.object({ accountId: z.string().max(80), removed: z.boolean() }).strict())
+    .mutation(({ input }) => namedCodexAccounts().setRemoved(input.accountId, input.removed)),
+
   startLogin: publicProcedure
-    .input(z.object({ browser: z.enum(providerSignInBrowsers) }).strict())
+    .input(
+      z
+        .object({
+          browser: z.enum(providerSignInBrowsers),
+          named: z
+            .union([
+              z.object({ label: z.string().trim().min(1).max(80) }).strict(),
+              z.object({ accountId: z.string().max(80) }).strict(),
+            ])
+            .optional(),
+        })
+        .strict(),
+    )
     .mutation(async ({ input }) => {
       const previousSession = loginSession
       if (previousSession?.state === "running") {
+        if (previousSession.namedRevision || input.named)
+          throw new Error("Finish or cancel the current Codex sign-in first.")
         return toLoginSessionResponse(previousSession)
       }
       if (previousSession?.cleanup) await previousSession.cleanup
       if (loginSession && loginSession !== previousSession) {
+        if (loginSession.namedRevision || input.named)
+          throw new Error("Finish or cancel the current Codex sign-in first.")
         return toLoginSessionResponse(loginSession)
       }
 
-      const session: CodexLoginSession = {
-        id: crypto.randomUUID(),
-        client: spawnCodexProtocolClient({
+      const named = input.named ? namedCodexAccounts().begin(input.named) : null
+      let client: CodexProtocolClient
+      try {
+        client = spawnCodexProtocolClient({
           command: resolveCodexRuntimeCommand(),
           disableInheritedMcp: true,
           requestTimeoutMs: 10_000,
-        }),
+          ...(named ? { cwd: named.home, env: captureNamedCodexEnvironment(named.home) } : {}),
+        })
+      } catch {
+        if (named) namedCodexAccounts().abandon(named.id)
+        throw new Error("Could not start Codex sign-in. Try again.")
+      }
+      const session: CodexLoginSession = {
+        id: crypto.randomUUID(),
+        namedRevision: named?.id,
+        client,
         browser: input.browser,
         state: "running",
         loginId: null,
@@ -1951,6 +2038,27 @@ export const codexRouter = router({
       }),
     )
     .subscription(({ input }) => {
+      const sqlite = getSqliteDatabase()
+      const saved = sqlite
+        .prepare("SELECT provider_account_id AS accountId FROM agent_runs WHERE id = ?")
+        .get(input.runId) as { accountId: string | null } | undefined
+      const accountId = saved ? saved.accountId : selectedNamedCodexAccount(sqlite)?.accountId
+      const savedThread = input.sessionId
+        ? sqlite
+            .prepare(
+              `
+            SELECT 1 FROM agent_activity_events a JOIN agent_runs r ON r.id = a.run_id
+            WHERE a.chat_id = ? AND a.sub_chat_id = ? AND a.provider_thread_id = ?
+            AND r.provider_account_id LIKE 'codex-managed:%' LIMIT 1
+          `,
+            )
+            .get(input.chatId, input.subChatId, input.sessionId)
+        : null
+      if (isNamedCodexAccount(accountId ?? "") || savedThread) {
+        throw new Error(
+          "Named Codex accounts require Codex App Server. Choose Default for the legacy runtime or start a new chat.",
+        )
+      }
       return observable<any>((emit) => {
         const existingStream = activeStreams.get(input.subChatId)
         if (existingStream) {

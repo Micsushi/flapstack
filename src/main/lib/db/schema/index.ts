@@ -12,6 +12,26 @@ import {
 import { relations, sql } from "drizzle-orm"
 import { createId } from "../utils"
 
+export const sparseCheckoutPresets = sqliteTable(
+  "sparse_checkout_presets",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    scope: text("scope").notNull(),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    mode: text("mode", { enum: ["cone", "non-cone"] }).notNull(),
+    rules: text("rules").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.scope, table.id] }),
+    check("sparse_preset_scope_length", sql`length(${table.scope}) = 64`),
+    check("sparse_preset_name_length", sql`length(${table.name}) BETWEEN 1 AND 80`),
+    check("sparse_preset_mode", sql`${table.mode} IN ('cone', 'non-cone')`),
+  ],
+)
+
 export const discussionTopics = sqliteTable(
   "discussion_topics",
   {

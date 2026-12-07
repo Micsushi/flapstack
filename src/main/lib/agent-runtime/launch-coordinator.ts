@@ -20,6 +20,7 @@ type RuntimeLaunchIdentity = {
 }
 
 export type RuntimeLaunchRequest = RuntimeLaunchIdentity & {
+  providerAccount?: RuntimeAdapterContext["providerAccount"]
   launch: ResolvedRuntimeLaunch
   prompt: string
   instructions?: string | null
@@ -124,7 +125,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
         request.launch.resolvedRuntime,
         request.launch.harness,
       )
-      releaseConnection = adapter.prepareConnection?.(request.runId)
+      releaseConnection = adapter.prepareConnection?.(request.runId, request.providerAccount)
       workspace = preparedWorkspace ?? this.hooks.prepareWorkspace?.(request)
       if (workspace) workspace.catch(() => {})
       return await this.launchReserved(request, adapter, workspace)
@@ -196,6 +197,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       chatId: request.chatId,
       subChatId: request.subChatId,
       launch: request.launch,
+      providerAccount: request.providerAccount,
       instructions: request.instructions?.trim() || null,
       outputSchema: request.outputSchema ?? null,
       goalControl: request.goalControl,
@@ -379,6 +381,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       chatId: request.chatId,
       subChatId: request.subChatId,
       launch: request.launch,
+      providerAccount: request.providerAccount,
       instructions: request.instructions?.trim() || null,
       signal: controller.signal,
     }
@@ -460,6 +463,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
       chatId: request.chatId,
       subChatId: request.subChatId,
       launch: request.launch,
+      providerAccount: request.providerAccount,
       instructions: request.instructions?.trim() || null,
       signal: request.signal ?? new AbortController().signal,
       goalRecovery: request.goalRecovery,

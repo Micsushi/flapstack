@@ -166,7 +166,10 @@ export type RuntimeGoalControl = {
   assertCurrent: () => void
 }
 
+import type { ProviderAccountSnapshot } from "./provider-account"
+
 export type RuntimeAdapterContext = {
+  providerAccount?: ProviderAccountSnapshot
   runId: string
   chatId: string
   subChatId: string | null
@@ -183,7 +186,7 @@ export interface HarnessAdapter<TActivity = unknown> {
   readonly runtime: ResolvedAgentRuntime
   readonly preparesSessionBeforeWorkspace?: true
   probe(harness: string): Promise<RuntimeAdapterProbe>
-  prepareConnection?(runId: string): () => Promise<void>
+  prepareConnection?(runId: string, providerAccount?: ProviderAccountSnapshot): () => Promise<void>
   probePreparedConnection?(harness: string, runId: string): Promise<RuntimeAdapterProbe>
   startSession(context: RuntimeAdapterContext): Promise<RuntimeAdapterSession>
   resumeSession(

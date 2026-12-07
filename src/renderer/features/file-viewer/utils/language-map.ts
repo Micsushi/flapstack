@@ -170,7 +170,7 @@ export function getMonacoLanguage(filePath: string): string {
   return "plaintext"
 }
 
-export type FileViewerType = "code" | "image" | "markdown" | "unsupported"
+export type FileViewerType = "code" | "image" | "markdown" | "html" | "notebook" | "unsupported"
 
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".bmp"]
 
@@ -193,7 +193,9 @@ export function getFileViewerType(filePath: string): FileViewerType {
   const ext = filePath.toLowerCase().match(/\.[^.]+$/)?.[0] || ""
 
   if (IMAGE_EXTENSIONS.includes(ext)) return "image"
+  if (ext === ".ipynb") return "notebook"
   if (UNSUPPORTED_EXTENSIONS.includes(ext)) return "unsupported"
   if ([".md", ".mdx", ".markdown"].includes(ext)) return "markdown"
+  if ([".html", ".htm"].includes(ext)) return "html"
   return "code"
 }

@@ -270,6 +270,12 @@ Metadata and audit retention are separate from this snapshot-byte limit. The lat
 can reserve space by expiring older snapshots rather than failing solely because
 ordinary history is full.
 
+HTML files open as source with an optional inert preview of headings, lists,
+tables, and text. Both views share the same draft and writer lease. Notebook
+previews show bounded cell source as read-only text. Choose **Source** to open
+the notebook file in the existing editor. Raster previews verify
+PNG, JPEG, GIF, and WebP signatures and decode budgets before display.
+
 Focused coverage is in `tests/workspace-editing.test.ts` and
 `tests/beta-feature-gates.test.ts`. Database-close tests model interrupted writes;
 an isolated Node child also exits after the file commit and before journal

@@ -3,7 +3,14 @@ import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import * as schema from "../db/schema"
 import { prepareUsageFact } from "./attribution"
 import { redactUsageDiagnostic } from "./diagnostics"
-import { deriveDedupeKey, microsToUsd, usdToMicros } from "./source-tags"
+import {
+  deriveDedupeKey,
+  microsToUsd,
+  ONWATCH_COST_IMPORT,
+  ONWATCH_QUOTA_IMPORT,
+  usdToMicros,
+} from "./source-tags"
+import { ONWATCH_UNASSIGNED_ACCOUNT } from "../../../shared/advanced-usage"
 import type {
   CostQuality,
   ProviderStatus,
@@ -440,6 +447,7 @@ export async function listRecentSamples(
     source?: SampleSource
     flapstackOnly?: boolean
     quotaOnly?: boolean
+    currentOnly?: boolean
     since?: Date
     limit?: number
   } = {},
@@ -449,8 +457,15 @@ export async function listRecentSamples(
   if (opts.accountTag !== undefined) conds.push(eq(schema.usageSamples.accountTag, opts.accountTag))
   if (opts.source) conds.push(eq(schema.usageSamples.source, opts.source))
   if (opts.flapstackOnly) conds.push(isNotNull(schema.usageSamples.runId))
+  if (
+    opts.currentOnly ||
+    (opts.accountTag !== undefined && opts.accountTag !== ONWATCH_UNASSIGNED_ACCOUNT)
+  ) {
+    conds.push(sql.raw(`NOT COALESCE(${ONWATCH_QUOTA_IMPORT} OR ${ONWATCH_COST_IMPORT}, 0)`))
+  }
   if (opts.quotaOnly) {
     conds.push(inArray(schema.usageSamples.sourceTag, ["personal-oauth", "internal", "key-limits"]))
+    conds.push(sql.raw(`NOT COALESCE(${ONWATCH_QUOTA_IMPORT}, 0)`))
   }
   if (opts.since) conds.push(gte(schema.usageSamples.capturedAt, opts.since))
   return db
@@ -477,6 +492,7 @@ export async function listCurrentSamples(
   if (opts.accountTag !== undefined) conds.push(eq(schema.usageSamples.accountTag, opts.accountTag))
   if (opts.source) conds.push(eq(schema.usageSamples.source, opts.source))
   if (opts.flapstackOnly) conds.push(isNotNull(schema.usageSamples.runId))
+  conds.push(sql.raw(`NOT COALESCE(${ONWATCH_QUOTA_IMPORT} OR ${ONWATCH_COST_IMPORT}, 0)`))
   if (opts.quotaOnly) {
     conds.push(inArray(schema.usageSamples.sourceTag, ["personal-oauth", "internal", "key-limits"]))
   }
@@ -495,6 +511,7 @@ export async function listCurrentSamples(
         source: opts.source,
         flapstackOnly: opts.flapstackOnly,
         quotaOnly: opts.quotaOnly,
+        currentOnly: true,
         limit: opts.limitPerAccount ?? 25,
       }),
     ),

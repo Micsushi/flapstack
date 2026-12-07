@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { and, count, gte, inArray, ne } from "drizzle-orm"
 import { publicProcedure, router } from "../index"
-import { agentRuns, getDatabase, getDatabasePath } from "../../db"
+import { agentRuns, getDatabase, getDatabasePath, getSqliteDatabase } from "../../db"
 import { AGENT_HARNESSES } from "../../../../shared/harness-types"
 import { antigravitySubscriptionQuota } from "../../agent-runtime/antigravity/quota"
 import { microsToUsd } from "../../usage/source-tags"
@@ -24,6 +24,8 @@ import { validateOpenAiOrganizationBinding } from "../../usage/providers/codex"
 import { validateAnthropicOrganizationBinding } from "../../usage/providers/anthropic"
 import { syncOnWatchUsageHistory } from "../../usage/onwatch-history"
 import { collectCodexRolloutLedger } from "../../usage/codex-rollout-ledger"
+import { readNamedCodexSubscription } from "../../usage/named-codex-subscription"
+import { NamedCodexAccounts, selectedNamedCodexAccount } from "../../provider-accounts/codex"
 import { readDaemonStatus } from "../../usage-daemon/lifecycle"
 import {
   describeInstall,
@@ -82,6 +84,7 @@ const sampleSourceSchema = z.enum(SAMPLE_SOURCES)
 const accountTagSchema = z.string().max(500).optional()
 const rolloutTimestampSchema = z.number().int().min(0).max(8_640_000_000_000_000)
 let scanningCodexRollouts = false
+let readingNamedCodexUsage = false
 const thresholdSchema = z.object({
   quotaPercent: z.array(z.number().min(0).max(100)).optional(),
   spendUsd: z.array(z.number().min(0)).optional(),
@@ -103,6 +106,38 @@ function engineDeps() {
 }
 
 export const usageRouter = router({
+  refreshNamedCodexSubscription: publicProcedure
+    .input(
+      z.object({ accountId: z.string().max(80), credentialRevision: z.string().uuid() }).strict(),
+    )
+    .mutation(async ({ input }) => {
+      if (readingNamedCodexUsage) return { status: "busy" } as const
+      const db = getSqliteDatabase()
+      const selected = () => selectedNamedCodexAccount(db)
+      const target = selected()
+      if (
+        target?.accountId !== input.accountId ||
+        target.credentialRevision !== input.credentialRevision
+      ) {
+        return { status: "unverified" } as const
+      }
+      readingNamedCodexUsage = true
+      try {
+        const result = await readNamedCodexSubscription(
+          new NamedCodexAccounts(db, app.getPath("userData")),
+          target,
+          selected,
+        )
+        const current = selected()
+        return current?.accountId === target.accountId &&
+          current.credentialRevision === target.credentialRevision
+          ? result
+          : ({ status: "unverified" } as const)
+      } finally {
+        readingNamedCodexUsage = false
+      }
+    }),
+
   scanCodexRollouts: publicProcedure
     .input(
       z

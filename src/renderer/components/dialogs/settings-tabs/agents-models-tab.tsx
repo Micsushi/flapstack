@@ -1,7 +1,9 @@
 import { useAtom, useSetAtom } from "jotai"
 import { MoreHorizontal, Plus, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+import type { inferRouterOutputs } from "@trpc/server"
+import type { AppRouter } from "../../../../main/lib/trpc/routers"
 import {
   agentsLoginModalOpenAtom,
   agentsSettingsDialogActiveTabAtom,
@@ -25,8 +27,238 @@ import {
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu"
 import { Switch } from "../../ui/switch"
+import { Input } from "../../ui/input"
 import { RenameDialog } from "../../rename-dialog"
 import { useIsNarrowScreen } from "./use-is-narrow-screen"
+
+import { useCodexLoginFlow } from "../../../features/agents/hooks/use-codex-login-flow"
+import { ProviderSignInBrowserSelect } from "../../ui/provider-sign-in-browser-select"
+
+function NamedCodexAccountControls({
+  accounts,
+}: {
+  accounts: {
+    data: inferRouterOutputs<AppRouter>["codex"]["listNamedAccounts"] | undefined
+    isPending: boolean
+    error: { message: string } | null
+  }
+}) {
+  const [label, setLabel] = useState("")
+  const renameButton = useRef<HTMLButtonElement | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; label: string } | null>(null)
+  const [reauthenticating, setReauthenticating] = useState(false)
+  const flow = useCodexLoginFlow()
+  const utils = trpc.useUtils()
+  const select = trpc.codex.selectNamedAccount.useMutation({
+    onSuccess: () =>
+      Promise.all([
+        utils.codex.listNamedAccounts.invalidate(),
+        utils.codex.listModels.invalidate(),
+      ]),
+  })
+  const finishRename = () => {
+    setRenaming(null)
+    renameButton.current?.focus()
+  }
+  const rename = trpc.codex.renameNamedAccount.useMutation({
+    onSuccess: async () => {
+      await utils.codex.listNamedAccounts.invalidate()
+      finishRename()
+    },
+  })
+  const remove = trpc.codex.setNamedAccountRemoved.useMutation({
+    onSuccess: () =>
+      Promise.all([
+        utils.codex.listNamedAccounts.invalidate(),
+        utils.codex.listModels.invalidate(),
+      ]),
+  })
+  return (
+    <div className="space-y-2 px-3 py-3">
+      <label className="block text-sm font-medium">
+        Codex account for new chats
+        <select
+          className="mt-1 block w-full rounded-md border bg-background px-2 py-1"
+          value={accounts.data?.selected ?? ""}
+          disabled={accounts.isPending || select.isPending}
+          onChange={(event) => select.mutate({ accountId: event.target.value || null })}
+        >
+          <option value="">Default</option>
+          {accounts.data?.selected &&
+            !accounts.data.accounts.some((account) => account.id === accounts.data?.selected) && (
+              <option value={accounts.data.selected} disabled>
+                Unavailable account
+              </option>
+            )}
+          {accounts.data?.accounts
+            .filter((account) => account.status !== "removed")
+            .map((account) => (
+              <option
+                key={account.id}
+                value={account.id}
+                disabled={account.status === "unavailable"}
+              >
+                {account.label}
+                {account.status === "unavailable" ? " (Unavailable)" : ""}
+              </option>
+            ))}
+        </select>
+      </label>
+      <p className="text-xs text-muted-foreground">
+        Named accounts require the Codex App Server runtime.
+      </p>
+      {accounts.data?.accounts.length ? (
+        <ul className="divide-y rounded-md border">
+          {accounts.data.accounts.map((account) => (
+            <li key={account.id} className="flex flex-wrap items-center gap-2 p-2">
+              <span className="min-w-0 flex-1 break-words text-sm">
+                {account.label}
+                {account.status === "removed" ? " (Removed)" : ""}
+              </span>
+              {account.status !== "removed" && (
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Rename ${account.label}`}
+                    onClick={(event) => {
+                      renameButton.current = event.currentTarget
+                      setRenaming(account)
+                    }}
+                  >
+                    Rename
+                  </Button>
+                  {account.canReauthenticate && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Reauthenticate ${account.label}`}
+                      disabled={flow.isRunning}
+                      onClick={() => {
+                        setReauthenticating(true)
+                        flow
+                          .start({ accountId: account.id })
+                          .catch(() => toast.error("Could not reauthenticate Codex"))
+                      }}
+                    >
+                      Reauthenticate
+                    </Button>
+                  )}
+                </div>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={remove.isPending}
+                aria-label={`${account.status === "removed" ? "Restore" : "Remove"} ${account.label}`}
+                onClick={() =>
+                  remove.mutate({ accountId: account.id, removed: account.status !== "removed" })
+                }
+              >
+                {account.status === "removed" ? "Restore" : "Remove"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {renaming && (
+        <form
+          className="space-y-2 rounded-md border p-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (renaming.label.trim())
+              rename.mutate({ accountId: renaming.id, label: renaming.label.trim() })
+          }}
+        >
+          <label className="block text-sm font-medium">
+            Rename Codex account
+            <Input
+              autoFocus
+              maxLength={80}
+              value={renaming.label}
+              disabled={rename.isPending}
+              className="mt-1"
+              onChange={(event) => setRenaming({ ...renaming, label: event.target.value })}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={!renaming.label.trim() || rename.isPending}>
+              Save name
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={rename.isPending}
+              onClick={finishRename}
+            >
+              Cancel rename
+            </Button>
+          </div>
+        </form>
+      )}
+      <label className="block text-sm font-medium">
+        New ChatGPT account name
+        <input
+          className="mt-1 block w-full rounded-md border bg-background px-2 py-1"
+          value={label}
+          maxLength={80}
+          disabled={flow.isRunning}
+          onChange={(event) => setLabel(event.target.value)}
+        />
+      </label>
+      <ProviderSignInBrowserSelect
+        value={flow.browser}
+        onChange={flow.setBrowser}
+        disabled={flow.isRunning}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={!label.trim() || flow.isRunning}
+          onClick={() => {
+            setReauthenticating(false)
+            flow
+              .start({ label: label.trim() })
+              .catch(() => toast.error("Could not start Codex sign-in"))
+          }}
+        >
+          Add ChatGPT account
+        </Button>
+        {flow.isRunning && (
+          <Button type="button" size="sm" variant="outline" onClick={() => void flow.cancel()}>
+            Cancel sign-in
+          </Button>
+        )}
+        {flow.canOpenBrowser && (
+          <Button type="button" size="sm" variant="outline" onClick={() => void flow.openUrl()}>
+            Open browser
+          </Button>
+        )}
+      </div>
+      {flow.state === "success" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {reauthenticating
+            ? "Account reauthenticated. Existing chats keep their saved sign-in."
+            : "Account added. Select it for new chats."}
+        </p>
+      )}
+      {(flow.error || select.error || rename.error || remove.error || accounts.error) && (
+        <p role="alert" className="text-xs text-destructive">
+          {flow.error ||
+            select.error?.message ||
+            rename.error?.message ||
+            remove.error?.message ||
+            accounts.error?.message}
+        </p>
+      )}
+    </div>
+  )
+}
 
 function AccountRow({
   account,
@@ -368,10 +600,13 @@ export function AgentsModelsTab() {
     }
   }
 
+  const namedAccounts = trpc.codex.listNamedAccounts.useQuery()
+  const usesDefaultCodexAccount = !namedAccounts.data?.selected
   const hasAppCodexApiKey = codexCredentialStatus?.configured === true
   const codexCredentialStatusUnavailable = isCodexCredentialLoading || Boolean(codexCredentialError)
   const isCodexSubscriptionConnected = codexIntegration?.state === "connected_chatgpt"
-  const isCodexSubscriptionActive = isCodexSubscriptionConnected && !hasAppCodexApiKey
+  const isCodexSubscriptionActive =
+    isCodexSubscriptionConnected && !hasAppCodexApiKey && usesDefaultCodexAccount
   const [showLegacyModels, setShowLegacyModels] = useAtom(showLegacyModelsAtom)
   const [hiddenModels, setHiddenModels] = useAtom(hiddenModelsAtom)
   const [enabledCursorModels, setEnabledCursorModels] = useAtom(enabledCursorModelsAtom)
@@ -584,6 +819,7 @@ export function AgentsModelsTab() {
               </Button>
             </div>
           )}
+          <NamedCodexAccountControls accounts={namedAccounts} />
           {showCodexLoading ? (
             <div className="p-4 text-center text-sm text-muted-foreground">Loading account...</div>
           ) : (
@@ -634,7 +870,7 @@ export function AgentsModelsTab() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {hasAppCodexApiKey && (
+                  {hasAppCodexApiKey && usesDefaultCodexAccount && (
                     <Badge variant="secondary" className="text-xs">
                       Active
                     </Badge>

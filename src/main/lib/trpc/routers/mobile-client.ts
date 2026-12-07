@@ -17,6 +17,11 @@ import { RemoteIdentityStore } from "../../mobile-client/identity"
 
 let instance: RemoteComputerClient | undefined
 const client = () => (instance ??= new RemoteComputerClient(new RemoteIdentityStore()))
+
+export function readInventoryPeerHosts() {
+  return client().inventoryHosts()
+}
+
 const sideQuestion = mobileSideQuestionSchema.omit({ grantId: true }).extend({
   connectionId: z.string().uuid(),
 })

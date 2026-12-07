@@ -51,6 +51,14 @@ Plan/Kanban contracts are documented in [Plan and Kanban](docs/plan-and-kanban.m
   can continue on their saved runtime. Advanced runtime overrides remain in
   **Settings → Agent Runtimes → Archived runtime settings**.
 
+### Named Codex accounts
+
+In **Settings → Models**, add and name a ChatGPT account under Codex. Select it
+for new runs or choose **Default** to use the existing Codex configuration.
+Each named account uses its own Codex home. Reauthenticate to replace credentials
+for new runs while keeping the existing targets of running and queued work.
+Removed accounts can be restored from the same settings.
+
 ### Using Gemini through Antigravity
 
 Connect Antigravity during onboarding or sign in through the installed CLI.
@@ -141,6 +149,7 @@ sidebar Chat.
 - In **Projects Settings**, use **Sparse checkout preview** to test folder rules
   or Git patterns against a registered worktree. It lists included and excluded
   tracked paths and flags excluded dirty, untracked, ignored, or submodule paths.
+  Name and save a preset to recall its rules for that worktree.
   Use **Workspace inventory** to inspect resources before cleanup.
 - Simple permission modes plus copy-on-create inheritance.
 - Basic file and pasted-text attachments.
@@ -168,6 +177,9 @@ Usage tracking (reuses onWatch):
 - Provider quota/spend polling for Anthropic, Codex, Cursor, OpenRouter, and
   NanoGPT.
 - Historical usage in SQLite with threshold alerts before throttling or budget.
+- **Advanced explorer** offers a manual quota and banked reset check for the
+  selected named Codex account. History imported from onWatch appears under
+  **Unassigned onWatch history** when the source provides no verified account.
 - In **Advanced explorer**, apply a date range and open **Local Codex rollout
   usage** to scan this device's active and archived Codex sessions. The scan
   reads rollout logs from `CODEX_HOME` (default `~/.codex`) on demand and counts

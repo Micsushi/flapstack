@@ -1,4 +1,4 @@
-import { useReducer, useRef, useState, type FormEvent } from "react"
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react"
 import type {
   UsageBudgetAction,
   UsageBudgetReset,
@@ -6,7 +6,11 @@ import type {
   UsageRollupQuality,
   UsageRollupScope,
 } from "../../../shared/advanced-usage"
-import { usageBudgetCreateSchema, usageRollupQuerySchema } from "../../../shared/advanced-usage"
+import {
+  ONWATCH_UNASSIGNED_ACCOUNT,
+  usageBudgetCreateSchema,
+  usageRollupQuerySchema,
+} from "../../../shared/advanced-usage"
 import type { UsageExplorerMetric } from "../../../shared/advanced-usage-explorer"
 import { trpc } from "../../lib/trpc"
 import {
@@ -437,6 +441,7 @@ export function AdvancedUsageExplorer() {
         </button>
       </form>
 
+      <NamedCodexSubscription />
       <CodexRolloutUsage fromMs={state.query.fromMs} toMs={state.query.toMs} />
 
       <div className="flex flex-wrap items-end gap-2 rounded border border-border bg-background p-3">
@@ -645,7 +650,10 @@ export function AdvancedUsageExplorer() {
                       {fact.id}
                     </th>
                     <td className="p-2">
-                      {fact.providerId} / {fact.accountTag || "default"}
+                      {fact.providerId} /{" "}
+                      {fact.accountTag === ONWATCH_UNASSIGNED_ACCOUNT
+                        ? "Unassigned onWatch history"
+                        : fact.accountTag || "default"}
                     </td>
                     <td className="p-2">
                       {fact.source} · {fact.sourceClass}
@@ -908,6 +916,127 @@ export function AdvancedUsageExplorer() {
         </p>
       )}
     </section>
+  )
+}
+
+function NamedCodexSubscription() {
+  const accounts = trpc.codex.listNamedAccounts.useQuery()
+  const account = accounts.data?.accounts.find(({ id }) => id === accounts.data?.selected)
+  if (
+    accounts.isFetching ||
+    accounts.isError ||
+    account?.status !== "ready" ||
+    !account.credentialRevision
+  )
+    return null
+
+  return (
+    <NamedCodexSubscriptionReport
+      key={`${account.id}:${account.credentialRevision}`}
+      accountId={account.id}
+      credentialRevision={account.credentialRevision}
+      label={account.label}
+    />
+  )
+}
+
+type NamedCodexRefresh = ReturnType<typeof trpc.usage.refreshNamedCodexSubscription.useMutation>
+type NamedCodexResult = Extract<NonNullable<NamedCodexRefresh["data"]>, { status: "reported" }>
+
+function NamedCodexSubscriptionReport({
+  accountId,
+  credentialRevision,
+  label,
+}: {
+  accountId: string
+  credentialRevision: string
+  label: string
+}) {
+  const [last, setLast] = useState<NamedCodexResult | null>(null)
+  const [expired, setExpired] = useState(false)
+  const refresh = trpc.usage.refreshNamedCodexSubscription.useMutation({
+    onSuccess: (result) => {
+      if (
+        result.status === "reported" &&
+        result.accountId === accountId &&
+        result.credentialRevision === credentialRevision
+      ) {
+        setLast(result)
+        setExpired(false)
+      } else if (result.status !== "unavailable" && result.status !== "busy") {
+        setLast(null)
+      }
+    },
+    onError: () => setLast(null),
+  })
+  useEffect(() => {
+    if (!last) return
+    const timeout = setTimeout(
+      () => setExpired(true),
+      Math.max(0, last.capturedAtMs + 300_000 - Date.now()),
+    )
+    return () => clearTimeout(timeout)
+  }, [last])
+
+  const status = refresh.data?.status
+  const stale = expired || status === "unavailable"
+  return (
+    <details className="border-t border-border pt-3 text-xs">
+      <summary className="w-fit cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2">
+        Codex subscription · {label}
+      </summary>
+      <div className="mt-3 space-y-2">
+        <button
+          type="button"
+          className="rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+          disabled={refresh.isPending}
+          onClick={() => refresh.mutate({ accountId, credentialRevision })}
+        >
+          {refresh.isPending ? "Refreshing subscription…" : "Refresh quota and banked resets"}
+        </button>
+        <div aria-live="polite" aria-busy={refresh.isPending} className="space-y-1 break-words">
+          {status === "unverified" && <p>Could not verify this Codex subscription.</p>}
+          {status === "unsupported" && (
+            <p>The installed Codex version does not support this usage check.</p>
+          )}
+          {status === "busy" && <p>A Codex usage refresh is already running. Try again.</p>}
+          {(status === "unavailable" || refresh.isError) && (
+            <p>Could not refresh subscription usage. Try again.</p>
+          )}
+          {last && (
+            <>
+              <p className="text-muted-foreground">
+                {stale ? "Stale · " : ""}Captured {new Date(last.capturedAtMs).toLocaleString()}
+              </p>
+              {([last.primary, last.secondary] as const).map(
+                (window, index) =>
+                  window && (
+                    <p key={index}>
+                      {window.windowDurationMins
+                        ? `${window.windowDurationMins.toLocaleString()} min`
+                        : index === 0
+                          ? "Primary"
+                          : "Secondary"}{" "}
+                      quota window · {window.usedPercent}% used ·{" "}
+                      {window.resetsAt
+                        ? `Scheduled refill ${new Date(window.resetsAt * 1_000).toLocaleString()}`
+                        : "Refill time unavailable"}
+                    </p>
+                  ),
+              )}
+              <p>Banked resets · {last.bankedResets?.count.toLocaleString() ?? "Not reported"}</p>
+              {last.bankedResets && last.bankedResets.count > 0 && (
+                <p>
+                  {last.bankedResets.nextKnownExpiryMs
+                    ? `Earliest reported expiration ${new Date(last.bankedResets.nextKnownExpiryMs).toLocaleString()}`
+                    : "Expiration unavailable"}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </details>
   )
 }
 

@@ -5,7 +5,20 @@ import { and, eq, isNotNull } from "drizzle-orm"
 import { TRPCError } from "@trpc/server"
 import { basename } from "node:path"
 import { assertRegisteredFilesystemRoot } from "../../git/security/path-validation"
-import { previewSparseCheckout, SparseCheckoutPreviewError } from "../../git/sparse-checkout"
+import {
+  previewSparseCheckout,
+  sparseCheckoutPresetSchema,
+  SparseCheckoutPreviewError,
+  sparseWorktreeGitIdentity,
+} from "../../git/sparse-checkout"
+import {
+  changeSparsePreset,
+  readSparsePresets,
+  sameSparsePreset,
+  sparsePresetIdSchema,
+  sparsePresetScope,
+  SparsePresetStoreError,
+} from "../../git/sparse-preset-store"
 import { acquireConfiguredAppDatabaseOperation } from "../../db/access"
 import {
   detectWorktreeConfig,
@@ -23,6 +36,61 @@ const WorktreeConfigSchema = z.object({
 const projectKey = z.string().min(1).max(200)
 let activePreviews = 0
 const maxWorktrees = 100
+
+const sparseTargetSchema = z
+  .object({ projectId: projectKey, chatId: projectKey.nullable() })
+  .strict()
+type SparseTarget = z.infer<typeof sparseTargetSchema>
+
+function resolveSparseTarget({ projectId, chatId }: SparseTarget) {
+  const db = getDatabase()
+  const target =
+    chatId === null
+      ? db.select({ path: projects.path }).from(projects).where(eq(projects.id, projectId)).get()
+      : db
+          .select({ path: chats.worktreePath })
+          .from(chats)
+          .where(and(eq(chats.projectId, projectId), eq(chats.id, chatId)))
+          .get()
+  if (!target?.path) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "The selected worktree is unavailable." })
+  }
+  return assertRegisteredFilesystemRoot(target.path, db)
+}
+
+async function resolveSparseScope(target: SparseTarget) {
+  const root = resolveSparseTarget(target)
+  if (root.deviceId === null || root.inodeId === null) {
+    throw new SparsePresetStoreError("The selected worktree has no durable filesystem identity.")
+  }
+  const gitIdentity = await sparseWorktreeGitIdentity(root.canonicalPath)
+  const current = resolveSparseTarget(target)
+  if (
+    current.path !== root.path ||
+    current.canonicalPath !== root.canonicalPath ||
+    current.deviceId !== root.deviceId ||
+    current.inodeId !== root.inodeId
+  )
+    throw new SparsePresetStoreError("The selected worktree changed. Reload it and try again.")
+  return sparsePresetScope([
+    target.projectId,
+    root.canonicalPath,
+    root.deviceId,
+    root.inodeId,
+    ...gitIdentity,
+  ])
+}
+
+function sparseRouterError(error: unknown, fallback: string): never {
+  if (error instanceof TRPCError) throw error
+  throw new TRPCError({
+    code: "PRECONDITION_FAILED",
+    message:
+      error instanceof SparseCheckoutPreviewError || error instanceof SparsePresetStoreError
+        ? error.message
+        : fallback,
+  })
+}
 
 export const worktreeConfigRouter = router({
   sparseWorktrees: publicProcedure
@@ -59,20 +127,63 @@ export const worktreeConfigRouter = router({
       return { worktrees, limited: candidates.length > maxWorktrees }
     }),
 
-  previewSparseCheckout: publicProcedure
+  sparsePresets: publicProcedure.input(sparseTargetSchema).query(async ({ input }) => {
+    const release = acquireConfiguredAppDatabaseOperation()
+    try {
+      const scope = await resolveSparseScope(input)
+      const presets = readSparsePresets({ projectId: input.projectId, scope })
+      return { scope, presets }
+    } catch (error) {
+      sparseRouterError(error, "Could not load saved presets for this worktree.")
+    } finally {
+      release()
+    }
+  }),
+
+  changeSparsePreset: publicProcedure
     .input(
-      z
-        .object({
-          projectId: projectKey,
-          chatId: projectKey.nullable(),
-          name: z.string().trim().min(1).max(80),
-          mode: z.enum(["cone", "non-cone"]),
-          rules: z.array(z.string().max(4096)).min(1).max(256),
-        })
-        .strict(),
+      sparseTargetSchema.extend({
+        scope: z.string().regex(/^[0-9a-f]{64}$/),
+        id: sparsePresetIdSchema,
+        expected: sparseCheckoutPresetSchema.nullable(),
+        replacement: sparseCheckoutPresetSchema.nullable(),
+      }),
     )
     .mutation(async ({ input }) => {
-      const { projectId, chatId, ...preset } = input
+      const { projectId, chatId, scope, id, expected, replacement } = input
+      const target = { projectId, chatId }
+      const release = acquireConfiguredAppDatabaseOperation()
+      try {
+        if ((await resolveSparseScope(target)) !== scope) {
+          throw new SparsePresetStoreError(
+            "The selected worktree changed. Reload it and try again.",
+          )
+        }
+        return changeSparsePreset({ projectId, scope }, id, expected, replacement)
+      } catch (error) {
+        sparseRouterError(
+          error,
+          "Could not change the saved preset. Reload saved presets and try again.",
+        )
+      } finally {
+        release()
+      }
+    }),
+
+  previewSparseCheckout: publicProcedure
+    .input(
+      z.union([
+        sparseTargetSchema.merge(sparseCheckoutPresetSchema),
+        sparseTargetSchema.extend({
+          scope: z.string().regex(/^[0-9a-f]{64}$/),
+          presetId: sparsePresetIdSchema,
+          expected: sparseCheckoutPresetSchema,
+        }),
+      ]),
+    )
+    .mutation(async ({ input }) => {
+      const { projectId, chatId } = input
+      const target = { projectId, chatId }
       if (activePreviews >= 2)
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
@@ -82,43 +193,45 @@ export const worktreeConfigRouter = router({
       let release: (() => void) | undefined
       try {
         release = acquireConfiguredAppDatabaseOperation()
-        const db = getDatabase()
-        const resolveTarget = () =>
-          chatId === null
-            ? db
-                .select({ path: projects.path })
-                .from(projects)
-                .where(eq(projects.id, projectId))
-                .get()
-            : db
-                .select({ path: chats.worktreePath })
-                .from(chats)
-                .where(and(eq(chats.projectId, projectId), eq(chats.id, chatId)))
-                .get()
-        const target = resolveTarget()
-        if (!target?.path)
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "The selected worktree is unavailable.",
-          })
-        const root = assertRegisteredFilesystemRoot(target.path, db)
+        const root = resolveSparseTarget(target)
+        const saved = "presetId" in input ? input : null
+        let preset: z.infer<typeof sparseCheckoutPresetSchema>
+        if ("presetId" in input) {
+          const scope = await resolveSparseScope(target)
+          if (scope !== input.scope) {
+            throw new SparsePresetStoreError(
+              "The selected worktree changed. Reload it and try again.",
+            )
+          }
+          const found = readSparsePresets({ projectId, scope }).find(
+            ({ id }) => id === input.presetId,
+          )
+          if (!found || !sameSparsePreset(found, input.expected)) {
+            throw new SparsePresetStoreError("This saved preset changed. Reload it and try again.")
+          }
+          preset = found
+        } else {
+          preset = input
+        }
         const result = await previewSparseCheckout(root.canonicalPath, preset)
-        if (resolveTarget()?.path !== target.path)
+        const current = resolveSparseTarget(target)
+        if (
+          current.path !== root.path ||
+          current.deviceId !== root.deviceId ||
+          current.inodeId !== root.inodeId ||
+          (saved && (await resolveSparseScope(target)) !== saved.scope)
+        ) {
           throw new SparseCheckoutPreviewError(
             "invalid-worktree",
             "The selected worktree changed during the preview.",
           )
-        assertRegisteredFilesystemRoot(target.path, db)
+        }
         return result
       } catch (error) {
-        if (error instanceof TRPCError) throw error
-        throw new TRPCError({
-          code: "PRECONDITION_FAILED",
-          message:
-            error instanceof SparseCheckoutPreviewError
-              ? error.message
-              : "Could not preview this registered worktree. Review its connection and try again.",
-        })
+        sparseRouterError(
+          error,
+          "Could not preview this registered worktree. Review its connection and try again.",
+        )
       } finally {
         release?.()
         activePreviews--

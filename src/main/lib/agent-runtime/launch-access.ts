@@ -1,11 +1,16 @@
 import type { AgentRunLauncher } from "../run-launch-service"
 import type { ResolvedAgentRuntime, RuntimeAdapterProbe } from "../../../shared/agent-runtime"
+import type { ProviderAccountSnapshot } from "../../../shared/provider-account"
 
 export type RuntimeLaunchAuthority = {
   launch: AgentRunLauncher
   cancel(runId: string, reason: string): Promise<boolean>
   steer(runId: string, subChatId: string, text: string): Promise<void>
-  probe(runtime: ResolvedAgentRuntime, harness: string): Promise<RuntimeAdapterProbe>
+  probe(
+    runtime: ResolvedAgentRuntime,
+    harness: string,
+    account?: ProviderAccountSnapshot,
+  ): Promise<RuntimeAdapterProbe>
 }
 
 const authorities = new Map<string, RuntimeLaunchAuthority>()

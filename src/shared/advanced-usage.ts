@@ -1,6 +1,8 @@
 import { z } from "zod"
 import { AGENT_HARNESSES } from "./harness-types"
 
+export const ONWATCH_UNASSIGNED_ACCOUNT = "onwatch-unassigned"
+
 const idSchema = z.string().trim().min(1).max(200)
 const nullableIdSchema = idSchema.nullable()
 const nullableNameSchema = z.string().trim().min(1).max(256).nullable()

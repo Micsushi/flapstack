@@ -32,6 +32,19 @@ const FILE_VIEWER_MODES = [
   { value: "full-page" as const, label: "Fullscreen", Icon: IconFullPage },
 ]
 
+const imageUnavailable = {
+  "too-large": { title: "Image too large", detail: "The image exceeds the 20 MB file limit." },
+  "image-dimensions": {
+    title: "Image too large to render",
+    detail: "Open the original in another app to view this image.",
+  },
+  "not-found": { title: "Image not found", detail: "The file could not be found." },
+  "invalid-image": {
+    title: "Image could not be decoded",
+    detail: "Check that the file is intact and matches its extension.",
+  },
+}
+
 interface ImageViewerProps {
   filePath: string
   projectPath: string
@@ -168,13 +181,9 @@ export function ImageViewer({ filePath, projectPath, onClose }: ImageViewerProps
         {data && !data.ok && (
           <div className="flex flex-col items-center gap-3 text-center max-w-[300px]">
             <AlertCircle className="h-10 w-10 text-muted-foreground" />
-            <p className="font-medium text-foreground">
-              {data.reason === "too-large" ? "Image too large" : "Image not found"}
-            </p>
+            <p className="font-medium text-foreground">{imageUnavailable[data.reason].title}</p>
             <p className="text-sm text-muted-foreground mt-1">
-              {data.reason === "too-large"
-                ? "The image exceeds the 20MB size limit."
-                : "The file could not be found."}
+              {imageUnavailable[data.reason].detail}
             </p>
           </div>
         )}

@@ -575,6 +575,20 @@
       "when": 1790000000008,
       "tag": "0081_codex_rewind_intent",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1790000000009,
+      "tag": "0082_codex_managed_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "6",
+      "when": 1790000000010,
+      "tag": "0083_sparse_checkout_presets",
+      "breakpoints": true
     }
   ]
 }
