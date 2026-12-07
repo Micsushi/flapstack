@@ -232,11 +232,22 @@ function NamedCodexAccountControls({
           Add ChatGPT account
         </Button>
         {flow.isRunning && (
-          <Button type="button" size="sm" variant="outline" onClick={() => void flow.cancel()}>
-            Cancel sign-in
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-disabled={flow.isCancelling}
+            onClick={() => void flow.cancel()}
+          >
+            {flow.isCancelling ? "Cancelling sign-in…" : "Cancel sign-in"}
           </Button>
         )}
-        {flow.canOpenBrowser && (
+        {flow.isCancelling && (
+          <span role="status" className="sr-only">
+            Cancelling sign-in
+          </span>
+        )}
+        {flow.canOpenBrowser && !flow.isCancelling && (
           <Button type="button" size="sm" variant="outline" onClick={() => void flow.openUrl()}>
             Open browser
           </Button>

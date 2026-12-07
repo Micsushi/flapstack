@@ -16,6 +16,8 @@ type LoginAttempt = {
   sessionEnded: boolean
   verifying: boolean
   opening: boolean
+  cancelling?: boolean
+  cancelUnconfirmed?: boolean
 }
 
 const VERIFY_ATTEMPTS = 6
@@ -58,6 +60,7 @@ export function useCodexLoginFlow() {
   const [session, setSession] = useState<{ id: string; attempt: LoginAttempt } | null>(null)
   const sessionId = session?.id ?? null
   const [state, setState] = useState<CodexLoginFlowState>("idle")
+  const [isCancelling, setIsCancelling] = useState(false)
   const [canOpenBrowser, setCanOpenBrowser] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [method, setMethod] = useState<CodexAuthMethod>("chatgpt")
@@ -105,8 +108,12 @@ export function useCodexLoginFlow() {
   const retireAttempt = useCallback(() => {
     const attempt = activeAttemptRef.current
     activeAttemptRef.current = null
-    if (attempt?.sessionId && !attempt.sessionEnded) {
+    if (attempt?.sessionId && !attempt.sessionEnded && !attempt.cancelling) {
       const { sessionId } = attempt
+      if (attempt.named && attempt.opening) {
+        const cancellation = cancelSession(sessionId)
+        return queueSessionWork(() => cancellation)
+      }
       return queueSessionWork(() => cancelSession(sessionId))
     }
   }, [cancelSession, queueSessionWork])
@@ -123,6 +130,7 @@ export function useCodexLoginFlow() {
       }
       activeAttemptRef.current = attempt
       setSession(null)
+      setIsCancelling(false)
       setCanOpenBrowser(false)
       lastErrorToastRef.current = null
       return attempt
@@ -213,7 +221,9 @@ export function useCodexLoginFlow() {
         activeAttemptRef.current !== attempt ||
         !attempt.sessionId ||
         attempt.sessionEnded ||
-        attempt.opening
+        attempt.opening ||
+        attempt.cancelling ||
+        attempt.cancelUnconfirmed
       )
         return false
 
@@ -221,9 +231,18 @@ export function useCodexLoginFlow() {
       setError(null)
       try {
         await openLoginBrowser.mutateAsync({ sessionId: attempt.sessionId })
-        return activeAttemptRef.current === attempt
+        return (
+          activeAttemptRef.current === attempt &&
+          (!attempt.named ||
+            (!attempt.sessionEnded && !attempt.cancelling && !attempt.cancelUnconfirmed))
+        )
       } catch (openError) {
-        if (activeAttemptRef.current === attempt && !attempt.sessionEnded) {
+        if (
+          activeAttemptRef.current === attempt &&
+          !attempt.sessionEnded &&
+          !attempt.cancelling &&
+          !attempt.cancelUnconfirmed
+        ) {
           setError(
             toErrorMessage(
               openError,
@@ -241,8 +260,15 @@ export function useCodexLoginFlow() {
 
   const openUrl = useCallback(async () => {
     const attempt = activeAttemptRef.current
-    return attempt ? await openAttemptBrowser(attempt) : false
-  }, [openAttemptBrowser])
+    if (!attempt) return false
+    const opening = openAttemptBrowser(attempt)
+    if (attempt.named) {
+      queueSessionWork(async () => {
+        await opening
+      }).catch(() => {})
+    }
+    return await opening
+  }, [openAttemptBrowser, queueSessionWork])
 
   const start = useCallback(
     async (named?: NamedAccountIntent) => {
@@ -328,17 +354,58 @@ export function useCodexLoginFlow() {
       return
     }
 
+    const attempt = activeAttemptRef.current
+    if (attempt?.cancelling) return
+    if (
+      attempt?.named &&
+      attempt.sessionId &&
+      !attempt.sessionEnded &&
+      (attempt.opening || attempt.cancelUnconfirmed)
+    ) {
+      const { sessionId } = attempt
+      attempt.cancelling = true
+      setIsCancelling(true)
+      setCanOpenBrowser(false)
+      setError(null)
+      const cancellation = trpcClient.codex.cancelLogin.mutate({ sessionId }).catch(() => null)
+      queueSessionWork(async () => {
+        await cancellation
+      }).catch(() => {})
+      const receipt = await cancellation
+      attempt.cancelling = false
+      if (activeAttemptRef.current !== attempt) return
+      setIsCancelling(false)
+      if (attempt.sessionEnded) return
+
+      const result = receipt?.found ? receipt.session : null
+      if (!result || result.sessionId !== sessionId || !isTerminalState(result.state)) {
+        attempt.cancelUnconfirmed = true
+        setError("Could not confirm cancellation. You can try Cancel sign-in again.")
+        return
+      }
+
+      attempt.sessionEnded = true
+      setCanOpenBrowser(false)
+      setState(result.state)
+      setError(result.error || null)
+      if (result.state === "success") {
+        void trpcUtils.codex.listNamedAccounts.invalidate().catch(() => {})
+      }
+      return
+    }
+
     const cancellation = retireAttempt()
     setSession(null)
     setCanOpenBrowser(false)
     setState("cancelled")
     setError(null)
     await cancellation
-  }, [retireAttempt, state])
+  }, [queueSessionWork, retireAttempt, state, trpcUtils])
 
   const reset = useCallback(() => {
     retireAttempt()?.catch(() => {})
     setSession(null)
+    setIsCancelling(false)
     setState("idle")
     setCanOpenBrowser(false)
     setError(null)
@@ -358,7 +425,7 @@ export function useCodexLoginFlow() {
     const { attempt } = session
     attempt.sessionEnded = isTerminalState(data.state)
 
-    setCanOpenBrowser(data.canOpenBrowser)
+    setCanOpenBrowser(data.canOpenBrowser && !attempt.cancelling && !attempt.cancelUnconfirmed)
     if (data.state === "success") {
       if (attempt.named) {
         setState("success")
@@ -395,6 +462,7 @@ export function useCodexLoginFlow() {
       if (nextMethod !== method) {
         retireAttempt()?.catch(() => {})
         setSession(null)
+        setIsCancelling(false)
         setCanOpenBrowser(false)
         setState("idle")
       } else if (state !== "running") {
@@ -413,6 +481,7 @@ export function useCodexLoginFlow() {
     apiKeyInput,
     canOpenBrowser,
     error,
+    isCancelling: isCancelling && state === "running",
     isRunning: state === "running",
     isOpeningUrl: openLoginBrowser.isPending,
     browser,

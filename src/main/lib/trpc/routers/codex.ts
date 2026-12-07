@@ -458,6 +458,11 @@ async function followCodexLogin(session: CodexLoginSession): Promise<void> {
             session.namedRevision,
             () => session.client.request("account/read", { refreshToken: false }),
             () => loginSession === session && session.state === "running",
+            () => {
+              void finishCodexLogin(session, "success", null).catch(() =>
+                console.warn("Could not close completed Codex sign-in"),
+              )
+            },
           )
           if (!admitted) return
         } catch (reason) {
@@ -1944,9 +1949,12 @@ export const codexRouter = router({
   cancelLogin: publicProcedure
     .input(z.object({ sessionId: z.string() }).strict())
     .mutation(async ({ input }) => {
-      const session = loginSession
+      const recorded = loginSessions.get(input.sessionId)
+      const session =
+        recorded?.namedRevision && recorded.state !== "running" ? recorded : loginSession
       if (session?.id !== input.sessionId) return { success: true, found: false }
       if (session.state === "running") await finishCodexLogin(session, "cancelled", null, true)
+      else if (session.namedRevision) await session.cleanup
       return { success: true, found: true, session: toLoginSessionResponse(session) }
     }),
 

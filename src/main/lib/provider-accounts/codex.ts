@@ -213,6 +213,7 @@ export class NamedCodexAccounts {
     revision: string,
     readAccount: () => Promise<unknown>,
     isCurrent: () => boolean,
+    onCommitted: () => void,
   ): Promise<boolean> {
     const response = (await readAccount()) as AccountRead | null
     if (!isCurrent()) return false
@@ -252,6 +253,7 @@ export class NamedCodexAccounts {
           .run(revision)
       })
       .immediate()
+    onCommitted()
     return true
   }
 
