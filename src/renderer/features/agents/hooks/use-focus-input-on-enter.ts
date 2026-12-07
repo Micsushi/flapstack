@@ -1,11 +1,5 @@
 import { useEffect, type RefObject } from "react"
 
-/**
- * Hook to focus an input element when Enter key is pressed (without modifiers)
- * and no other input is currently focused.
- *
- * @param editorRef - Ref to the editor/input element that should be focused
- */
 export function useFocusInputOnEnter(
   editorRef: RefObject<{ focus: () => void } | null>,
   enabled = true,

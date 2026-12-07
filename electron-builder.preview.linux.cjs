@@ -3,10 +3,7 @@ const packageJson = require("./package.json")
 module.exports = {
   ...packageJson.build,
   appId: "dev.flapstack.app.preview",
-  // electron-builder uses productName as the /opt install directory for deb
-  // packages. Chromium's setuid sandbox cannot re-exec an app from a path with
-  // spaces on stricter Debian hosts, so keep the Linux package path shell-safe.
-  // The runtime still presents "Flapstack Preview" via app.setName().
+  // Why: Electron Builder uses this name under /opt, where spaces prevent Chromium's sandbox from re-executing on some Debian hosts.
   productName: "Flapstack-Preview",
   npmRebuild: true,
   extraMetadata: {

@@ -150,10 +150,7 @@ function getExistingClaudeCredentials(): ClaudeOAuthCredential | null {
   return readFromCredentialsFile()
 }
 
-/**
- * Get existing Claude OAuth token from keychain or credentials file
- * @deprecated Use getExistingClaudeCredentials() to get full credentials with refresh token
- */
+/** @deprecated Use getExistingClaudeCredentials() to get full credentials with refresh token. */
 export function getExistingClaudeToken(): string | null {
   const creds = getExistingClaudeCredentials()
   return creds?.accessToken || null

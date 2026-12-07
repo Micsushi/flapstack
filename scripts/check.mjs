@@ -11,10 +11,13 @@ import {
 } from "./lib/project-command.mjs"
 import { runWithIsolatedTestGitEnvironment } from "./lib/test-git-environment.mjs"
 import { reportTestInventory } from "./lib/test-inventory.mjs"
+import { checkRuleTargets } from "./lib/rule-targets.mjs"
 
 import { prepareProjectRecordsSource } from "./lib/project-records-source.mjs"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+checkRuleTargets(false)
+console.log("Contributor rule targets are present.")
 prepareProjectRecordsSource(root)
 const node = process.execPath
 const portableLinux = process.argv.includes("--portable-linux")
@@ -63,6 +66,12 @@ const commandSteps = [
     label: "reachability",
     command: node,
     args: [path.join(root, "scripts/check-reachability.mjs")],
+    cwd: root,
+  },
+  {
+    label: "test policy",
+    command: node,
+    args: [path.join(root, "scripts/check-test-policy.mjs")],
     cwd: root,
   },
   {

@@ -141,7 +141,7 @@ function getSelectionRange(
   return { range, element, text }
 }
 
-// @pierre/diffs uses data-line and data-line-type attributes on line rows
+// Why: These attribute names come from the rendered @pierre/diffs rows.
 function extractDiffLineInfo(element: Element): { lineNumber?: number; lineType?: "old" | "new" } {
   const lineRow = element.closest?.("[data-line]") as HTMLElement | null
   if (!lineRow) return {}

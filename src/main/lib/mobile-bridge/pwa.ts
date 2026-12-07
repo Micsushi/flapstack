@@ -768,7 +768,6 @@ function sendCommand(target, action) {
     ...(privileged ? {stepUpToken} : {}),
     target:{kind:target.kind,id:target.id,version:target.version}, action
   }
-  // Wire contract marker used by static audits: {"kind":"command"}
   try { socket.send(JSON.stringify(command)) } catch {
     announce("Connection failed. Delivery is unknown. Check the host before retrying; your draft is kept.")
     setOnline(false)

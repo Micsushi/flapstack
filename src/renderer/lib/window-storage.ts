@@ -76,26 +76,6 @@ function createWindowScopedStorage<T>() {
   }))
 }
 
-/**
- * Atom with storage that is scoped to the current window.
- * Each Electron window has its own isolated storage namespace.
- *
- * Use this for state that should be different per window, like:
- * - Selected chat ID
- * - Selected project
- * - Sidebar open/close states
- * - Terminal states
- *
- * For shared preferences (sidebar width, model settings, etc.),
- * use the regular atomWithStorage instead.
- *
- * @example
- * export const selectedChatIdAtom = atomWithWindowStorage<string | null>(
- *   "agents:selectedChatId",
- *   null,
- *   { getOnInit: true }
- * )
- */
 export function atomWithWindowStorage<T>(
   key: string,
   initialValue: T,

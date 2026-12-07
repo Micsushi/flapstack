@@ -10,13 +10,6 @@ export function isSharedTerminalScope(scopeKey: string): boolean {
   return scopeKey.startsWith("path:")
 }
 
-/**
- * Escape file paths for shell usage.
- * Wraps paths containing spaces in quotes.
- *
- * @param paths - Array of file paths
- * @returns Space-separated string of escaped paths
- */
 export function shellEscapePaths(paths: string[]): string {
   return paths
     .map((p) => {

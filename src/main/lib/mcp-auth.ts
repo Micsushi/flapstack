@@ -17,11 +17,6 @@ import { bringToFront } from "./window"
 import { sanitizeMcpAmbientEnvironment } from "./mcp-environment"
 import { hydrateMcpServerSecrets, protectMcpServerSecrets } from "./mcp-secrets"
 
-/**
- * Fetch tools from an MCP server using the official MCP SDK
- * @param serverUrl The MCP server URL
- * @param accessToken Optional access token (not needed for public MCPs)
- */
 export interface McpToolInfo {
   name: string
   description?: string

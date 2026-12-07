@@ -1,13 +1,5 @@
 import { useEffect, type RefObject } from "react"
 
-/**
- * Hook to toggle focus when Cmd+Esc (or Ctrl+Esc) is pressed.
- * - If focused → blur
- * - If not focused → focus
- * Does not interfere with stop generation (Esc without modifiers).
- *
- * @param editorRef - Ref to the editor/input element
- */
 export function useToggleFocusOnCmdEsc(
   editorRef: RefObject<{ focus: () => void; blur: () => void } | null>,
   enabled = true,

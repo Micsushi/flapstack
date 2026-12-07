@@ -1,10 +1,3 @@
-/**
- * Sanitize a command string for use as a tab title.
- * Removes control characters, trims whitespace, and limits length.
- *
- * @param command - The raw command buffer contents
- * @returns A sanitized string suitable for use as a tab title
- */
 export function sanitizeForTitle(command: string): string {
   if (!command) return ""
 

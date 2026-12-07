@@ -1,19 +1,6 @@
 import type { Terminal as XTerm } from "xterm"
 
-/**
- * Suppress terminal query responses that can echo garbage characters.
- *
- * Some terminal applications send query sequences (like DA1, DA2, DSR)
- * to determine terminal capabilities. xterm.js responds to these queries,
- * but the responses can sometimes echo back as visible garbage characters
- * if the PTY doesn't properly consume them.
- *
- * This function intercepts and suppresses common query responses to prevent
- * them from appearing in the terminal output.
- *
- * @param xterm - The xterm.js terminal instance
- * @returns A cleanup function to remove the handler
- */
+// Why: Some PTYs echo xterm's automatic capability replies back as visible garbage.
 export function suppressQueryResponses(xterm: XTerm): () => void {
   const queryResponsePatterns = [
     /^\x1b\[\?[\d;]*c$/,

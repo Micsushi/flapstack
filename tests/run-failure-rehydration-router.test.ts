@@ -233,7 +233,6 @@ it("keeps a lost acknowledgment on its accepted prompt across relaunch and only 
     payload: { state: "turn-failed", detail: "Confirmed host failure" },
   })
   expect(await host()).toMatchObject({ failureKind: "uncertain" })
-  // Why: Remove the conflicting cancellation to exercise the same turn's confirmed failure.
   sqlite
     .prepare(
       "DELETE FROM agent_activity_events WHERE run_id=? AND provider='codex-app-server' AND phase='cancelled'",

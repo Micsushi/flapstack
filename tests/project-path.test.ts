@@ -7,7 +7,6 @@ import {
   findProjectByCanonicalPath,
   resolveCanonicalProjectPath,
 } from "../src/main/lib/projects/project-path"
-// @ts-expect-error JavaScript test helper intentionally has no declaration file.
 import { createIsolatedTestGitEnvironment } from "../scripts/lib/test-git-environment.mjs"
 
 const directories: string[] = []

@@ -3,7 +3,6 @@ import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
-// @ts-expect-error JavaScript build-script helper intentionally has no declaration file.
 import { inspectWindowsApp } from "../scripts/inspect-packaged-binaries.mjs"
 
 const packagedElectronVersion = JSON.parse(

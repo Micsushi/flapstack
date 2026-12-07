@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-// @ts-expect-error JavaScript package-audit helper intentionally has no declaration file.
 import {
   assertAuthenticodePolicy,
   assertMalwareScanPolicy,
@@ -18,13 +17,10 @@ import {
   isAllowedNativePath,
   summarizeDependencyLicenses,
 } from "../scripts/audit-windows-package.mjs"
-// @ts-expect-error JavaScript package provenance helper intentionally has no declaration file.
 import {
   createPackageProvenance,
   readPackageSourceState,
 } from "../scripts/lib/package-provenance.mjs"
-// @ts-expect-error JavaScript packaging helper intentionally has no declaration file.
-// @ts-expect-error JavaScript release verifier intentionally has no declaration file.
 import { verifyWindowsSecurityReport } from "../scripts/verify-windows-security-report.mjs"
 import { fileSymlinksSupported } from "./helpers/symlink-capability"
 

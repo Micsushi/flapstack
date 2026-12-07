@@ -8,15 +8,6 @@ const VERY_LARGE_THRESHOLD = 1_000_000
 
 export type AddPastedTextFn = (text: string) => Promise<void>
 
-/**
- * Insert text at the current cursor position in a contentEditable element.
- * Truncates large text to prevent browser freeze.
- * Also accounts for existing content to prevent total size from exceeding limit.
- * Uses execCommand to preserve browser's undo history.
- *
- * @param text - The text to insert
- * @param editableElement - The contentEditable element (used for size calculation)
- */
 export function insertTextAtCursor(text: string, editableElement: Element): void {
   const existingLength = editableElement?.textContent?.length || 0
   const availableSpace = Math.max(0, MAX_PASTE_LENGTH - existingLength)
@@ -49,16 +40,6 @@ export function insertTextAtCursor(text: string, editableElement: Element): void
   document.execCommand("insertText", false, textToInsert)
 }
 
-/**
- * Handle paste event for contentEditable elements.
- * Extracts images and passes them to handleAddAttachments.
- * For large text (>LARGE_PASTE_THRESHOLD), saves as a file attachment.
- * For smaller text, pastes as plain text only (prevents HTML).
- *
- * @param e - The clipboard event
- * @param handleAddAttachments - Callback to handle image attachments
- * @param addPastedText - Optional callback to save large text as a file
- */
 export function handlePasteEvent(
   e: React.ClipboardEvent,
   handleAddAttachments: (files: File[]) => void,

@@ -6,7 +6,7 @@ import { it, expect } from "vitest"
 import { ESLint } from "eslint"
 import { createIsolatedTestGitEnvironment } from "../scripts/lib/test-git-environment.mjs"
 
-it("checks newly added comment tokens against the Git base using each revision's source language", () => {
+it("checks current comment tokens in tracked and untracked source", () => {
   const root = mkdtempSync(join(tmpdir(), "flapstack-comment-test-"))
   const isolated = createIsolatedTestGitEnvironment({
     env: {
@@ -19,7 +19,6 @@ it("checks newly added comment tokens against the Git base using each revision's
     execFileSync("git", args, { cwd: root, env: isolated.env, encoding: "utf8" }).trim()
   const command = resolve(import.meta.dirname, "../scripts/lint-new-comments.mjs")
   const original = [
-    "// Existing explanation",
     "// Why: Older snapshots can arrive after the live event.",
     "export const version = 1",
     "export const value = <number>version",
@@ -39,6 +38,14 @@ it("checks newly added comment tokens against the Git base using each revision's
         env: { ...isolated.env, FLAPSTACK_COMMENT_BASE: base },
         encoding: "utf8",
       })
+    writeFileSync(join(root, "src/existing.css"), "/* Existing explanation */")
+    git("add", ".")
+    git("commit", "-qm", "Retain a legacy comment")
+    const legacy = lint()
+    expect(legacy.status).toBe(1)
+    expect(legacy.stderr).toContain("src/existing.css:1 ")
+    writeFileSync(join(root, "src/existing.css"), "")
+
     git("mv", "src/input.ts", "src/input.tsx")
     const renamed = original.replace("<number>version", "version as number")
     writeFileSync(join(root, "src/input.tsx"), renamed.replaceAll("\n", "\r\n"))
@@ -60,15 +67,31 @@ it("checks newly added comment tokens against the Git base using each revision's
         "/** @deprecated Use the new view. */",
         "/* Why: The caller owns the value.\n         * This extra narration needs its own review. */",
         "export const view = <span>{/* Render the title */}{literal}</span>",
+        "/** @param replacement This JSDoc only narrates. */",
+        "/*! @preserve Any explanation could bypass the rule. */",
         "",
+      ].join("\n"),
+    )
+    writeFileSync(
+      join(root, "src/view.html"),
+      [
+        "<!-- Render the view -->",
+        '<div aria-label="/* a label */"></div>',
+        "<style>/* Style the view */</style>",
+        '<script>const text = "/* a string */"; // Define a variable</script>',
       ].join("\n"),
     )
     const bad = lint()
     expect(bad.status).toBe(1)
-    expect(bad.stderr.split("\n").filter(Boolean)).toHaveLength(3)
-    expect(bad.stderr).toContain("src/input.tsx:3 ")
+    expect(bad.stderr.split("\n").filter(Boolean)).toHaveLength(8)
+    expect(bad.stderr).toContain("src/input.tsx:2 ")
     expect(bad.stderr).toContain("src/view.tsx:4 ")
     expect(bad.stderr).toContain("src/view.tsx:6 ")
+    expect(bad.stderr).toContain("src/view.tsx:7 ")
+    expect(bad.stderr).toContain("src/view.tsx:8 ")
+    expect(bad.stderr).toContain("src/view.html:1 ")
+    expect(bad.stderr).toContain("src/view.html:3 ")
+    expect(bad.stderr).toContain("src/view.html:4 ")
   } finally {
     isolated.cleanup()
     rmSync(root, { recursive: true, force: true })

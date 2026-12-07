@@ -9,14 +9,6 @@ import { cn } from "../../../lib/utils"
 import { currentTaskToolsAtomFamily } from "../atoms"
 import { getToolStatus } from "./agent-tool-registry"
 
-/**
- * Format a task subject with its ID prefix.
- * Returns "1. Subject" format for consistent display across the app.
- *
- * @param taskId - The task ID (usually a number as string)
- * @param subject - The task subject/title
- * @returns Formatted string like "1. Subject"
- */
 function formatTaskSubject(taskId: string, subject: string): string {
   return `${taskId}. ${subject}`
 }
@@ -192,13 +184,6 @@ interface ExtractedReadData {
   taskGet: TaskInfo | null
 }
 
-/**
- * Extract changes from parts array - only shows what ACTUALLY changed in this group
- * Does NOT build a full task list - just the diffs
- * Also returns taskSubjects map for resolving dependency names within this group
- *
- * @param snapshotSubjects - Optional map of task subjects from snapshot history (for cross-group resolution)
- */
 function extractChangesFromParts(
   parts: any[],
   snapshotSubjects?: Map<string, string>,

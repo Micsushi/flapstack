@@ -1021,12 +1021,6 @@ function getUseNativeFramePreference(): boolean {
   }
 }
 
-/**
- * Create a new application window
- * @param options Optional settings for the new window
- * @param options.chatId Open this chat in the new window
- * @param options.subChatId Open this sub-chat in the new window
- */
 export type CreateWindowOptions = {
   chatId?: string
   subChatId?: string

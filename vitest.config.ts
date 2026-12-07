@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config"
+import { configDefaults, defineConfig } from "vitest/config"
 import { fileURLToPath } from "node:url"
 
 import { prepareProjectRecordsSource } from "./scripts/lib/project-records-source.mjs"
@@ -27,10 +27,10 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.{ts,tsx}"],
+    exclude: [...configDefaults.exclude, "tests/quarantine/**"],
     setupFiles: ["tests/setup-beta-features.ts"],
     passWithNoTests: false,
-    // Native filesystem, Git worktree, child-process, and SQLite integration tests
-    // contend heavily on Windows and macOS at Vitest's host-wide default.
+    // Why: Native integration tests contend heavily at Vitest's host-wide default on Windows and macOS.
     maxWorkers: boundedHost ? 4 : undefined,
     testTimeout: boundedHost ? 20_000 : 5_000,
   },

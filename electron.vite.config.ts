@@ -13,7 +13,6 @@ export default defineConfig({
   main: {
     plugins: [
       externalizeDepsPlugin({
-        // Don't externalize these - bundle them instead
         exclude: ["superjson", "trpc-electron", "gray-matter", "async-mutex"],
       }),
     ],
@@ -31,7 +30,8 @@ export default defineConfig({
           "electron",
           "better-sqlite3",
           "@prisma/client",
-          "@anthropic-ai/claude-agent-sdk", // ESM module - must use dynamic import
+          // Why: The Claude SDK is ESM-only and is loaded through dynamic import from the main bundle.
+          "@anthropic-ai/claude-agent-sdk",
         ],
         output: {
           format: "cjs",
@@ -58,8 +58,6 @@ export default defineConfig({
     },
   },
   renderer: {
-    // One fixed port per checkout. Override with FLAPSTACK_DEV_PORT when another
-    // Flapstack worktree is already running; never silently fall back.
     server: {
       port: Number(process.env.FLAPSTACK_DEV_PORT ?? 5173),
       strictPort: true,
@@ -81,7 +79,6 @@ export default defineConfig({
         },
       },
       react({
-        // In dev mode, use WDYR as JSX import source to track ALL component re-renders
         jsxImportSource: isDev ? "@welldone-software/why-did-you-render" : undefined,
       }),
     ],

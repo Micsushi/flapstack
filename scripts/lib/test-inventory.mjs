@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 import ts from "typescript"
@@ -96,8 +97,24 @@ function inspectTest(test) {
     return Boolean(ts.forEachChild(expression, (child) => refersToSource(child, seen) || undefined))
   }
 
+  const cases = calls.filter(isCase)
   return {
-    definitions: calls.filter(isCase).length,
+    definitions: cases.length,
+    digest: createHash("sha256")
+      .update(
+        JSON.stringify(
+          cases.map((call) => {
+            const title = call.arguments[0]
+            return [
+              call.expression.getText().replaceAll("\r\n", "\n"),
+              title && ts.isStringLiteralLike(title)
+                ? title.text
+                : title?.getText().replaceAll("\r\n", "\n"),
+            ]
+          }),
+        ),
+      )
+      .digest("hex"),
     readsSource: calls.some(
       (call) =>
         readers.has(nameOf(call.expression)) &&
@@ -109,18 +126,27 @@ function inspectTest(test) {
 
 function testInventory(root) {
   const tests = path.join(root, "tests")
-  const files = readdirSync(tests, { recursive: true, withFileTypes: true }).filter(
-    (entry) => entry.isFile() && /\.test\.(?:tsx?|[mc]?js)$/.test(entry.name),
-  )
+  const files = readdirSync(tests, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.test\.(?:tsx?|[mc]?js)$/.test(entry.name))
+    .map((entry) =>
+      path.relative(root, path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
+    )
+    .filter((file) => !file.startsWith("tests/quarantine/"))
+    .sort()
   const sourceReaders = []
+  const caseDigests = {}
   let definitions = 0
-  for (const entry of files) {
-    const file = path.join(entry.parentPath, entry.name)
-    const result = inspectTest(file)
+  for (const file of files) {
+    const result = inspectTest(path.join(root, file))
     definitions += result.definitions
-    if (result.readsSource) sourceReaders.push(path.relative(root, file).replaceAll("\\", "/"))
+    caseDigests[file] = result.digest
+    if (result.readsSource) sourceReaders.push(file)
   }
-  return { files: files.length, definitions, sourceReaders: sourceReaders.sort() }
+  return { files: files.length, definitions, sourceReaders, caseDigests }
+}
+
+export function permanentTestCaseDigests(root) {
+  return testInventory(root).caseDigests
 }
 
 export function reportTestInventory(root, reports) {

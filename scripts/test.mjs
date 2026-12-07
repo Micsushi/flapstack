@@ -23,6 +23,12 @@ try {
     runCommandSequence(
       [
         {
+          label: "permanent test policy",
+          command: process.execPath,
+          args: [path.join(root, "scripts", "check-test-policy.mjs")],
+          cwd: root,
+        },
+        {
           label: "native Node ABI",
           command: process.execPath,
           args: [path.join(root, "scripts", "ensure-native-abi.mjs"), "node"],

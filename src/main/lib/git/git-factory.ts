@@ -11,13 +11,6 @@ export const GIT_TIMEOUTS = {
 
 const operationLocks = new Map<string, Promise<void>>()
 
-/**
- * Creates a simple-git instance with configured timeouts.
- *
- * @param worktreePath - Path to the git worktree/repository
- * @param timeout - Timeout in milliseconds (defaults to LOCAL timeout)
- * @returns Configured SimpleGit instance
- */
 export function createGit(
   worktreePath: string,
   timeout: number = GIT_TIMEOUTS.LOCAL,
@@ -40,15 +33,7 @@ export function createGitForNetwork(worktreePath: string): SimpleGit {
   return createGit(worktreePath, GIT_TIMEOUTS.NETWORK)
 }
 
-/**
- * Executes a git operation with a per-worktree mutex lock.
- * Prevents concurrent git operations on the same worktree which can
- * cause lock file conflicts and corruption.
- *
- * @param worktreePath - Path to the git worktree
- * @param operation - Async function to execute
- * @returns Result of the operation
- */
+// Why: Concurrent Git operations in a worktree can contend for the index lock.
 export async function withGitLock<T>(
   worktreePath: string,
   operation: () => Promise<T>,
@@ -74,14 +59,6 @@ export async function withGitLock<T>(
   }
 }
 
-/**
- * Checks for and removes stale git lock files.
- * A lock file is considered stale if it's older than the specified max age.
- *
- * @param worktreePath - Path to the git worktree
- * @param maxAgeMs - Maximum age in milliseconds before a lock is considered stale (default: 5 minutes)
- * @returns Array of removed lock file paths
- */
 async function cleanStaleLockFiles(
   worktreePath: string,
   maxAgeMs: number = 5 * 60 * 1000,
@@ -118,16 +95,6 @@ function isLockFileError(error: unknown): boolean {
   )
 }
 
-/**
- * Executes a git operation with automatic retry on lock file conflicts.
- * Will attempt to clean stale locks and retry the operation.
- *
- * @param worktreePath - Path to the git worktree
- * @param operation - Async function to execute
- * @param maxRetries - Maximum number of retry attempts (default: 3)
- * @param retryDelayMs - Delay between retries in milliseconds (default: 1000)
- * @returns Result of the operation
- */
 export async function withLockRetry<T>(
   worktreePath: string,
   operation: () => Promise<T>,

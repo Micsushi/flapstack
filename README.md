@@ -489,13 +489,16 @@ The base project is Apache-2.0 licensed; see [LICENSE](LICENSE). References to
 Flapstack identify this derivative project and do not imply endorsement by
 21st.dev or the original 1Code authors.
 
+Flapstack's offline Kokoro speech adapter was originally ported from Agent
+Hotline's native Kokoro text-to-speech adapter.
+
 ## Contributor checks
 
 Use Node 22 and npm 10. Run `npm run hooks:install` if your checkout does not
 already use Git hooks that call the Flapstack checks.
 
-- Pre-commit validates the staged diff for whitespace, disallowed comments, and
-  new ESLint suppression entries.
+- Pre-commit checks staged content for whitespace, comment policy, ESLint
+  errors, formatting, and references to the contributor rule checks.
 - Pre-push runs the full check on a clean checkout, including typed ESLint,
   formatting, TypeScript, unused locals, reachability, platform checks, tests, and
   the production build. The reachability check rejects unused files, exports, and

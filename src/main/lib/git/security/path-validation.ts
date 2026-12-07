@@ -28,16 +28,6 @@ export class PathValidationError extends Error {
   }
 }
 
-/**
- * Validates that a workspace path is registered in database.
- * This is THE critical security boundary.
- *
- * Accepts:
- * - Worktree paths (from chats.worktreePath)
- * - Project paths (from projects.path)
- *
- * @throws PathValidationError if path is not registered
- */
 export function assertRegisteredWorktree(workspacePath: string): RegisteredFilesystemRoot {
   const db = getDatabase()
 
@@ -208,11 +198,6 @@ function matchesRegisteredFilesystemIdentity(
   )
 }
 
-/**
- * Gets the chat record if registered. Returns record for updates.
- *
- * @throws PathValidationError if chat is not registered
- */
 export function getRegisteredChat(worktreePath: string): typeof chats.$inferSelect {
   const db = getDatabase()
   const chat = db.select().from(chats).where(eq(chats.worktreePath, worktreePath)).get()
@@ -228,12 +213,6 @@ export interface ValidatePathOptions {
   allowRoot?: boolean
 }
 
-/**
- * Validates a relative file path for safety.
- * Rejects absolute paths and path traversal attempts.
- *
- * @throws PathValidationError if path is invalid
- */
 export function validateRelativePath(filePath: string, options: ValidatePathOptions = {}): void {
   const { allowRoot = false } = options
 
@@ -253,15 +232,6 @@ export function validateRelativePath(filePath: string, options: ValidatePathOpti
   }
 }
 
-/**
- * Validates and resolves a path within a worktree. Sync, simple.
- *
- * @param worktreePath - The worktree base path
- * @param filePath - The relative file path to validate
- * @param options - Validation options
- * @returns The resolved full path
- * @throws PathValidationError if path is invalid
- */
 export function resolvePathInWorktree(
   worktreePath: string,
   filePath: string,
@@ -271,11 +241,6 @@ export function resolvePathInWorktree(
   return resolve(worktreePath, normalize(filePath))
 }
 
-/**
- * Validates a path for git commands. Lighter check that allows root.
- *
- * @throws PathValidationError if path is invalid
- */
 export function assertValidGitPath(filePath: string): void {
   validateRelativePath(filePath, { allowRoot: true })
 }

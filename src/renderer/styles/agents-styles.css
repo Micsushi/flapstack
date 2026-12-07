@@ -1,5 +1,4 @@
 [data-agents-page] {
-  /* Why: Lighter muted text keeps code blocks readable. */
   --muted: 0 0% 94%;
   --muted-foreground: 0 0% 45%;
   --selection-bg: var(--selection, var(--primary));

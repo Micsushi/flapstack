@@ -126,7 +126,6 @@ export function generateOAuthPage(options: {
 
   const autoCloseScript = autoClose
     ? `
-    // Countdown Logic
     setTimeout(() => {
       const duration = 3000;
       const start = Date.now();
@@ -163,7 +162,6 @@ export function generateOAuthPage(options: {
   <title>Craft - ${escapeOAuthHtml(title)}</title>
   <style>
     :root {
-      /* Tokyo Night Palette */
       --bg: #1a1b26;
       --bg-dark: #16161e;
       --bg-lighter: #24283b;
@@ -196,7 +194,6 @@ export function generateOAuthPage(options: {
       position: relative;
     }
 
-    /* CRT Scanline Effect */
     body::before {
       content: "";
       position: absolute;
@@ -212,7 +209,6 @@ export function generateOAuthPage(options: {
       opacity: 0.15;
     }
 
-    /* CRT Flicker */
     @keyframes flicker {
       0% { opacity: 0.98; }
       5% { opacity: 0.95; }
@@ -389,7 +385,6 @@ export function generateOAuthPage(options: {
       letter-spacing: 1px;
     }
 
-    /* Mobile Responsive Styles */
     @media (max-width: 640px) {
       body {
         align-items: flex-start;
@@ -486,7 +481,6 @@ ${progressSection}
   </div>
 
   <script>
-    // Set Login Time
     const now = new Date();
     const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -746,11 +740,6 @@ export class CraftOAuth {
     return { tokens, clientId }
   }
 
-  /**
-   * Start OAuth flow without waiting for callback (for deeplink-based flows)
-   * Returns the authorization URL and state/verifier for later token exchange
-   * @param preloadedMetadata - Optional pre-fetched OAuth metadata to avoid duplicate fetch
-   */
   async startAuthFlow(preloadedMetadata?: OAuthMetadata): Promise<{
     authUrl: string
     state: string

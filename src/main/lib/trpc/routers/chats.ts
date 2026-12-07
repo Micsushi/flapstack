@@ -322,15 +322,6 @@ function sendWorktreeSetupFailure(
   }
 }
 
-/**
- * Generate commit message using local Ollama model
- * Used for commit message generation in offline mode
- * @param diff - The diff text
- * @param fileCount - Number of files changed
- * @param additions - Lines added
- * @param deletions - Lines deleted
- * @param model - Optional model to use (if not provided, uses recommended model)
- */
 async function generateCommitMessageWithOllama(
   diff: string,
   fileCount: number,
@@ -2457,12 +2448,6 @@ export const chatsRouter = router({
       return response
     }),
 
-  /**
-   * Generate a commit message using AI based on the diff
-   * @param chatId - The chat ID to get worktree path from
-   * @param filePaths - Optional list of file paths to generate message for (if not provided, uses all changed files)
-   * @param ollamaModel - Optional Ollama model for offline generation
-   */
   generateCommitMessage: publicProcedure
     .input(
       z.object({

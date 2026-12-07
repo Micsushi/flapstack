@@ -2,12 +2,6 @@ import { z } from "zod"
 import { checkInternetConnection, checkOllamaStatus } from "../../ollama"
 import { publicProcedure, router } from "../index"
 
-/**
- * Generate text using local Ollama model
- * Used for chat title generation and commit messages in offline mode
- * @param prompt - The prompt to send to Ollama
- * @param model - Optional model to use (if not provided, uses recommended or first available)
- */
 async function generateWithOllama(prompt: string, model?: string | null): Promise<string | null> {
   try {
     const ollamaStatus = await checkOllamaStatus()

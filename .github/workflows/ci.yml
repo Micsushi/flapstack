@@ -56,7 +56,9 @@ jobs:
           FLAPSTACK_COMMENT_BASE: ${{ github.event.before }}
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
-          git cat-file -e "${FLAPSTACK_COMMENT_BASE}^{commit}" || git fetch --no-tags --depth=1 origin "$FLAPSTACK_COMMENT_BASE"
+          if [[ ! "$FLAPSTACK_COMMENT_BASE" =~ ^0+$ ]]; then
+            git cat-file -e "${FLAPSTACK_COMMENT_BASE}^{commit}" || git fetch --no-tags --depth=1 origin "$FLAPSTACK_COMMENT_BASE"
+          fi
           npm run check -- --portable-linux
 
       - name: Cache the pinned dictation model
@@ -128,6 +130,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
@@ -140,6 +144,9 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Check
+        env:
+          FLAPSTACK_COMMENT_BASE: ${{ github.event.pull_request.base.sha }}
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run check
 
   windows-verify:
@@ -153,6 +160,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
@@ -178,6 +187,8 @@ jobs:
           powercfg /GETACTIVESCHEME
 
       - name: Check
+        env:
+          FLAPSTACK_COMMENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run check
 
       - name: Build Windows Preview

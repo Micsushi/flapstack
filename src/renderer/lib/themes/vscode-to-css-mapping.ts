@@ -68,15 +68,6 @@ const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
   "--tl-background": ["sideBar.background", "panel.background", "editor.background"],
 }
 
-/**
- * Convert HEX color to HSL values string (without hsl() wrapper)
- * Returns format: "H S% L%" for use in CSS variables
- * Note: Alpha is NOT included - Tailwind handles opacity via modifiers like /50
- *
- * @param hex - Hex color (3, 6, or 8 characters, with or without #)
- * @param backgroundHex - Optional background to blend with for transparent colors
- * @param preserveAlpha - If true, output alpha as "H S% L% / A%" instead of blending
- */
 function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: boolean): string {
   hex = hex.replace(/^#/, "")
 

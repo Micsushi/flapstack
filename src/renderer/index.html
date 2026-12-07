@@ -10,7 +10,6 @@
     <title>Flapstack</title>
     <script type="module" src="./bootstrap.ts"></script>
     <style>
-      /* Loading state before React loads - respects system theme */
       :root {
         --loading-bg: #ffffff;
         --loading-text: #09090b;
@@ -27,7 +26,6 @@
         background: var(--loading-bg);
         color: var(--loading-text);
       }
-      /* Loading container - hidden when React renders */
       .loading-container {
         position: fixed;
         inset: 0;
@@ -38,7 +36,6 @@
         z-index: 9999;
         transition: opacity 150ms ease-out;
       }
-      /* Hide loading when root has content */
       #root:not(:empty) + .loading-container,
       #root:not(:empty) ~ .loading-container {
         opacity: 0;
@@ -62,7 +59,7 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Loading indicator - separate from root so :empty works -->
+    <!-- Why: The loading indicator sits outside the root so the root matches :empty before React mounts. -->
     <div class="loading-container">
       <div class="loading-spinner" role="status" aria-label="Loading"></div>
     </div>

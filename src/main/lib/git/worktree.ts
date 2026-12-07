@@ -500,11 +500,6 @@ export async function branchExistsOnRemote(
   }
 }
 
-/**
- * Gets the current branch name (HEAD)
- * @param repoPath - Path to the repository
- * @returns The current branch name, or null if in detached HEAD state
- */
 export async function getCurrentBranch(repoPath: string): Promise<string | null> {
   const git = simpleGit(repoPath)
   try {
@@ -516,20 +511,6 @@ export async function getCurrentBranch(repoPath: string): Promise<string | null>
   }
 }
 
-/**
- * Safe branch checkout that performs safety checks first.
- * This is the preferred method for branch workspaces.
- * @param repoPath - Path to the repository
- * @param branch - Branch to checkout
- * @throws Error if safety checks fail or checkout fails
- */
-/**
- * Checks if a git ref exists locally (without network access).
- * Uses --verify --quiet to only check exit code without output.
- * @param repoPath - Path to the repository
- * @param ref - The ref to check (e.g., "main", "origin/main")
- * @returns true if the ref exists locally, false otherwise
- */
 async function refExistsLocally(repoPath: string, ref: string): Promise<boolean> {
   const git = simpleGit(repoPath)
   try {
@@ -554,13 +535,6 @@ export interface CreateWorktreeForChatOptions {
   parentDirectory?: string
 }
 
-/**
- * Create a git worktree for a chat (wrapper for chats.ts)
- * @param projectPath - Path to the main repository
- * @param projectSlug - Sanitized project name for worktree directory
- * @param chatId - Chat ID (used for logging)
- * @param selectedBaseBranch - Optional branch to base the worktree off (defaults to auto-detected default branch)
- */
 export async function createWorktreeForChat(
   projectPath: string,
   projectSlug: string,

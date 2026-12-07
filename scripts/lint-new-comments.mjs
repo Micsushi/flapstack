@@ -5,23 +5,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import postcss from "postcss"
 import tokenize from "postcss/lib/tokenize"
+import { parsers as htmlParsers } from "prettier/plugins/html"
 import tseslint from "typescript-eslint"
+import { checkRuleTargets } from "./lib/rule-targets.mjs"
+import { checkStagedFormat } from "./lib/staged-format.mjs"
 
 const jsFile = /\.(?:[cm]?[jt]s|[jt]sx)$/i
-const sourceFile = /\.(?:[cm]?[jt]s|[jt]sx|css)$/i
+const sourceFile = /\.(?:[cm]?[jt]s|[jt]sx|css|html)$/i
 const staged = process.argv.includes("--staged")
 const suppressionsFile = "eslint-suppressions.json"
 const unusedLocalsFile = "scripts/unused-locals.json"
 const today = new Date().toISOString().slice(0, 10)
-const paths = [
-  "src",
-  "scripts",
-  "tests",
-  ...["js", "jsx", "ts", "tsx", "mjs", "mts", "cjs", "cts", "css"].map(
-    (extension) => ":(top,glob)*." + extension,
-  ),
-  ":(exclude)tests/fixtures/**",
-]
+const paths = [":(exclude)tests/fixtures/**"]
 
 function git(...args) {
   return execFileSync("git", args, {
@@ -167,6 +162,35 @@ function checkUnusedLocals(base) {
 }
 
 function comments(source, filePath) {
+  if (/\.html$/i.test(filePath)) {
+    const tokens = []
+    function visit(node) {
+      if (node.kind === "comment") {
+        tokens.push({ line: node.sourceSpan.start.line + 1, text: node.value.trim() })
+      }
+      if (
+        (node.name === "style" || node.name === "script") &&
+        node.children?.[0]?.kind === "text"
+      ) {
+        const content = node.children[0]
+        const language = node.name === "style" ? "css" : "js"
+        const scriptType = node.attrs?.find(({ name }) => name === "type")?.value
+        if (
+          node.name === "style" ||
+          !scriptType ||
+          /^(?:module|(?:text|application)\/javascript)$/i.test(scriptType)
+        ) {
+          for (const { line, text } of comments(content.value, filePath + "." + language)) {
+            tokens.push({ line: line + content.sourceSpan.start.line, text })
+          }
+        }
+        return
+      }
+      for (const child of node.children ?? []) visit(child)
+    }
+    visit(htmlParsers.html.parse(source))
+    return tokens
+  }
   if (!jsFile.test(filePath)) {
     const input = new postcss.Input(source, { from: filePath })
     const tokenizer = tokenize(input)
@@ -175,7 +199,7 @@ function comments(source, filePath) {
       const [type, value, position] = tokenizer.nextToken()
       if (type === "comment") {
         const text = value.slice(2, -2).replaceAll("\r\n", "\n").trim()
-        tokens.push({ line: input.fromOffset(position).line, text, key: "Block:" + text })
+        tokens.push({ line: input.fromOffset(position).line, text })
       }
     }
     return tokens
@@ -185,7 +209,7 @@ function comments(source, filePath) {
     .filter((token) => token.type !== "Shebang")
     .map((token) => {
       const text = token.value.replaceAll("\r\n", "\n").trim()
-      return { line: token.loc.start.line, text, key: token.type + ":" + text }
+      return { line: token.loc.start.line, text }
     })
 }
 
@@ -213,12 +237,17 @@ function permitted(text, file) {
     .replace(/^\s*\*\s?/gm, "")
     .trim()
   return (
-    /^(?:Why|Invariant):[^\S\r\n]+\S[^\r\n]*$/i.test(body) ||
-    /^(?:Copyright\b|SPDX-License-Identifier:|@(?:license|preserve)\b)/i.test(body) ||
+    /^(?:Why|Invariant):[^\S\r\n]+\S[^\r\n]*$/.test(body) ||
+    /^(?:Copyright\s+(?:\(c\)\s*)?\d{4}\b|SPDX-License-Identifier:\s+\S+|@license\s+\S+)/i.test(
+      body,
+    ) ||
     /^\/\s*<reference\b[^>]*\/>$/.test(text) ||
     /^(?:[#@]__PURE__|@vite-ignore|prettier-ignore)$/.test(text) ||
     (file.startsWith("tests/") && /^@vitest-environment (?:jsdom|node|happy-dom)$/.test(text)) ||
-    (text.startsWith("*") && /^@(deprecated|param|returns|throws|see|example)\s+\S/.test(body))
+    (text.startsWith("*") && /^@deprecated[^\S\r\n]+\S[^\r\n]*$/.test(body)) ||
+    (text.startsWith("*") &&
+      !/\.(?:[cm]?ts|tsx)$/i.test(file) &&
+      /^@type \{[^{}\r\n]+\}$/.test(body))
   )
 }
 
@@ -242,22 +271,24 @@ const fields = git(
 ).split("\0")
 const changes = new Map()
 for (let index = 0; index < fields.length - 1;) {
-  const [oldMode, newMode, oldBlob, newBlob, status] = fields[index++].split(" ")
+  const [, newMode, , newBlob, status] = fields[index++].split(" ")
   const oldPath = fields[index++]
   const file = /^[RC]/.test(status) ? fields[index++] : oldPath
   if (sourceFile.test(file) && /^100(?:644|755)$/.test(newMode)) {
-    const original =
-      /^:100(?:644|755)$/.test(oldMode) && sourceFile.test(oldPath)
-        ? { blob: oldBlob, path: oldPath }
-        : undefined
-    changes.set(file, { original, newBlob })
+    changes.set(file, newBlob)
   }
 }
 if (!staged) {
-  for (const file of git("ls-files", "--others", "--exclude-standard", "-z", "--", ...paths).split(
-    "\0",
-  )) {
-    if (sourceFile.test(file)) changes.set(file, {})
+  for (const file of git(
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "-z",
+    "--",
+    ...paths,
+  ).split("\0")) {
+    if (sourceFile.test(file)) changes.set(file, undefined)
   }
 }
 
@@ -279,29 +310,23 @@ if (staged) {
 }
 const results = []
 let failures = 0
-for (const [file, { original, newBlob }] of changes) {
-  if (!staged && !lstatSync(file).isFile()) continue
+if (staged) {
+  if (readGateFile("AGENTS.md") !== undefined || readGateFile("AGENTS.md", base) !== undefined) {
+    checkRuleTargets(true)
+  }
+  failures += await checkStagedFormat(base)
+}
+for (const [file, newBlob] of changes) {
+  if (!staged && !lstatSync(file, { throwIfNoEntry: false })?.isFile()) continue
   const source = staged ? git("cat-file", "blob", newBlob) : readFileSync(file, "utf8")
   if (eslint && jsFile.test(file) && !(await eslint.isPathIgnored(file))) {
     results.push(...(await eslint.lintText(source, { filePath: file })))
   }
-  const current = comments(source, file).filter(({ text }) => !permitted(text, file))
-  if (!current.length) continue
-  const existing = new Map()
-  if (original) {
-    for (const { key } of comments(git("cat-file", "blob", original.blob), original.path)) {
-      existing.set(key, (existing.get(key) ?? 0) + 1)
-    }
-  }
-  for (const { line, text, key } of current) {
+  if (!/\/\/|\/\*|<!--/.test(source)) continue
+  for (const { line, text } of comments(source, file)) {
+    if (permitted(text, file)) continue
     const issue = suppressionIssue(text)
-    const count = existing.get(key) ?? 0
-    if (count > 0) {
-      existing.set(key, count - 1)
-      if (!issue || !/\b(?:Why|Expires):/i.test(text)) continue
-    } else if (issue === null) {
-      continue
-    }
+    if (issue === null) continue
     console.error(
       file +
         ":" +

@@ -4,8 +4,7 @@ module.exports = {
   ...packageJson.build,
   appId: "dev.flapstack.app.preview",
   productName: "Flapstack Preview",
-  // Rebuild per target architecture. A host-only prebuild would package arm64
-  // native modules into an x64 Preview when cross-packaging on Apple Silicon.
+  // Why: Cross-packaging on Apple Silicon otherwise ships arm64 native modules in an x64 Preview.
   npmRebuild: true,
   protocols: [
     {

@@ -19,16 +19,6 @@ function isPathWithinWorktree(worktreeReal: string, targetReal: string): boolean
   return !escapesWorktree
 }
 
-/**
- * Validate that the parent directory chain stays within the worktree.
- * Handles the case where the target file doesn't exist yet (ENOENT).
- *
- * This function walks up the directory tree to find the first existing
- * ancestor and validates it. It also detects dangling symlinks by checking
- * if any component is a symlink pointing outside the worktree.
- *
- * @throws PathValidationError if any ancestor escapes the worktree
- */
 async function assertParentInWorktree(worktreePath: string, fullPath: string): Promise<void> {
   const worktreeReal = await realpath(worktreePath)
   let currentPath = dirname(fullPath)
@@ -100,12 +90,6 @@ async function assertParentInWorktree(worktreePath: string, fullPath: string): P
   )
 }
 
-/**
- * Check if the resolved realpath stays within the worktree boundary.
- * Prevents symlink escape attacks where a symlink points outside the worktree.
- *
- * @throws PathValidationError if realpath escapes worktree
- */
 async function assertRealpathInWorktree(worktreePath: string, fullPath: string): Promise<void> {
   try {
     const real = await realpath(fullPath)
@@ -129,18 +113,7 @@ async function assertRealpathInWorktree(worktreePath: string, fullPath: string):
   }
 }
 
-/**
- * Handle the ENOENT case: check if fullPath is a dangling symlink pointing outside
- * the worktree, or if it truly doesn't exist (in which case validate parent chain).
- *
- * Attack scenario this prevents:
- * - Repo contains `docs/config.yml` → symlink to `~/.ssh/some_new_file` (doesn't exist)
- * - realpath() fails with ENOENT (target missing)
- * - Without this check, we'd only validate parent (`docs/`) which is valid
- * - Write would follow symlink and create `~/.ssh/some_new_file`
- *
- * @throws PathValidationError if symlink escapes worktree
- */
+// Why: realpath fails with ENOENT for a dangling symlink even when the eventual write would resolve outside the workspace.
 async function assertDanglingSymlinkSafe(worktreePath: string, fullPath: string): Promise<void> {
   const worktreeReal = await realpath(worktreePath)
 
@@ -180,14 +153,6 @@ async function assertDanglingSymlinkSafe(worktreePath: string, fullPath: string)
   }
 }
 export const secureFs = {
-  /**
-   * Read a file within a worktree.
-   *
-   * SECURITY: Enforces symlink-escape check. If the file is a symlink
-   * pointing outside the worktree, this will throw PathValidationError.
-   *
-   * @throws PathValidationError with code "SYMLINK_ESCAPE" if file escapes worktree
-   */
   async readFile(
     worktreePath: string,
     filePath: string,
@@ -201,14 +166,6 @@ export const secureFs = {
     return readFile(fullPath, encoding)
   },
 
-  /**
-   * Read a file as a Buffer within a worktree.
-   *
-   * SECURITY: Enforces symlink-escape check. If the file is a symlink
-   * pointing outside the worktree, this will throw PathValidationError.
-   *
-   * @throws PathValidationError with code "SYMLINK_ESCAPE" if file escapes worktree
-   */
   async readFileBuffer(worktreePath: string, filePath: string): Promise<Buffer> {
     assertRegisteredWorktree(worktreePath)
     const fullPath = resolvePathInWorktree(worktreePath, filePath)
@@ -218,15 +175,6 @@ export const secureFs = {
     return readFile(fullPath)
   },
 
-  /**
-   * Write content to a file within a worktree.
-   *
-   * SECURITY: Blocks writes if the file is a symlink pointing outside
-   * the worktree. This prevents malicious repos from tricking users
-   * into overwriting sensitive files like ~/.bashrc.
-   *
-   * @throws PathValidationError with code "SYMLINK_ESCAPE" if target escapes worktree
-   */
   async writeFile(
     worktreePath: string,
     filePath: string,
@@ -310,17 +258,7 @@ export const secureFs = {
     }
   },
 
-  /**
-   * Check if a file is a symlink that points outside the worktree.
-   *
-   * WARNING: This is a best-effort helper for UI warnings only.
-   * It returns `false` on errors, so it is NOT suitable as a security gate.
-   * For security enforcement, use the read/write methods which call
-   * assertRealpathInWorktree internally.
-   *
-   * @returns true if the file is definitely a symlink escaping the worktree,
-   *          false if not escaping OR if we can't determine (errors)
-   */
+  // Invariant: An indeterminate result is safe for UI hints only. Use the guarded read and write methods for enforcement.
   async isSymlinkEscaping(worktreePath: string, filePath: string): Promise<boolean> {
     try {
       assertRegisteredWorktree(worktreePath)

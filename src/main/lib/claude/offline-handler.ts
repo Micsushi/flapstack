@@ -12,18 +12,6 @@ export type OfflineCheckResult = {
   error?: string
 }
 
-/**
- * Check if we should use Ollama as fallback
- * Priority:
- * 1. If customConfig provided → use it
- * 2. If offline mode enabled AND no internet → use Ollama
- * 3. If online + auth → use Claude API
- *
- * @param customConfig - Custom config from user settings
- * @param claudeCodeToken - Claude Code auth token
- * @param selectedOllamaModel - User-selected Ollama model (optional)
- * @param offlineModeEnabled - Whether offline mode is enabled in settings
- */
 export async function checkOfflineFallback(
   customConfig: CustomClaudeConfig | undefined,
   claudeCodeToken: string | null,

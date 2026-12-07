@@ -2,16 +2,6 @@ import { useCallback } from "react"
 
 type HapticStyle = "light" | "medium" | "heavy"
 
-/**
- * Hook for triggering haptic feedback on supported devices (iOS Safari PWA).
- *
- * Uses the Vibration API which is supported on iOS Safari 13+.
- * Falls back silently on unsupported devices.
- *
- * @example
- * const { trigger } = useHaptic()
- * <button onClick={() => { trigger('light'); handleClick() }}>Click me</button>
- */
 export function useHaptic() {
   const trigger = useCallback((style: HapticStyle = "light") => {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {

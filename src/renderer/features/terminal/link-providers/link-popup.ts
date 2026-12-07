@@ -58,12 +58,6 @@ export function removeLinkPopup(): void {
   }, 150)
 }
 
-/**
- * Show a popup with the link URL and instructions.
- * @param event - The mouse event
- * @param text - The URL text to display
- * @param onOpen - Optional callback to open the link when "Follow link" is clicked
- */
 export function showLinkPopup(
   event: MouseEvent,
   text: string,

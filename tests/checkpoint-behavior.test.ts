@@ -41,7 +41,6 @@ import {
 import * as dbSchema from "../src/main/lib/db/schema"
 import { getRunChangeReview, undoRunChangeSet } from "../src/main/lib/run-change-undo"
 import { removeWorktree } from "../src/main/lib/git"
-// @ts-expect-error JavaScript test helper intentionally has no declaration file.
 import { createIsolatedTestGitEnvironment } from "../scripts/lib/test-git-environment.mjs"
 
 const electronState = vi.hoisted(() => ({

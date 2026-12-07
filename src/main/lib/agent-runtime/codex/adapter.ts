@@ -498,7 +498,6 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
       }),
     )
     state.turnId = requiredString(record(response.turn).id, "turn/start did not return turn.id")
-    // Keep only these public request fields. Never copy the input, instructions or response.
     state.acceptedTurnSettings = {
       provider: "flapstack",
       providerThreadId: threadId,

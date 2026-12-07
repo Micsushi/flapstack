@@ -51,17 +51,7 @@ async function writeClaudeConfig(config: ClaudeConfig): Promise<void> {
   await writeJsonRecoveryAtomic(CLAUDE_CONFIG_PATH, config)
 }
 
-/**
- * Execute a read-modify-write operation on ~/.claude.json atomically.
- * This is the ONLY safe way to update the config when concurrent writes are possible.
- *
- * Uses a mutex to ensure that only one read-modify-write cycle happens at a time,
- * preventing race conditions where concurrent token refreshes could overwrite
- * each other's updates.
- *
- * @param updater Function that receives current config and returns updated config
- * @returns The updated config
- */
+// Invariant: Token refreshes must hold the mutex across both the read and the write to avoid losing concurrent updates.
 export async function updateClaudeConfigAtomic(
   updater: (config: ClaudeConfig) => ClaudeConfig | Promise<ClaudeConfig>,
 ): Promise<ClaudeConfig> {
@@ -136,14 +126,6 @@ export function removeMcpServerConfig(
   return config
 }
 
-/**
- * Resolve original project path from a worktree path.
- * Supports legacy (~/.flapstack/worktrees/{projectId}/{chatId}/) and
- * new format (~/.flapstack/worktrees/{projectName}/{worktreeFolder}/).
- *
- * @param pathToResolve - Either a worktree path or regular project path
- * @returns The original project path, or the input if not a worktree, or null if resolution fails
- */
 export function resolveProjectPathFromWorktree(pathToResolve: string): string | null {
   const worktreeMarker = path.join(".flapstack", "worktrees")
 

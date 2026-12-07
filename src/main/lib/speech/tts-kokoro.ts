@@ -7,7 +7,6 @@ import type { SpeechAdapterAvailability, TtsAdapter, TtsInput, TtsResult, TtsVoi
 
 const require = createRequire(import.meta.url)
 
-// Ported from agent-hotline's native-kokoro-tts. kokoro-js downloads the ONNX
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX"
 const DEFAULT_KOKORO_VOICE = "af_heart"
 const DEFAULT_SAMPLE_RATE = 24000

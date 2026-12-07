@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-// @ts-expect-error JavaScript build-script helper intentionally has no declaration file.
 import { drainWindowsOwnedProcessIds } from "../scripts/lib/windows-processes.mjs"
 
 describe("Windows Flapstack process ownership", () => {

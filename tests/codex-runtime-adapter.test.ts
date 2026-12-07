@@ -86,7 +86,6 @@ describe("direct Codex Runtime adapter", () => {
         params: { threadId: "thread-1", turn: { id: turn.providerTurnId, status: "completed" } },
       })
       for await (const _event of adapter.streamActivity(context, session, turn)) {
-        // Why: The runtime persists Activity while the stream is consumed.
       }
 
       const statuses = activity.flat().filter((event) => event.kind === "status")

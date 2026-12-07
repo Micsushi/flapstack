@@ -2,7 +2,6 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { gunzipSync } from "node:zlib"
 import path from "node:path"
 
-// generated snapshot; an explicit path opts into companion-repo development.
 export function prepareProjectRecordsSource(root) {
   const entries = ["board.js", "board.d.ts", "template.js", "setups.js", "yap.js"]
   const target = path.join(root, ".generated", "project-records")
