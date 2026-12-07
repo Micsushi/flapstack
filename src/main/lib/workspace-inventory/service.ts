@@ -1,4 +1,4 @@
-import { and, count, desc, eq, exists, inArray, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm"
 import { resolve } from "node:path"
 import type {
   InventoryGroup,
@@ -13,6 +13,7 @@ import {
   tasks,
   visualArtifactLinks,
   visualArtifacts,
+  voiceArtifacts,
 } from "../db"
 import { gitCache } from "../git/cache"
 import { assertRegisteredFilesystemRoot } from "../git/security/path-validation"
@@ -179,7 +180,37 @@ export async function scanWorkspaceInventory(
           : "Disk bytes and other links have not been verified.",
       })
     }),
-    "Visual capture metadata only. Other artifact types and disk verification are unavailable.",
+    "Visual capture metadata only. Disk verification is unavailable.",
+  )
+
+  const voiceAudio = db
+    .select({
+      id: voiceArtifacts.id,
+      chatId: chats.id,
+      createdAt: voiceArtifacts.createdAt,
+      bytes: voiceArtifacts.byteLength,
+    })
+    .from(voiceArtifacts)
+    .innerJoin(chats, eq(chats.id, voiceArtifacts.chatId))
+    .where(and(eq(chats.projectId, projectId), isNotNull(voiceArtifacts.audioPath)))
+    .orderBy(desc(voiceArtifacts.createdAt), voiceArtifacts.id)
+    .limit(limit + 1)
+    .all()
+  add(
+    "Voice history",
+    "Removal could make recordings or generated speech unavailable for playback.",
+    voiceAudio.map((artifact) =>
+      row({
+        id: artifact.id,
+        target: "Voice audio",
+        owner: `Chat ${artifact.chatId}`,
+        status: "Unverified",
+        changedAt: artifact.createdAt?.getTime(),
+        bytes: artifact.bytes,
+        evidence: "Voice history records audio for this chat. The file was not checked.",
+      }),
+    ),
+    "Audio metadata linked to a chat in this project. Voice history without a verified project chat is outside this view.",
   )
 
   const cache = Object.values(gitCache.getStats()).reduce(

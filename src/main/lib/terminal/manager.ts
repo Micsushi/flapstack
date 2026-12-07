@@ -162,7 +162,7 @@ export class TerminalManager extends EventEmitter {
         }
     }
 
-    if (params.attachOnly && !params.restart && (!existing || !params.enableReplay)) {
+    if (params.attachOnly && !params.restart && (!existing?.replay || !params.enableReplay)) {
       return { isNew: false, serializedState: "", unavailable: true }
     }
 

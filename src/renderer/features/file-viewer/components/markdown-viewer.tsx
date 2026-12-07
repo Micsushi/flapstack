@@ -207,6 +207,8 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
   children,
   ...attributes
 }) => {
+  const isHeader = node?.tagName === "th"
+  const Cell = isHeader ? "th" : "td"
   const selection = useContext(CellSelectionContext)
   const { content, onChange, focusPreviewEdit } = useContext(MarkdownViewContext)
   const draft = selection?.draft
@@ -219,8 +221,11 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
   const end = (textPosition?.end.offset ?? -1) + leadingBom
   const cellStart = (cellPosition?.start.offset ?? -1) + leadingBom
   const cellEnd = (cellPosition?.end.offset ?? -1) + leadingBom
-  const rowStart =
-    Math.max(content.lastIndexOf("\n", cellStart - 1), content.lastIndexOf("\r", cellStart - 1)) + 1
+  const rowStart = Math.max(
+    leadingBom,
+    content.lastIndexOf("\n", cellStart - 1) + 1,
+    content.lastIndexOf("\r", cellStart - 1) + 1,
+  )
   const raw = content.slice(start, end)
   const eligible =
     selection &&
@@ -247,7 +252,15 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
     if (apply) onChange(content, after)
   }
   return (
-    <td {...attributes} className={cn("px-4 py-2 text-sm", className)} data-streamdown="table-cell">
+    <Cell
+      {...attributes}
+      className={cn(
+        "px-4 py-2 text-sm",
+        isHeader && "whitespace-nowrap text-left font-semibold",
+        className,
+      )}
+      data-streamdown={isHeader ? "table-header-cell" : "table-cell"}
+    >
       {editing ? (
         <form
           className="flex min-w-32 flex-wrap items-center gap-1"
@@ -263,7 +276,7 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
         >
           <input
             autoFocus
-            aria-label="Table cell text"
+            aria-label={isHeader ? "Table header text" : "Table cell text"}
             className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs"
             maxLength={120}
             value={draft.value}
@@ -317,7 +330,7 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
         <button
           type="button"
           className="rounded-sm text-left underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring/40"
-          aria-label={`Edit table cell ${raw}`}
+          aria-label={`Edit table ${isHeader ? "header" : "cell"} ${raw}`}
           ref={(button) => {
             const focus = focusPreviewEdit.current
             if (button && focus?.offset === start && focus.content === content) {
@@ -335,7 +348,7 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
       ) : (
         children
       )}
-    </td>
+    </Cell>
   )
 }
 
@@ -502,6 +515,7 @@ const Table: NonNullable<Exclude<Components["table"], string | undefined>> = ({
 
 const components: Components = {
   table: Table,
+  th: TableCell,
   td: TableCell,
   h1: Heading,
   h2: Heading,
