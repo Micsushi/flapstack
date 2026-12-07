@@ -15,7 +15,7 @@ export function resolveAgentHotlineEnabled(messages: readonly unknown[]): boolea
   return enabled
 }
 
-export function applyAgentHotlineCommands(current: boolean, text: string): boolean {
+function applyAgentHotlineCommands(current: boolean, text: string): boolean {
   let enabled = current
   for (const match of text.matchAll(HOTLINE_COMMAND)) {
     enabled = HOTLINE_ENABLE.test(match[0]) && !/\b(?:off|stop)\b/i.test(match[0])

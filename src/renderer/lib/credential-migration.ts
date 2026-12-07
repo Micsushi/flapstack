@@ -37,14 +37,14 @@ export type CredentialMigrationStatus = CredentialMigrationReport & {
   checkedAt: number
 }
 
-export const CREDENTIAL_MIGRATION_STATUS_KEY = "flapstack:credential-migration-status:v1"
+const CREDENTIAL_MIGRATION_STATUS_KEY = "flapstack:credential-migration-status:v1"
 export const CREDENTIAL_MIGRATION_STATUS_EVENT = "flapstack:credential-migration-status"
-export const LEGACY_CREDENTIAL_KEYS = [
+const LEGACY_CREDENTIAL_KEYS = [
   "onboarding:codex-api-key",
   "agents:openai-api-key",
   "agents:claude-custom-config",
 ] as const
-export type LegacyCredentialKey = (typeof LEGACY_CREDENTIAL_KEYS)[number]
+type LegacyCredentialKey = (typeof LEGACY_CREDENTIAL_KEYS)[number]
 
 const legacyKeyByCredentialId: Partial<Record<CredentialId, LegacyCredentialKey>> = {
   "codex.api-key": "onboarding:codex-api-key",

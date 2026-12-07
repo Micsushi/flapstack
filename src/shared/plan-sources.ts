@@ -1,7 +1,7 @@
-export const planSourceTypes = ["openspec", "markdown"] as const
+const planSourceTypes = ["openspec", "markdown"] as const
 export type PlanSourceType = (typeof planSourceTypes)[number]
 
-export const planCandidateKinds = [
+const planCandidateKinds = [
   "proposal",
   "section",
   "requirement",
@@ -12,7 +12,7 @@ export const planCandidateKinds = [
 ] as const
 export type PlanCandidateKind = (typeof planCandidateKinds)[number]
 
-export type PlanParseIssueCode =
+type PlanParseIssueCode =
   "bounded" | "invalid-format" | "missing" | "read-failed" | "symlink" | "unsafe-path"
 
 export interface PlanParseIssue {

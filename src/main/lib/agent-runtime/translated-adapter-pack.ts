@@ -178,7 +178,7 @@ export const LOCAL_PROVIDER_TO_CODEX_CONTRACT: TranslatedRuntimeAdapterPackDescr
   ],
 }
 
-export class TranslatedRuntimeAdapterError extends Error {
+class TranslatedRuntimeAdapterError extends Error {
   readonly cause: unknown
 
   constructor(

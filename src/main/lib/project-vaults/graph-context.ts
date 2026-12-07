@@ -11,7 +11,7 @@ import {
   type ProjectVaultGraphNode,
 } from "./graph-index"
 
-export const PROJECT_VAULT_GRAPH_CONTEXT_POLICY = {
+const PROJECT_VAULT_GRAPH_CONTEXT_POLICY = {
   maxDepth: 2,
   maxNodes: 24,
   maxBytes: 24_000,

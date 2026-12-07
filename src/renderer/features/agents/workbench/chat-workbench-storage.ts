@@ -6,7 +6,7 @@ import {
 
 const suffix = "agents:chatWorkbench"
 
-export function chatWorkbenchStorageKey(stableWindowId: string) {
+function chatWorkbenchStorageKey(stableWindowId: string) {
   return `${stableWindowId}:${suffix}`
 }
 

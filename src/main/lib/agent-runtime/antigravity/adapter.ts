@@ -206,7 +206,7 @@ type Dependencies = {
   ask: AskAntigravityQuestion
 }
 
-export function antigravityError(operation: string, cause: unknown): Error {
+function antigravityError(operation: string, cause: unknown): Error {
   const outer = eventRecord(cause)
   const error = outer.error && typeof outer.error === "object" ? eventRecord(outer.error) : outer
   const code =

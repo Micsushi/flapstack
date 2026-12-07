@@ -58,13 +58,13 @@ export type AgentProfileWorkflowMaterializeResult =
       bindingVersion: number
     }
 
-export interface AgentProfileWorkflowMaterializerPort {
+interface AgentProfileWorkflowMaterializerPort {
   materialize(
     request: AgentProfileWorkflowMaterializeRequest,
   ): Promise<AgentProfileWorkflowMaterializeResult>
 }
 
-export class AgentProfileWorkflowBindingError extends Error {
+class AgentProfileWorkflowBindingError extends Error {
   constructor(
     readonly code:
       | "workflow-missing"
@@ -817,7 +817,7 @@ function parseWorkflowPermission(
   return { mode: mode.data, custom }
 }
 
-export function createAgentProfileWorkflowMaterializerPort(
+function createAgentProfileWorkflowMaterializerPort(
   database: DatabaseLike,
 ): AgentProfileWorkflowMaterializerPort {
   const service = new AgentProfileWorkflowBindingService(database)

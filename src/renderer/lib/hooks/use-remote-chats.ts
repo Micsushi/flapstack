@@ -99,18 +99,6 @@ export function usePrefetchRemoteChat() {
   )
 }
 
-export function useRemoteArchivedChats() {
-  const teamId = useAtomValue(selectedTeamIdAtom)
-
-  return useQuery({
-    queryKey: ["remote-archived-chats", teamId],
-    queryFn: () => remoteApi.getArchivedChats(teamId!),
-    enabled: !!teamId,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-  })
-}
-
 export function useArchiveRemoteChat() {
   const queryClient = useQueryClient()
   const teamId = useAtomValue(selectedTeamIdAtom)
@@ -155,18 +143,6 @@ export function useRestoreRemoteChat() {
         ["remote-chats", teamId],
         ["remote-archived-chats", teamId],
       )
-    },
-  })
-}
-
-export function useRenameRemoteSubChat() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ subChatId, name }: { subChatId: string; name: string }) =>
-      remoteApi.renameSubChat(subChatId, name),
-    onSuccess: () => {
-      refreshRemoteChatQueries(queryClient, ["remote-chat"])
     },
   })
 }

@@ -125,7 +125,7 @@ export async function observeLiveElectronSamples(input: {
   }
 }
 
-export function electronOrchestratorFailureReason(error: unknown): string {
+function electronOrchestratorFailureReason(error: unknown): string {
   const failure =
     error && typeof error === "object"
       ? (error as { message?: unknown; stderr?: unknown })

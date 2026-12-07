@@ -24,7 +24,7 @@ export type UsageStatus =
 export type UsageHistoryRange = "1h" | "6h" | "24h" | "7d" | "30d" | "all"
 export type UsageHistoryGraphMode = "cumulative" | "period"
 
-export interface UsageHistoryPoint {
+interface UsageHistoryPoint {
   at: number
   value: number
 }
@@ -243,14 +243,7 @@ export function quotaPercentUsed(
   return percent == null || !Number.isFinite(percent) ? null : Math.max(0, Math.min(100, percent))
 }
 
-export function quotaPercentRemaining(
-  usage: Pick<UsageSummaryRow, "percentUsed" | "quotaUsed" | "quotaLimit">,
-): number | null {
-  const used = quotaPercentUsed(usage)
-  return used == null ? null : Math.max(0, 100 - used)
-}
-
-export function usageSeverity(percentUsed: number): UsageStatus {
+function usageSeverity(percentUsed: number): UsageStatus {
   if (percentUsed >= 95) return "critical"
   if (percentUsed >= 80) return "danger"
   if (percentUsed >= 50) return "warning"
@@ -352,7 +345,7 @@ export function usagePaceStatus(
   }
 }
 
-export function compactHistoryPoints(points: UsageHistoryPoint[], limit = 24): UsageHistoryPoint[] {
+function compactHistoryPoints(points: UsageHistoryPoint[], limit = 24): UsageHistoryPoint[] {
   if (points.length <= limit || limit < 4) return points
   const first = points[0]!
   const last = points.at(-1)!

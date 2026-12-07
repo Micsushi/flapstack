@@ -2,20 +2,18 @@ import { z } from "zod"
 
 const idSchema = z.string().trim().min(1).max(200)
 const pathSchema = z.string().trim().min(1).max(4_096)
-const orderKeySchema = z.string().trim().min(1).max(512)
-const timestampSchema = z.number().int().nonnegative()
 
 export const SAVED_WORKSPACE_LAYOUT_VERSION = 1 as const
-export const MAX_SAVED_WORKSPACE_LAYOUT_DEPTH = 32
+const MAX_SAVED_WORKSPACE_LAYOUT_DEPTH = 32
 export const MAX_SAVED_WORKSPACE_LAYOUT_NODES = 4_096
-export const MAX_SAVED_WORKSPACE_LAYOUT_BYTES = 256 * 1_024
+const MAX_SAVED_WORKSPACE_LAYOUT_BYTES = 256 * 1_024
 
 export const savedWorkspaceScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("project"), projectId: idSchema }).strict(),
   z.object({ type: z.literal("task"), taskId: idSchema }).strict(),
 ])
 
-export const savedWorkspaceOwnerSchema = z.discriminatedUnion("kind", [
+const savedWorkspaceOwnerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("manual") }).strict(),
   z.object({ kind: z.literal("orchestration"), orchestrationId: idSchema }).strict(),
 ])
@@ -335,7 +333,7 @@ export const savedWorkspaceLayoutJsonSchema = z
 
 export type SavedWorkspaceLayout = z.infer<typeof savedWorkspaceLayoutSchema>
 
-export const savedWorkspaceRosterEntrySchema = z.discriminatedUnion("kind", [
+const savedWorkspaceRosterEntrySchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("lead"),
@@ -375,59 +373,9 @@ export const savedWorkspaceRosterSchema = z
     }
   })
 
-export const savedWorkspaceDtoSchema = z
-  .object({
-    id: idSchema,
-    name: z.string().trim().min(1).max(256),
-    scope: savedWorkspaceScopeSchema,
-    owner: savedWorkspaceOwnerSchema,
-    layoutVersion: z.literal(SAVED_WORKSPACE_LAYOUT_VERSION),
-    layout: savedWorkspaceLayoutSchema,
-    roster: savedWorkspaceRosterSchema,
-    sortOrder: orderKeySchema,
-    version: z.number().int().positive(),
-    createdAt: timestampSchema,
-    updatedAt: timestampSchema,
-    archivedAt: timestampSchema.nullable(),
-  })
-  .strict()
-  .superRefine((value, context) => {
-    if (value.layout.version !== value.layoutVersion) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["layoutVersion"],
-        message: "Layout version metadata must match the pane tree version.",
-      })
-    }
-    if (value.owner.kind === "manual" && value.roster.length > 0) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["roster"],
-        message: "Manual workspaces do not own an orchestration roster.",
-      })
-    }
-    if (value.owner.kind === "orchestration") {
-      if (value.scope.type !== "task") {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["owner", "orchestrationId"],
-          message: "Orchestration workspaces must be task scoped.",
-        })
-      }
-      if (value.roster.filter((entry) => entry.kind === "lead").length !== 1) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["roster"],
-          message: "Orchestration workspaces require exactly one lead roster entry.",
-        })
-      }
-    }
-  })
-
 export type SavedWorkspaceScope = z.infer<typeof savedWorkspaceScopeSchema>
 export type SavedWorkspaceOwner = z.infer<typeof savedWorkspaceOwnerSchema>
 export type SavedWorkspaceRosterEntry = z.infer<typeof savedWorkspaceRosterEntrySchema>
-export type SavedWorkspaceDto = z.infer<typeof savedWorkspaceDtoSchema>
 
 export type SavedWorkspaceOperationAgent = {
   agentId: string

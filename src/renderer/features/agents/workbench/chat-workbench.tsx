@@ -53,17 +53,17 @@ import {
   ContextMenuTrigger,
 } from "../../../components/ui/context-menu"
 
-export const CHAT_WORKBENCH_A11Y = {
+const CHAT_WORKBENCH_A11Y = {
   shell: "Chat workbench",
   resize: "Resize Chat panes",
   tabs: "Chat group tabs",
   status: "Chat workbench status",
 } as const
 
-export const CHAT_WORKBENCH_MIN_CHAT_WIDTH = 350
-export const CHAT_WORKBENCH_MIN_CHAT_HEIGHT = 360
-export const CHAT_WORKBENCH_MIN_TERMINAL_WIDTH = 280
-export const CHAT_WORKBENCH_MIN_TERMINAL_HEIGHT = 180
+const CHAT_WORKBENCH_MIN_CHAT_WIDTH = 350
+const CHAT_WORKBENCH_MIN_CHAT_HEIGHT = 360
+const CHAT_WORKBENCH_MIN_TERMINAL_WIDTH = 280
+const CHAT_WORKBENCH_MIN_TERMINAL_HEIGHT = 180
 const CHAT_WORKBENCH_DIVIDER_SIZE = 4
 
 export type ChatWorkbenchChat = {

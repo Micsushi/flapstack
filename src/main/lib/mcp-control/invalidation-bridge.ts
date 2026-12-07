@@ -88,7 +88,7 @@ export async function startProductMcpInvalidationBridge(options: {
   }
 }
 
-export async function publishProductMcpInvalidation(
+async function publishProductMcpInvalidation(
   event: ProductMcpRendererInvalidation,
   endpoint = getProductMcpInvalidationEndpoint() ??
     readProductMcpRuntimePointer()?.invalidationEndpoint,

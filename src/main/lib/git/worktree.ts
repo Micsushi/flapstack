@@ -100,7 +100,7 @@ function isEnoent(error: unknown): boolean {
   )
 }
 
-export function generateBranchName(): string {
+function generateBranchName(): string {
   const name = uniqueNamesGenerator({
     dictionaries: [adjectives, animals],
     separator: "-",
@@ -321,31 +321,7 @@ export async function removeWorktree(
   }
 }
 
-export async function getGitRoot(path: string): Promise<string> {
-  try {
-    const git = simpleGit(path)
-    const root = await git.revparse(["--show-toplevel"])
-    return root.trim()
-  } catch (_error) {
-    throw new Error(`Not a git repository: ${path}`)
-  }
-}
-
-export async function worktreeExists(mainRepoPath: string, worktreePath: string): Promise<boolean> {
-  try {
-    const git = simpleGit(mainRepoPath)
-    const worktrees = await git.raw(["worktree", "list", "--porcelain"])
-
-    const lines = worktrees.split("\n")
-    const worktreePrefix = `worktree ${worktreePath}`
-    return lines.some((line) => line.trim() === worktreePrefix)
-  } catch (error) {
-    console.error(`Failed to check worktree existence: ${error}`)
-    throw error
-  }
-}
-
-export async function hasOriginRemote(mainRepoPath: string): Promise<boolean> {
+async function hasOriginRemote(mainRepoPath: string): Promise<boolean> {
   try {
     const git = simpleGit(mainRepoPath)
     const remotes = await git.getRemotes()
@@ -401,81 +377,6 @@ export async function getDefaultBranch(mainRepoPath: string): Promise<string> {
   } catch {}
 
   return "main"
-}
-
-export async function fetchDefaultBranch(
-  mainRepoPath: string,
-  defaultBranch: string,
-): Promise<string> {
-  const git = simpleGit(mainRepoPath)
-  await git.fetch("origin", defaultBranch)
-  const commit = await git.revparse(`origin/${defaultBranch}`)
-  return commit.trim()
-}
-
-/**
- * Refreshes the local origin/HEAD symref from the remote and returns the current default branch.
- * This detects when the remote repository's default branch has changed (e.g., master -> main).
- * @param mainRepoPath - Path to the main repository
- * @returns The current default branch name, or null if unable to determine
- */
-export async function refreshDefaultBranch(mainRepoPath: string): Promise<string | null> {
-  const git = simpleGit(mainRepoPath)
-
-  const hasRemote = await hasOriginRemote(mainRepoPath)
-  if (!hasRemote) {
-    return null
-  }
-
-  try {
-    await git.remote(["set-head", "origin", "--auto"])
-
-    const headRef = await git.raw(["symbolic-ref", "refs/remotes/origin/HEAD"])
-    const match = headRef.trim().match(/refs\/remotes\/origin\/(.+)/)
-    if (match) {
-      return match[1]
-    }
-  } catch {
-    try {
-      const result = await git.raw(["ls-remote", "--symref", "origin", "HEAD"])
-      const symrefMatch = result.match(/ref:\s+refs\/heads\/(.+?)\tHEAD/)
-      if (symrefMatch) {
-        return symrefMatch[1]
-      }
-    } catch {}
-  }
-
-  return null
-}
-
-export async function checkNeedsRebase(
-  worktreePath: string,
-  defaultBranch: string,
-): Promise<boolean> {
-  const git = simpleGit(worktreePath)
-  const behindCount = await git.raw(["rev-list", "--count", `HEAD..origin/${defaultBranch}`])
-  return Number.parseInt(behindCount.trim(), 10) > 0
-}
-
-export async function hasUncommittedChanges(worktreePath: string): Promise<boolean> {
-  const git = simpleGit(worktreePath)
-  const status = await git.status()
-  return !status.isClean()
-}
-
-export async function hasUnpushedCommits(worktreePath: string): Promise<boolean> {
-  const git = simpleGit(worktreePath)
-  try {
-    const aheadCount = await git.raw(["rev-list", "--count", "@{upstream}..HEAD"])
-    return Number.parseInt(aheadCount.trim(), 10) > 0
-  } catch {
-    try {
-      const localCommits = await git.raw(["rev-list", "--count", "HEAD", "--not", "--remotes"])
-      return Number.parseInt(localCommits.trim(), 10) > 0
-    } catch {
-      return false
-    }
-  }
 }
 
 export type BranchExistsResult =
@@ -599,70 +500,6 @@ export async function branchExistsOnRemote(
   }
 }
 
-export async function detectBaseBranch(
-  worktreePath: string,
-  currentBranch: string,
-  defaultBranch: string,
-): Promise<string | null> {
-  const git = simpleGit(worktreePath)
-
-  const candidates = [defaultBranch, "main", "master", "develop", "development"].filter(
-    (b, i, arr) => arr.indexOf(b) === i,
-  )
-
-  let bestCandidate: string | null = null
-  let bestAheadCount = Number.POSITIVE_INFINITY
-
-  for (const candidate of candidates) {
-    if (candidate === currentBranch) continue
-
-    try {
-      const remoteBranch = `origin/${candidate}`
-      await git.raw(["rev-parse", "--verify", remoteBranch])
-
-      const mergeBase = await git.raw(["merge-base", "HEAD", remoteBranch])
-      const aheadCount = await git.raw(["rev-list", "--count", `${mergeBase.trim()}..HEAD`])
-
-      const count = Number.parseInt(aheadCount.trim(), 10)
-      if (count < bestAheadCount) {
-        bestAheadCount = count
-        bestCandidate = candidate
-      }
-    } catch {}
-  }
-
-  return bestCandidate
-}
-
-/**
- * Lists all local and remote branches in a repository
- * @param repoPath - Path to the repository
- * @param options.fetch - Whether to fetch and prune remote refs first (default: false)
- * @returns Object with local and remote branch arrays
- */
-export async function listBranches(
-  repoPath: string,
-  options?: { fetch?: boolean },
-): Promise<{ local: string[]; remote: string[] }> {
-  const git = simpleGit(repoPath)
-
-  if (options?.fetch) {
-    try {
-      await git.fetch(["--prune"])
-    } catch {}
-  }
-
-  const localResult = await git.branchLocal()
-  const local = localResult.all
-
-  const remoteResult = await git.branch(["-r"])
-  const remote = remoteResult.all
-    .filter((b) => b.startsWith("origin/") && !b.includes("->"))
-    .map((b) => b.replace("origin/", ""))
-
-  return { local, remote }
-}
-
 /**
  * Gets the current branch name (HEAD)
  * @param repoPath - Path to the repository
@@ -679,99 +516,6 @@ export async function getCurrentBranch(repoPath: string): Promise<string | null>
   }
 }
 
-export interface CheckoutSafetyResult {
-  safe: boolean
-  error?: string
-  hasUncommittedChanges?: boolean
-  hasUntrackedFiles?: boolean
-}
-
-/**
- * Performs safety checks before a branch checkout:
- * 1. Checks for uncommitted changes (staged/unstaged/created/renamed)
- * 2. Checks for untracked files that might be overwritten
- * 3. Runs git fetch --prune to clean up stale remote refs
- * @param repoPath - Path to the repository
- * @returns Safety check result indicating if checkout is safe
- */
-export async function checkBranchCheckoutSafety(repoPath: string): Promise<CheckoutSafetyResult> {
-  const git = simpleGit(repoPath)
-
-  try {
-    const status = await git.status()
-
-    const hasUncommittedChanges =
-      status.staged.length > 0 ||
-      status.modified.length > 0 ||
-      status.deleted.length > 0 ||
-      status.created.length > 0 ||
-      status.renamed.length > 0 ||
-      status.conflicted.length > 0
-
-    const hasUntrackedFiles = status.not_added.length > 0
-
-    if (hasUncommittedChanges) {
-      return {
-        safe: false,
-        error:
-          "Cannot switch branches: you have uncommitted changes. Please commit or stash your changes first.",
-        hasUncommittedChanges: true,
-        hasUntrackedFiles,
-      }
-    }
-
-    if (hasUntrackedFiles) {
-      return {
-        safe: false,
-        error:
-          "Cannot switch branches: you have untracked files that may be overwritten. Please commit, stash, or remove them first.",
-        hasUncommittedChanges: false,
-        hasUntrackedFiles: true,
-      }
-    }
-
-    try {
-      await git.fetch(["--prune"])
-    } catch {}
-
-    return {
-      safe: true,
-      hasUncommittedChanges: false,
-      hasUntrackedFiles: false,
-    }
-  } catch (error) {
-    return {
-      safe: false,
-      error: `Failed to check repository status: ${error instanceof Error ? error.message : String(error)}`,
-    }
-  }
-}
-
-/**
- * Checks out a branch in a repository.
- * If the branch only exists on remote, creates a local tracking branch.
- * @param repoPath - Path to the repository
- * @param branch - The branch name to checkout
- */
-export async function checkoutBranch(repoPath: string, branch: string): Promise<void> {
-  const git = simpleGit(repoPath)
-
-  const localBranches = await git.branchLocal()
-  if (localBranches.all.includes(branch)) {
-    await git.checkout(branch)
-    return
-  }
-
-  const remoteBranches = await git.branch(["-r"])
-  const remoteBranchName = `origin/${branch}`
-  if (remoteBranches.all.includes(remoteBranchName)) {
-    await git.checkout(["-b", branch, "--track", remoteBranchName])
-    return
-  }
-
-  await git.checkout(branch)
-}
-
 /**
  * Safe branch checkout that performs safety checks first.
  * This is the preferred method for branch workspaces.
@@ -786,48 +530,13 @@ export async function checkoutBranch(repoPath: string, branch: string): Promise<
  * @param ref - The ref to check (e.g., "main", "origin/main")
  * @returns true if the ref exists locally, false otherwise
  */
-export async function refExistsLocally(repoPath: string, ref: string): Promise<boolean> {
+async function refExistsLocally(repoPath: string, ref: string): Promise<boolean> {
   const git = simpleGit(repoPath)
   try {
     await git.raw(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])
     return true
   } catch {
     return false
-  }
-}
-
-/**
- * Sanitizes git error messages for user display.
- * Strips "fatal:" prefixes, excessive newlines, and other git plumbing text.
- * @param message - Raw git error message
- * @returns Cleaned message suitable for UI display
- */
-export function sanitizeGitError(message: string): string {
-  return message
-    .replace(/^fatal:\s*/i, "")
-    .replace(/^error:\s*/i, "")
-    .replace(/\n+/g, " ")
-    .trim()
-}
-
-export async function safeCheckoutBranch(repoPath: string, branch: string): Promise<void> {
-  const currentBranch = await getCurrentBranch(repoPath)
-  if (currentBranch === branch) {
-    return
-  }
-
-  const safety = await checkBranchCheckoutSafety(repoPath)
-  if (!safety.safe) {
-    throw new Error(safety.error)
-  }
-
-  await checkoutBranch(repoPath, branch)
-
-  const verifyBranch = await getCurrentBranch(repoPath)
-  if (verifyBranch !== branch) {
-    throw new Error(
-      `Branch checkout verification failed: expected "${branch}" but HEAD is on "${verifyBranch ?? "detached HEAD"}"`,
-    )
   }
 }
 
@@ -1091,108 +800,6 @@ export async function getWorktreeDiff(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    }
-  }
-}
-
-export async function commitWorktreeChanges(
-  worktreePath: string,
-  message: string,
-): Promise<{ success: boolean; commitHash?: string; error?: string }> {
-  try {
-    const git = simpleGit(worktreePath)
-
-    await git.add("-A")
-
-    const status = await git.status()
-    const hasChanges = status.staged.length > 0 || status.files.length > 0
-
-    if (!hasChanges) {
-      return { success: false, error: "No changes to commit" }
-    }
-
-    const result = await git.commit(message)
-
-    return { success: true, commitHash: result.commit }
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    }
-  }
-}
-
-export async function mergeWorktreeToMain(
-  projectPath: string,
-  worktreeBranch: string,
-  baseBranch: string,
-): Promise<{ success: boolean; error?: string }> {
-  const git = simpleGit(projectPath)
-
-  try {
-    await git.checkout(baseBranch)
-    await git.merge([worktreeBranch, "--no-edit"])
-
-    return { success: true }
-  } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : "Unknown error"
-
-    if (errorMsg.includes("CONFLICT") || errorMsg.includes("merge failed")) {
-      await git.merge(["--abort"]).catch(() => {})
-      return {
-        success: false,
-        error: "Merge conflicts detected. Please resolve manually.",
-      }
-    }
-
-    return { success: false, error: errorMsg }
-  }
-}
-
-export async function pushWorktreeBranch(
-  worktreePath: string,
-  branch: string,
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    const git = simpleGit(worktreePath)
-
-    const remotes = await git.getRemotes()
-    if (remotes.length === 0) {
-      return { success: false, error: "No remote repository configured" }
-    }
-
-    await git.push(["-u", "origin", branch])
-
-    return { success: true }
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    }
-  }
-}
-
-export async function getGitStatus(worktreePath: string): Promise<{
-  hasUncommittedChanges: boolean
-  hasUnpushedCommits: boolean
-  currentBranch: string
-  error?: string
-}> {
-  try {
-    const git = simpleGit(worktreePath)
-    const status = await git.status()
-
-    return {
-      hasUncommittedChanges: !status.isClean(),
-      hasUnpushedCommits: status.ahead > 0,
-      currentBranch: status.current || "",
-    }
-  } catch (error) {
-    return {
-      hasUncommittedChanges: false,
-      hasUnpushedCommits: false,
-      currentBranch: "",
       error: error instanceof Error ? error.message : "Unknown error",
     }
   }

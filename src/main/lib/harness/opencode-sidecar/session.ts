@@ -18,17 +18,13 @@ export function isSidecarRuntimeEnabled(): boolean {
   return process.env.FLAPSTACK_OPENCODE_SIDECAR_ENABLED !== "0"
 }
 
-export function isStaleSidecarSessionError(error: unknown): boolean {
-  return error instanceof Error && /session\.fork failed:\s*HTTP 404/i.test(error.message)
-}
-
-export function isAlreadyResolvedPermissionReplyError(error: unknown): boolean {
+function isAlreadyResolvedPermissionReplyError(error: unknown): boolean {
   return error instanceof Error && /permission reply failed:\s*HTTP 404/i.test(error.message)
 }
 
 const DEFAULT_EVENT_IDLE_TIMEOUT_MS = 120_000
 
-export class SidecarEventIdleTimeoutError extends Error {
+class SidecarEventIdleTimeoutError extends Error {
   constructor(timeoutMs: number) {
     super(`Provider event stream was idle for ${timeoutMs}ms.`)
     this.name = "SidecarEventIdleTimeoutError"
@@ -145,7 +141,7 @@ export async function* runSidecarSession(
   }
 }
 
-export async function* streamEvents(ctx: {
+async function* streamEvents(ctx: {
   client: OpencodeClient
   handle: SidecarHandle
   sessionId: string

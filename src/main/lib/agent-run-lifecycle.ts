@@ -42,7 +42,7 @@ export async function captureAgentRunBefore(db: AppDatabase, runId: string, inde
   return before.id
 }
 
-export async function captureAgentRunCompletionArtifacts(
+async function captureAgentRunCompletionArtifacts(
   db: AppDatabase,
   input: { runId: string; logLabel: string },
 ): Promise<string | undefined> {

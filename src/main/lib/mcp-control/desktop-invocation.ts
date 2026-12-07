@@ -25,7 +25,7 @@ import { createSqliteMcpCallerStore } from "./identity"
 import { requireWorkflowChat } from "./workflow-targets"
 import { startProductMcpInvalidationBridge } from "./invalidation-bridge"
 
-export function desktopMcpInvoker(
+function desktopMcpInvoker(
   databasePath: string,
   notify: (event: ProductMcpRendererInvalidation) => void,
 ): DesktopMcpInvoke {

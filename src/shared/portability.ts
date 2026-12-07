@@ -15,9 +15,9 @@ export const PORTABLE_SCOPE_IDS = [
   "history",
 ] as const
 
-export const PORTABLE_SENSITIVITY_CLASSES = ["public", "private", "secret-bearing"] as const
-export const PORTABLE_STORAGE_KINDS = ["database", "files", "hybrid"] as const
-export const PORTABLE_PROJECT_FILTER_MODES = ["none", "optional"] as const
+const PORTABLE_SENSITIVITY_CLASSES = ["public", "private", "secret-bearing"] as const
+const PORTABLE_STORAGE_KINDS = ["database", "files", "hybrid"] as const
+const PORTABLE_PROJECT_FILTER_MODES = ["none", "optional"] as const
 
 export const PORTABLE_BUNDLE_LAYOUT = {
   manifest: "manifest.json",
@@ -125,7 +125,7 @@ export const portableProjectIdSchema = z
     message: "Project IDs cannot contain path separators or control characters.",
   })
 
-export const portableManifestScopeSchema = z
+const portableManifestScopeSchema = z
   .object({
     id: portableIdentifierSchema,
     schemaVersion: z.number().int().positive(),
@@ -161,7 +161,7 @@ export const portableManifestSchema = z
   })
   .strict()
 
-export const portableChecksumEntrySchema = z
+const portableChecksumEntrySchema = z
   .object({
     path: safeRelativeBundlePathSchema,
     sha256: z.string().regex(/^[a-f0-9]{64}$/, "SHA-256 digests must be lowercase hex."),

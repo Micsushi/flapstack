@@ -61,18 +61,18 @@ const LOCAL_TEXT_PART_ID = "local-response"
 
 type AppDatabase = BetterSQLite3Database<typeof schema>
 
-export type LocalModelTranscriptMessage = {
+type LocalModelTranscriptMessage = {
   id: string
   role: "user" | "assistant"
   parts: Array<{ type: string; text?: string; [key: string]: unknown }>
   metadata?: Record<string, unknown>
 }
 
-export type OllamaChatMessage = LocalModelLoopMessage
+type OllamaChatMessage = LocalModelLoopMessage
 
-export type NormalizedLocalModelEvent = LocalModelProviderTurnEvent
+type NormalizedLocalModelEvent = LocalModelProviderTurnEvent
 
-export type LocalModelTerminalStatus = "success" | "failure" | "cancelled"
+type LocalModelTerminalStatus = "success" | "failure" | "cancelled"
 
 export type LocalModelRunPersistence = {
   loadTranscript(subChatId: string): LocalModelTranscriptMessage[]
@@ -93,7 +93,7 @@ export type LocalModelRunPersistence = {
   recoverAbandoned(now?: Date): number
 }
 
-export type LocalModelPersistedRunStart = {
+type LocalModelPersistedRunStart = {
   runId: string
   streamId: string
   chatId: string
@@ -109,7 +109,7 @@ export type LocalModelPersistedRunStart = {
   context: HarnessContextBundle["metadata"]
 }
 
-export type LocalModelPersistedRunFinish = {
+type LocalModelPersistedRunFinish = {
   runId: string
   streamId: string
   subChatId: string
@@ -160,7 +160,7 @@ export type LocalModelChatServiceDependencies = {
   now?: () => number
 }
 
-export type LocalModelRunUsageCapture = {
+type LocalModelRunUsageCapture = {
   runId: string
   model: string
   inputTokens?: number
@@ -169,17 +169,17 @@ export type LocalModelRunUsageCapture = {
   capturedAt: Date
 }
 
-export type LocalModelWriteApprovalSession = {
+type LocalModelWriteApprovalSession = {
   request(input: LocalModelWriteApprovalRequest): Promise<LocalModelWriteApprovalDecision>
   shutdown(): void
 }
 
-export type LocalModelExecApprovalSession = {
+type LocalModelExecApprovalSession = {
   request(input: LocalModelExecApprovalRequest): Promise<LocalModelExecApprovalDecision>
   shutdown(): void
 }
 
-export type LocalModelRunChangeTracker = {
+type LocalModelRunChangeTracker = {
   captureBefore(runId: string, worktreePath: string): Promise<void>
   captureAfterAndManifest(runId: string, worktreePath: string): Promise<void>
 }
@@ -197,7 +197,7 @@ export type LocalModelRuntimeDiagnostics = {
   cloudFallback: false
 }
 
-export type LocalModelStreamErrorCode =
+type LocalModelStreamErrorCode =
   | "provider-unavailable"
   | "provider-endpoint-error"
   | "provider-timeout"
@@ -612,7 +612,7 @@ export class LocalModelChatService {
   }
 }
 
-export function assembleLocalModelMessages(input: {
+function assembleLocalModelMessages(input: {
   context: string
   transcript: readonly LocalModelTranscriptMessage[]
   prompt: string
@@ -646,7 +646,7 @@ export function assembleLocalModelMessages(input: {
   ]
 }
 
-export function parseOllamaChatLine(line: string): NormalizedLocalModelEvent[] {
+function parseOllamaChatLine(line: string): NormalizedLocalModelEvent[] {
   let parsed: unknown
   try {
     parsed = JSON.parse(line)

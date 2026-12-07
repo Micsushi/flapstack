@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url"
 
 const root = resolve(import.meta.dirname, "..")
 
-export const stage6TaskBoardPaths = [
+const stage6TaskBoardPaths = [
   "polish-product-ui-ux",
   "add-guided-onboarding-visibility",
   "extend-agent-profiles-personalities",
@@ -26,7 +26,7 @@ const stage6ReleaseOnlyTaskIds = new Set([
   "S6-F11-T2",
 ])
 
-export function validateStage6Tier2Ledger({ matrix, ledger, expectedCount = 60 }) {
+function validateStage6Tier2Ledger({ matrix, ledger, expectedCount = 60 }) {
   const matrixIds = [
     ...String(matrix).matchAll(/^\s*-\s*\[[ xX]\]\s*\*\*\[T2-core\]\s+(S6-[A-Z0-9]+)\*\*/gm),
   ].map((match) => match[1])
@@ -66,7 +66,7 @@ export function validateStage6Tier2Ledger({ matrix, ledger, expectedCount = 60 }
   return { matrixCount: matrixIds.length, ledgerCount: ledgerIds.length, ids: [...matrixIds] }
 }
 
-export function validateStage6TaskBoards({
+function validateStage6TaskBoards({
   taskBoards,
   expectedCoreCount = 91,
   expectedReleaseCount = 9,

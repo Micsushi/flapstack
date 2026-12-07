@@ -15,13 +15,13 @@ export interface UsageAlertThresholds {
   spikeMultiplier: number | null
 }
 
-export interface UsageProviderSettings {
+interface UsageProviderSettings {
   enabled: boolean
   cadenceSecondsOverride: number | null
   thresholds: UsageAlertThresholds
 }
 
-export interface UsageOrganizationSettings {
+interface UsageOrganizationSettings {
   openai: {
     organizationId: string | null
     projectIds: string[]
@@ -78,7 +78,7 @@ function defaultProviderSettings(): UsageProviderSettings {
   }
 }
 
-export const defaultUsageSettings: UsageSettings = {
+const defaultUsageSettings: UsageSettings = {
   cadenceSeconds: 300,
   daemonEnabled: false,
   daemonStartAtLogin: false,
@@ -155,7 +155,7 @@ export function setUsageProviderPreferences(
   return setUsageSettings({ providers: settings.providers })
 }
 
-export function normalizeUsageSettings(raw: Partial<UsageSettings>): UsageSettings {
+function normalizeUsageSettings(raw: Partial<UsageSettings>): UsageSettings {
   const providers = {} as Record<UsageProviderId, UsageProviderSettings>
   for (const id of USAGE_PROVIDER_IDS) {
     const p = raw.providers?.[id]

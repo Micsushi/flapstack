@@ -39,10 +39,7 @@ export function matchesHotkey(event: KeyboardEvent, hotkey: string): boolean {
   return key.length === 1 && code === `key${key}`
 }
 
-export function isShortcutFocusAllowed(
-  action: ShortcutAction,
-  target: EventTarget | null,
-): boolean {
+function isShortcutFocusAllowed(action: ShortcutAction, target: EventTarget | null): boolean {
   if (
     action.id === "file-search" &&
     target instanceof Element &&
@@ -56,7 +53,7 @@ export function isShortcutFocusAllowed(
   )
 }
 
-export function resolveRendererShortcut(
+function resolveRendererShortcut(
   event: KeyboardEvent,
   config: CustomHotkeysConfig,
   options: { availableActionIds?: ReadonlySet<string> } = {},

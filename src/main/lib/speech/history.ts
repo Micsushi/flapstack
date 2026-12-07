@@ -407,7 +407,7 @@ export function getVoiceHistoryAudioPath(id: string) {
   return artifact?.audioPath && existsSync(artifact.audioPath) ? artifact.audioPath : null
 }
 
-export async function pruneVoiceHistory() {
+async function pruneVoiceHistory() {
   const { unplayedAudioRetentionDays } = getVoiceSettings()
   const rows = getDatabase()
     .select()

@@ -21,7 +21,7 @@ export type RemoteChat = {
   stats: { fileCount: number; additions: number; deletions: number } | null
 }
 
-export type RemoteSubChat = {
+type RemoteSubChat = {
   id: string
   name: string
   mode: string

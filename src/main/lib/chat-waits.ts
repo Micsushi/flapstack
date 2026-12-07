@@ -18,7 +18,7 @@ type WaitRow = {
   settled_at: number | null
 }
 
-export type ChatWaitState = "waiting" | "resuming" | "completed" | "cancelled" | "failed"
+type ChatWaitState = "waiting" | "resuming" | "completed" | "cancelled" | "failed"
 
 const CHAT_WAIT_STATES: readonly ChatWaitState[] = [
   "waiting",
@@ -28,7 +28,7 @@ const CHAT_WAIT_STATES: readonly ChatWaitState[] = [
   "failed",
 ]
 
-export type SurfacedChatWaitStatus = "waiting" | "resuming" | "failed"
+type SurfacedChatWaitStatus = "waiting" | "resuming" | "failed"
 
 export type AgentChatWait = {
   id: string

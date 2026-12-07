@@ -60,7 +60,7 @@ export function getVisibleCopySearchState(input: {
   return buildVisibleCopySearchState(row.messages, input.query, input.messageLimit)
 }
 
-export function buildVisibleCopySearchState(messagesJson: string, query = "", messageLimit = 30) {
+function buildVisibleCopySearchState(messagesJson: string, query = "", messageLimit = 30) {
   const parsed = JSON.parse(messagesJson) as unknown
   if (!Array.isArray(parsed)) return { query, messages: [], matchCount: 0 }
   const normalizedQuery = query.trim().toLowerCase()

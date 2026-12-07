@@ -170,25 +170,6 @@ export function getMonacoLanguage(filePath: string): string {
   return "plaintext"
 }
 
-export function isDataFile(filePath: string): boolean {
-  const ext = filePath.toLowerCase().match(/\.[^.]+$/)?.[0] || ""
-  const dataExtensions = [
-    ".csv",
-    ".tsv",
-    ".db",
-    ".sqlite",
-    ".sqlite3",
-    ".parquet",
-    ".pq",
-    ".xlsx",
-    ".xls",
-    ".arrow",
-    ".feather",
-    ".ipc",
-  ]
-  return dataExtensions.includes(ext)
-}
-
 export type FileViewerType = "code" | "image" | "markdown" | "unsupported"
 
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".bmp"]
@@ -215,9 +196,4 @@ export function getFileViewerType(filePath: string): FileViewerType {
   if (UNSUPPORTED_EXTENSIONS.includes(ext)) return "unsupported"
   if ([".md", ".mdx", ".markdown"].includes(ext)) return "markdown"
   return "code"
-}
-
-export function isImageFile(filePath: string): boolean {
-  const ext = filePath.toLowerCase().match(/\.[^.]+$/)?.[0] || ""
-  return IMAGE_EXTENSIONS.includes(ext)
 }

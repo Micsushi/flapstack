@@ -52,7 +52,7 @@ function packagedPath(relative) {
   return relative.startsWith(prefix) ? `resources/${relative.slice(prefix.length)}` : relative
 }
 
-export async function collectMacPackageFiles(appPath) {
+async function collectMacPackageFiles(appPath) {
   const base = path.resolve(appPath)
   const rootStat = await lstat(base)
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory() || path.extname(base) !== ".app") {
@@ -129,7 +129,7 @@ async function scanFileForSecrets(filePath, displayPath, fileSha256) {
   return findings
 }
 
-export async function scanMacPackageText(appPath, manifest) {
+async function scanMacPackageText(appPath, manifest) {
   const findings = []
   const includedPaths = new Set()
   const includedFileHashes = new Map()
@@ -182,7 +182,7 @@ export async function scanMacPackageText(appPath, manifest) {
   }
 }
 
-export function assertMacNativeInventory(entries, expectedArchitecture) {
+function assertMacNativeInventory(entries, expectedArchitecture) {
   if (!new Set(["arm64", "x64"]).has(expectedArchitecture)) {
     throw new Error(`Unsupported macOS architecture: ${expectedArchitecture}`)
   }
@@ -199,7 +199,7 @@ export function assertMacNativeInventory(entries, expectedArchitecture) {
   if (entries.length === 0) throw new Error("macOS package contains no Mach-O binaries")
 }
 
-export function inspectMacNativeFiles(appPath, manifest, expectedArchitecture) {
+function inspectMacNativeFiles(appPath, manifest, expectedArchitecture) {
   const entries = []
   for (const item of manifest) {
     if (item.kind !== "file") continue
@@ -252,7 +252,7 @@ function plistBytesJson(bytes, runner = spawnSync) {
   return JSON.parse(String(result.stdout))
 }
 
-export function inspectMacCodeSignature(appPath, runner = spawnSync) {
+function inspectMacCodeSignature(appPath, runner = spawnSync) {
   const detail = runner("/usr/bin/codesign", ["-dv", "--verbose=4", appPath], {
     encoding: "utf8",
   })
@@ -318,7 +318,7 @@ export function inspectMacCodeSignature(appPath, runner = spawnSync) {
   }
 }
 
-export function assertMacSignaturePolicy(signature, options = {}) {
+function assertMacSignaturePolicy(signature, options = {}) {
   if (signature.status === "signed" && signature.verified !== true) {
     throw new Error("Signed macOS package did not pass strict verification")
   }
@@ -370,7 +370,7 @@ function manifestDigest(entries) {
     .digest("hex")
 }
 
-export async function assertDiskImageContainsApp(options) {
+async function assertDiskImageContainsApp(options) {
   const artifactPath = path.resolve(options.artifactPath)
   const expectedAppPath = path.resolve(options.expectedAppPath)
   const expectedManifest = options.expectedManifest
@@ -431,7 +431,7 @@ function parseArg(args, name) {
   return index >= 0 ? args[index + 1] : undefined
 }
 
-export async function auditMacPackage(options) {
+async function auditMacPackage(options) {
   const root = path.resolve(options.sourceRoot ?? auditRoot)
   const appPath = path.resolve(options.appPath)
   const outputPath = path.resolve(options.outputPath)

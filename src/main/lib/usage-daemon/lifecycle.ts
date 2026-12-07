@@ -1,9 +1,9 @@
 import type { UsageDb } from "../usage/store"
 import { getDaemonStatus } from "../usage/store"
 
-export const HEARTBEAT_STALE_MS = 3 * 60_000
+const HEARTBEAT_STALE_MS = 3 * 60_000
 
-export type DaemonHealth = "running" | "stale" | "stopped" | "disabled" | "unknown"
+type DaemonHealth = "running" | "stale" | "stopped" | "disabled" | "unknown"
 
 export interface DaemonStatusView {
   health: DaemonHealth

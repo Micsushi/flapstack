@@ -49,7 +49,7 @@ export type AgentProfileRuntimeResolution = {
   resolvedRuntime: ResolvedAgentRuntime
 }
 
-export class AgentProfileResolutionError extends Error {
+class AgentProfileResolutionError extends Error {
   constructor(
     readonly code:
       | "profile-missing"

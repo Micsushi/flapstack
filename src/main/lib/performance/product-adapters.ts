@@ -54,7 +54,7 @@ export interface ProductPerformanceAdapterOptions {
   testMigrationsFolder?: string
 }
 
-export interface RuntimeResourceSnapshot {
+interface RuntimeResourceSnapshot {
   total: number
   filesystem: number
   listeners: number
@@ -384,38 +384,6 @@ export function builtInProductRepositoryRoot(): string {
   return BUILT_IN_REPOSITORY_ROOT
 }
 
-export function validateProductPerformanceAdapterCoverage(
-  adapters: PerformanceMeasurementAdapter[],
-  candidate: CandidateBinding,
-): string[] {
-  const errors: string[] = []
-  for (const metric of Object.keys(
-    STAGE6_REQUIRED_PRODUCT_SEAMS,
-  ) as PerformanceBudget["metric"][]) {
-    const budget = performanceBudgetFor(candidate, metric)
-    const registeredForTestCandidate =
-      candidate.authority === "test-fixture" &&
-      STAGE6_ELECTRON_CONTROL_PERFORMANCE_METRICS.includes(metric as never) &&
-      adapters.some((adapter) => builtInProductionSeamFor(adapter, metric))
-    if (
-      !budget ||
-      (!registeredForTestCandidate &&
-        !adapters.some((adapter) => adapter.supports(budget, candidate).supported))
-    ) {
-      errors.push(`${metric} has no required production-seam adapter`)
-    }
-  }
-  for (const workflow of REQUIRED_PRODUCT_PERFORMANCE_WORKFLOWS.filter(
-    (entry) => entry.availability === "unavailable",
-  )) {
-    const budget = performanceBudgetFor(candidate, workflow.metric)
-    if (budget && adapters.some((adapter) => adapter.supports(budget, candidate).supported)) {
-      errors.push(`${workflow.metric} must remain unavailable without product evidence`)
-    }
-  }
-  return errors
-}
-
 async function observeSamples(
   count: number,
   offset: number,
@@ -740,14 +708,14 @@ function observeActivityStream(context: ObservationContext, sampleIndex: number)
 
 const SCOPED_QUERY_OBSERVATIONS = 25
 
-export function databaseSearchResultLimit(recordLimit: number): number {
+function databaseSearchResultLimit(recordLimit: number): number {
   if (!Number.isSafeInteger(recordLimit) || recordLimit < 1) {
     throw new Error("Database search result limit requires a positive record count.")
   }
   return Math.ceil(recordLimit / 100)
 }
 
-export function activityStreamBatchSize(metric: PerformanceBudget["metric"]): number {
+function activityStreamBatchSize(metric: PerformanceBudget["metric"]): number {
   return metric === "stream-event-latency" ? 250 : 1_000
 }
 
@@ -807,7 +775,7 @@ async function observeRuntimeResource(
   }
 }
 
-export async function measureSteadyStateCpu(options: {
+async function measureSteadyStateCpu(options: {
   prepare: () => Promise<void>
   observationWindowMs?: number
   cpuUsage?: (previousValue?: NodeJS.CpuUsage) => NodeJS.CpuUsage
@@ -827,7 +795,7 @@ export async function measureSteadyStateCpu(options: {
   return ((cpu.user + cpu.system) / elapsedMicros) * 100
 }
 
-export async function waitForResourceSettlement(
+async function waitForResourceSettlement(
   baseline: RuntimeResourceSnapshot,
   options?: {
     maximumAttempts?: number
@@ -866,7 +834,7 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolveReady) => setTimeout(resolveReady, milliseconds))
 }
 
-export function measureMonotonicClockHarnessOverhead(options?: {
+function measureMonotonicClockHarnessOverhead(options?: {
   now?: () => number
   batchCount?: number
   callsPerBatch?: number
@@ -1016,7 +984,7 @@ function resourceSnapshot(): RuntimeResourceSnapshot {
   return classifyRuntimeResources(resources, listeners)
 }
 
-export function classifyRuntimeResources(
+function classifyRuntimeResources(
   resources: readonly string[],
   listeners: number,
 ): RuntimeResourceSnapshot {
@@ -1366,14 +1334,14 @@ function electronSupportReason(
   return { supported: true }
 }
 
-export function durableAppendLatency(startedAt: number, committedAt: number): number {
+function durableAppendLatency(startedAt: number, committedAt: number): number {
   if (!Number.isFinite(startedAt) || !Number.isFinite(committedAt) || committedAt < startedAt) {
     throw new Error("Append durability latency requires a monotonic clock interval.")
   }
   return committedAt - startedAt
 }
 
-export function verifyPortableBackupContents(
+function verifyPortableBackupContents(
   destinationPath: string,
   expected: {
     expectedRecordCount: number
@@ -1534,19 +1502,6 @@ function boundedStreamCount(
   const declared = Math.max(1, fixture.cardinality.messages ?? 1)
   if (candidate.authority !== "test-fixture") return declared
   return Math.max(1, Math.min(declared, options.testStreamEventLimit ?? 10_000))
-}
-
-function performanceBudgetFor(
-  candidate: CandidateBinding,
-  metric: PerformanceBudget["metric"],
-): PerformanceBudget | undefined {
-  return STAGE6_PERFORMANCE_BUDGETS.budgets.find(
-    (budget) =>
-      budget.metric === metric &&
-      budget.buildType === candidate.buildType &&
-      budget.platforms.includes(candidate.platform) &&
-      budget.hardwareClasses.includes(candidate.hardwareClass),
-  )
 }
 
 function rmSqliteFamily(path: string): void {

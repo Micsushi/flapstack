@@ -36,7 +36,7 @@ function speechDataDir() {
   return path.join(app.getPath("userData"), "speech")
 }
 
-export function getParakeetModelPath() {
+function getParakeetModelPath() {
   const local = localModelPath()
   if (existsSync(local) || !app.isPackaged) return local
   return path.join(process.resourcesPath, "speech-models", PARAKEET_MODEL.file)
@@ -56,7 +56,7 @@ function sidecarCandidates() {
   ].filter((value): value is string => Boolean(value))
 }
 
-export function findParakeetSidecar() {
+function findParakeetSidecar() {
   return sidecarCandidates().find((candidate) => existsSync(candidate)) ?? null
 }
 
@@ -119,7 +119,7 @@ export function ensureParakeetModel() {
   return activeDownload
 }
 
-export function replaceDownloadedModel(temporary: string, destination: string) {
+function replaceDownloadedModel(temporary: string, destination: string) {
   rmSync(destination, { force: true })
   renameSync(temporary, destination)
 }
@@ -195,7 +195,7 @@ type SidecarResponse = {
   error?: string
 }
 
-export class StreamingSidecar {
+class StreamingSidecar {
   private child: ChildProcessWithoutNullStreams | null = null
   private nextId = 1
   private pending = new Map<

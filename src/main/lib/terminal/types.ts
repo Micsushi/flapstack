@@ -19,12 +19,12 @@ export interface TerminalSession {
   performanceOwnershipToken?: string
 }
 
-export interface TerminalDataEvent {
+interface TerminalDataEvent {
   type: "data"
   data: string
 }
 
-export interface TerminalExitEvent {
+interface TerminalExitEvent {
   type: "exit"
   exitCode: number
   signal?: number

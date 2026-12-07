@@ -24,7 +24,7 @@ export function isProductMcpEnabledByDefault(harness: unknown): boolean {
   return typeof harness === "string" && PRODUCT_MCP_DEFAULT_HARNESSES.has(harness)
 }
 
-export type McpExposureConnection = "disabled" | "next-run" | "connected" | "unsupported"
+type McpExposureConnection = "disabled" | "next-run" | "connected" | "unsupported"
 
 export type McpExposureStatus = {
   enabled: boolean
@@ -168,7 +168,7 @@ export function registerActiveProductMcpSession(session: ActiveProductMcpSession
   }
 }
 
-export function revokeActiveProductMcpSessions(chatId: string): number {
+function revokeActiveProductMcpSessions(chatId: string): number {
   const matches = activeSessionsForChat(chatId)
   for (const [key, session] of matches) {
     activeProductMcpSessions.delete(key)

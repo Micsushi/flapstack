@@ -349,15 +349,6 @@ function pinAutomaticRuntimePreference(
     .run(preference, nowEpochSeconds(), chatId)
 }
 
-export function loadInteractiveRuntimeAssistantText(
-  database: Database.Database,
-  runId: string,
-): string {
-  return loadInteractiveRuntimeAssistantParts(database, runId)
-    .map((part) => part.text)
-    .join("")
-}
-
 type RuntimeReplyPart = {
   type: "text"
   text: string

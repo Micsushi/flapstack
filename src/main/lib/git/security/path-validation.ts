@@ -128,31 +128,6 @@ export function bindFilesystemRootIdentity(
   return assertRegisteredFilesystemRoot(workspacePath, database)
 }
 
-export function backfillFilesystemRootRegistrations(
-  database: Pick<BetterSQLite3Database<typeof schema>, "insert" | "select">,
-): number {
-  const paths = new Set<string>()
-  for (const row of database.select({ path: projects.path }).from(projects).all())
-    paths.add(row.path)
-  for (const row of database.select({ path: chats.worktreePath }).from(chats).all()) {
-    if (row.path) paths.add(row.path)
-  }
-  let bound = 0
-  for (const path of paths) {
-    const existing = database
-      .select({ path: filesystemRootRegistrations.path })
-      .from(filesystemRootRegistrations)
-      .where(eq(filesystemRootRegistrations.path, path))
-      .get()
-    if (existing) continue
-    try {
-      bindFilesystemRootIdentity(path, database)
-      bound += 1
-    } catch {}
-  }
-  return bound
-}
-
 function verifyOrBindFilesystemRoot(workspacePath: string): RegisteredFilesystemRoot {
   return assertRegisteredFilesystemRoot(workspacePath, getDatabase())
 }
@@ -222,7 +197,7 @@ function verifyFilesystemRootIdentity(registration: RegisteredFilesystemRoot): v
   }
 }
 
-export function matchesRegisteredFilesystemIdentity(
+function matchesRegisteredFilesystemIdentity(
   registration: Pick<RegisteredFilesystemRoot, "deviceId" | "inodeId">,
   observed: { dev: bigint; ino: bigint },
 ): boolean {

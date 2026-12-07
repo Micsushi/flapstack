@@ -1,6 +1,6 @@
-export type SlashCommandCategory = "builtin" | "repository"
+type SlashCommandCategory = "builtin" | "repository"
 
-export interface SlashCommand {
+interface SlashCommand {
   id: string
   name: string
   description: string
@@ -13,11 +13,6 @@ export interface SlashCommand {
 
 export interface SlashCommandOption extends SlashCommand {
   command: string
-}
-
-export interface SlashTriggerPayload {
-  searchText: string
-  rect: DOMRect
 }
 
 export type BuiltinCommandAction =
@@ -33,7 +28,3 @@ export type BuiltinCommandAction =
   | { type: "security-review" }
   | { type: "commit" }
   | { type: "worktree-setup" }
-
-export type SlashCommandSelection =
-  | { category: "builtin"; action: BuiltinCommandAction }
-  | { category: "repository"; prompt: string; name: string }

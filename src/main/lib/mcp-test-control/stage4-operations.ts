@@ -291,7 +291,7 @@ function persistRegistry(): void {
   writeStage4RegistryAtomically(activeRegistryPath, `${JSON.stringify(persisted, null, 2)}\n`)
 }
 
-export function writeStage4RegistryAtomically(
+function writeStage4RegistryAtomically(
   targetPath: string,
   contents: string,
   operations: {
@@ -326,7 +326,7 @@ export type Stage4OperationalMutationInput = {
   payload?: Record<string, unknown>
 }
 
-export function validateRealOllamaFixtureInput(
+function validateRealOllamaFixtureInput(
   inputValue: unknown,
   environment: Record<string, string | undefined> = process.env,
 ) {
@@ -404,7 +404,7 @@ function record(value: unknown): Record<string, unknown> {
     : {}
 }
 
-export function extractRealOllamaPersistedMetadata(messagesValue: unknown, runId: string) {
+function extractRealOllamaPersistedMetadata(messagesValue: unknown, runId: string) {
   const assistant = Array.isArray(messagesValue)
     ? messagesValue
         .map(record)
@@ -418,7 +418,7 @@ export function extractRealOllamaPersistedMetadata(messagesValue: unknown, runId
   }
 }
 
-export function summarizeRealOllamaUsageEvidence(value: unknown) {
+function summarizeRealOllamaUsageEvidence(value: unknown) {
   const usage = record(value)
   return {
     providerId: stringField(usage.providerId),
@@ -443,7 +443,7 @@ function booleanField(value: unknown): boolean | null {
   return typeof value === "boolean" ? value : null
 }
 
-export function redactStage4Skill(value: unknown) {
+function redactStage4Skill(value: unknown) {
   const item = record(value)
   return {
     name: stringField(item.name),
@@ -454,7 +454,7 @@ export function redactStage4Skill(value: unknown) {
   }
 }
 
-export function redactStage4Automation(value: unknown) {
+function redactStage4Automation(value: unknown) {
   const item = record(value)
   const draft = record(item.draft)
   const approval = record(item.approval)
@@ -476,7 +476,7 @@ export function redactStage4Automation(value: unknown) {
   }
 }
 
-export function redactStage4Workspace(value: unknown) {
+function redactStage4Workspace(value: unknown) {
   const item = record(value)
   const owner = record(item.owner)
   const scope = record(item.scope)
@@ -555,7 +555,7 @@ function summarizeStage4AutomationRecord(value: unknown, blocker: string) {
   }
 }
 
-export function redactStage4VaultPolicy(value: unknown) {
+function redactStage4VaultPolicy(value: unknown) {
   const item = record(value)
   const rootPath = stringField(item.rootPath ?? item.vaultPath)
   return {
@@ -568,7 +568,7 @@ export function redactStage4VaultPolicy(value: unknown) {
   }
 }
 
-export function redactStage4PrivateSync(value: unknown) {
+function redactStage4PrivateSync(value: unknown) {
   if (!value) return { linked: false }
   const item = record(value)
   const repoPath = stringField(item.repoPath)
@@ -586,7 +586,7 @@ export function redactStage4PrivateSync(value: unknown) {
   }
 }
 
-export function redactStage4UsageBudget(value: unknown) {
+function redactStage4UsageBudget(value: unknown) {
   const item = record(value)
   const scope = record(item.scope)
   const accountTag = stringField(scope.accountTag)
@@ -610,7 +610,7 @@ export function redactStage4UsageBudget(value: unknown) {
   }
 }
 
-export function redactStage4Value(value: unknown, key = ""): unknown {
+function redactStage4Value(value: unknown, key = ""): unknown {
   if (Array.isArray(value)) return value.map((item) => redactStage4Value(item, key))
   if (!value || typeof value !== "object") {
     if (typeof value !== "string") return value
@@ -1028,35 +1028,6 @@ function maybeFailCleanupForTests(
   throw new Error(`Injected ${kind} fixture cleanup failure`)
 }
 
-export function failNextStage4CleanupForTests(
-  kind: "skill" | "vault" | "workspace" | "automation" | "budget" | "plan",
-): void {
-  cleanupFailuresOnce.add(kind)
-}
-
-export function resetStage4OperationalMemoryForTests(): void {
-  clearOwnershipMemory()
-  activeRegistryPath = null
-}
-
-export function getStage4OperationalRegistryForTests(): {
-  projectIds: string[]
-  fixtureCount: number
-} {
-  ensureRegistryHydrated()
-  return {
-    projectIds: [...ownedProjects.keys()].sort(),
-    fixtureCount:
-      ownedSkills.size +
-      ownedVaults.size +
-      ownedWorkspaces.size +
-      ownedAutomations.size +
-      ownedBudgets.size +
-      ownedPlans.size +
-      portabilityLifecycleJobs.size,
-  }
-}
-
 function fixtureId(payload: Record<string, unknown>): string {
   return z.object({ fixtureId: z.string().uuid() }).strict().parse(payload).fixtureId
 }
@@ -1266,7 +1237,7 @@ type Stage4PortabilityLifecycleResult = {
   cleaned: true
 }
 
-export async function runStage4PortabilityFixtureForTests(
+async function runStage4PortabilityFixtureForTests(
   projectId: string,
 ): Promise<Stage4PortabilityLifecycleResult> {
   requireOwnedProject(projectId)
@@ -1349,7 +1320,7 @@ export async function runStage4PortabilityFixtureForTests(
   }
 }
 
-export async function runPortabilityLifecycleJob(
+async function runPortabilityLifecycleJob(
   job: PortabilityLifecycleJob,
   runner: () => Promise<Stage4PortabilityLifecycleResult>,
   persist: () => void,
@@ -2632,16 +2603,4 @@ async function runStage4Mutation(
   }
 
   throw new Error(`Unsupported Stage 4 operational action: ${action}`)
-}
-
-export async function resetStage4OperationalFixturesForTests(): Promise<void> {
-  ensureRegistryHydrated()
-  await mutateStage4OperationalState({ action: "cleanup-all-owned-fixtures" }).catch(
-    () => undefined,
-  )
-  for (const timer of portabilityLifecycleTimers.values()) clearTimeout(timer)
-  portabilityLifecycleTimers.clear()
-  portabilityLifecycleJobs.clear()
-  cleanupFailuresOnce.clear()
-  persistRegistry()
 }

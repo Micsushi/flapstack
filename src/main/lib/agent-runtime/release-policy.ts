@@ -6,7 +6,7 @@ export type RuntimeReleaseStatus = {
   reason: string | null
 }
 
-export function buildRuntimeReleasePolicy(
+function buildRuntimeReleasePolicy(
   platform: NodeJS.Platform = process.platform,
 ): Record<ResolvedAgentRuntime, RuntimeReleaseStatus> {
   const nativeRuntimesQualified = platform === "win32"

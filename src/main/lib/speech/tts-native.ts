@@ -118,7 +118,7 @@ function isExecutableCommand(command: string): boolean {
   }
 }
 
-export function buildLinuxEspeakArgs(
+function buildLinuxEspeakArgs(
   voiceId: string | undefined,
   rate: number,
   outputPath: string,
@@ -126,7 +126,7 @@ export function buildLinuxEspeakArgs(
   return ["--stdin", ...(voiceId ? ["-v", voiceId] : []), "-s", String(rate), "-w", outputPath]
 }
 
-export function parseLinuxEspeakVoices(stdout: string): TtsVoice[] {
+function parseLinuxEspeakVoices(stdout: string): TtsVoice[] {
   return stdout.split(/\r?\n/).flatMap((line) => {
     const match = line.match(/^\s*\d+\s+(\S+)\s+\S+\s+(\S+)/)
     if (!match) return []
@@ -173,7 +173,7 @@ async function speakMacos(input: TtsInput): Promise<TtsResult> {
   }
 }
 
-export function buildMacosSayArgs(
+function buildMacosSayArgs(
   voiceId: string | undefined,
   rate: number,
   outputPath: string,
@@ -243,7 +243,7 @@ async function speakLinux(input: TtsInput): Promise<TtsResult> {
   }
 }
 
-export function resolveWindowsPowerShellPath(
+function resolveWindowsPowerShellPath(
   input: {
     systemRoot?: string
     processArch?: NodeJS.Architecture
@@ -270,7 +270,7 @@ export function resolveWindowsPowerShellPath(
   )
 }
 
-export function buildWindowsSpeechScript(
+function buildWindowsSpeechScript(
   voiceId: string | undefined,
   rate: number,
   outputPath: string,
@@ -319,7 +319,7 @@ async function listWindowsVoices(): Promise<TtsVoice[]> {
   return parseWindowsVoices(stdout)
 }
 
-export function parseWindowsVoices(stdout: string): TtsVoice[] {
+function parseWindowsVoices(stdout: string): TtsVoice[] {
   try {
     const parsed = JSON.parse(stdout.trim()) as
       | { id?: string; label?: string; language?: string }

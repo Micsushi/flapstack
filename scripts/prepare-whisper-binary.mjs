@@ -41,7 +41,7 @@ export function whisperResourceFiles(platformKey) {
     : [".whisper-version", "whisper-cli", "whisper.cpp-LICENSE"]
 }
 
-export function validateWhisperDirectory(directory, platformKey, allowOtherFiles = false) {
+function validateWhisperDirectory(directory, platformKey, allowOtherFiles = false) {
   const files = whisperResourceFiles(platformKey)
   if (allowOtherFiles && fs.lstatSync(directory).isSymbolicLink()) {
     throw new Error(`${directory}: must be a real directory, not a symlink`)

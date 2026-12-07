@@ -18,7 +18,7 @@ export const LOCAL_MODEL_UI_RUNTIME = {
   toolTiers: ["read", "project-write", "shell", "git", "network"] as const,
 }
 
-export type LocalModelUiPhase = "idle" | "refreshing" | "settled"
+type LocalModelUiPhase = "idle" | "refreshing" | "settled"
 
 export type LocalModelUiState = {
   endpointDraft: string
@@ -78,7 +78,7 @@ export function reduceLocalModelUiState(
   }
 }
 
-export type LocalModelToolPreview = LocalModelToolTierState & {
+type LocalModelToolPreview = LocalModelToolTierState & {
   runtimeAvailable: boolean
   displayAvailable: boolean
   displayReason: string | null

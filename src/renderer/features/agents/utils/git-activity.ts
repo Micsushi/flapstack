@@ -1,14 +1,14 @@
 import { getToolOutcome } from "../../../../shared/local-tool-outcome"
 import { runtimePatchStats } from "./runtime-patch-stats"
 
-export interface GitCommitInfo {
+interface GitCommitInfo {
   type: "commit"
   message: string
   hash?: string
   pushed?: boolean
 }
 
-export interface GitPrInfo {
+interface GitPrInfo {
   type: "pr"
   title: string
   url: string

@@ -52,7 +52,7 @@ export type SidecarLimitation = {
   remedy: string
 }
 
-export type SidecarPhase =
+type SidecarPhase =
   | "resolving-binary"
   | "writing-config"
   | "starting-server"
@@ -111,15 +111,6 @@ export type SidecarUsage = {
   costQuality: SidecarCostQuality
   generationId?: string
   observationId?: string
-}
-
-export type SidecarRunResult = {
-  status: "succeeded" | "failed" | "cancelled"
-  sessionId?: string
-  usage?: SidecarUsage
-  limitations: SidecarLimitation[]
-  serverVersion?: string
-  error?: string
 }
 
 export type SidecarApprovalDecision =

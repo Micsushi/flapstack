@@ -101,10 +101,6 @@ function extractUsage(event: Record<string, unknown>): SidecarUsage | undefined 
   }
 }
 
-export function normalizeOpencodeEvent(event: Record<string, unknown>): NormalizedSidecarEvent[] {
-  return new OpencodeEventNormalizer().normalize(event)
-}
-
 export class OpencodeEventNormalizer {
   private readonly partKinds = new Map<string, string>()
   private readonly partText = new Map<string, string>()

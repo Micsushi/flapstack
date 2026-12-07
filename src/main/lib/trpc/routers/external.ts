@@ -33,7 +33,7 @@ function expandTilde(filePath: string): string {
   return filePath
 }
 
-export function resolveRegisteredExternalTarget(targetPath: string): string {
+function resolveRegisteredExternalTarget(targetPath: string): string {
   const resolved = path.resolve(expandTilde(targetPath))
   let canonicalTarget: string
   try {
@@ -73,7 +73,7 @@ export function resolveRegisteredExternalTarget(targetPath: string): string {
   throw new PathValidationError("Path is outside registered project roots", "INVALID_TARGET")
 }
 
-export async function openWithDefaultHandler(targetPath: string): Promise<void> {
+async function openWithDefaultHandler(targetPath: string): Promise<void> {
   if (isExecutableExternalPath(targetPath)) {
     throw new PathValidationError(
       "Executable files cannot be opened with the system default application",

@@ -18,9 +18,7 @@ const callerEnvironmentSchema = z.object({
   FLAPSTACK_MCP_PERMISSION_MODE: z.string().trim().min(1).optional(),
 })
 
-export function readMcpCallerIdentity(
-  environment: NodeJS.ProcessEnv = process.env,
-): McpCallerIdentity {
+function readMcpCallerIdentity(environment: NodeJS.ProcessEnv = process.env): McpCallerIdentity {
   const parsed = callerEnvironmentSchema.safeParse(environment)
   if (!parsed.success) {
     throw new Error("Flapstack MCP requires launcher-provided caller identity.")

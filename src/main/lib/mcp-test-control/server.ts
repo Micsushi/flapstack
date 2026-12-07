@@ -127,9 +127,9 @@ import {
   STAGE4_RUNTIME_MUTATION_ACTIONS,
 } from "./stage4-runtime-profiles"
 
-export const DEV_MCP_DESCRIPTOR_FILENAME = "dev-test-control-mcp.json"
+const DEV_MCP_DESCRIPTOR_FILENAME = "dev-test-control-mcp.json"
 
-export type DevMcpDescriptor = {
+type DevMcpDescriptor = {
   url: string
   token: string
   pid: number
@@ -158,7 +158,7 @@ type DevMcpHttpResponse = {
   on(event: "close", listener: () => void): void
 }
 
-export function hasValidBearerToken(header: string | string[] | undefined, token: string): boolean {
+function hasValidBearerToken(header: string | string[] | undefined, token: string): boolean {
   const value = Array.isArray(header) ? header[0] : header
   const supplied = value?.match(/^Bearer\s+(.+)$/i)?.[1]
   if (!supplied) return false
@@ -202,11 +202,11 @@ function failure(error: unknown) {
   }
 }
 
-export function stage4Failure(error: unknown) {
+function stage4Failure(error: unknown) {
   return failure(sanitizeStage4ControlError(error))
 }
 
-export function stage4OperationalFailure(error: unknown) {
+function stage4OperationalFailure(error: unknown) {
   return failure(new Error(redactStage4ErrorMessage(error)))
 }
 

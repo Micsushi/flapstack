@@ -7,18 +7,10 @@ import {
 
 const idSchema = z.string().trim().min(1).max(200)
 const pathSchema = z.string().trim().min(1).max(4_096)
-const timestampSchema = z.number().int().nonnegative()
-
-export const automationScopes = ["global", "project", "task", "chat"] as const
-export const automationScopeTypeSchema = z.enum(automationScopes)
-
-export const automationActionTypes = ["run-chat", "create-chat-run", "create-task-run"] as const
-export const automationActionTypeSchema = z.enum(automationActionTypes)
 
 export const automationTriggerTypes = ["manual", "schedule", "run-complete", "file-change"] as const
-export const automationTriggerTypeSchema = z.enum(automationTriggerTypes)
 
-export const AUTOMATION_EXECUTION_HARNESSES = [
+const AUTOMATION_EXECUTION_HARNESSES = [
   "codex",
   "claude-code",
   "cursor-agent",
@@ -53,46 +45,10 @@ export const DEFAULT_AUTOMATION_FILE_TRIGGER_EXCLUDES = [
   "**/*.log",
 ] as const
 
-export const automationStates = ["draft", "active", "paused", "archived"] as const
-export const automationStateSchema = z.enum(automationStates)
+const automationRetryModes = ["none", "exponential"] as const
+const automationRetryModeSchema = z.enum(automationRetryModes)
 
-export const automationApprovalStates = ["pending", "approved", "denied", "revoked"] as const
-export const automationApprovalStateSchema = z.enum(automationApprovalStates)
-
-export const automationOccurrenceStates = [
-  "pending",
-  "leased",
-  "running",
-  "completed",
-  "cancelled",
-  "skipped",
-] as const
-export const automationOccurrenceStateSchema = z.enum(automationOccurrenceStates)
-
-export const automationRunStates = [
-  "pending",
-  "running",
-  "succeeded",
-  "failed",
-  "denied",
-  "cancelled",
-  "timed-out",
-] as const
-export const automationRunStateSchema = z.enum(automationRunStates)
-
-export const automationRetryModes = ["none", "exponential"] as const
-export const automationRetryModeSchema = z.enum(automationRetryModes)
-
-export const automationInboxKinds = [
-  "completed",
-  "failed",
-  "denied",
-  "budget-exhausted",
-  "cancelled",
-] as const
-export const automationInboxKindSchema = z.enum(automationInboxKinds)
-
-export const automationScopeSchema = z.discriminatedUnion("type", [
+const automationScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("global") }).strict(),
   z.object({ type: z.literal("project"), projectId: idSchema }).strict(),
   z.object({ type: z.literal("task"), taskId: idSchema }).strict(),
@@ -118,7 +74,7 @@ export const automationActionSchema = z.discriminatedUnion("type", [
 
 const terminalRunStatuses = ["success", "failure", "cancelled"] as const
 
-export const automationTriggerSchema = z.union([
+const automationTriggerSchema = z.union([
   z.object({ type: z.literal("manual") }).strict(),
   z
     .object({
@@ -360,50 +316,6 @@ export const automationDraftSchema = z
     }
   })
 
-export const automationOccurrenceDtoSchema = z
-  .object({
-    id: idSchema,
-    automationId: idSchema,
-    triggerId: idSchema,
-    dedupeKey: z.string().trim().min(1).max(512),
-    state: automationOccurrenceStateSchema,
-    scheduledFor: timestampSchema,
-    payload: z.record(z.string(), z.unknown()).default({}),
-    createdAt: timestampSchema,
-    terminalAt: timestampSchema.nullable(),
-  })
-  .strict()
-
-export const automationExecutionDtoSchema = z
-  .object({
-    id: idSchema,
-    occurrenceId: idSchema,
-    attempt: z.number().int().min(1).max(10),
-    state: automationRunStateSchema,
-    runId: idSchema.nullable(),
-    authoritySnapshot: z.record(z.string(), z.unknown()),
-    budgetSnapshot: automationBudgetSchema,
-    resultSummary: z.string().max(20_000).nullable(),
-    stopReason: z.string().max(2_000).nullable(),
-    startedAt: timestampSchema.nullable(),
-    completedAt: timestampSchema.nullable(),
-  })
-  .strict()
-
-export const automationLeaseDtoSchema = z
-  .object({
-    occurrenceId: idSchema,
-    owner: idSchema,
-    token: idSchema,
-    acquiredAt: timestampSchema,
-    expiresAt: timestampSchema,
-  })
-  .strict()
-  .refine((value) => value.expiresAt > value.acquiredAt, {
-    path: ["expiresAt"],
-    message: "Lease expiry must be after acquisition.",
-  })
-
 export type AutomationScope = z.infer<typeof automationScopeSchema>
 export type AutomationAction = z.infer<typeof automationActionSchema>
 export type AutomationTrigger = z.infer<typeof automationTriggerSchema>
@@ -411,6 +323,3 @@ export type AutomationRunConfig = z.infer<typeof automationRunConfigSchema>
 export type AutomationRetryPolicy = z.infer<typeof automationRetryPolicySchema>
 export type AutomationBudget = z.infer<typeof automationBudgetSchema>
 export type AutomationDraft = z.infer<typeof automationDraftSchema>
-export type AutomationOccurrenceDto = z.infer<typeof automationOccurrenceDtoSchema>
-export type AutomationExecutionDto = z.infer<typeof automationExecutionDtoSchema>
-export type AutomationLeaseDto = z.infer<typeof automationLeaseDtoSchema>

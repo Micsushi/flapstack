@@ -47,7 +47,7 @@ export function runtimePreferenceLabel(preference: AgentRuntimePreference): stri
   return "Flapstack Native"
 }
 
-export function allowedRuntimePreferences(harness: string): AgentRuntimePreference[] {
+function allowedRuntimePreferences(harness: string): AgentRuntimePreference[] {
   if (harness === "codex") {
     return ["auto", "codex", "codex-enhanced", "flapstack-native"]
   }

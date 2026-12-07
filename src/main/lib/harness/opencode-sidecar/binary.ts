@@ -23,7 +23,7 @@ function isExecutableOnPath(binName: string): string | null {
   return null
 }
 
-export function executableSearchDirs(): string[] {
+function executableSearchDirs(): string[] {
   const pathDirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean)
   if (process.platform !== "darwin") return [...new Set(pathDirs)]
   const home = homedir()
@@ -83,7 +83,7 @@ export type OpencodeCliResult = {
   exitCode: number | null
 }
 
-export class OpencodeCliTimeoutError extends Error {
+class OpencodeCliTimeoutError extends Error {
   constructor(args: string[], timeoutMs: number) {
     super(`Provider runtime command ${args.join(" ")} timed out after ${timeoutMs}ms`)
     this.name = "OpencodeCliTimeoutError"

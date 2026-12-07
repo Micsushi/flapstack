@@ -11,7 +11,7 @@ function resultFor(response: McpControlResponse) {
   }
 }
 
-export function fitsMcpResponse(data: unknown) {
+function fitsMcpResponse(data: unknown) {
   return Buffer.byteLength(JSON.stringify(resultFor({ ok: true, data }))) <= RESULT_BYTES
 }
 

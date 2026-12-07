@@ -33,7 +33,7 @@ function protectUnpersistedText(event: BeforeUnloadEvent) {
   event.returnValue = ""
 }
 
-export function acquireWorkspaceDraft(target: Target) {
+function acquireWorkspaceDraft(target: Target) {
   const key = keyFor(target)
   let entry = sessions.get(key)
   if (!entry) {

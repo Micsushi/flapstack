@@ -22,9 +22,9 @@ import { z } from "zod"
 
 const require = createRequire(import.meta.url)
 
-export const HOOK_MANAGEMENT_SCHEMA_VERSION = 1 as const
+const HOOK_MANAGEMENT_SCHEMA_VERSION = 1 as const
 export const MAX_HOOK_DRY_RUN_MS = 10_000
-export const MAX_HOOK_OUTPUT_BYTES = 64 * 1024
+const MAX_HOOK_OUTPUT_BYTES = 64 * 1024
 const MAX_MANAGED_HOOKS = 1_000
 const MAX_HOOK_STATE_BYTES = 10 * 1024 * 1024
 
@@ -76,8 +76,8 @@ const CODEX_HOOK_EVENTS = new Set([
 ])
 
 export const hookHarnessSchema = z.enum(["claude-code", "codex"])
-export const hookScopeSchema = z.enum(["user", "project"])
-export const hookLifecycleStateSchema = z.enum([
+const hookScopeSchema = z.enum(["user", "project"])
+const hookLifecycleStateSchema = z.enum([
   "discovered",
   "validated",
   "dry-run-passed",
@@ -117,7 +117,7 @@ const hookValidationIssueSchema = z
   })
   .strict()
 
-export const hookValidationResultSchema = z
+const hookValidationResultSchema = z
   .object({
     valid: z.boolean(),
     revision: z.string().length(64),
@@ -134,7 +134,7 @@ const hookOutputSummarySchema = z
   })
   .strict()
 
-export const hookDryRunResultSchema = z
+const hookDryRunResultSchema = z
   .object({
     revision: z.string().length(64),
     success: z.boolean(),
@@ -149,7 +149,7 @@ export const hookDryRunResultSchema = z
   })
   .strict()
 
-export const hookRecordSchema = z
+const hookRecordSchema = z
   .object({
     schemaVersion: z.literal(HOOK_MANAGEMENT_SCHEMA_VERSION),
     id: z.string().uuid(),
@@ -205,9 +205,9 @@ export type HookDraft = z.infer<typeof hookDraftSchema>
 export type HookRecord = z.infer<typeof hookRecordSchema>
 export type HookValidationResult = z.infer<typeof hookValidationResultSchema>
 export type HookDryRunResult = z.infer<typeof hookDryRunResultSchema>
-export type HookCommandPreview = z.infer<typeof hookCommandPreviewSchema>
+type HookCommandPreview = z.infer<typeof hookCommandPreviewSchema>
 
-export type ManagedHookCallback = (
+type ManagedHookCallback = (
   input: unknown,
   toolUseId: string | undefined,
   options: { signal: AbortSignal },
@@ -337,18 +337,6 @@ export class FileHookStateStore implements HookStateStore {
       if (fd !== null) closeSync(fd)
       rmSync(temporary, { force: true })
     }
-  }
-}
-
-export class MemoryHookStateStore implements HookStateStore {
-  private records: HookRecord[] = []
-
-  read(): HookRecord[] {
-    return structuredClone(this.records)
-  }
-
-  write(records: HookRecord[]): void {
-    this.records = structuredClone(records)
   }
 }
 
@@ -820,7 +808,7 @@ export class HookLifecycleService {
   }
 }
 
-export function validateHookDraft(inputValue: HookDraft): HookValidationResult {
+function validateHookDraft(inputValue: HookDraft): HookValidationResult {
   const parsed = hookDraftSchema.safeParse(inputValue)
   if (!parsed.success) {
     return {
@@ -876,7 +864,7 @@ export function validateHookDraft(inputValue: HookDraft): HookValidationResult {
   return { valid: issues.length === 0, revision, issues, preview }
 }
 
-export function parseHookCommand(command: string): HookCommandPreview {
+function parseHookCommand(command: string): HookCommandPreview {
   if (!command.trim()) throw new Error("Hook command is empty")
   if (/[\0\r\n]/.test(command)) throw new Error("Hook command must be one line")
   if (/[|&;<>()`]/.test(command) || command.includes("$(") || command.includes("${")) {
@@ -944,7 +932,7 @@ function tokenizeCommand(command: string): string[] {
   return tokens
 }
 
-export function assertHookRuntimeReady(record: HookRecord): void {
+function assertHookRuntimeReady(record: HookRecord): void {
   if (!record.validation?.valid || record.validation.revision !== record.revision) {
     throw new Error("Hook must pass validation before enablement")
   }

@@ -15,8 +15,6 @@ import {
   getRepositoryState,
 } from "./git-factory"
 
-export { isUpstreamMissingError }
-
 async function hasUpstreamBranch(git: ReturnType<typeof simpleGit>): Promise<boolean> {
   try {
     await git.raw(["rev-parse", "--abbrev-ref", "@{upstream}"])

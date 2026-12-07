@@ -29,7 +29,7 @@ export const defaultMobileBridgeSettings: MobileBridgeSettings = {
   port: MOBILE_BRIDGE_DEFAULT_PORT,
 }
 
-export function normalizeMobileBridgeSettings(raw: unknown): MobileBridgeSettings {
+function normalizeMobileBridgeSettings(raw: unknown): MobileBridgeSettings {
   if (!raw || typeof raw !== "object") return { ...defaultMobileBridgeSettings }
   const value = raw as Partial<MobileBridgeSettings>
   return {

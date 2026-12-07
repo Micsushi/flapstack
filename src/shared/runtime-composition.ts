@@ -13,9 +13,9 @@ const permissionModeSchema = z.enum([
   "custom",
 ])
 
-export const runtimeModeSchema = z.enum(["native", "enhanced", "translated", "flapstack-native"])
+const runtimeModeSchema = z.enum(["native", "enhanced", "translated", "flapstack-native"])
 
-export const runtimeCapabilitySnapshotSchema = z
+const runtimeCapabilitySnapshotSchema = z
   .object({
     schemaVersion: z.literal(1),
     fingerprint: sha256Schema,
@@ -117,7 +117,7 @@ export const executionTargetSchema = z
     }
   })
 
-export const visibleContextOmissionClassSchema = z.enum([
+const visibleContextOmissionClassSchema = z.enum([
   "private-reasoning",
   "encrypted-reasoning",
   "hidden-tool-state",
@@ -161,7 +161,7 @@ export const visibleContextManifestSchema = z
   })
   .strict()
 
-export const delegationAuthorityCeilingSchema = z
+const delegationAuthorityCeilingSchema = z
   .object({
     schemaVersion: z.literal(1),
     permissionMode: permissionModeSchema,
@@ -179,7 +179,7 @@ export const delegationAuthorityCeilingSchema = z
   })
   .strict()
 
-export const runtimeCompositionWorktreeLeaseSchema = z
+const runtimeCompositionWorktreeLeaseSchema = z
   .object({
     leaseId: identifierSchema.nullable(),
     path: z.string().min(1).max(32_768).nullable(),
@@ -210,7 +210,7 @@ export const runtimeCompositionPreviewSchema = z
   })
   .strict()
 
-export const compositionAttemptReferenceSchema = z
+const compositionAttemptReferenceSchema = z
   .object({
     attemptId: identifierSchema,
     attemptNumber: z.number().int().min(1),
@@ -218,7 +218,7 @@ export const compositionAttemptReferenceSchema = z
   })
   .strict()
 
-export const compositionUsageReferenceSchema = z
+const compositionUsageReferenceSchema = z
   .object({
     usageRecordId: identifierSchema,
     runId: identifierSchema,

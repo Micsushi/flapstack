@@ -3,7 +3,7 @@ import { promisify } from "node:util"
 
 const execFileAsync = promisify(execFile)
 
-export type GitWorktreeSnapshot = {
+type GitWorktreeSnapshot = {
   path: string
   headSha: string
   branch: string | null

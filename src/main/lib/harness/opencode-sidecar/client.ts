@@ -12,7 +12,7 @@ export type OpencodeClientOptions = {
 
 export type OpencodeHealth = { healthy: boolean; version: string }
 
-export const DEFAULT_OPENCODE_REQUEST_TIMEOUT_MS = 60_000
+const DEFAULT_OPENCODE_REQUEST_TIMEOUT_MS = 60_000
 
 export class OpencodeClient {
   private readonly baseUrl: string

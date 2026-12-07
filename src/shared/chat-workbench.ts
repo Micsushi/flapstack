@@ -1,19 +1,16 @@
 import { z } from "zod"
 
-export const CHAT_WORKBENCH_LAYOUT_VERSION = 1 as const
-export const CHAT_WORKBENCH_SESSION_VERSION = 1 as const
-export const CHAT_WORKBENCH_DRAG_VERSION = 1 as const
-export const CHAT_WORKBENCH_MAX_GROUPS = 4
-export const CHAT_WORKBENCH_MAX_TERMINALS = 4
-export const CHAT_WORKBENCH_MAX_PRESENTATION_GROUPS =
+const CHAT_WORKBENCH_LAYOUT_VERSION = 1 as const
+const CHAT_WORKBENCH_MAX_GROUPS = 4
+const CHAT_WORKBENCH_MAX_TERMINALS = 4
+const CHAT_WORKBENCH_MAX_PRESENTATION_GROUPS =
   CHAT_WORKBENCH_MAX_GROUPS + CHAT_WORKBENCH_MAX_TERMINALS
-export const CHAT_WORKBENCH_MAX_WINDOWS = 4
 export const CHAT_WORKBENCH_DRAG_MIME = "application/x-flapstack-chat-workbench"
 export const CHAT_WORKBENCH_EXTERNAL_GROUP_ID = "sidebar"
 export const CHAT_WORKBENCH_DRAG_SESSION_KEY = "flapstack:chat-workbench-drag-session"
 export const CHAT_WORKBENCH_SIDEBAR_DRAG_START_EVENT = "flapstack:chat-workbench-sidebar-drag-start"
 export const CHAT_WORKBENCH_SIDEBAR_DRAG_END_EVENT = "flapstack:chat-workbench-sidebar-drag-end"
-export const CHAT_WORKBENCH_TERMINAL_PREFIX = "terminal:"
+const CHAT_WORKBENCH_TERMINAL_PREFIX = "terminal:"
 
 export function createTerminalPresentationId(chatId: string): string {
   return `${CHAT_WORKBENCH_TERMINAL_PREFIX}${chatId}`
@@ -25,7 +22,7 @@ export function getTerminalPresentationChatId(presentationId: string): string | 
   return chatId || null
 }
 
-export type ChatWorkbenchPreset =
+type ChatWorkbenchPreset =
   | "single"
   | "two-columns"
   | "two-rows"
@@ -62,7 +59,7 @@ export type ChatWorkbenchLayout = {
   paneBounds?: Record<string, ChatPaneBounds>
 }
 
-export type ChatPaneBounds = {
+type ChatPaneBounds = {
   x: number
   y: number
   width: number
@@ -164,38 +161,6 @@ export const chatWorkbenchLayoutSchema = z
     }
   })
 
-const chatWorkbenchWindowSessionInputSchema = z
-  .object({
-    version: z.literal(CHAT_WORKBENCH_SESSION_VERSION),
-    stableWindowId: idSchema,
-    kind: z.enum(["main", "chat", "saved-workspace"]),
-    projectId: idSchema.nullable(),
-    workspaceId: idSchema.nullable().optional(),
-    layout: chatWorkbenchLayoutSchema,
-    displayId: z.string().max(256).optional(),
-    bounds: z
-      .object({
-        x: z.number().finite(),
-        y: z.number().finite(),
-        width: z.number().finite().positive(),
-        height: z.number().finite().positive(),
-      })
-      .strict()
-      .optional(),
-    compact: z.boolean().optional(),
-    lastFocusedAt: z.number().finite(),
-    draftRefs: z.record(idSchema, idSchema).default({}),
-    transcriptAnchorRefs: z.record(idSchema, idSchema).default({}),
-    drafts: z.record(idSchema, z.never()).optional(),
-    transcriptAnchors: z.record(idSchema, z.never()).optional(),
-  })
-  .strict()
-  .transform(({ drafts: _drafts, transcriptAnchors: _anchors, ...session }) => session)
-
-export const chatWorkbenchWindowSessionSchema = chatWorkbenchWindowSessionInputSchema
-
-export type ChatWorkbenchWindowSession = z.infer<typeof chatWorkbenchWindowSessionSchema>
-
 export const chatWorkbenchSessionPresentationSchema = z
   .object({
     layout: chatWorkbenchLayoutSchema,
@@ -208,18 +173,6 @@ export const chatWorkbenchSessionPresentationSchema = z
 export type ChatWorkbenchSessionPresentation = z.infer<
   typeof chatWorkbenchSessionPresentationSchema
 >
-
-export const chatWorkbenchDragSessionSchema = z
-  .object({
-    version: z.literal(CHAT_WORKBENCH_DRAG_VERSION),
-    nonce: z.string().min(12).max(256),
-    chatId: idSchema,
-    sourceWindowId: idSchema,
-    sourceGroupId: idSchema,
-    operation: z.enum(["move", "read-only-copy"]),
-    expiresAt: z.number().finite().positive(),
-  })
-  .strict()
 
 export type ChatWorkbenchAction =
   | { type: "open-tab"; groupId: string; chatId: string }
@@ -422,29 +375,6 @@ export function reduceChatWorkbench(
   return splitChat(layout, action)
 }
 
-export function selectChatInWorkbench(
-  layout: ChatWorkbenchLayout,
-  chatId: string,
-): ChatWorkbenchResult {
-  const groups = collectChatGroups(layout.root)
-  if (isEmptyChatWorkbenchLayout(layout) && chatId !== "new-chat") {
-    return accepted(createChatWorkbenchLayout([chatId], chatId))
-  }
-
-  const owner = groups.find((group) => group.chatIds.includes(chatId))
-  return owner
-    ? reduceChatWorkbench(layout, {
-        type: "activate-tab",
-        groupId: owner.id,
-        chatId,
-      })
-    : reduceChatWorkbench(layout, {
-        type: "open-tab",
-        groupId: layout.activeGroupId,
-        chatId,
-      })
-}
-
 export function closeChatsInWorkbench(
   layout: ChatWorkbenchLayout,
   chatIds: readonly string[],
@@ -620,26 +550,6 @@ function requiredWorkbenchExtent(
         width: Math.max(...children.map((child) => child.width)),
         height: children.reduce((total, child) => total + child.height, 0) + dividers,
       }
-}
-
-export function restoreChatWorkbenchWindows(sessions: ChatWorkbenchWindowSession[]): {
-  live: ChatWorkbenchWindowSession[]
-  dormant: ChatWorkbenchWindowSession[]
-} {
-  const valid = sessions.flatMap((session) => {
-    const parsed = chatWorkbenchWindowSessionSchema.safeParse(session)
-    return parsed.success ? [parsed.data] : []
-  })
-  const main = valid.find((session) => session.kind === "main")
-  const auxiliary = valid
-    .filter((session) => session !== main)
-    .sort((left, right) => right.lastFocusedAt - left.lastFocusedAt)
-  const live = [...(main ? [main] : []), ...auxiliary].slice(0, CHAT_WORKBENCH_MAX_WINDOWS)
-  const liveIds = new Set(live.map((session) => session.stableWindowId))
-  return {
-    live,
-    dormant: auxiliary.filter((session) => !liveIds.has(session.stableWindowId)),
-  }
 }
 
 function applyPreset(

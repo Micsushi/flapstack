@@ -644,7 +644,7 @@ export function readMcpDatabase(active: () => Database.Database): McpReadStore {
   }
 }
 
-export function openReadStore(path = process.env.FLAPSTACK_DB_PATH): McpReadStore {
+function openReadStore(path = process.env.FLAPSTACK_DB_PATH): McpReadStore {
   if (!path) throw new Error("FLAPSTACK_DB_PATH is required for read operations.")
   return {
     get: (sql, params) => withReadDatabase(path, (db) => db.prepare(sql).get(...params) as Row),

@@ -327,7 +327,7 @@ export function useVoiceRecording(options: VoiceRecordingOptions = {}): UseVoice
   }
 }
 
-export function resampleMono(input: Float32Array, sourceRate: number, targetRate: number) {
+function resampleMono(input: Float32Array, sourceRate: number, targetRate: number) {
   if (sourceRate === targetRate) return new Float32Array(input)
   const length = Math.max(1, Math.round((input.length * targetRate) / sourceRate))
   const output = new Float32Array(length)
@@ -351,7 +351,7 @@ export function float32ToBase64(input: Float32Array) {
   return btoa(binary)
 }
 
-export async function normalizeRecordingForWhisper(blob: Blob): Promise<Blob> {
+async function normalizeRecordingForWhisper(blob: Blob): Promise<Blob> {
   if (blob.type.includes("wav") || blob.size === 0) return blob
   const context = new AudioContext()
   try {
@@ -371,7 +371,7 @@ export async function normalizeRecordingForWhisper(blob: Blob): Promise<Blob> {
   }
 }
 
-export function encodePcmWav(samples: Float32Array, sampleRate = 16_000): ArrayBuffer {
+function encodePcmWav(samples: Float32Array, sampleRate = 16_000): ArrayBuffer {
   const buffer = new ArrayBuffer(44 + samples.length * 2)
   const view = new DataView(buffer)
   const writeAscii = (offset: number, value: string) => {
@@ -398,7 +398,7 @@ export function encodePcmWav(samples: Float32Array, sampleRate = 16_000): ArrayB
   return buffer
 }
 
-export function toMicrophoneError(error: unknown, platform: string): Error {
+function toMicrophoneError(error: unknown, platform: string): Error {
   if (!(error instanceof Error)) return new Error("Failed to start recording")
   if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
     const normalizedPlatform = platform.toLowerCase()

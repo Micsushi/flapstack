@@ -4,7 +4,7 @@ export type AppAction = {
   redo: () => unknown | Promise<unknown>
 }
 
-export type AppActionHistorySnapshot = {
+type AppActionHistorySnapshot = {
   canUndo: boolean
   canRedo: boolean
   undoLabel: string | null

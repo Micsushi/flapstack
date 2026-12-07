@@ -17,7 +17,7 @@ import { getToolStatus } from "./agent-tool-registry"
  * @param subject - The task subject/title
  * @returns Formatted string like "1. Subject"
  */
-export function formatTaskSubject(taskId: string, subject: string): string {
+function formatTaskSubject(taskId: string, subject: string): string {
   return `${taskId}. ${subject}`
 }
 

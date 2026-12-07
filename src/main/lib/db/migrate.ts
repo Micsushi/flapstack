@@ -285,7 +285,7 @@ function normalizePostdatedStage3DataMigrations(
   return true
 }
 
-export function normalizeMultiAgentOperationsTransitionMigration(
+function normalizeMultiAgentOperationsTransitionMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
 ): boolean {
@@ -559,7 +559,7 @@ function normalizeTableSchemaSql(sql: string): string {
   return normalizeSchemaSql(sql).replace(/[`"]([^`"]+)[`"](?=\W|$)/g, "`$1`")
 }
 
-export function normalizeStage3TimestampMigration(
+function normalizeStage3TimestampMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
 ): boolean {
@@ -578,7 +578,7 @@ export function normalizeStage3TimestampMigration(
   return true
 }
 
-export function normalizeLateVoiceArtifactMigration(
+function normalizeLateVoiceArtifactMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
 ): boolean {
@@ -609,7 +609,7 @@ export function normalizeLateVoiceArtifactMigration(
   return true
 }
 
-export function normalizeInitialPromptMigration(
+function normalizeInitialPromptMigration(
   sqlite: Database.Database,
   migrationsFolder: string,
 ): boolean {
@@ -728,7 +728,7 @@ export function recoverLegacyQueuedRunPrompts(sqlite: Database.Database): number
   return recovered
 }
 
-export function normalizeLegacyStage3Migration(
+function normalizeLegacyStage3Migration(
   sqlite: Database.Database,
   migrationsFolder: string,
 ): boolean {

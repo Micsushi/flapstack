@@ -8,7 +8,7 @@ import { PROJECT_VAULT_BARE_SECRET_SOURCE } from "../project-vaults/content-safe
 
 export const PORTABLE_SECRET_PLACEHOLDER = "__FLAPSTACK_SECRET_EXCLUDED__"
 
-export type SecretCategory = (typeof PORTABLE_EXCLUSION_CATEGORIES)[number]
+type SecretCategory = (typeof PORTABLE_EXCLUSION_CATEGORIES)[number]
 
 export type SecretScanOptions = {
   scopeId: PortableScopeId
@@ -51,14 +51,14 @@ const TEXT_SECRET_PATTERNS: ReadonlyArray<[RegExp, SecretCategory]> = [
 const ASSIGNMENT_PATTERN =
   /(^|[\s{,;])((?:export\s+)?["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*(?:=|:)\s*)("(?:\\.|[^"\r\n])*"|'[^'\r\n]*'|[^\s#,;}]+)/gm
 
-export function classifySensitiveField(fieldName: string): SecretCategory | null {
+function classifySensitiveField(fieldName: string): SecretCategory | null {
   for (const [pattern, category] of SENSITIVE_FIELD_PATTERNS) {
     if (pattern.test(fieldName)) return category
   }
   return null
 }
 
-export function secretCandidateHash(value: string | Uint8Array): string {
+function secretCandidateHash(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex")
 }
 

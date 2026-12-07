@@ -332,14 +332,6 @@ if (IS_CONTROL_DEV) {
 
 app.commandLine.appendSwitch("js-flags", "--max-old-space-size=8192")
 
-export function getBaseUrl(): string {
-  return ""
-}
-
-export function getAppUrl(): string {
-  return process.env.ELECTRON_RENDERER_URL || ""
-}
-
 let authManager: AuthManager
 let pendingRunTimer: NodeJS.Timeout | null = null
 let pendingRunDrainActive = false
@@ -350,7 +342,7 @@ export function getAuthManager(): AuthManager {
   return getAuthManagerFromModule() || authManager
 }
 
-export async function handleAuthCode(code: string): Promise<void> {
+async function handleAuthCode(code: string): Promise<void> {
   console.log("[Auth] Ignoring hosted app auth code; desktop sign-in is disabled", Boolean(code))
 }
 

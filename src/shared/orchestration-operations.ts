@@ -4,7 +4,7 @@ import { orchestrationAgentDefinitionSchema } from "./agent-orchestration"
 const id = z.string().trim().min(1).max(200)
 const boundedText = z.string().trim().min(1).max(10_000)
 
-export const orchestrationPolicySchema = z
+const orchestrationPolicySchema = z
   .object({
     maxParallelAgents: z.number().int().min(1).max(64),
     maxDepth: z.number().int().min(1).max(32),
@@ -15,7 +15,7 @@ export const orchestrationPolicySchema = z
   })
   .strict()
 
-export const workflowStepSchema = z
+const workflowStepSchema = z
   .object({
     id,
     kind: z.enum([
@@ -139,7 +139,7 @@ export const orchestrationTemplateArchiveSchema = z
   .object({ id, expectedVersion: z.number().int().positive() })
   .strict()
 
-export const orchestrationMessageSchema = z
+const orchestrationMessageSchema = z
   .object({
     id,
     taskId: id,

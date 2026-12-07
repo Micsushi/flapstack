@@ -1,8 +1,7 @@
-import { microsToUsd } from "./source-tags"
 import type { UsageAlertThresholds } from "./settings"
 import type { CostQuality, ProviderBillingKind, UsageProviderId } from "./types"
 
-export type AlertType =
+type AlertType =
   | "quota-percent"
   | "quota-reset"
   | "throttle-risk"
@@ -213,8 +212,4 @@ function evaluateSingleThreshold(params: {
       armed: true,
     })
   }
-}
-
-export function spendUsdFromMicros(micros: number | null | undefined): number | null {
-  return microsToUsd(micros)
 }

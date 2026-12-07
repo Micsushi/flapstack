@@ -11,7 +11,7 @@ import {
   type AgentCapabilityProfile,
 } from "../../../shared/agent-profiles"
 
-export type NewChatAgentProfileSelection = {
+type NewChatAgentProfileSelection = {
   profile: { profileId: string; version: number }
   digest: string
   harness: string

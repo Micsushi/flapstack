@@ -16,7 +16,7 @@ import { homedir, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-export const qualificationCases = [
+const qualificationCases = [
   { harness: "codex", provider: "codex", model: "gpt-5.6-sol", effort: "high" },
   { harness: "claude-code", provider: "claude", model: "claude-opus-5-5", effort: "high" },
 ]
@@ -74,7 +74,7 @@ export function samePath(left, right, platform = process.platform) {
     : canonicalLeft === canonicalRight
 }
 
-export function initializeQualificationRepository(projectPath) {
+function initializeQualificationRepository(projectPath) {
   const configuredIdentity = Object.fromEntries(
     ["user.name", "user.email"].map((key) => [
       key,
@@ -107,7 +107,7 @@ export function initializeQualificationRepository(projectPath) {
   })
 }
 
-export function qualificationApprovalKind(request, expected) {
+function qualificationApprovalKind(request, expected) {
   if (request.questions?.length !== 1 || request.questions[0]?.id !== "permission") return null
   const question = request.questions[0].question
   if (
@@ -129,7 +129,7 @@ export function assertQualificationApprovals(requests, expected) {
   assert.deepEqual(actual.sort(), [...expected.kinds].sort(), "Exact provider approvals required")
 }
 
-export function assertVisualEvidence(evidence) {
+function assertVisualEvidence(evidence) {
   assert.equal(evidence.activeChatId, evidence.expectedChatId, "Target chat must be active")
   assert(evidence.visibleText.includes(evidence.expectedText), "Target chat proof must be visible")
   assert(
@@ -139,7 +139,7 @@ export function assertVisualEvidence(evidence) {
   assert(evidence.screenshot.length >= 5_000, "Screenshot must contain a rendered application")
 }
 
-export function assertCompleted(state, expected) {
+function assertCompleted(state, expected) {
   const { run, events, payloads } = assertRun(state, expected, "read-only")
   assert(
     !events.some((event) => ["tool", "command", "patch"].includes(event.kind)),
@@ -149,7 +149,7 @@ export function assertCompleted(state, expected) {
   assertTranscript(state, expected, run)
 }
 
-export function assertCodingCompleted(state, expected) {
+function assertCodingCompleted(state, expected) {
   const { run, events, payloads } = assertRun(
     state,
     expected,
@@ -321,7 +321,7 @@ function assertTranscript(state, expected, run) {
   else assert.equal(assistantText, expected.nonce)
 }
 
-export function assertCancelled(state, expected) {
+function assertCancelled(state, expected) {
   const run = state.runs.find((row) => row.id === expected.runId)
   assert(run, "Exact cancellation run required")
   assert.equal(run.status, "cancelled")
@@ -347,7 +347,7 @@ export function assertCancelled(state, expected) {
   )
 }
 
-export function assertRestart(before, after) {
+function assertRestart(before, after) {
   assert.deepEqual(after.runs, before.runs, "Restart must not replay or mutate runs")
   assert.deepEqual(after.activity, before.activity, "Restart must preserve exact provider activity")
   assert.deepEqual(
@@ -363,7 +363,7 @@ export function assertRestart(before, after) {
   assert.deepEqual(after.manifests ?? [], before.manifests ?? [], "Restart must preserve manifests")
 }
 
-export async function main() {
+async function main() {
   const executable = resolve(
     process.argv[2] ?? "release-preview/win-unpacked/Flapstack Preview.exe",
   )
@@ -1312,7 +1312,7 @@ export function cleanupCredentialCopy(credential, sha256) {
   return "removed"
 }
 
-export function assertCredentialFreshness(codexAuthPath, claudeCredentialsPath, now = Date.now()) {
+function assertCredentialFreshness(codexAuthPath, claudeCredentialsPath, now = Date.now()) {
   const codex = JSON.parse(readFileSync(codexAuthPath, "utf8"))
   const accessToken = String(codex?.tokens?.access_token ?? "")
   const payloadPart = accessToken.split(".")[1]

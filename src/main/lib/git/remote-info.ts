@@ -3,7 +3,7 @@ import { promisify } from "node:util"
 
 const execAsync = promisify(exec)
 
-export type GitProvider = "github" | "gitlab" | "bitbucket" | null
+type GitProvider = "github" | "gitlab" | "bitbucket" | null
 
 export interface GitRemoteInfo {
   remoteUrl: string | null

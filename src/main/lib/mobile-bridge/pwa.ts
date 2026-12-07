@@ -5,13 +5,6 @@ export type MobileCompanionAsset = {
   body: string
 }
 
-export const mobileCompanionAssetPaths = [
-  "/",
-  "/mobile-app.js",
-  "/manifest.webmanifest",
-  "/service-worker.js",
-] as const
-
 const documentBody = `<!doctype html>
 <html lang="en">
   <head>

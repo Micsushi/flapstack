@@ -19,7 +19,7 @@ import { validateLocalModelEndpoint } from "./local-model-contract"
 
 const idSchema = z.string().trim().min(1).max(200)
 
-export const orchestrationStatuses = [
+const orchestrationStatuses = [
   "queued",
   "running",
   "paused",
@@ -27,22 +27,16 @@ export const orchestrationStatuses = [
   "failed",
   "stopped",
 ] as const
-export const orchestrationStatusSchema = z.enum(orchestrationStatuses)
+const orchestrationStatusSchema = z.enum(orchestrationStatuses)
 
-export const orchestrationAgentStatuses = [
-  "queued",
-  "active",
-  "completed",
-  "failed",
-  "stopped",
-] as const
-export const orchestrationAgentStatusSchema = z.enum(orchestrationAgentStatuses)
+const orchestrationAgentStatuses = ["queued", "active", "completed", "failed", "stopped"] as const
+const orchestrationAgentStatusSchema = z.enum(orchestrationAgentStatuses)
 
-export const orchestrationControlActions = ["pause", "resume", "stop"] as const
+const orchestrationControlActions = ["pause", "resume", "stop"] as const
 export const orchestrationControlActionSchema = z.enum(orchestrationControlActions)
 
-export const orchestrationHarnessSchema = z.enum(AGENT_HARNESSES)
-export const orchestrationLocalToolTierSchema = z.enum([
+const orchestrationHarnessSchema = z.enum(AGENT_HARNESSES)
+const orchestrationLocalToolTierSchema = z.enum([
   "read",
   "project-write",
   "shell",
@@ -56,34 +50,34 @@ export const orchestrationPermissionModeSchema = z.enum([
   "full-access",
   "custom",
 ])
-export const orchestrationWorktreeStrategySchema = z.enum([
+const orchestrationWorktreeStrategySchema = z.enum([
   "inherit",
   "task-primary",
   "existing",
   "attached-branch",
   "none",
 ])
-export const orchestrationCostQualitySchema = z.enum([
+const orchestrationCostQualitySchema = z.enum([
   "exact",
   "provider-reported",
   "estimated",
   "unknown",
 ])
 
-export const orchestrationFleetStates = ["all", "active", "terminal", "unknown"] as const
-export const orchestrationFleetStateSchema = z.enum(orchestrationFleetStates)
+const orchestrationFleetStates = ["all", "active", "terminal", "unknown"] as const
+const orchestrationFleetStateSchema = z.enum(orchestrationFleetStates)
 
-export const orchestrationFleetArchiveScopes = ["visible", "archived", "all"] as const
-export const orchestrationFleetArchiveScopeSchema = z.enum(orchestrationFleetArchiveScopes)
+const orchestrationFleetArchiveScopes = ["visible", "archived", "all"] as const
+const orchestrationFleetArchiveScopeSchema = z.enum(orchestrationFleetArchiveScopes)
 
-export const orchestrationFleetSorts = [
+const orchestrationFleetSorts = [
   "updated-desc",
   "updated-asc",
   "created-desc",
   "created-asc",
   "name-asc",
 ] as const
-export const orchestrationFleetSortSchema = z.enum(orchestrationFleetSorts)
+const orchestrationFleetSortSchema = z.enum(orchestrationFleetSorts)
 
 export const orchestrationFleetQuerySchema = z
   .object({
@@ -348,8 +342,8 @@ export const orchestrationUsageUpdateSchema = z
     }
   })
 
-export type OrchestrationStatus = z.infer<typeof orchestrationStatusSchema>
-export type OrchestrationAgentStatus = z.infer<typeof orchestrationAgentStatusSchema>
+type OrchestrationStatus = z.infer<typeof orchestrationStatusSchema>
+type OrchestrationAgentStatus = z.infer<typeof orchestrationAgentStatusSchema>
 export type OrchestrationControlAction = z.infer<typeof orchestrationControlActionSchema>
 export type OrchestrationStopConditions = z.infer<typeof orchestrationStopConditionsSchema>
 export type OrchestrationAgentDefinition = z.infer<typeof orchestrationAgentDefinitionSchema>
@@ -358,7 +352,6 @@ export type AddOrchestrationAgentInput = z.infer<typeof addOrchestrationAgentInp
 export type DirectChildProfilePreviewInput = z.infer<typeof directChildProfilePreviewInputSchema>
 export type OrchestrationUsageUpdate = z.infer<typeof orchestrationUsageUpdateSchema>
 export type OrchestrationFleetQuery = z.infer<typeof orchestrationFleetQuerySchema>
-export type OrchestrationFleetState = z.infer<typeof orchestrationFleetStateSchema>
 export type OrchestrationFleetSort = z.infer<typeof orchestrationFleetSortSchema>
 
 export type OrchestrationAgentDto = {
@@ -418,7 +411,7 @@ export type OrchestrationAggregateDto = {
   costQuality: z.infer<typeof orchestrationCostQualitySchema>
 }
 
-export type OrchestrationWorktreeRun = {
+type OrchestrationWorktreeRun = {
   agentId: string
   runId: string
   chatId: string
@@ -476,7 +469,7 @@ export type OrchestrationLineageDto = {
   }>
 }
 
-export type OrchestrationFleetFreshness = "live" | "stale" | "terminal" | "unknown"
+type OrchestrationFleetFreshness = "live" | "stale" | "terminal" | "unknown"
 
 export type OrchestrationFleetAgentDto = {
   id: string
@@ -533,7 +526,7 @@ export type OrchestrationFleetItemDto = {
   agents: OrchestrationFleetAgentDto[]
 }
 
-export type OrchestrationFleetFacetDto = { id: string; label: string; count: number }
+type OrchestrationFleetFacetDto = { id: string; label: string; count: number }
 
 export type OrchestrationFleetPageDto = {
   items: OrchestrationFleetItemDto[]

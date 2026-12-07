@@ -7,7 +7,7 @@ import type {
   ChatTransferWindowDestination,
 } from "../../shared/chat-window-transfer"
 
-export type ChatTransferDestinationAction =
+type ChatTransferDestinationAction =
   "split-left" | "split-right" | "split-top" | "split-bottom" | "add-as-tab" | "focus" | "cancel"
 
 type ChatTransferChooserContext = Omit<ChatTransferStart, "version">
@@ -26,7 +26,7 @@ type ChatTransferChooserApi = {
   focusStableWindow: (stableId: string) => Promise<"focused" | "recovering" | "missing">
 }
 
-export async function executeChatTransferDestinationAction(
+async function executeChatTransferDestinationAction(
   api: ChatTransferChooserApi,
   context: ChatTransferChooserContext,
   destination: Pick<ChatTransferWindowDestination, "stableId" | "label"> & {
@@ -60,7 +60,7 @@ export function showChatTransferWindowLimitChoice(input: {
   })
 }
 
-export function showChatTransferWindowChoice(input: {
+function showChatTransferWindowChoice(input: {
   api: ChatTransferChooserApi
   context: ChatTransferChooserContext
   destinations: readonly ChatTransferWindowDestination[]

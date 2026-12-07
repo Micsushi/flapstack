@@ -1,5 +1,4 @@
 import { UsageEngine, type EngineDeps, type ProviderRunResult } from "./engine"
-import { getLatestSampleAt } from "./store"
 import { getUsageProvider } from "./registry"
 import type { UsageProviderId } from "./types"
 
@@ -35,11 +34,4 @@ export async function runManualRefresh(
     }
   }
   return runStartupCatchUp(deps)
-}
-
-export async function getReconcileWatermark(
-  deps: Pick<EngineDeps, "db">,
-  providerId: UsageProviderId,
-): Promise<Date | null> {
-  return getLatestSampleAt(deps.db, providerId)
 }

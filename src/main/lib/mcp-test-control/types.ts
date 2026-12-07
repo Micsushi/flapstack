@@ -1,4 +1,4 @@
-export type DevMcpRiskTier = 0 | 1 | 2
+type DevMcpRiskTier = 0 | 1 | 2
 
 export type DevMcpToolName =
   | "get_test_environment"
@@ -118,10 +118,4 @@ export type ShellResult = {
   stdout: string
   stderr: string
   timedOut: boolean
-}
-
-export type TestControlResult<T> = {
-  ok: boolean
-  data: T
-  warnings: string[]
 }

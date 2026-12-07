@@ -8,11 +8,7 @@ export const DEV_RENDERER_CONTROL_REQUEST_CHANNEL = "dev-renderer-control:reques
 export const DEV_RENDERER_CONTROL_RESPONSE_CHANNEL = "dev-renderer-control:response"
 export const DEV_MCP_SETTINGS_INVALIDATION_CHANNEL = "dev-mcp:settings-changed"
 
-export const DEV_MCP_SETTINGS_DOMAINS = [
-  "credentials",
-  "provider-extensions",
-  "permissions",
-] as const
+const DEV_MCP_SETTINGS_DOMAINS = ["credentials", "provider-extensions", "permissions"] as const
 
 export type DevMcpSettingsDomain = (typeof DEV_MCP_SETTINGS_DOMAINS)[number]
 

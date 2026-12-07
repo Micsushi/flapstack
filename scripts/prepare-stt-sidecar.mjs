@@ -19,14 +19,14 @@ const rustTargets = {
   "win32-x64": "x86_64-pc-windows-msvc",
 }
 
-export function stableRustToolchainName(platform, arch) {
+function stableRustToolchainName(platform, arch) {
   const hostKey = `${platform}-${arch}`
   const target = rustTargets[hostKey]
   if (!target) throw new Error(`Unsupported Rust host: ${hostKey}`)
   return `stable-${target}`
 }
 
-export function resolveSttBuildEnv(targetKey, env = process.env) {
+function resolveSttBuildEnv(targetKey, env = process.env) {
   if (targetKey !== "linux-arm64") return {}
   const portableCpu = "-DGGML_NATIVE=OFF"
   const buildEnv = {
@@ -45,7 +45,7 @@ function argsValue(name) {
   return index >= 0 ? process.argv[index + 1] : null
 }
 
-export function cargoCommand() {
+function cargoCommand() {
   const direct = spawnSync("cargo", ["--version"], { stdio: "ignore" })
   if (!direct.error && direct.status === 0) return { command: "cargo", env: {} }
   const home = process.env.RUSTUP_HOME || path.join(os.homedir(), ".rustup")
@@ -66,7 +66,7 @@ export function cargoCommand() {
   throw new Error("Rust/Cargo is required to prepare the streaming STT sidecar")
 }
 
-export function resolveTranscribeLicense(cargo, runner = spawnSync) {
+function resolveTranscribeLicense(cargo, runner = spawnSync) {
   const result = runner(
     cargo.command,
     ["metadata", "--format-version=1", "--locked", "--offline"],

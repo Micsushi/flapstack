@@ -25,7 +25,7 @@ function decodeCanonicalBase64(encoded: string): Buffer {
   return decoded
 }
 
-export function decodePlaintextClaudeToken(encoded: string): string {
+function decodePlaintextClaudeToken(encoded: string): string {
   const decoded = decodeCanonicalBase64(encoded)
   const prefix = decoded.subarray(0, 3).toString("ascii")
 

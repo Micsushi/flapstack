@@ -40,7 +40,7 @@ export function filterSpeakableText(input: string): SpeakableResult {
   return { shouldSpeak: true, text, reason: "speakable_text", source: "prose" }
 }
 
-export function extractSpokenSection(input: string): string | null {
+function extractSpokenSection(input: string): string | null {
   const match = SPOKEN_HEADING.exec(input)
   if (!match) return null
   const rest = input.slice(match.index + match[0].length)
@@ -48,7 +48,7 @@ export function extractSpokenSection(input: string): string | null {
   return (nextSection ? rest.slice(0, nextSection.index) : rest).trim()
 }
 
-export function styleSpokenText(input: string, options: { maxSentences?: number } = {}) {
+function styleSpokenText(input: string, options: { maxSentences?: number } = {}) {
   const maxSentences = Number.isInteger(options.maxSentences) ? options.maxSentences! : 3
   const text = input
     .replace(/\bHere is\b/gi, "Here's")

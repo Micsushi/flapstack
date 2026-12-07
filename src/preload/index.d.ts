@@ -33,19 +33,7 @@ import type {
 import type { ChatWorkbenchSessionPresentation } from "../shared/chat-workbench"
 import type { AppCommand } from "../shared/app-command"
 
-export interface UpdateInfo {
-  version: string
-  releaseDate?: string
-}
-
-export interface UpdateProgress {
-  percent: number
-  bytesPerSecond: number
-  transferred: number
-  total: number
-}
-
-export interface DesktopUser {
+interface DesktopUser {
   id: string
   email: string
   name: string | null
@@ -53,18 +41,18 @@ export interface DesktopUser {
   username: string | null
 }
 
-export interface WorktreeSetupFailurePayload {
+interface WorktreeSetupFailurePayload {
   kind: "create-failed" | "setup-failed"
   message: string
   projectId: string
 }
 
-export interface NotificationNavigationPayload {
+interface NotificationNavigationPayload {
   chatId?: string
   subChatId?: string
 }
 
-export interface ProductMcpRendererInvalidation {
+interface ProductMcpRendererInvalidation {
   version: 1
   source: "product-mcp"
   domains: Array<
@@ -83,13 +71,13 @@ export interface ProductMcpRendererInvalidation {
   taskIds?: string[]
 }
 
-export interface DesktopNotificationOptions extends NotificationNavigationPayload {
+interface DesktopNotificationOptions extends NotificationNavigationPayload {
   silent?: boolean
   title: string
   body: string
 }
 
-export interface DesktopApi {
+interface DesktopApi {
   platform: NodeJS.Platform
   arch: string
   getVersion: () => Promise<string>

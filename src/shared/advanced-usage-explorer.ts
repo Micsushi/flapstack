@@ -3,8 +3,8 @@ import { usageRollupQuerySchema } from "./advanced-usage"
 
 const idSchema = z.string().trim().min(1).max(200)
 
-export const usageExplorerMetrics = ["cost-usd-micros", "total-tokens", "request-count"] as const
-export const usageExplorerMetricSchema = z.enum(usageExplorerMetrics)
+const usageExplorerMetrics = ["cost-usd-micros", "total-tokens", "request-count"] as const
+const usageExplorerMetricSchema = z.enum(usageExplorerMetrics)
 
 export const usageExplorerViewSchema = z
   .object({

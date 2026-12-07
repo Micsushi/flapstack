@@ -120,7 +120,7 @@ export function getRuntimeDiagnostics(database: DatabaseLike, chatId: string): R
   }
 }
 
-export function sanitizeRuntimeDiagnostic(error: unknown): string {
+function sanitizeRuntimeDiagnostic(error: unknown): string {
   const value = error instanceof Error ? error.message : String(error)
   return sanitizeRuntimeText(value, { maxLength: 500, mode: "diagnostic" })
 }

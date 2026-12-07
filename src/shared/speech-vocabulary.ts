@@ -1,7 +1,7 @@
-export const MAX_SPEECH_VOCABULARY_TERMS = 12
-export const MAX_SPEECH_VOCABULARY_TERM_LENGTH = 64
+const MAX_SPEECH_VOCABULARY_TERMS = 12
+const MAX_SPEECH_VOCABULARY_TERM_LENGTH = 64
 
-export type SpeechVocabularySource = "project" | "task" | "chat"
+type SpeechVocabularySource = "project" | "task" | "chat"
 
 export type SelectedSpeechContext = {
   project?: string | null

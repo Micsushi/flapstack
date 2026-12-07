@@ -21,7 +21,7 @@ import { DEFAULT_AGENTS_SIDEBAR_WIDTH } from "../lib/sidebar-width"
 
 export type AgentMode = ChatMode
 
-export const AGENT_MODES: AgentMode[] = [...CHAT_ROLES]
+const AGENT_MODES: AgentMode[] = [...CHAT_ROLES]
 
 export function getNextMode(current: AgentMode): AgentMode {
   const idx = AGENT_MODES.indexOf(current)
@@ -611,7 +611,7 @@ export const subChatModeAtomFamily = atomFamily((subChatId: string) =>
   ),
 )
 
-export const MODEL_ID_MAP = CLAUDE_MODEL_ID_MAP
+const MODEL_ID_MAP = CLAUDE_MODEL_ID_MAP
 
 export function claudeModelForLaunch(modelId: string): string {
   return Object.hasOwn(MODEL_ID_MAP, modelId)
@@ -722,25 +722,7 @@ export const diffSidebarOpenAtomFamily = atomFamily((chatId: string) =>
   ),
 )
 
-export const agentsDiffSidebarOpenAtom = atomWithWindowStorage<boolean>(
-  "agents-diff-sidebar-open",
-  false,
-  { getOnInit: true },
-)
-
 export const agentsFocusedDiffFileAtom = atom<string | null>(null)
-
-const diffFilesCollapsedStorageAtom = atom<Record<string, Record<string, boolean>>>({})
-
-export const diffFilesCollapsedAtomFamily = atomFamily((chatId: string) =>
-  atom(
-    (get) => get(diffFilesCollapsedStorageAtom)[chatId] ?? {},
-    (get, set, collapsed: Record<string, boolean>) => {
-      const current = get(diffFilesCollapsedStorageAtom)
-      set(diffFilesCollapsedStorageAtom, { ...current, [chatId]: collapsed })
-    },
-  ),
-)
 
 export function getDefaultRatios(n: number): number[] {
   if (n <= 0) return []
@@ -811,7 +793,7 @@ export const currentTodosAtomFamily = atomFamily((subChatId: string) =>
   ),
 )
 
-export interface TaskToolItem {
+interface TaskToolItem {
   id: string
   subject: string
   description?: string
@@ -836,12 +818,6 @@ export const currentTaskToolsAtomFamily = atomFamily((subChatId: string) =>
 )
 
 export const agentsSubChatUnseenChangesAtom = atom<Set<string>>(new Set<string>())
-
-export const archivePopoverOpenAtom = atom<boolean>(false)
-
-export const archiveSearchQueryAtom = atom<string>("")
-
-export const archiveRepositoryFilterAtom = atom<string | null>(null)
 
 export const lastChatModesAtom = atom<Map<string, AgentMode>>(new Map<string, AgentMode>())
 
@@ -1063,8 +1039,6 @@ export const viewedFilesAtomFamily = atomFamily((chatId: string) =>
   ),
 )
 
-export const openLocallyChatIdAtom = atom<string | null>(null)
-
 export const agentsPlanSidebarWidthAtom = atomWithStorage<number>(
   "agents-plan-sidebar-width",
   500,
@@ -1113,7 +1087,7 @@ export const planEditRefetchTriggerAtomFamily = atomFamily((chatId: string) =>
   ),
 )
 
-export interface CachedParsedDiffFile {
+interface CachedParsedDiffFile {
   key: string
   oldPath: string
   newPath: string
@@ -1127,7 +1101,7 @@ export interface CachedParsedDiffFile {
   isDeletedFile: boolean
 }
 
-export interface DiffStatsCache {
+interface DiffStatsCache {
   fileCount: number
   additions: number
   deletions: number
@@ -1213,31 +1187,7 @@ export const desktopViewAtom = atom<DesktopView>(null)
 
 export const automationDetailIdAtom = atom<string | null>(null)
 
-export type AutomationTemplateParams = {
-  name: string
-  platform: string
-  trigger: string
-  instructions: string
-} | null
-export const automationTemplateParamsAtom = atom<AutomationTemplateParams>(null)
-
-export const inboxSelectedChatIdAtom = atom<string | null>(null)
-
-export const agentsInboxSidebarWidthAtom = atomWithStorage<number>(
-  "agents-inbox-sidebar-width",
-  240,
-  undefined,
-  { getOnInit: true },
-)
-
-export type InboxMobileViewMode = "list" | "chat"
-export const inboxMobileViewModeAtom = atom<InboxMobileViewMode>("list")
-
 export const settingsMcpSidebarWidthAtom = atom(240)
-export const settingsSkillsSidebarWidthAtom = atom(240)
-export const settingsAgentsSidebarWidthAtom = atom(240)
-export const settingsPluginsSidebarWidthAtom = atom(240)
-export const settingsKeyboardSidebarWidthAtom = atom(240)
 export const settingsProjectsSidebarWidthAtom = atom(240)
 
 export type FileViewerDisplayMode = "side-peek" | "center-peek" | "full-page"
@@ -1272,28 +1222,6 @@ export const fileViewerMinimapAtom = atomWithStorage<boolean>(
 
 export const fileViewerLineNumbersAtom = atomWithStorage<boolean>(
   "agents:fileViewerLineNumbers",
-  true,
-  undefined,
-  { getOnInit: true },
-)
-
-export const fileViewerStickyScrollAtom = atomWithStorage<boolean>(
-  "agents:fileViewerStickyScroll",
-  false,
-  undefined,
-  { getOnInit: true },
-)
-
-export type FileViewerWhitespace = "none" | "selection" | "all"
-export const fileViewerWhitespaceAtom = atomWithStorage<FileViewerWhitespace>(
-  "agents:fileViewerWhitespace",
-  "selection",
-  undefined,
-  { getOnInit: true },
-)
-
-export const fileViewerBracketPairsAtom = atomWithStorage<boolean>(
-  "agents:fileViewerBracketPairs",
   true,
   undefined,
   { getOnInit: true },

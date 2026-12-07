@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils"
 import { Checkbox } from "../../components/ui/checkbox"
 import { hasVaultEditorChanges, type VaultEditorState } from "./editor-state"
 
-export const SECTION_IDS = ["index", "handoff", "decisions", "context", "tasks", "logs"] as const
+const SECTION_IDS = ["index", "handoff", "decisions", "context", "tasks", "logs"] as const
 export type SectionId = (typeof SECTION_IDS)[number]
 
 export const SECTION_GROUPS: Array<{ label: string; ids: SectionId[] }> = [

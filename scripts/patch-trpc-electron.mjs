@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 
 const marker = "/* flapstack: preserve native async iterator disposal */"
 
-export function patchTrpcElectron(source) {
+function patchTrpcElectron(source) {
   if (source.includes(marker)) return source
   const guard =
     /if\s*\(t\[Symbol\.asyncDispose\]\)\s*throw new Error\("Symbol\.asyncDispose already exists"\);/g

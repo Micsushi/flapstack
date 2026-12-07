@@ -3,20 +3,20 @@ import type { UploadedImage, UploadedFile } from "../hooks/use-agents-file-uploa
 import type { SelectedTextContext } from "./queue-utils"
 
 export const DRAFTS_STORAGE_KEY = "agent-drafts-global"
-export const DRAFT_ID_PREFIX = "draft-"
+const DRAFT_ID_PREFIX = "draft-"
 export const DRAFTS_CHANGE_EVENT = "drafts-changed"
 const MAX_DRAFT_STORAGE_BYTES = 4 * 1024 * 1024
 
 const draftBlobUrls = new Map<string, string[]>()
 
-export interface DraftImage {
+interface DraftImage {
   id: string
   filename: string
   base64Data: string
   mediaType: string
 }
 
-export interface DraftFile {
+interface DraftFile {
   id: string
   filename: string
   base64Data: string
@@ -25,7 +25,7 @@ export interface DraftFile {
   type?: string
 }
 
-export interface DraftTextContext {
+interface DraftTextContext {
   id: string
   text: string
   sourceMessageId: string
@@ -34,7 +34,7 @@ export interface DraftTextContext {
   createdAt: string
 }
 
-export interface DraftContent {
+interface DraftContent {
   text: string
   updatedAt: number
   images?: DraftImage[]
@@ -81,8 +81,6 @@ export function getNewChatDraftRestoreAction(
   return previousDraftId ? "clear" : "none"
 }
 
-export type SubChatDraft = DraftContent
-
 type GlobalDraftsRaw = Record<string, DraftContent | NewChatDraft>
 
 export function emitDraftsChanged(): void {
@@ -100,7 +98,7 @@ export function loadGlobalDrafts(): GlobalDraftsRaw {
   }
 }
 
-export function saveGlobalDrafts(drafts: GlobalDraftsRaw): void {
+function saveGlobalDrafts(drafts: GlobalDraftsRaw): void {
   if (typeof window === "undefined") return
   try {
     localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts))
@@ -112,15 +110,11 @@ export function generateDraftId(): string {
   return `${DRAFT_ID_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
 
-export function isNewChatDraftKey(key: string): boolean {
+function isNewChatDraftKey(key: string): boolean {
   return key.startsWith(DRAFT_ID_PREFIX)
 }
 
-export function isSubChatDraftKey(key: string): boolean {
-  return key.includes(":")
-}
-
-export function getNewChatDrafts(): NewChatDraft[] {
+function getNewChatDrafts(): NewChatDraft[] {
   const globalDrafts = loadGlobalDrafts()
   return Object.entries(globalDrafts)
     .filter(([key]) => isNewChatDraftKey(key))
@@ -136,26 +130,8 @@ export function getNewChatDrafts(): NewChatDraft[] {
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-export function getOpenNewChatDrafts(): NewChatDraft[] {
-  return getNewChatDrafts().filter((draft) => draft.isOpen !== false)
-}
-
 export function countVisibleNewChatDraftsForProject(projectId: string): number {
   return getNewChatDrafts().filter((draft) => draft.project?.id === projectId).length
-}
-
-export function saveNewChatDraft(draftId: string, text: string, project?: DraftProject): void {
-  const globalDrafts = loadGlobalDrafts()
-  if (text.trim()) {
-    globalDrafts[draftId] = {
-      text,
-      updatedAt: Date.now(),
-      ...(project && { project }),
-    }
-  } else {
-    delete globalDrafts[draftId]
-  }
-  saveGlobalDrafts(globalDrafts)
 }
 
 export function deleteNewChatDraft(draftId: string): void {
@@ -197,17 +173,6 @@ export function getSubChatDraft(chatId: string, subChatId: string): string | nul
   const key = getSubChatDraftKey(chatId, subChatId)
   const draft = globalDrafts[key] as DraftContent | undefined
   return draft?.text || null
-}
-
-export function saveSubChatDraft(chatId: string, subChatId: string, text: string): void {
-  const globalDrafts = loadGlobalDrafts()
-  const key = getSubChatDraftKey(chatId, subChatId)
-  if (text.trim()) {
-    globalDrafts[key] = { text, updatedAt: Date.now() }
-  } else {
-    delete globalDrafts[key]
-  }
-  saveGlobalDrafts(globalDrafts)
 }
 
 export function updateSubChatDraftText(chatId: string, subChatId: string, text: string): void {
@@ -283,7 +248,7 @@ export function clearSubChatDraft(chatId: string, subChatId: string): void {
   saveGlobalDrafts(globalDrafts)
 }
 
-export function buildDraftsCache(): Record<string, string> {
+function buildDraftsCache(): Record<string, string> {
   const globalDrafts = loadGlobalDrafts()
   const cache: Record<string, string> = {}
   for (const [key, value] of Object.entries(globalDrafts)) {
@@ -364,15 +329,7 @@ export function useSubChatDraftsCache(): Record<string, string> {
   return draftsCache
 }
 
-export function useSubChatDraft(parentChatId: string | null, subChatId: string): string | null {
-  const draftsCache = useSubChatDraftsCache()
-
-  if (!parentChatId) return null
-  const key = getSubChatDraftKey(parentChatId, subChatId)
-  return draftsCache[key] || null
-}
-
-export function estimateDraftSize(draft: DraftContent | NewChatDraft): number {
+function estimateDraftSize(draft: DraftContent | NewChatDraft): number {
   return JSON.stringify(draft).length * 2
 }
 
@@ -400,7 +357,7 @@ async function blobUrlToBase64(blobUrl: string): Promise<string> {
   })
 }
 
-export function toDraftImage(img: UploadedImage): DraftImage | null {
+function toDraftImage(img: UploadedImage): DraftImage | null {
   if (!img.base64Data) return null
   return {
     id: img.id,
@@ -410,7 +367,7 @@ export function toDraftImage(img: UploadedImage): DraftImage | null {
   }
 }
 
-export async function toDraftFile(file: UploadedFile): Promise<DraftFile | null> {
+async function toDraftFile(file: UploadedFile): Promise<DraftFile | null> {
   if (!file.url) return null
   try {
     const base64Data = await blobUrlToBase64(file.url)
@@ -428,7 +385,7 @@ export async function toDraftFile(file: UploadedFile): Promise<DraftFile | null>
   }
 }
 
-export function toDraftTextContext(ctx: SelectedTextContext): DraftTextContext {
+function toDraftTextContext(ctx: SelectedTextContext): DraftTextContext {
   return {
     id: ctx.id,
     text: ctx.text,
@@ -439,7 +396,7 @@ export function toDraftTextContext(ctx: SelectedTextContext): DraftTextContext {
   }
 }
 
-export function revokeDraftBlobUrls(draftId: string): void {
+function revokeDraftBlobUrls(draftId: string): void {
   const urls = draftBlobUrls.get(draftId)
   if (urls) {
     urls.forEach((url) => URL.revokeObjectURL(url))
@@ -447,14 +404,7 @@ export function revokeDraftBlobUrls(draftId: string): void {
   }
 }
 
-export function revokeAllDraftBlobUrls(): void {
-  draftBlobUrls.forEach((urls) => {
-    urls.forEach((url) => URL.revokeObjectURL(url))
-  })
-  draftBlobUrls.clear()
-}
-
-export function fromDraftImage(draft: DraftImage): UploadedImage | null {
+function fromDraftImage(draft: DraftImage): UploadedImage | null {
   if (!draft.base64Data) return null
   try {
     const byteCharacters = atob(draft.base64Data)
@@ -483,7 +433,7 @@ export function fromDraftImage(draft: DraftImage): UploadedImage | null {
   }
 }
 
-export function fromDraftFile(draft: DraftFile): UploadedFile | null {
+function fromDraftFile(draft: DraftFile): UploadedFile | null {
   if (!draft.base64Data) return null
   try {
     const byteCharacters = atob(draft.base64Data)
@@ -515,7 +465,7 @@ export function fromDraftFile(draft: DraftFile): UploadedFile | null {
   }
 }
 
-export function fromDraftTextContext(draft: DraftTextContext): SelectedTextContext {
+function fromDraftTextContext(draft: DraftTextContext): SelectedTextContext {
   return {
     id: draft.id,
     text: draft.text,

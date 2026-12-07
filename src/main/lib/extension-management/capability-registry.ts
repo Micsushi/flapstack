@@ -13,10 +13,10 @@ export const extensionScopes = ["user", "project", "plugin"] as const
 export type ExtensionHarness = (typeof extensionHarnesses)[number]
 export type ExtensionKind = (typeof extensionKinds)[number]
 export type ExtensionScope = (typeof extensionScopes)[number]
-export type ExtensionInventorySupport = "supported" | "compatibility" | "disabled" | "unsupported"
-export type ExtensionMutation = "create" | "update" | "delete" | "enable" | "disable"
-export type ExtensionRuntimeConsumption = "supported" | "not-consumed" | "unknown" | "disabled"
-export type ExtensionSettingsSurface = "provider-extensions" | "mcp" | "none"
+type ExtensionInventorySupport = "supported" | "compatibility" | "disabled" | "unsupported"
+type ExtensionMutation = "create" | "update" | "delete" | "enable" | "disable"
+type ExtensionRuntimeConsumption = "supported" | "not-consumed" | "unknown" | "disabled"
+type ExtensionSettingsSurface = "provider-extensions" | "mcp" | "none"
 
 export type ExtensionHarnessBaseline = {
   harness: ExtensionHarness

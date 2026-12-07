@@ -33,7 +33,7 @@ async function shouldRotateLog(file: string): Promise<boolean> {
   }
 }
 
-export async function cleanupOldLogs(): Promise<void> {
+async function cleanupOldLogs(): Promise<void> {
   if (!isEnabled()) return
 
   try {
@@ -95,8 +95,4 @@ export async function logRawClaudeMessage(sessionId: string, msg: unknown): Prom
   } catch (err) {
     console.error("[raw-logger] Failed to log:", err)
   }
-}
-
-export function getLogsDirectory(): string {
-  return join(app.getPath("userData"), "logs", "claude")
 }

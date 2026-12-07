@@ -3,10 +3,10 @@ import { z } from "zod"
 export const CHAT_TITLE_STYLES = ["concise", "balanced", "descriptive"] as const
 export type ChatTitleStyle = (typeof CHAT_TITLE_STYLES)[number]
 
-export const AUTOMATIC_USER_CHAT_TAG_KEYS = ["bug-fix", "manual-testing"] as const
+const AUTOMATIC_USER_CHAT_TAG_KEYS = ["bug-fix", "manual-testing"] as const
 export type AutomaticUserChatTagKey = (typeof AUTOMATIC_USER_CHAT_TAG_KEYS)[number]
 
-export const AGENT_CHAT_LABEL_KEYS = [
+const AGENT_CHAT_LABEL_KEYS = [
   "coordinator",
   "reviewer",
   "worker",
@@ -16,11 +16,8 @@ export const AGENT_CHAT_LABEL_KEYS = [
 ] as const
 export type AgentChatLabelKey = (typeof AGENT_CHAT_LABEL_KEYS)[number]
 
-export const AUTOMATIC_CHAT_TAG_KEYS = [
-  ...AUTOMATIC_USER_CHAT_TAG_KEYS,
-  ...AGENT_CHAT_LABEL_KEYS,
-] as const
-export type AutomaticChatTagKey = (typeof AUTOMATIC_CHAT_TAG_KEYS)[number]
+const AUTOMATIC_CHAT_TAG_KEYS = [...AUTOMATIC_USER_CHAT_TAG_KEYS, ...AGENT_CHAT_LABEL_KEYS] as const
+type AutomaticChatTagKey = (typeof AUTOMATIC_CHAT_TAG_KEYS)[number]
 
 export type AutomaticChatTagCandidate = {
   key: AutomaticChatTagKey
@@ -67,7 +64,7 @@ const generatedChatMetadataSchema = z
   })
   .strict()
 
-export function chatTitleWordLimit(style: ChatTitleStyle): number {
+function chatTitleWordLimit(style: ChatTitleStyle): number {
   return TITLE_WORD_LIMITS[style]
 }
 
@@ -162,7 +159,7 @@ export function parseGeneratedChatMetadata(
   }
 }
 
-export function sanitizeChatTitle(title: string, style: ChatTitleStyle): string | null {
+function sanitizeChatTitle(title: string, style: ChatTitleStyle): string | null {
   const clean = title
     .replace(/^\s*(?:title|chat title)\s*:\s*/i, "")
     .replace(/^["'`]+|["'`]+$/g, "")

@@ -207,7 +207,7 @@ export function AgentsProviderExtensionsTab({
   initialKind?: ExtensionManagerKind
   embedded?: boolean
 }) {
-  const betaFeatures = useBetaFeatures()
+  useBetaFeatures()
   const selectedProject = useAtomValue(selectedProjectAtom)
   const selectedChatScope = useAtomValue(selectedChatScopeAtom)
   const [state, dispatch] = useReducer(

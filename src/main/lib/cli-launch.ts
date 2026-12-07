@@ -30,7 +30,7 @@ export type SecondInstanceLaunchResult =
 
 const pendingLaunchDirectories: string[] = []
 
-export function resolveLaunchDirectoryFromArgv(
+function resolveLaunchDirectoryFromArgv(
   argv: readonly string[],
   options: LaunchDirectoryOptions,
 ): string | null {
@@ -119,8 +119,4 @@ export function dispatchSecondInstanceLaunch(input: {
     return { directory, activated: true, blocked: false }
   }
   return { directory, activated: false }
-}
-
-export function clearPendingLaunchDirectoriesForTests(): void {
-  pendingLaunchDirectories.length = 0
 }

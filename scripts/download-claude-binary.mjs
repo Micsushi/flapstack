@@ -81,7 +81,7 @@ async function getLatestVersion() {
   return "2.1.284"
 }
 
-export async function downloadPlatform(version, platformKey, manifest, options = {}) {
+async function downloadPlatform(version, platformKey, manifest, options = {}) {
   const platform = PLATFORMS[platformKey]
   if (!platform) {
     console.error(`Unknown platform: ${platformKey}`)

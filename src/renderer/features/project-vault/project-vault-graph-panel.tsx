@@ -686,7 +686,7 @@ function ExactGraph({
   )
 }
 
-export function buildGraphLinkCounts(
+function buildGraphLinkCounts(
   edges: readonly GraphEdge[],
 ): Map<string, { incoming: number; outgoing: number }> {
   const counts = new Map<string, { incoming: number; outgoing: number }>()

@@ -25,14 +25,14 @@ import type { AgentProfileRuntimeAuthority } from "../../../shared/agent-profile
 
 type Database = ReturnType<typeof getDatabase>
 
-export const EXTENSION_ENABLEMENT_POLICY_SCHEMA_VERSION = 1 as const
-export const extensionPolicyScopes = ["user", "project", "task"] as const
-export const extensionPolicySources = ["fixed-default", ...extensionPolicyScopes] as const
+const EXTENSION_ENABLEMENT_POLICY_SCHEMA_VERSION = 1 as const
+const extensionPolicyScopes = ["user", "project", "task"] as const
+const extensionPolicySources = ["fixed-default", ...extensionPolicyScopes] as const
 
-export type ExtensionPolicyScope = (typeof extensionPolicyScopes)[number]
-export type ExtensionPolicySource = (typeof extensionPolicySources)[number]
+type ExtensionPolicyScope = (typeof extensionPolicyScopes)[number]
+type ExtensionPolicySource = (typeof extensionPolicySources)[number]
 
-export const extensionPolicyTargetSchema = z
+const extensionPolicyTargetSchema = z
   .object({
     extensionId: z.string().min(1),
     harness: z.enum(extensionHarnesses),
@@ -86,7 +86,7 @@ export type ExtensionRunContextManifest = {
   unsupported: Array<{ extensionId: string; reason: string }>
 }
 
-export class UnsupportedExtensionPolicyScopeError extends Error {
+class UnsupportedExtensionPolicyScopeError extends Error {
   readonly code = "UNSUPPORTED_EXTENSION_POLICY_SCOPE"
 
   constructor(
@@ -111,7 +111,7 @@ export function extensionPolicyTargetFromManifest(
   }
 }
 
-export function getExtensionPolicyScopeSupport(
+function getExtensionPolicyScopeSupport(
   target: ExtensionPolicyTarget,
   scope: ExtensionPolicyScope,
 ): { support: "supported" | "unsupported"; reason: string | null } {

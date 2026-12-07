@@ -56,7 +56,7 @@ export const visualCaptureEditSchema = z
   })
   .strict()
 
-export type VisualCaptureEdit = z.infer<typeof visualCaptureEditSchema>
+type VisualCaptureEdit = z.infer<typeof visualCaptureEditSchema>
 
 export async function createVisualCaptureDerivative(
   source: Buffer,

@@ -15,18 +15,14 @@ import {
 } from "./side-question-panel"
 import { MessageReplyContext } from "./message-reply-context"
 
-import { stripEmojis } from "../../../components/chat-markdown-renderer"
 import { formatModelDisplayName } from "../../../../shared/model-catalog"
 import { Button } from "../../../components/ui/button"
 import {
   AgentIcon,
   AttachIcon,
-  CheckIcon,
   ClaudeCodeIcon,
-  CollapseIcon,
   CopyIcon,
   DiffIcon,
-  ExpandIcon,
   IconCloseSidebarRight,
   IconOpenSidebarRight,
   IconSpinner,
@@ -39,7 +35,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/
 import { ResizableBottomPanel } from "@/components/ui/resizable-bottom-panel"
 import { Chat, useChat } from "@ai-sdk/react"
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai"
-import { ArrowDown, ChevronDown, GitFork, ListTree, TerminalSquare } from "lucide-react"
+import { ArrowDown, ChevronDown, GitFork, TerminalSquare } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import {
   createContext,
@@ -55,7 +51,6 @@ import {
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { toast } from "sonner"
-import { useShallow } from "zustand/react/shallow"
 import type { FileStatus } from "../../../../shared/changes-types"
 import { ChatTranscriptOverview } from "./chat-transcript-overview"
 import { buildTranscriptTurns, type TranscriptMarker } from "./chat-transcript-overview-model"
@@ -149,7 +144,6 @@ import {
   filteredDiffFilesAtom,
   filteredSubChatIdAtom,
   isCreatingPrAtom,
-  justCreatedIdsAtom,
   lastMessagedProjectIdAtom,
   loadingSubChatsAtom,
   claudeModelForLaunch,
@@ -169,7 +163,6 @@ import {
   SUBCHATS_SIDEBAR_PANEL_ENABLED,
   selectedAgentChatIdAtom,
   lastSelectedAgentIdAtom,
-  antigravityModelSelectionsAtom,
   selectedCommitAtom,
   selectedDiffFilePathAtom,
   setLoading,
@@ -180,13 +173,11 @@ import {
   subChatClaudeEffortAtomFamily,
   subChatReasoningEnabledAtomFamily,
   subChatCodexReasoningAtomFamily,
-  subChatCursorModelIdAtomFamily,
   subChatOpencodeModelsAtomFamily,
   subChatModelIdAtomFamily,
   subChatModeAtomFamily,
   selectedTargetWorktreePathAtomFamily,
   suppressInputFocusAtom,
-  undoStackAtom,
   workspaceDiffCacheAtomFamily,
   type AgentMode,
   type SelectedCommit,
@@ -205,7 +196,6 @@ import { useAutoImport } from "../hooks/use-auto-import"
 import { useChangedFilesTracking } from "../hooks/use-changed-files-tracking"
 import { useDesktopNotifications } from "../hooks/use-desktop-notifications"
 import { useFocusInputOnEnter } from "../hooks/use-focus-input-on-enter"
-import { useHaptic } from "../hooks/use-haptic"
 import { usePastedTextFiles, type PastedTextFile } from "../hooks/use-pasted-text-files"
 import { useTextContextSelection } from "../hooks/use-text-context-selection"
 import { useToggleFocusOnCmdEsc } from "../hooks/use-toggle-focus-on-cmd-esc"
@@ -782,10 +772,8 @@ const DiffSidebarContent = memo(function DiffSidebarContent({
     return null
   }, [selectedFilePath, parsedFileDiffs])
   const [changesPanelWidth, setChangesPanelWidth] = useAtom(agentsChangesPanelWidthAtom)
-  const [isChangesPanelCollapsed, setIsChangesPanelCollapsed] = useAtom(
-    agentsChangesPanelCollapsedAtom,
-  )
-  const [isResizing, setIsResizing] = useState(false)
+  useAtom(agentsChangesPanelCollapsedAtom)
+  const [, setIsResizing] = useState(false)
 
   const [activeTab, setActiveTab] = useAtom(diffActiveTabAtom)
 
@@ -889,13 +877,6 @@ const DiffSidebarContent = memo(function DiffSidebarContent({
   const effectivePrefetchedContents = shouldUseCommitDiff ? {} : prefetchedFileContents
 
   if (isNarrow) {
-    const changedFilesCount = diffStatus
-      ? (diffStatus.staged?.length || 0) +
-        (diffStatus.unstaged?.length || 0) +
-        (diffStatus.untracked?.length || 0)
-      : 0
-    const stagedCount = diffStatus?.staged?.length || 0
-
     return (
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         {}
@@ -1422,7 +1403,7 @@ const DiffSidebarRenderer = memo(function DiffSidebarRenderer({
   setDiffStats,
   onDiscardSuccess,
 }: DiffSidebarRendererProps) {
-  const { handleCloseDiff, viewedCount, handleViewedCountChange } = useDiffState()
+  const { handleCloseDiff, viewedCount } = useDiffState()
 
   const handleReviewWithAI = useCallback(() => {
     if (diffDisplayMode !== "side-peek") {
@@ -1727,7 +1708,6 @@ const ChatViewInner = memo(function ChatViewInner({
 
   const editorRef = useRef<AgentsMentionsEditorHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const prevChatKeyRef = useRef<string | null>(null)
   const prevSubChatIdRef = useRef<string | null>(null)
 
   const [pendingMention, setPendingMention] = useAtom(pendingMentionAtom)
@@ -2254,8 +2234,6 @@ const ChatViewInner = memo(function ChatViewInner({
   const popItemFromQueue = useMessageQueueStore((s) => s.popItem)
   const reorderQueueItem = useMessageQueueStore((s) => s.reorderItem)
 
-  const [planApprovalPending, setPlanApprovalPending] = useState<Record<string, boolean>>({})
-
   const chatRef = useRef<Chat<any> | null>(null)
 
   if (prevSubChatIdRef.current !== subChatId) {
@@ -2385,9 +2363,9 @@ const ChatViewInner = memo(function ChatViewInner({
   const compactingSubChats = useAtomValue(compactingSubChatsAtom)
   const isCompacting = compactingSubChats.has(subChatId)
 
-  const isDesktop = useAtomValue(isDesktopAtom)
+  useAtomValue(isDesktopAtom)
   const alwaysShowMessageControls = useAtomValue(alwaysShowMessageControlsAtom)
-  const isFullscreen = useAtomValue(isFullscreenAtom)
+  useAtomValue(isFullscreenAtom)
 
   const supportsManualCompact = provider === "claude-code" || provider === "antigravity"
 
@@ -2979,26 +2957,6 @@ const ChatViewInner = memo(function ChatViewInner({
     subChatId,
     unacknowledgedRunId,
   ])
-
-  const handlePlanApproval = useCallback(async (toolUseId: string, approved: boolean) => {
-    if (!toolUseId) return
-    setPlanApprovalPending((prev) => ({ ...prev, [toolUseId]: true }))
-    try {
-      await trpcClient.claude.respondToolApproval.mutate({
-        toolUseId,
-        approved,
-      })
-    } catch (error) {
-      console.error("[plan-approval] Failed to respond:", error)
-      toast.error("Failed to send plan approval. Please try again.")
-    } finally {
-      setPlanApprovalPending((prev) => {
-        const next = { ...prev }
-        delete next[toolUseId]
-        return next
-      })
-    }
-  }, [])
 
   const handleApprovePlan = useCallback(() => {
     subChatStore.getState().updateSubChatMode(subChatId, "write")
@@ -4317,15 +4275,6 @@ const ChatViewInner = memo(function ChatViewInner({
     rememberMessagedProject,
   ])
 
-  const getMessageTextContent = (msg: any): string => {
-    return (
-      msg.parts
-        ?.filter((p: any) => p.type === "text")
-        .map((p: any) => p.text)
-        .join("\n") || ""
-    )
-  }
-
   const handleForceSend = useCallback(() => {
     forceSend().catch(warnOnFailure("Could not interrupt and send a new message"))
   }, [forceSend])
@@ -5248,9 +5197,7 @@ function ChatViewScoped({
   const setLoadingSubChats = useSetAtom(loadingSubChatsAtom)
   const unseenChanges = useAtomValue(agentsUnseenChangesAtom)
   const markResponseUnseen = useSetAtom(markResponseUnseenAtom)
-  const setJustCreatedIds = useSetAtom(justCreatedIdsAtom)
   const setSelectedChatId = useSetAtom(selectedAgentChatIdAtom)
-  const setUndoStack = useSetAtom(undoStackAtom)
   const setSelectedFilePath = useSetAtom(selectedDiffFilePathAtom)
   const setFilteredDiffFiles = useSetAtom(filteredDiffFilesAtom)
   const { notifyAgentComplete, notifyAgentError } = useDesktopNotifications()
@@ -5506,7 +5453,7 @@ function ChatViewScoped({
   const diffSidebarRef = useRef<HTMLDivElement>(null)
   const diffViewRef = useRef<AgentDiffViewRef>(null)
   const [diffSidebarWidth, setDiffSidebarWidth] = useState(storedDiffSidebarWidth)
-  const [diffCollapseState, setDiffCollapseState] = useState({
+  const [, setDiffCollapseState] = useState({
     allCollapsed: false,
     allExpanded: true,
   })
@@ -5553,8 +5500,7 @@ function ChatViewScoped({
   const subChatFiles = useAtomValue(subChatFilesAtom)
 
   const scopedSubChatState = useAgentSubChatStore((state) => state)
-  const { activeSubChatId, openSubChatIds, pinnedSubChatIds, allSubChats, splitPaneIds } =
-    scopedSubChatState
+  const { activeSubChatId, allSubChats, splitPaneIds } = scopedSubChatState
   useEffect(() => {
     if (workbenchActive === false) return
     projectAgentSubChatStore(subChatStore)
@@ -5595,9 +5541,7 @@ function ChatViewScoped({
     },
   )
 
-  const { data: remoteAgentChat, isLoading: isRemoteLoading } = useRemoteChat(
-    chatSourceMode === "sandbox" ? chatId : null,
-  )
+  const { data: remoteAgentChat } = useRemoteChat(chatSourceMode === "sandbox" ? chatId : null)
 
   const agentChat = useMemo(() => {
     if (chatSourceMode === "sandbox") {
@@ -5629,8 +5573,6 @@ function ChatViewScoped({
     }
     return localAgentChat
   }, [chatSourceMode, remoteAgentChat, localAgentChat])
-
-  const isLoading = chatSourceMode === "sandbox" ? isRemoteLoading : isLocalLoading
 
   const { data: projects } = trpc.projects.list.useQuery()
 
@@ -5859,8 +5801,6 @@ function ChatViewScoped({
   }, [chatId, restoreWorkspaceMutation])
 
   const isArchived = !!agentChat?.archivedAt
-
-  const { data: usageData } = api.usage.getUserUsage.useQuery()
 
   const worktreePath = agentChat?.worktreePath as string | null
   const activeTargetWorktreePathAtom = useMemo(
@@ -7284,269 +7224,6 @@ Make sure to preserve all functionality from both branches when resolving confli
     [agentSubChats, agentChat, chatId, trpcUtils],
   )
 
-  const handleCreateNewSubChat = useCallback(async () => {
-    const store = subChatStore.getState()
-    const sourceSubChatId = activeSubChatId || ""
-    const newSubChatMode = defaultAgentMode
-    const newSubChatProvider = inferProviderFromMessages(activeSubChatId || undefined)
-    const inheritedGeminiModel =
-      newSubChatProvider === "antigravity"
-        ? (appStore.get(antigravityModelSelectionsAtom)[sourceSubChatId] ??
-          agentSubChats.find((item) => item.id === sourceSubChatId)?.model ??
-          (agentChat as any)?.model)
-        : undefined
-
-    const isRemoteChat = !!(agentChat as any)?.isRemote
-
-    let newId: string
-
-    if (isRemoteChat) {
-      newId = crypto.randomUUID()
-    } else {
-      const newSubChat = await trpcClient.chats.createSubChat.mutate({
-        chatId,
-        name: "New Chat",
-        mode: newSubChatMode,
-      })
-      newId = newSubChat.id
-      utils.agents.getAgentChat
-        .invalidate({ chatId })
-        .catch(warnOnFailure("Could not refresh chat after creating a tab"))
-
-      utils.agents.getAgentChat.setData({ chatId }, (old: any) => {
-        if (!old) return old
-        if (old.subChats?.some((sc: any) => sc.id === newId)) return old
-        const { messages: _messages, ...subChatMetadata } = newSubChat as any
-        return { ...old, subChats: [...(old.subChats || []), subChatMetadata] }
-      })
-    }
-
-    setJustCreatedIds((prev) => new Set([...prev, newId]))
-    setSubChatProviderOverrides((prev) => ({
-      ...prev,
-      [newId]: newSubChatProvider,
-    }))
-
-    store.addToAllSubChats({
-      id: newId,
-      name: "New Chat",
-      created_at: new Date().toISOString(),
-      mode: newSubChatMode,
-    })
-
-    appStore.set(subChatModeAtomFamily(newId), newSubChatMode)
-    if (inheritedGeminiModel) {
-      appStore.set(antigravityModelSelectionsAtom, (models) => ({
-        ...models,
-        [newId]: inheritedGeminiModel,
-      }))
-    }
-    appStore.set(
-      subChatModelIdAtomFamily(newId),
-      appStore.get(subChatModelIdAtomFamily(sourceSubChatId)),
-    )
-    appStore.set(
-      subChatClaudeEffortAtomFamily(newId),
-      appStore.get(subChatClaudeEffortAtomFamily(sourceSubChatId)),
-    )
-    appStore.set(
-      subChatReasoningEnabledAtomFamily(newId),
-      appStore.get(subChatReasoningEnabledAtomFamily(sourceSubChatId)),
-    )
-    appStore.set(
-      subChatCodexModelIdAtomFamily(newId),
-      appStore.get(subChatCodexModelIdAtomFamily(sourceSubChatId)),
-    )
-    appStore.set(
-      subChatCodexReasoningAtomFamily(newId),
-      appStore.get(subChatCodexReasoningAtomFamily(sourceSubChatId)),
-    )
-    appStore.set(
-      subChatCursorModelIdAtomFamily(newId),
-      appStore.get(subChatCursorModelIdAtomFamily(sourceSubChatId)),
-    )
-    appStore.set(
-      subChatOpencodeModelsAtomFamily(newId),
-      appStore.get(subChatOpencodeModelsAtomFamily(sourceSubChatId)),
-    )
-
-    store.addToOpenSubChats(newId)
-    store.setActiveSubChat(newId)
-
-    const projectPath = (agentChat as any)?.project?.path as string | undefined
-    const newSubChatSandboxId = (agentChat as any)?.sandboxId || (agentChat as any)?.sandbox_id
-    const newSubChatSandboxUrl = newSubChatSandboxId
-      ? `https://3003-${newSubChatSandboxId}.e2b.app`
-      : null
-    const isNewSubChatRemote = !!(agentChat as any)?.isRemote || !!newSubChatSandboxId
-
-    console.log("[createNewSubChat] Transport selection", {
-      newId: newId.slice(-8),
-      isNewSubChatRemote,
-      newSubChatSandboxId,
-      newSubChatSandboxUrl,
-    })
-
-    const chatProvider = newSubChatProvider
-    let newSubChatTransport:
-      | IPCChatTransport
-      | RemoteChatTransport
-      | ACPChatTransport
-      | CursorChatTransport
-      | OpencodeChatTransport
-      | LocalModelChatTransport
-      | null = null
-
-    if (isNewSubChatRemote && newSubChatSandboxUrl) {
-      const selectedModelId = appStore.get(subChatModelIdAtomFamily(newId))
-      const modelString = claudeModelForLaunch(selectedModelId)
-      console.log("[createNewSubChat] Using RemoteChatTransport", { model: modelString })
-      newSubChatTransport = new RemoteChatTransport({
-        chatId,
-        subChatId: newId,
-        subChatName: "New Chat",
-        sandboxUrl: newSubChatSandboxUrl,
-        mode: subChatMode,
-        model: modelString,
-      })
-    } else if (chatWorkingDir) {
-      if (chatProvider === "local") {
-        const model = appStore.get(selectedLocalModelIdAtom)
-        newSubChatTransport = new LocalModelChatTransport({
-          chatId,
-          subChatId: newId,
-          cwd: chatWorkingDir,
-          projectPath,
-          endpoint: appStore.get(localModelEndpointAtom),
-          model,
-        })
-      } else if (chatProvider === "openrouter" || chatProvider === "nanogpt") {
-        const fallbackModel =
-          chatProvider === "openrouter" ? "openrouter/tencent/hy3:free" : "nanogpt/deepseek-chat"
-        const selectedModel = appStore.get(subChatOpencodeModelsAtomFamily(newId))[chatProvider]
-        newSubChatTransport = new OpencodeChatTransport({
-          chatId,
-          subChatId: newId,
-          cwd: chatWorkingDir,
-          projectPath,
-          provider: chatProvider,
-          model: selectedModel || fallbackModel,
-        })
-      } else if (chatProvider === "codex" || chatProvider === "antigravity") {
-        console.log("[createNewSubChat] Using ACPChatTransport", { provider: chatProvider })
-        newSubChatTransport = new ACPChatTransport({
-          chatId,
-          subChatId: newId,
-          cwd: chatWorkingDir,
-          projectPath,
-          projectId: (agentChat as any)?.project?.id ?? (agentChat as any)?.projectId ?? undefined,
-          mode: newSubChatMode,
-          provider: chatProvider,
-          model: inheritedGeminiModel,
-        })
-      } else if (chatProvider === "cursor-agent") {
-        newSubChatTransport = new CursorChatTransport({
-          chatId,
-          subChatId: newId,
-          cwd: chatWorkingDir,
-          projectPath,
-        })
-      } else {
-        newSubChatTransport = new IPCChatTransport({
-          chatId,
-          subChatId: newId,
-          cwd: chatWorkingDir,
-          projectPath,
-          projectId: (agentChat as any)?.project?.id ?? (agentChat as any)?.projectId ?? undefined,
-          mode: newSubChatMode,
-        })
-      }
-    }
-
-    if (newSubChatTransport) {
-      const transport = newSubChatTransport
-
-      const newChat = new Chat<any>({
-        id: newId,
-        messages: [],
-        transport,
-        onError: (error: Error) => {
-          useStreamingStatusStore.getState().setStatus(newId, "ready")
-          syncFinishedMessagesToChatCache(newId, newChat)
-          const failedSubChatName =
-            subChatStore.getState().allSubChats.find((chat) => chat.id === newId)?.name ||
-            "New Chat"
-          notifyAgentError(`${failedSubChatName}: ${error.message || "Agent request failed"}`, {
-            chatId,
-            subChatId: newId,
-            parentChatName: agentChat?.name || undefined,
-          })
-          pruneIfDetachedAndIdle(newId)
-        },
-        onFinish: (event: any) => {
-          clearLoading(setLoadingSubChats, newId)
-
-          useStreamingStatusStore.getState().setStatus(newId, "ready")
-          syncFinishedMessagesToChatCache(newId, newChat)
-
-          const wasManuallyAborted = agentChatStore.wasManuallyAborted(newId)
-          agentChatStore.clearManuallyAborted(newId)
-          if (!wasManuallyAborted && !event?.isAbort && !event?.isError)
-            prepareReplyAudio(chatId, newId, event?.message ?? newChat.messages.at(-1))
-
-          markResponseUnseen(chatId, newId)
-
-          if (appStore.get(selectedAgentChatIdAtom) !== chatId) {
-            if (!wasManuallyAborted) {
-              const isSoundEnabled = appStore.get(soundNotificationsEnabledAtom)
-              if (isSoundEnabled) {
-                try {
-                  const audio = new Audio("./sound.mp3")
-                  audio.volume = 1.0
-                  audio.play().catch(() => {})
-                } catch {}
-              }
-            }
-          }
-
-          if (!wasManuallyAborted) {
-            const finishedSubChatName =
-              subChatStore.getState().allSubChats.find((chat) => chat.id === newId)?.name ||
-              "New Chat"
-            notifyAgentComplete(finishedSubChatName, {
-              chatId,
-              subChatId: newId,
-              parentChatName: agentChat?.name || undefined,
-            })
-          }
-
-          fetchDiffStatsRef.current()
-          getQueryClient()
-            ?.invalidateQueries({ queryKey: [["chats", "listAgentMetadata"]] })
-            .catch(warnOnFailure("Could not refresh chat metadata after the run"))
-
-          pruneIfDetachedAndIdle(newId)
-        },
-      })
-      agentChatStore.set(newId, newChat, chatId)
-      agentChatStore.setStreamId(newId, null)
-      forceUpdate({})
-    }
-  }, [
-    chatWorkingDir,
-    chatId,
-    defaultAgentMode,
-    activeSubChatId,
-    inferProviderFromMessages,
-    utils,
-    markResponseUnseen,
-    notifyAgentComplete,
-    notifyAgentError,
-    syncFinishedMessagesToChatCache,
-    pruneIfDetachedAndIdle,
-    agentChat?.name,
-  ])
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!acceptsTopLevelShortcuts) return
@@ -7788,11 +7465,6 @@ Make sure to preserve all functionality from both branches when resolving confli
       utils.agents.getAgentChat,
     ],
   )
-
-  const isFirstSubChatActive = useMemo(() => {
-    if (!activeSubChatId) return false
-    return getFirstSubChatId(agentSubChats) === activeSubChatId
-  }, [activeSubChatId, agentSubChats])
 
   const shouldHideChatHeader =
     hideHeader ||

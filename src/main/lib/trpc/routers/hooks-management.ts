@@ -88,7 +88,7 @@ function getService(): HookLifecycleService {
   return service
 }
 
-export function publishHookExtensionChange(): void {
+function publishHookExtensionChange(): void {
   publishLocalProductInvalidation({
     version: 1,
     source: "product-mcp",

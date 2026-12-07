@@ -26,7 +26,7 @@ export function sanitizeProjectName(name: string): string {
   return sanitized || "project"
 }
 
-export function sanitizeWorktreeName(name: string): string {
+function sanitizeWorktreeName(name: string): string {
   const sanitized = name
     .normalize("NFKC")
     .toLowerCase()
@@ -51,7 +51,7 @@ export function resolveWorktreeFolderName(parentDir: string, requestedName?: str
   return folderName
 }
 
-export function generateWorktreeFolderName(parentDir: string): string {
+function generateWorktreeFolderName(parentDir: string): string {
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const name = generateLandscapeName()
     if (!existsSync(join(parentDir, name))) {

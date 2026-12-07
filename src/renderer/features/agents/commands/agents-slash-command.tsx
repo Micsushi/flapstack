@@ -55,7 +55,7 @@ export const AgentsSlashCommand = memo(function AgentsSlashCommand({
     }))
   }, [fileCommands])
 
-  const [isLoadingContent, setIsLoadingContent] = useState(false)
+  const [, setIsLoadingContent] = useState(false)
   const selectionRequest = useRef(0)
 
   const trpcUtils = trpc.useUtils()

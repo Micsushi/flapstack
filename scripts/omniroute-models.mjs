@@ -23,7 +23,7 @@ const catalogSchema = z.object({
     .max(10_000),
 })
 
-export function omniRouteModelsEndpoint(baseUrl) {
+function omniRouteModelsEndpoint(baseUrl) {
   const url = new URL(baseUrl)
   if (url.username || url.password || url.search || url.hash)
     throw new Error("OmniRoute URL must not contain credentials, a query, or a fragment")
@@ -35,7 +35,7 @@ export function omniRouteModelsEndpoint(baseUrl) {
   return url
 }
 
-export async function fetchOmniRouteModels({ baseUrl, apiKey, signal, timeoutMs = 10_000 }) {
+async function fetchOmniRouteModels({ baseUrl, apiKey, signal, timeoutMs = 10_000 }) {
   const endpoint = omniRouteModelsEndpoint(baseUrl)
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10_000)
     throw new Error("OmniRoute timeout must be between 1 and 10000 milliseconds")

@@ -14,7 +14,7 @@ import type {
 import { boundedInteger, isAbortError } from "./local-model-tool-utils"
 
 export const LOCAL_MODEL_EXEC_TOOL_NAMES = ["shell_exec", "git_exec", "network_fetch"] as const
-export type LocalModelExecToolName = (typeof LOCAL_MODEL_EXEC_TOOL_NAMES)[number]
+type LocalModelExecToolName = (typeof LOCAL_MODEL_EXEC_TOOL_NAMES)[number]
 export type LocalModelExecPolicy = "allow" | "ask" | "deny"
 export type LocalModelExecApprovalDecision = "approved" | "denied" | "timed-out" | "cancelled"
 
@@ -57,7 +57,7 @@ export type LocalModelExecApprovalRequest = {
   signal: AbortSignal
 }
 
-export type LocalModelExecAuditStatus =
+type LocalModelExecAuditStatus =
   | "allowed"
   | "dispatch-started"
   | "denied"
@@ -642,9 +642,7 @@ async function readBoundedResponse(
   return { data, bytes, limited: false }
 }
 
-export function runBoundedCommand(
-  request: LocalModelCommandRequest,
-): Promise<LocalModelCommandResult> {
+function runBoundedCommand(request: LocalModelCommandRequest): Promise<LocalModelCommandResult> {
   return new Promise((resolveResult, reject) => {
     request.validateBeforeSpawn?.()
     const child = spawn(request.command, [...request.args], {

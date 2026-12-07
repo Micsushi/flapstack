@@ -24,7 +24,7 @@ import {
   type ExtensionScope,
 } from "./capability-registry"
 
-export const NATIVE_EXTENSION_ADAPTER_SCHEMA_VERSION = 1 as const
+const NATIVE_EXTENSION_ADAPTER_SCHEMA_VERSION = 1 as const
 
 const MAX_NATIVE_FILE_BYTES = 1_000_000
 const MAX_BACKUP_FILE_BYTES = 2_000_000
@@ -108,7 +108,7 @@ export type NativeExtensionMutationResult = NativeExtensionMutationPreview & {
   runtimeConsumption: ExtensionCapability["runtimeConsumption"]
 }
 
-export type NativeExtensionAdapterRegistration = {
+type NativeExtensionAdapterRegistration = {
   capabilityId: string
   harness: ExtensionHarness
   kind: Extract<ExtensionKind, "skill" | "command" | "custom-agent">
@@ -331,17 +331,6 @@ const nativeAdapters: NativeAdapterDefinition[] = [
   },
 ]
 
-export const nativeExtensionAdapterRegistry: NativeExtensionAdapterRegistration[] =
-  nativeAdapters.flatMap((entry) =>
-    entry.scopes.map((scope) => ({
-      capabilityId: extensionCapabilityId(entry.harness, entry.kind, scope),
-      harness: entry.harness,
-      kind: entry.kind,
-      scope,
-      format: "markdown-frontmatter" as const,
-    })),
-  )
-
 export function getNativeExtensionAdapterDescriptor(
   targetInput: NativeExtensionTarget,
 ): NativeExtensionAdapterDescriptor {
@@ -373,7 +362,7 @@ const backupRecordSchema = z
 
 type BackupRecord = z.infer<typeof backupRecordSchema>
 
-export function parseNativeExtensionContent(
+function parseNativeExtensionContent(
   targetInput: NativeExtensionTarget,
   raw: string,
 ): NativeExtensionDocument {
@@ -403,11 +392,6 @@ export function validateNativeExtensionMetadata(
   metadata: Record<string, unknown>,
 ): NativeExtensionMetadataValidation {
   return validateMetadata(findAdapter(nativeExtensionTargetSchema.parse(targetInput)), metadata)
-}
-
-export function serializeNativeExtensionDocument(document: NativeExtensionDocument): string {
-  parseNativeExtensionContent(document.target, document.raw)
-  return document.raw
 }
 
 export async function readNativeExtension(

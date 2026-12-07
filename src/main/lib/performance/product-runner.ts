@@ -27,7 +27,7 @@ export interface LocalProductPerformanceRunInput {
 export type LocalProductPerformanceRunOutcome =
   { status: "unsupported"; reason: string } | { status: "completed"; report: PerformanceReport }
 
-export function localProductPerformanceSupport(input: {
+function localProductPerformanceSupport(input: {
   platform: PerformancePlatform
   buildType: PerformanceBuildType
 }): { supported: true } | { supported: false; reason: string } {

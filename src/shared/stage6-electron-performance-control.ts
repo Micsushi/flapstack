@@ -10,7 +10,7 @@ export type Stage6ElectronMeasurementOperation =
   (typeof STAGE6_ELECTRON_MEASUREMENT_OPERATIONS)[number]
 export type Stage6ElectronBuildType = "dev" | "package"
 
-export const STAGE6_ELECTRON_MEASUREMENT_ROWS = [
+const STAGE6_ELECTRON_MEASUREMENT_ROWS = [
   row("startup", "shell-ready", "small", "cold", "observe-cold-shell-ready"),
   row("startup", "shell-ready", "small", "warm", "observe-warm-shell-ready"),
   row("startup", "first-use-ready", "small", "cold", "open-first-use"),
@@ -23,7 +23,7 @@ export const STAGE6_ELECTRON_MEASUREMENT_ROWS = [
   row("concurrency", "grid-input-response", "stress", "steady", "dispatch-grid-input-probe"),
 ] as const
 
-export type Stage6ElectronMeasurementRow = (typeof STAGE6_ELECTRON_MEASUREMENT_ROWS)[number]
+type Stage6ElectronMeasurementRow = (typeof STAGE6_ELECTRON_MEASUREMENT_ROWS)[number]
 export type Stage6ElectronMeasurementAction = Stage6ElectronMeasurementRow["action"]
 
 export type Stage6ElectronMeasurementContract = Stage6ElectronMeasurementRow & {
@@ -32,13 +32,6 @@ export type Stage6ElectronMeasurementContract = Stage6ElectronMeasurementRow & {
   startMarker: string
   endMarker: string
   measureName: string
-}
-
-export function stage6ElectronBudgetIds(buildType: Stage6ElectronBuildType): string[] {
-  return STAGE6_ELECTRON_MEASUREMENT_ROWS.map(
-    (entry) =>
-      `${entry.scenario}.${entry.metric}.${entry.dataset}.${buildType}.${entry.temperature}`,
-  )
 }
 
 export function getStage6ElectronMeasurementContract(

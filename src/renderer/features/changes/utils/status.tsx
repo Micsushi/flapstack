@@ -83,7 +83,7 @@ function IconStatusEdit({ className }: { className?: string }) {
   )
 }
 
-export function getStatusColor(status: FileStatus): string {
+function getStatusColor(status: FileStatus): string {
   switch (status) {
     case "added":
     case "untracked":

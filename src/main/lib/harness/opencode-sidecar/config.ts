@@ -28,12 +28,12 @@ import {
   type McpStdioRegistration,
 } from "../../mcp-control/registration"
 
-export const FLAPSTACK_ATTRIBUTION_HEADERS: Record<string, string> = {
+const FLAPSTACK_ATTRIBUTION_HEADERS: Record<string, string> = {
   "HTTP-Referer": "https://flapstack.local",
   "X-Title": "Flapstack",
 }
 
-export type GeneratedOpencodeConfig = {
+type GeneratedOpencodeConfig = {
   config: Record<string, unknown>
   env: Record<string, string>
   reasoningResolution: ReasoningControlResolution
@@ -55,7 +55,7 @@ export default async function flapstackToolEnvironmentGuard() {
 `
 }
 
-export function buildOpencodeConfig(
+function buildOpencodeConfig(
   provider: OpencodeProviderId,
   selectedModelId?: string,
   baseUrlOverride?: string,

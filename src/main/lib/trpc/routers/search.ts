@@ -33,7 +33,7 @@ function snippet(value: string | null | undefined, query: string): string {
 
 type IndexedMessageText = { messageId?: string; text: string }
 
-export function extractMessageTexts(messagesJson: string): IndexedMessageText[] {
+function extractMessageTexts(messagesJson: string): IndexedMessageText[] {
   try {
     const messages = JSON.parse(messagesJson) as unknown
     if (typeof messages === "string") return [{ text: messages }]

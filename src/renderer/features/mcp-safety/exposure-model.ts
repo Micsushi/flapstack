@@ -1,4 +1,4 @@
-export type McpExposureConnection = "disabled" | "next-run" | "connected" | "unsupported"
+type McpExposureConnection = "disabled" | "next-run" | "connected" | "unsupported"
 
 export type McpExposureState = {
   enabled: boolean

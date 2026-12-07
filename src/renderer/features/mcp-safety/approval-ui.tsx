@@ -15,7 +15,7 @@ import { Button } from "../../components/ui/button"
 import { Checkbox } from "../../components/ui/checkbox"
 import { approvalPresentation, canOfferSessionGrant, type McpPendingApprovalView } from "./model"
 
-export type McpApprovalAction = {
+type McpApprovalAction = {
   id: string
   decision: "approve" | "deny"
   grantSession: boolean
@@ -49,7 +49,7 @@ export function McpApprovalSurface({
   )
 }
 
-export function McpBackgroundApprovalNotice({
+function McpBackgroundApprovalNotice({
   approvals,
   onOpenChat,
 }: {
@@ -91,7 +91,7 @@ export function McpBackgroundApprovalNotice({
   )
 }
 
-export function McpApprovalDialog({
+function McpApprovalDialog({
   approval,
   onDecision,
 }: {

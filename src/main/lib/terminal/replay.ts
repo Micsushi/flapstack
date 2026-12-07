@@ -337,7 +337,7 @@ export class TerminalReplay {
   }
 }
 
-export function canStreamAfterTerminalSnapshot(terminal: unknown): boolean {
+function canStreamAfterTerminalSnapshot(terminal: unknown): boolean {
   const core = (
     terminal as {
       _core?: {

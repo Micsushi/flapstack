@@ -26,7 +26,7 @@ import type {
 import { ProgressSubscribers } from "./progress-subscribers"
 
 const MODEL_REVISION = "80da2d8bfee42b0e836fc3a9890373e5defc00a6"
-export const WHISPER_MODELS: Record<
+const WHISPER_MODELS: Record<
   WhisperModelId,
   { id: WhisperModelId; label: string; file: string; sha256: string; sizeBytes: number }
 > = {
@@ -152,13 +152,11 @@ export const whisperCppAdapter: SttAdapter = {
   },
 }
 
-export function getModelPath(modelId: WhisperModelId = getVoiceSettings().whisperModelId) {
+function getModelPath(modelId: WhisperModelId = getVoiceSettings().whisperModelId) {
   return path.join(getSpeechDataDir(), "models", WHISPER_MODELS[modelId].file)
 }
 
-export function getWhisperModelDescriptor(
-  modelId: WhisperModelId = getVoiceSettings().whisperModelId,
-) {
+function getWhisperModelDescriptor(modelId: WhisperModelId = getVoiceSettings().whisperModelId) {
   const model = WHISPER_MODELS[modelId]
   return {
     ...model,
@@ -306,7 +304,7 @@ async function downloadModel(modelId: WhisperModelId, modelPath: string): Promis
   }
 }
 
-export function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(new Error("Download aborted"))
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(new Error("Download timed out"))
@@ -414,7 +412,7 @@ async function convertToWhisperAudio(
   return wavPath
 }
 
-export function requiresAudioConversion(format: SttInput["format"]) {
+function requiresAudioConversion(format: SttInput["format"]) {
   return format === "webm" || format === "m4a"
 }
 

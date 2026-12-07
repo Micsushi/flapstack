@@ -1,6 +1,6 @@
 import { toast } from "sonner"
 
-export const LARGE_PASTE_THRESHOLD = 5_000
+const LARGE_PASTE_THRESHOLD = 5_000
 
 const MAX_PASTE_LENGTH = 10_000
 

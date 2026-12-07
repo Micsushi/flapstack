@@ -13,13 +13,13 @@ export const AGENT_INPUT_LIMITS = {
 
 const boundedText = (max: number) => z.string().trim().min(1).max(max)
 
-export const agentInputOptionSchema = z.object({
+const agentInputOptionSchema = z.object({
   id: boundedText(120),
   label: boundedText(AGENT_INPUT_LIMITS.optionLabel),
   description: boundedText(AGENT_INPUT_LIMITS.optionDescription).optional(),
 })
 
-export const agentInputQuestionSchema = z.object({
+const agentInputQuestionSchema = z.object({
   id: boundedText(120),
   question: boundedText(AGENT_INPUT_LIMITS.questionText),
   header: boundedText(AGENT_INPUT_LIMITS.headerText).optional(),

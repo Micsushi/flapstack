@@ -75,9 +75,6 @@ export const TERMINAL_THEME_LIGHT: ITheme = {
   brightWhite: "#fafafa",
 }
 
-/** @deprecated Use TERMINAL_THEME_DARK instead */
-export const TERMINAL_THEME = TERMINAL_THEME_DARK
-
 export function getTerminalTheme(isDark: boolean): ITheme {
   return isDark ? TERMINAL_THEME_DARK : TERMINAL_THEME_LIGHT
 }
@@ -107,5 +104,3 @@ export const TERMINAL_OPTIONS: ITerminalOptions = {
   fastScrollSensitivity: 5,
   letterSpacing: 0,
 }
-
-export const RESIZE_DEBOUNCE_MS = 150

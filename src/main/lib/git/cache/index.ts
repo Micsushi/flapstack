@@ -1,1 +1,1 @@
-export { gitCache, computeContentHash, estimateSizeBytes } from "./git-cache"
+export { gitCache } from "./git-cache"

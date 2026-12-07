@@ -17,7 +17,7 @@ const WINDOWS_PACKAGE_PTY_FILES = [
   "winpty-agent.exe",
 ]
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-export const nativeAbiMarkerPath = join(root, "node_modules", ".native-abi")
+const nativeAbiMarkerPath = join(root, "node_modules", ".native-abi")
 const require = createRequire(import.meta.url)
 const probeSource = `
 const Database = require("better-sqlite3")
@@ -80,13 +80,13 @@ const packageVersion = (name) => {
   }
 }
 
-export function nodeHeaderTarget(nodeVersion = process.versions.node) {
+function nodeHeaderTarget(nodeVersion = process.versions.node) {
   const [major, minor] = nodeVersion.split(".").map(Number)
   if (major !== 24) return null
   return minor >= 19 ? "24.18.0" : null
 }
 
-export function desiredNativeAbiMarker(target, options = {}) {
+function desiredNativeAbiMarker(target, options = {}) {
   const nodeVersion = options.nodeVersion ?? process.versions.node
   return nativeAbiMarker({
     target,
@@ -99,7 +99,7 @@ export function desiredNativeAbiMarker(target, options = {}) {
   })
 }
 
-export function betterSqlite3NodeBinaryPath(projectRoot = root) {
+function betterSqlite3NodeBinaryPath(projectRoot = root) {
   return join(
     projectRoot,
     "node_modules",
@@ -110,17 +110,17 @@ export function betterSqlite3NodeBinaryPath(projectRoot = root) {
   )
 }
 
-export function nativeTeardownSafe(binaryPath = betterSqlite3NodeBinaryPath()) {
+function nativeTeardownSafe(binaryPath = betterSqlite3NodeBinaryPath()) {
   if (!existsSync(binaryPath)) return true
   return !readFileSync(binaryPath, "latin1").includes("RemoveEnvironmentCleanupHook")
 }
 
-export function nativeAbiAction({ current, desired, probeOk, teardownSafe = true }) {
+function nativeAbiAction({ current, desired, probeOk, teardownSafe = true }) {
   if (!probeOk || !teardownSafe) return "rebuild"
   return current === desired ? "verified" : "repair-marker"
 }
 
-export function probeNativeModules(target, options = {}) {
+function probeNativeModules(target, options = {}) {
   const runtime =
     options.runtime ?? (target === "electron" ? require("electron") : process.execPath)
   const runner = options.spawn ?? spawnSync
@@ -158,7 +158,7 @@ function probeErrorSummary(probe) {
   )
 }
 
-export function nativeRebuildSteps(target, options = {}) {
+function nativeRebuildSteps(target, options = {}) {
   const projectRoot = resolve(options.root ?? root)
   if (target === "electron") {
     return [
@@ -200,7 +200,7 @@ export function nativeRebuildSteps(target, options = {}) {
   ]
 }
 
-export function nativeElectronRecoverySteps(options = {}) {
+function nativeElectronRecoverySteps(options = {}) {
   const projectRoot = resolve(options.root ?? root)
   const nodeGyp = packageBinStep(
     "finish interrupted node-pty Electron build",
@@ -217,7 +217,7 @@ export function nativeElectronRecoverySteps(options = {}) {
   ]
 }
 
-export function windowsPython311Environment(options = {}) {
+function windowsPython311Environment(options = {}) {
   const platform = options.platform ?? process.platform
   if (platform !== "win32") return {}
   const runner = options.spawn ?? spawnSync

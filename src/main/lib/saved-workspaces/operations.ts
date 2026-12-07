@@ -81,11 +81,11 @@ export class SavedWorkspaceOperationError extends Error {
   }
 }
 
-export function stableOperationOrchestrationId(taskId: string): string {
+function stableOperationOrchestrationId(taskId: string): string {
   return `operation-${digest(taskId)}`
 }
 
-export function stableOperationWorkspaceId(taskId: string): string {
+function stableOperationWorkspaceId(taskId: string): string {
   return `saved-operation-${digest(taskId)}`
 }
 
@@ -142,7 +142,7 @@ export function markOperationWorkspaceDeletedInTransaction(
     )
 }
 
-export function createOperationWorkspaceLayout(input: {
+function createOperationWorkspaceLayout(input: {
   taskId: string
   orchestrationId: string
   initiatingChatId: string

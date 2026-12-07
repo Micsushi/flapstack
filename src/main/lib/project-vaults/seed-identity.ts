@@ -159,7 +159,7 @@ export async function migrateProjectVaultSeedIdentities(
   }
 }
 
-export function addSeedFrontmatter(source: string, sectionId: ProjectVaultSectionId): string {
+function addSeedFrontmatter(source: string, sectionId: ProjectVaultSectionId): string {
   const id = `seed:${sectionId}`
   const reserved = [
     `flapstack-id: ${id}`,

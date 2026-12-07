@@ -1,21 +1,10 @@
 import { CircleHelp } from "lucide-react"
 import {
   FEATURE_VISIBILITY_REGISTRY,
-  explainFeature,
   type OptionalFeatureId,
 } from "../../shared/feature-visibility"
 import { Button } from "./ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover"
-
-export function FeatureExplanationSummary({ featureId }: { featureId: OptionalFeatureId }) {
-  const explanation = explainFeature(featureId)
-  return (
-    <div className="text-xs leading-5 text-muted-foreground">
-      <p>{explanation.purpose}</p>
-      <p className="mt-1">{explanation.why}</p>
-    </div>
-  )
-}
 
 export function FeatureHelpPopover({ featureId }: { featureId: OptionalFeatureId }) {
   const feature = FEATURE_VISIBILITY_REGISTRY.find((candidate) => candidate.id === featureId)

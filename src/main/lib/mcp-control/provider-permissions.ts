@@ -7,7 +7,7 @@ import { FLAPSTACK_MCP_SERVER_NAME } from "./registration"
 import { getMcpControlTool } from "./registry"
 import type { McpControlTool } from "./types"
 
-export type ProviderMcpToolReference = {
+type ProviderMcpToolReference = {
   serverName: string
   toolName: string
 }
@@ -142,7 +142,7 @@ function isTrustedProductServer(
   )
 }
 
-export function parseProviderMcpToolName(
+function parseProviderMcpToolName(
   value: string | null | undefined,
 ): ProviderMcpToolReference | null {
   const normalized = value?.trim()
@@ -158,19 +158,12 @@ export function parseProviderMcpToolName(
   return match ? explicitReference(match[1], match[2]) : null
 }
 
-export function parseProviderMcpMetadata(value: unknown): ProviderMcpToolReference | null {
+function parseProviderMcpMetadata(value: unknown): ProviderMcpToolReference | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
   const serverName = firstString(record, ["serverName", "server_name", "server"])
   const toolName = firstString(record, ["toolName", "tool_name", "tool"])
   return explicitReference(serverName, toolName)
-}
-
-export function buildProductMcpInvocationId(
-  caller: { chatId: string; runId?: string },
-  requestId: string | number,
-): string {
-  return ["mcp", caller.chatId, caller.runId ?? "chat", String(requestId)].join(":")
 }
 
 function resolveThirdParty(

@@ -26,7 +26,7 @@ const candidateLimits = { topics: 3, records: 6 } as const
 const dedupUnavailable =
   "Canonical comparison is unavailable. These groups are not confirmed unique against project records."
 
-export function segmentCaptureSource(text: string): DiscussionCaptureSpan[] {
+function segmentCaptureSource(text: string): DiscussionCaptureSpan[] {
   const ranges: Array<{ start: number; end: number }> = []
   let start = 0
   for (let end = 1; end <= text.length; end++) {
@@ -71,7 +71,7 @@ function relevant<T>(rows: T[], original: string, label: (row: T) => string, lim
     .map((item) => item.row)
 }
 
-export function projectCaptureTopics(
+function projectCaptureTopics(
   existing: Array<{ id: string; title: string; summary: string }>,
   groups: Array<{
     title: string

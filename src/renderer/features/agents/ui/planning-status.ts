@@ -1,6 +1,6 @@
-export const PLANNING_STATUS_INTERVAL_MS = 4_000
+const PLANNING_STATUS_INTERVAL_MS = 4_000
 
-export const PLANNING_STATUS_MESSAGES = [
+const PLANNING_STATUS_MESSAGES = [
   "Analyzing context",
   "Tracing code",
   "Checking constraints",

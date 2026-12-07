@@ -57,7 +57,7 @@ const LANG_MAP: Record<string, string> = {
   svelte: "svelte",
 }
 
-export function getFileLang(filePath: string): string | null {
+function getFileLang(filePath: string): string | null {
   if (!filePath || filePath === "/dev/null") return null
   const ext = filePath.split(".").pop()?.toLowerCase() || ""
   return LANG_MAP[ext] || ext || null
@@ -207,11 +207,4 @@ export function splitUnifiedDiffByFile(diffText: string): ParsedDiffFile[] {
       isDeletedFile,
     }
   })
-}
-
-export interface ParsedDiffResponse {
-  files: ParsedDiffFile[]
-  totalAdditions: number
-  totalDeletions: number
-  fileContents: Record<string, string>
 }

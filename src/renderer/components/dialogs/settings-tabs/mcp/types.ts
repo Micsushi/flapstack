@@ -1,4 +1,4 @@
-export interface McpToolInfo {
+interface McpToolInfo {
   name: string
   description?: string
 }
@@ -14,25 +14,4 @@ export interface McpServer {
   error?: string
 }
 
-export interface McpGroup {
-  groupName: string
-  projectPath: string | null
-  mcpServers: McpServer[]
-}
-
-export type TransportType = "stdio" | "http"
-export type AuthType = "none" | "oauth" | "bearer"
 export type ScopeType = "global" | "project"
-
-export interface McpServerFormData {
-  name: string
-  scope: ScopeType
-  projectPath?: string
-  transport: TransportType
-  command?: string
-  args?: string[]
-  env?: Record<string, string>
-  url?: string
-  authType?: AuthType
-  bearerToken?: string
-}

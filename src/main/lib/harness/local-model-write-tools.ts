@@ -16,7 +16,7 @@ import type {
 import { isAbortError } from "./local-model-tool-utils"
 
 export const LOCAL_MODEL_WRITE_TOOL_NAMES = ["edit_file", "write_file", "apply_patch"] as const
-export type LocalModelWriteToolName = (typeof LOCAL_MODEL_WRITE_TOOL_NAMES)[number]
+type LocalModelWriteToolName = (typeof LOCAL_MODEL_WRITE_TOOL_NAMES)[number]
 
 export const LOCAL_MODEL_WRITE_TOOL_SCHEMAS: readonly LocalModelToolSchema[] = [
   toolSchema(
@@ -297,7 +297,7 @@ function applyExactEdit(content: string, oldText: string, newText: string): stri
   return `${content.slice(0, first)}${newText}${content.slice(first + oldText.length)}`
 }
 
-export function applyUnifiedPatch(content: string, patch: string): string {
+function applyUnifiedPatch(content: string, patch: string): string {
   const source = content.split("\n")
   const lines = patch.replaceAll("\r\n", "\n").split("\n")
   const output: string[] = []

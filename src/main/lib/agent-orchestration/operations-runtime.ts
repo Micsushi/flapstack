@@ -12,7 +12,7 @@ import {
   type RuntimeLaunchCoordinatorPort,
 } from "./runtime-launch-port"
 import { WorkflowEngine } from "./workflow-engine"
-import { createCodexCoordinationAdapter, type CodexCoordinationClient } from "./codex-engines"
+import { createCodexCoordinationAdapter } from "./codex-engines"
 import type { WorkflowAgentMaterializerPort } from "./worker-materializer-port"
 import { createCodexAppServerCoordinationClient } from "./codex-app-server-coordination"
 
@@ -25,7 +25,7 @@ export type OrchestrationOperationsRuntime = {
 
 let configured: OrchestrationOperationsRuntime | null = null
 
-export function registerOrchestrationOperationsRuntime(runtime: OrchestrationOperationsRuntime) {
+function registerOrchestrationOperationsRuntime(runtime: OrchestrationOperationsRuntime) {
   configured = runtime
 }
 
@@ -62,22 +62,6 @@ export function registerWorkflowAgentMaterializer(materializer: WorkflowAgentMat
   configured = { ...runtime, workerMaterializer: materializer }
 }
 
-export function registerCodexCoordinationClients(
-  databasePath: string,
-  clients: { v2?: CodexCoordinationClient; v1?: CodexCoordinationClient },
-) {
-  const runtime = requireRuntime()
-  configured = {
-    ...runtime,
-    ...(clients.v2
-      ? { codexV2: createCodexCoordinationAdapter(databasePath, "codex-v2", clients.v2) }
-      : {}),
-    ...(clients.v1
-      ? { codexV1: createCodexCoordinationAdapter(databasePath, "codex-v1", clients.v1) }
-      : {}),
-  }
-}
-
 export async function getRegisteredCoordinationEngineProbes() {
   const probes: Partial<Record<CoordinationEngine, CoordinationEngineProbe>> = {}
   if (configured?.codexV2) {
@@ -95,10 +79,6 @@ export async function getRegisteredCoordinationEngineProbes() {
 
 export function clearOrchestrationOperationsRuntime() {
   configured = null
-}
-
-export function orchestrationRuntimeAvailable() {
-  return configured !== null
 }
 
 export function getWorkflowEngine(databasePath: string) {

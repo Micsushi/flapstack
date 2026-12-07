@@ -13,8 +13,8 @@ export type CredentialMetadata = {
   baseUrl?: string
 }
 
-export type CredentialPersistence = "encrypted" | "session"
-export type CredentialSource = "encrypted-store" | "session-memory"
+type CredentialPersistence = "encrypted" | "session"
+type CredentialSource = "encrypted-store" | "session-memory"
 
 export type CredentialStatus = {
   id: CredentialId

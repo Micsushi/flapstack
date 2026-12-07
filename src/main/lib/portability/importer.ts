@@ -72,9 +72,9 @@ export function mergePortableImportTargetRoots(
   }
 }
 
-export type PortabilityDiffKind = "create" | "update" | "conflict" | "skip"
+type PortabilityDiffKind = "create" | "update" | "conflict" | "skip"
 
-export type PortableDatabaseDiff = {
+type PortableDatabaseDiff = {
   id: string
   kind: PortabilityDiffKind
   scopeId: PortableScopeId
@@ -87,7 +87,7 @@ export type PortableDatabaseDiff = {
   localSha256: string | null
 }
 
-export type PortableFileDiff = {
+type PortableFileDiff = {
   id: string
   kind: PortabilityDiffKind
   scopeId: PortableScopeId
@@ -100,14 +100,14 @@ export type PortableFileDiff = {
   targetBinding: PortableTargetBinding | null
 }
 
-export type PortableMappingRequirement = {
+type PortableMappingRequirement = {
   kind: "project" | "project-vault"
   projectId: string
   targetRootField: "projects" | "projectVaults"
   reason: "missing-current-target"
 }
 
-export type PortableTargetBinding = {
+type PortableTargetBinding = {
   rootPath: string
   anchorPath: string
   deviceId: string

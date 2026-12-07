@@ -23,7 +23,7 @@ export type OptionalFeatureId =
   | "visual-context"
   | "knowledge-graph"
 
-export type FeatureExplanation = {
+type FeatureExplanation = {
   version: `s6-${number}`
   purpose: string
   why: string
@@ -215,38 +215,6 @@ export const FEATURE_VISIBILITY_REGISTRY: readonly FeatureVisibilityEntry[] = [
   ),
 ] as const
 
-export function validateFeatureVisibilityRegistry(
-  registry: readonly FeatureVisibilityEntry[],
-): string[] {
-  const issues: string[] = []
-  const ids = new Set<string>()
-  const routes = new Set<string>()
-  for (const entry of registry) {
-    if (ids.has(entry.id)) issues.push(`duplicate feature id: ${entry.id}`)
-    ids.add(entry.id)
-    if (ALWAYS_VISIBLE_FEATURE_IDS.includes(entry.id as never)) {
-      issues.push(`always-visible feature registered as optional: ${entry.id}`)
-    }
-    if (entry.explanation.enableRoute !== entry.settingsTarget) {
-      issues.push(`explanation enable route mismatch: ${entry.id}`)
-    }
-    if (!entry.alwaysDiscoverable || entry.changesCapability) {
-      issues.push(`visibility contract is unsafe: ${entry.id}`)
-    }
-    for (const route of entry.routes) {
-      if (routes.has(route)) issues.push(`duplicate feature route: ${route}`)
-      routes.add(route)
-    }
-  }
-  return issues
-}
-
-export function explainFeature(id: OptionalFeatureId): FeatureExplanation {
-  const entry = FEATURE_VISIBILITY_REGISTRY.find((candidate) => candidate.id === id)
-  if (!entry) throw new Error(`Unknown optional feature: ${id}`)
-  return entry.explanation
-}
-
 export function resolveOnboardingPreset(answers: OnboardingAnswers): FeatureVisibilityPreset {
   if (
     answers.collaboration === "solo-pair" &&
@@ -286,21 +254,6 @@ export function previewVisibilityPreset(
     if (before !== after) changes.push({ id: entry.id, before, after })
   }
   return { preset, changes, result }
-}
-
-export function applyVisibilityPreview(
-  current: VisibilityState,
-  preview: VisibilityPreview,
-): Record<string, boolean> {
-  for (const change of preview.changes) {
-    const actual = Object.prototype.hasOwnProperty.call(current, change.id)
-      ? current[change.id]
-      : change.before
-    if (actual !== change.before) {
-      throw new Error(`Feature visibility changed after preview: ${change.id}`)
-    }
-  }
-  return { ...preview.result }
 }
 
 function feature(

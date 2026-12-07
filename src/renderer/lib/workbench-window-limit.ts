@@ -50,7 +50,7 @@ export function describeWorkbenchWindowCreationFailure(
   }
 }
 
-export function usableWorkbenchWindowDestinations(
+function usableWorkbenchWindowDestinations(
   destinations: readonly WorkbenchWindowDestination[] | undefined,
 ): WorkbenchWindowDestination[] {
   return (destinations ?? []).filter(
@@ -58,7 +58,7 @@ export function usableWorkbenchWindowDestinations(
   )
 }
 
-export function showWorkbenchWindowLimitChoice(
+function showWorkbenchWindowLimitChoice(
   destinations: readonly WorkbenchWindowDestination[] | undefined,
 ): void {
   const usable = usableWorkbenchWindowDestinations(destinations)

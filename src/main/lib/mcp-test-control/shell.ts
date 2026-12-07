@@ -6,7 +6,7 @@ import type { ShellResult } from "./types"
 
 const execFileAsync = promisify(execFile)
 
-export const BUNDLED_NODE_DIR = process.env.FLAPSTACK_BUNDLED_NODE_DIR ?? null
+const BUNDLED_NODE_DIR = process.env.FLAPSTACK_BUNDLED_NODE_DIR ?? null
 
 export function getBundledNodePathPrefix(): string | null {
   if (!BUNDLED_NODE_DIR) return null

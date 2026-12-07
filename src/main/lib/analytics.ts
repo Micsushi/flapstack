@@ -3,7 +3,6 @@ import { app } from "electron"
 import * as fs from "node:fs"
 import { mkdir } from "node:fs/promises"
 import * as path from "node:path"
-import type { ChatMode } from "../../shared/chat-mode"
 import { removeFileInsideRoot, writeFileInsideRoot } from "./path-safety"
 
 type PostHogClient = import("posthog-node").PostHog
@@ -161,10 +160,6 @@ export function getAnalyticsConsent(): boolean {
   return true
 }
 
-export function setSubscriptionPlan(plan: string): void {
-  void plan
-}
-
 export function setConnectionMethod(method: string): void {
   void method
 }
@@ -307,17 +302,6 @@ export async function capture(
   })
 }
 
-export function identify(userId: string, traits?: Record<string, unknown>): void {
-  void userId
-  void traits
-}
-
-export function getCurrentUserId(): string | null {
-  return null
-}
-
-export function reset(): void {}
-
 export async function shutdown(): Promise<void> {
   lifecycleGeneration += 1
   const client = posthog
@@ -375,12 +359,6 @@ export function trackAppOpened(): void {
   }
 }
 
-export function trackAuthCompleted(userId: string, email?: string): void {
-  void userId
-  void email
-  captureInBackground("auth_completed")
-}
-
 export function trackProjectOpened(project: { id: string; hasGitRemote: boolean }): void {
   void project.id
   captureInBackground("project_opened", { has_git_remote: project.hasGitRemote })
@@ -408,16 +386,6 @@ export function trackWorkspaceDeleted(workspaceId: string): void {
   captureInBackground("workspace_deleted")
 }
 
-export function trackMessageSent(data: {
-  workspaceId: string
-  subChatId?: string
-  mode: ChatMode
-}): void {
-  void data.workspaceId
-  void data.subChatId
-  captureInBackground("message_sent", { mode: data.mode })
-}
-
 export function trackPRCreated(data: {
   workspaceId: string
   prNumber: number
@@ -428,22 +396,4 @@ export function trackPRCreated(data: {
   void data.prNumber
   void data.repository
   captureInBackground("pr_created", { mode: data.mode })
-}
-
-export function trackCommitCreated(data: {
-  workspaceId: string
-  filesChanged: number
-  mode: "worktree" | "local"
-}): void {
-  void data.workspaceId
-  captureInBackground("commit_created", {
-    files_changed: data.filesChanged,
-    mode: data.mode,
-  })
-}
-
-export function trackSubChatCreated(data: { workspaceId: string; subChatId: string }): void {
-  void data.workspaceId
-  void data.subChatId
-  captureInBackground("sub_chat_created")
 }

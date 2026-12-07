@@ -34,12 +34,6 @@ Example output for .flapstack/worktree.json:
 Now analyze this project and create .flapstack/worktree.json with the appropriate setup commands.`,
 }
 
-export function isPromptCommand(
-  type: BuiltinCommandAction["type"],
-): type is "pr-comments" | "release-notes" | "security-review" | "commit" | "worktree-setup" {
-  return type in COMMAND_PROMPTS
-}
-
 export const BUILTIN_SLASH_COMMANDS: SlashCommandOption[] = [
   {
     id: "builtin:clear",
@@ -126,13 +120,3 @@ export const BUILTIN_SLASH_COMMANDS: SlashCommandOption[] = [
     category: "builtin",
   },
 ]
-
-export function filterBuiltinCommands(searchText: string): SlashCommandOption[] {
-  if (!searchText) return BUILTIN_SLASH_COMMANDS
-
-  const query = searchText.toLowerCase()
-  return BUILTIN_SLASH_COMMANDS.filter(
-    (cmd) =>
-      cmd.name.toLowerCase().includes(query) || cmd.description.toLowerCase().includes(query),
-  )
-}

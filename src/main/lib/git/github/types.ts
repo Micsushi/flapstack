@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const GHCheckContextSchema = z.object({
+const GHCheckContextSchema = z.object({
   name: z.string().optional(),
   context: z.string().optional(),
   state: z.enum(["SUCCESS", "FAILURE", "PENDING", "ERROR"]).optional(),
@@ -50,7 +50,7 @@ export interface CheckItem {
   url?: string
 }
 
-export type MergeableStatus = "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
+type MergeableStatus = "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
 
 export interface GitHubStatus {
   pr: {

@@ -3,7 +3,7 @@ import { homedir, platform, userInfo } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
 
-export type CursorTokenSource = "sqlite" | "keychain"
+type CursorTokenSource = "sqlite" | "keychain"
 
 export interface CursorTokenResult {
   token: string | null
@@ -17,7 +17,7 @@ export interface CursorCredentialsResult extends CursorTokenResult {
   expiresAt: Date | null
 }
 
-export function cursorStateDbCandidates(): string[] {
+function cursorStateDbCandidates(): string[] {
   const home = homedir()
   switch (platform()) {
     case "darwin":
@@ -208,7 +208,7 @@ function writeMacKeychainSecret(service: string, value: string): boolean {
   return result.status === 0
 }
 
-export function selectNewestCredentials(
+function selectNewestCredentials(
   sqlite: { token: string | null; refreshToken: string | null } | null,
   keychain: {
     token: string | null

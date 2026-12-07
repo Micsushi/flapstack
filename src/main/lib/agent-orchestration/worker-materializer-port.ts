@@ -1,6 +1,6 @@
 import type { OrchestrationAgentDefinition } from "../../../shared/agent-orchestration"
 
-export type WorkflowAgentMaterializationRequest = {
+type WorkflowAgentMaterializationRequest = {
   workflowRunId: string
   taskId: string
   stepId: string

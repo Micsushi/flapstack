@@ -24,7 +24,7 @@ export type PrivateSyncConfig = {
   includedPaths: string[]
 }
 
-export type PrivateSyncFilePreview = {
+type PrivateSyncFilePreview = {
   path: string
   previousPath?: string
   status: string
@@ -52,7 +52,7 @@ type NameStatusEntry = { status: string; paths: string[] }
 const execFileAsync = promisify(execFile)
 const REVIEWED_REMOTE_REF = "refs/flapstack/previews/reviewed"
 
-export const PRIVATE_SYNC_REVIEW_LIMITS = {
+const PRIVATE_SYNC_REVIEW_LIMITS = {
   commitCount: 64,
   changedPathsPerCommit: 256,
   totalChangedPaths: 2_048,
@@ -442,7 +442,7 @@ async function inspectCommitWorktree(
   return { files, secretSafe }
 }
 
-export function gitBlobOid(contents: Uint8Array, objectFormat: string): string {
+function gitBlobOid(contents: Uint8Array, objectFormat: string): string {
   assertGitObjectFormat(objectFormat)
   return createHash(objectFormat)
     .update(`blob ${contents.byteLength}\0`)
@@ -509,7 +509,7 @@ async function readRemoteOid(git: SimpleGit, config: PrivateSyncConfig): Promise
   )
 }
 
-export function parsePrivateSyncRemoteOid(
+function parsePrivateSyncRemoteOid(
   output: string,
   expectedRef: string,
   objectFormat: string,
@@ -698,13 +698,6 @@ async function blobOidAt(
   return match[2]
 }
 
-export function parsePrivateSyncNameStatus(
-  output: string,
-  maxChangedPaths = PRIVATE_SYNC_REVIEW_LIMITS.totalChangedPaths,
-): NameStatusEntry[] {
-  return parseNameStatus(output, maxChangedPaths)
-}
-
 function parseNameStatus(output: string, maxChangedPaths: number): NameStatusEntry[] {
   const tokens = parseNulList(output)
   const entries: NameStatusEntry[] = []
@@ -728,7 +721,7 @@ function changedPathCount(entries: readonly NameStatusEntry[]): number {
   return entries.reduce((count, entry) => count + entry.paths.length, 0)
 }
 
-export function assertPrivateSyncBlobBudget(totalBytes: number): void {
+function assertPrivateSyncBlobBudget(totalBytes: number): void {
   if (
     !Number.isSafeInteger(totalBytes) ||
     totalBytes < 0 ||

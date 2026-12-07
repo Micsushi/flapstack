@@ -18,8 +18,8 @@ export type ShortcutActionId =
 
 export type ShortcutCategory = "general" | "workspaces" | "agents"
 export type ShortcutPlatform = "darwin" | "win32" | "linux"
-export type ShortcutFocusPolicy = "global" | "workspace"
-export type ShortcutDispatch = "renderer" | "native" | "local"
+type ShortcutFocusPolicy = "global" | "workspace"
+type ShortcutDispatch = "renderer" | "native" | "local"
 
 export interface ShortcutAction {
   id: ShortcutActionId

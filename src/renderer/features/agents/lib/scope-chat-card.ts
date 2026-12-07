@@ -8,9 +8,7 @@ export type ScopeChatTask = {
   archivedAt?: Date | string | number | null
 }
 
-export function normalizeScopeChatDate(
-  value: Date | string | number | null | undefined,
-): Date | null {
+function normalizeScopeChatDate(value: Date | string | number | null | undefined): Date | null {
   if (value === null || value === undefined) return null
 
   let timestamp =

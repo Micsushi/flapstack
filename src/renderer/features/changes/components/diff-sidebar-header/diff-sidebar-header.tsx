@@ -150,7 +150,6 @@ export const DiffSidebarHeader = memo(function DiffSidebarHeader({
   displayMode = "side-peek",
   onDisplayModeChange,
 }: DiffSidebarHeaderProps) {
-  const isCompact = sidebarWidth < 350
   const showViewModeToggle = sidebarWidth >= 450
   const showReviewButton = sidebarWidth >= 550
 

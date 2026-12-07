@@ -90,7 +90,7 @@ export function getAppOption(id: ExternalApp): AppOption {
   return ALL_APP_OPTIONS.find((app) => app.id === id) ?? APP_OPTIONS[1]
 }
 
-export function filterAvailableApps(
+function filterAvailableApps(
   options: AppOption[],
   availableApps: ReadonlySet<ExternalApp>,
 ): AppOption[] {

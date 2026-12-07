@@ -56,7 +56,7 @@ function runSidecarSmoke(binary) {
   console.log("Parakeet sidecar smoke: ping ok")
 }
 
-export function runPackagedNativeModulesSmoke(runtime, packagedModules, runner = spawnSync) {
+function runPackagedNativeModulesSmoke(runtime, packagedModules, runner = spawnSync) {
   const source = `
 const Database = require(${JSON.stringify(path.join(packagedModules, "better-sqlite3"))})
 const db = new Database(":memory:")
@@ -104,9 +104,9 @@ sharp({ create: { width: 1, height: 1, channels: 4, background: "#00000000" } })
   console.log("Native module smoke: better-sqlite3, Sharp, and node-pty ok")
 }
 
-export const runMacNativeModulesSmoke = runPackagedNativeModulesSmoke
+const runMacNativeModulesSmoke = runPackagedNativeModulesSmoke
 
-export function assertDigestMarker(binary, marker) {
+function assertDigestMarker(binary, marker) {
   const markerStat = fs.lstatSync(marker)
   if (!markerStat.isFile() || markerStat.isSymbolicLink()) {
     throw new Error(`${marker}: expected a regular SHA256 marker`)
@@ -145,7 +145,7 @@ function readBundleExecutable(appPath) {
   throw new Error(`Unable to read CFBundleExecutable from ${plist}`)
 }
 
-export function readWindowsElectronVersion(appPath, runner = spawnSync) {
+function readWindowsElectronVersion(appPath, runner = spawnSync) {
   const result = runner(appPath, ["-p", "process.versions.electron"], {
     encoding: "utf8",
     windowsHide: true,
@@ -160,7 +160,7 @@ export function readWindowsElectronVersion(appPath, runner = spawnSync) {
   return version
 }
 
-export const readLinuxElectronVersion = readWindowsElectronVersion
+const readLinuxElectronVersion = readWindowsElectronVersion
 
 export function inspectWindowsApp(appPath, platformKey, options = {}) {
   if (platformKey !== "win32-x64") {
@@ -360,7 +360,7 @@ export function inspectMacApp(appPath, platformKey, options = {}) {
   return { appPath, platformKey, electronVersion, binaries }
 }
 
-export function inspectLinuxApp(appPath, platformKey, options = {}) {
+function inspectLinuxApp(appPath, platformKey, options = {}) {
   if (!/^linux-(arm64|x64)$/.test(platformKey)) {
     throw new Error(`Unsupported Linux package platform: ${platformKey}`)
   }

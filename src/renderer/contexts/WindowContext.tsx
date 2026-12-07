@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from "react"
+import { createContext, useMemo } from "react"
 import type { WorkspaceWindowInitialParams } from "../../shared/workspace-window-ownership"
 
 const WindowContext = createContext<string>("default")
@@ -9,10 +9,6 @@ export function WindowProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   return <WindowContext.Provider value={windowId}>{children}</WindowContext.Provider>
-}
-
-export function useWindowId(): string {
-  return useContext(WindowContext)
 }
 
 let globalWindowId: string | null = null

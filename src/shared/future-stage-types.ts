@@ -13,7 +13,7 @@ export const futureStageIds = [
 
 export type FutureStageId = (typeof futureStageIds)[number]
 
-export type ScaffoldStatus = "planned" | "scaffolded" | "blocked" | "experimental" | "ready"
+type ScaffoldStatus = "planned" | "scaffolded" | "blocked" | "experimental" | "ready"
 
 export type FutureStageCapability = {
   id: FutureStageId

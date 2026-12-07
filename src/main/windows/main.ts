@@ -996,10 +996,6 @@ function registerIpcHandlers(): void {
   registerThemeScannerIPC()
 }
 
-export function showLoginPage(): void {
-  console.log("[Main] Hosted login page is disabled in Flapstack")
-}
-
 let ipcHandler: ReturnType<typeof createIPCHandler> | null = null
 
 export function getWindow(): BrowserWindow | null {
@@ -1057,7 +1053,7 @@ function workbenchCreationFailure(
   )
 }
 
-export function tryCreateWindow(options?: CreateWindowOptions): TryCreateWindowResult {
+function tryCreateWindow(options?: CreateWindowOptions): TryCreateWindowResult {
   try {
     return { ok: true, window: createWindow(options) }
   } catch (error) {
@@ -1184,7 +1180,7 @@ function scheduleWorkbenchWindowBoundsPersistence(window: BrowserWindow, stableI
   )
 }
 
-export function createWindow(options?: CreateWindowOptions): BrowserWindow {
+function createWindow(options?: CreateWindowOptions): BrowserWindow {
   registerIpcHandlers()
   const reservation = windowBudget.reserve({
     classification: "workbench",
@@ -1558,10 +1554,6 @@ export function createWindow(options?: CreateWindowOptions): BrowserWindow {
     })
     throw error
   }
-}
-
-export function createMainWindow(): BrowserWindow {
-  return createWindow({ applyInitialLaunchPresentation: true })
 }
 
 function restoredWindowOptions(

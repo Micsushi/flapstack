@@ -80,7 +80,7 @@ const THEME_TO_SHIKI_MAP: Record<string, BundledTheme> = {
   "min-light": "min-light",
 }
 
-export async function getHighlighter(): Promise<Highlighter> {
+async function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
     highlighterPromise = import("shiki").then(({ createHighlighter }) =>
       createHighlighter({ themes: DEFAULT_THEMES, langs: SUPPORTED_LANGUAGES }),
@@ -91,7 +91,7 @@ export async function getHighlighter(): Promise<Highlighter> {
 
 const fullThemesCache = new Map<string, any>()
 
-export async function loadFullTheme(theme: VSCodeFullTheme): Promise<void> {
+async function loadFullTheme(theme: VSCodeFullTheme): Promise<void> {
   if (fullThemesCache.has(theme.id)) {
     return
   }
@@ -141,7 +141,7 @@ function getShikiThemeForHighlighting(themeId: string): string {
   return "github-dark"
 }
 
-export async function ensureThemeLoaded(themeId: string): Promise<void> {
+async function ensureThemeLoaded(themeId: string): Promise<void> {
   if (isShikiBundledTheme(themeId)) {
     return
   }
@@ -196,9 +196,4 @@ export async function highlightCode(
   highlightCache.set(cacheKey, result)
 
   return result
-}
-
-export async function getLoadedThemes(): Promise<string[]> {
-  const highlighter = await getHighlighter()
-  return highlighter.getLoadedThemes()
 }

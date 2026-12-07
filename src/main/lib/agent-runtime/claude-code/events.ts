@@ -921,10 +921,6 @@ function boundNullable(value: string | null | undefined, maxBytes: number) {
   return typeof value === "string" ? truncateUtf8(value, maxBytes) : value
 }
 
-export function truncateClaudeActivityText(value: string, maxBytes: number): string {
-  return truncateUtf8(value, maxBytes)
-}
-
 function truncateUtf8(value: string, maxBytes: number): string {
   if (Buffer.byteLength(value, "utf8") <= maxBytes) return value
   const suffix = "…[truncated]"

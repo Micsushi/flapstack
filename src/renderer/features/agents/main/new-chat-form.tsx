@@ -58,8 +58,6 @@ import {
 import { defaultAgentModeAtom } from "../../../lib/atoms"
 import { ProjectSelector } from "../components/project-selector"
 import { WorkModeSelector } from "../components/work-mode-selector"
-import { atom } from "jotai"
-const selectedTeamIdAtom = atom<string | null>(null)
 import {
   agentsSettingsDialogOpenAtom,
   agentsSettingsDialogActiveTabAtom,
@@ -132,7 +130,6 @@ import {
   resolveNewChatDraftDestination,
   updateNewChatDraftDestination,
   updateNewChatDraftText,
-  type DraftProject,
   type NewChatDraft,
 } from "../lib/drafts"
 import { useDictationSession } from "../voice/dictation-session"
@@ -189,10 +186,9 @@ export function NewChatForm({
   onBackToChats,
   onDraftIdChange,
 }: NewChatFormProps = {}) {
-  const betaFeatures = useBetaFeatures()
+  useBetaFeatures()
   const [hasContent, setHasContent] = useState(false)
-  const [selectedTeamId] = useAtom(selectedTeamIdAtom)
-  const [selectedChatId, setSelectedChatId] = useAtom(selectedAgentChatIdAtom)
+  const [, setSelectedChatId] = useAtom(selectedAgentChatIdAtom)
   const setSelectedChatIsRemote = useSetAtom(selectedChatIsRemoteAtom)
   const setChatSourceMode = useSetAtom(chatSourceModeAtom)
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
@@ -338,10 +334,9 @@ export function NewChatForm({
   }, [setSettingsActiveTab, setSettingsDialogOpen])
   const setJustCreatedIds = useSetAtom(justCreatedIdsAtom)
   const setPendingInitialGenerationIds = useSetAtom(pendingInitialGenerationIdsAtom)
-  const [repoSearchQuery, setRepoSearchQuery] = useState("")
   const [createBranchDialogOpen, setCreateBranchDialogOpen] = useState(false)
 
-  const [worktreeBannerDismissed, setWorktreeBannerDismissed] = useState(() => {
+  const [worktreeBannerDismissed] = useState(() => {
     try {
       return localStorage.getItem("worktree-banner-dismissed") === "true"
     } catch {
@@ -642,7 +637,6 @@ export function NewChatForm({
     hasCustomClaudeConfig,
     selectedModel,
   ])
-  const [repoPopoverOpen, setRepoPopoverOpen] = useState(false)
   const [branchPopoverOpen, setBranchPopoverOpen] = useState(false)
   const [lastSelectedBranches, setLastSelectedBranches] = useAtom(lastSelectedBranchesAtom)
   const [branchSearch, setBranchSearch] = useState("")
@@ -873,9 +867,7 @@ export function NewChatForm({
     return repos.filter((r) => r.sandbox_status === "ready")
   }, [repos, debugMode.enabled, debugMode.simulateNoReadyRepos])
 
-  const notReadyRepos = useMemo(() => repos.filter((r) => r.sandbox_status !== "ready"), [repos])
-
-  const [resolvedRepo, setResolvedRepo] = useState<(typeof repos)[0] | null>(null)
+  const [, setResolvedRepo] = useState<(typeof repos)[0] | null>(null)
 
   useEffect(() => {
     if (lastSelectedRepo) {
@@ -1155,23 +1147,6 @@ export function NewChatForm({
     }
   }, [])
 
-  const filteredRepos = repos
-    .filter(
-      (repo) =>
-        repo.name.toLowerCase().includes(repoSearchQuery.toLowerCase()) ||
-        repo.full_name.toLowerCase().includes(repoSearchQuery.toLowerCase()),
-    )
-    .sort((a, b) => {
-      const aHasPreview = a.sandbox_status === "ready"
-      const bHasPreview = b.sandbox_status === "ready"
-      if (aHasPreview && !bHasPreview) return -1
-      if (!aHasPreview && bHasPreview) return 1
-
-      const aDate = a.pushed_at ? new Date(a.pushed_at).getTime() : 0
-      const bDate = b.pushed_at ? new Date(b.pushed_at).getTime() : 0
-      return bDate - aDate
-    })
-
   const utils = trpc.useUtils()
   const createChatMutation = trpc.chats.create.useMutation({
     onMutate: () => ({
@@ -1246,33 +1221,6 @@ export function NewChatForm({
     },
     onError: (error) => {
       toast.error(error.message)
-    },
-  })
-
-  const openFolder = trpc.projects.openFolder.useMutation({
-    onSuccess: (project) => {
-      if (project) {
-        utils.projects.list.setData(undefined, (oldData) => {
-          if (!oldData) return [project]
-          const exists = oldData.some((p) => p.id === project.id)
-          if (exists) {
-            return oldData.map((p) =>
-              p.id === project.id ? { ...p, updatedAt: project.updatedAt } : p,
-            )
-          }
-          return [project, ...oldData]
-        })
-
-        setSelectedProject({
-          id: project.id,
-          name: project.name,
-          path: project.path,
-          gitRemoteUrl: project.gitRemoteUrl,
-          gitProvider: project.gitProvider as "github" | "gitlab" | "bitbucket" | null,
-          gitOwner: project.gitOwner,
-          gitRepo: project.gitRepo,
-        })
-      }
     },
   })
 

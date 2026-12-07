@@ -10,10 +10,7 @@ import {
   REPLACED_FILESYSTEM_ROOT_MESSAGE,
 } from "./git/security/path-validation"
 import { DETACHED_CHAT_CHECKOUTS_DIRECTORY } from "../../shared/checkout-path"
-export {
-  validateCustomWorktreePath,
-  type CustomWorktreeValidation,
-} from "./git/validate-custom-worktree"
+export { validateCustomWorktreePath } from "./git/validate-custom-worktree"
 
 export type WorktreeOption = {
   path: string

@@ -19,10 +19,6 @@ import type {
   LocalRunActivityStatus,
 } from "../../../../shared/agent-activity"
 import { AGENT_ACTIVITY_KINDS } from "../../../../shared/agent-activity"
-import type {
-  RuntimeCapabilitySnapshot,
-  RuntimeLaunchControls,
-} from "../../../../shared/agent-runtime"
 import { cn } from "../../../lib/utils"
 import { Button } from "../../../components/ui/button"
 import {
@@ -33,8 +29,6 @@ import {
   projectLocalRunStatuses,
   selectRuntimeActivitySource,
   serializeRuntimeActivity,
-  updateRuntimeLaunchControl,
-  visibleRuntimeControlKeys,
   type RuntimeActivityExportFormat,
   type RuntimeActivityFilters,
   type RuntimeActivityRow,
@@ -625,78 +619,5 @@ export const RuntimeActivityTimeline = memo(function RuntimeActivityTimeline({
         </Button>
       )}
     </section>
-  )
-})
-
-export const RuntimeActivityControls = memo(function RuntimeActivityControls({
-  controls,
-  capabilities,
-  onChange,
-}: {
-  controls: RuntimeLaunchControls
-  capabilities: RuntimeCapabilitySnapshot
-  onChange: (next: RuntimeLaunchControls, changed: keyof RuntimeLaunchControls) => void
-}) {
-  const visible = new Set(visibleRuntimeControlKeys(capabilities))
-  const change = <K extends keyof RuntimeLaunchControls>(key: K, value: RuntimeLaunchControls[K]) =>
-    onChange(updateRuntimeLaunchControl(controls, key, value), key)
-  return (
-    <fieldset aria-label="Runtime activity controls" className="flex flex-wrap items-center gap-3">
-      <legend className="sr-only">Runtime activity controls</legend>
-      {visible.has("modelEffort") && (
-        <label>
-          Model effort
-          <select
-            value={controls.modelEffort ?? ""}
-            onChange={(event) => change("modelEffort", event.currentTarget.value || null)}
-          >
-            <option value="">Provider default</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </label>
-      )}
-      {visible.has("modelThinking") && (
-        <label>
-          <input
-            type="checkbox"
-            checked={controls.modelThinking ?? false}
-            onChange={(event) => change("modelThinking", event.currentTarget.checked)}
-          />
-          Model thinking
-        </label>
-      )}
-      {visible.has("reasoningDisplay") && (
-        <label>
-          <input
-            type="checkbox"
-            checked={controls.reasoningDisplay}
-            onChange={(event) => change("reasoningDisplay", event.currentTarget.checked)}
-          />
-          Show provider-visible reasoning
-        </label>
-      )}
-      {visible.has("subagentActivity") && (
-        <label>
-          <input
-            type="checkbox"
-            checked={controls.subagentActivity}
-            onChange={(event) => change("subagentActivity", event.currentTarget.checked)}
-          />
-          Show child and subagent activity
-        </label>
-      )}
-      {visible.has("hookDiagnostics") && (
-        <label>
-          <input
-            type="checkbox"
-            checked={controls.hookDiagnostics}
-            onChange={(event) => change("hookDiagnostics", event.currentTarget.checked)}
-          />
-          Show hook diagnostics
-        </label>
-      )}
-    </fieldset>
   )
 })

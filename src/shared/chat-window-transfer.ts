@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 export const CHAT_TRANSFER_VERSION = 1 as const
-export const CHAT_TRANSFER_DROP_ZONES = ["tab", "left", "right", "top", "bottom"] as const
+const CHAT_TRANSFER_DROP_ZONES = ["tab", "left", "right", "top", "bottom"] as const
 
 const idSchema = z.string().trim().min(1).max(256)
 const nonceSchema = z.string().min(12).max(256)
@@ -148,7 +148,7 @@ export function toChatTransferWindowDestinations(
   }))
 }
 
-export type ChatTransferFailureStatus =
+type ChatTransferFailureStatus =
   "not-found" | "expired" | "replayed" | "invalid-phase" | "wrong-window"
 
 export type ChatTransferStartResult =

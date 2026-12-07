@@ -11,7 +11,7 @@ const DEFAULT_ROWS = 24
 const windowsPtyReleases = new WeakMap<object, Promise<boolean>>()
 const unixPtyReleases = new WeakSet<object>()
 
-export function terminalShellArgs(shell: string, performanceOwnershipToken?: string): string[] {
+function terminalShellArgs(shell: string, performanceOwnershipToken?: string): string[] {
   const shellName = path.win32.basename(shell).toLowerCase()
   if (performanceOwnershipToken && shellName === "cmd.exe") {
     return ["/d", "/q", "/k", `set "FLAPSTACK_PTY_OWNER=${performanceOwnershipToken}"`]
@@ -25,7 +25,7 @@ export function terminalShellArgs(shell: string, performanceOwnershipToken?: str
   return []
 }
 
-export function formatInitialCommands(shell: string, commands: string[]): string {
+function formatInitialCommands(shell: string, commands: string[]): string {
   const shellName = path.win32.basename(shell).toLowerCase()
   if (shellName === "powershell.exe" || shellName === "pwsh.exe") {
     let chain = commands.at(-1) ?? ""
@@ -37,24 +37,13 @@ export function formatInitialCommands(shell: string, commands: string[]): string
   return `${commands.join(" && ")}${shellName === "cmd.exe" ? "\r" : "\n"}`
 }
 
-export function terminalPtyPlatformOptions(
+function terminalPtyPlatformOptions(
   platform: NodeJS.Platform = os.platform(),
 ): Pick<pty.IWindowsPtyForkOptions, "useConpty"> {
   return platform === "win32" ? { useConpty: false } : {}
 }
 
-export function initiateWindowsPtyConoutWorkerRelease(
-  ptyProcess: unknown,
-  platform: NodeJS.Platform = os.platform(),
-  options?: {
-    maximumAttempts?: number
-    wait?: (milliseconds: number) => Promise<void>
-  },
-): boolean {
-  return getOrStartWindowsPtyConoutWorkerRelease(ptyProcess, platform, options) !== undefined
-}
-
-export async function releaseWindowsPtyConoutWorker(
+async function releaseWindowsPtyConoutWorker(
   ptyProcess: unknown,
   platform: NodeJS.Platform = os.platform(),
   options?: {
@@ -66,7 +55,7 @@ export async function releaseWindowsPtyConoutWorker(
   return release ? release : false
 }
 
-export function releaseUnixPtyResources(
+function releaseUnixPtyResources(
   ptyProcess: unknown,
   platform: NodeJS.Platform = os.platform(),
 ): boolean {
@@ -303,13 +292,6 @@ export function captureTerminalPtyOwnedProcesses(
   }
 
   return { processIds: [...processIds], complete: true, reason: null }
-}
-
-export function terminalPtyOwnedProcessIds(
-  ptyProcess: unknown,
-  platform: NodeJS.Platform = os.platform(),
-): number[] {
-  return captureTerminalPtyOwnedProcesses(ptyProcess, platform).processIds
 }
 
 export function isTerminalProcessAlive(

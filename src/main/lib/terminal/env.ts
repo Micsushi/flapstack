@@ -41,7 +41,7 @@ export function getDefaultShell(): string {
   return readDetectedShell() || platformGetDefaultShell()
 }
 
-export function getLocale(baseEnv: Record<string, string>): string {
+function getLocale(baseEnv: Record<string, string>): string {
   if (baseEnv.LANG?.includes("UTF-8")) {
     return baseEnv.LANG
   }
@@ -53,12 +53,7 @@ export function getLocale(baseEnv: Record<string, string>): string {
   return readDetectedLocale() || "en_US.UTF-8"
 }
 
-export function prewarmEnvCaches(): void {
-  readDetectedShell()
-  readDetectedLocale()
-}
-
-export function sanitizeEnv(env: NodeJS.ProcessEnv): Record<string, string> | undefined {
+function sanitizeEnv(env: NodeJS.ProcessEnv): Record<string, string> | undefined {
   const sanitized: Record<string, string> = {}
 
   for (const [key, value] of Object.entries(env)) {
@@ -223,7 +218,7 @@ function hasAllowedPrefix(key: string, isWindows: boolean): boolean {
   return ALLOWED_PREFIXES.some((prefix) => keyToCheck.startsWith(prefix))
 }
 
-export function buildSafeEnv(
+function buildSafeEnv(
   env: Record<string, string>,
   options?: { platform?: NodeJS.Platform },
 ): Record<string, string> {

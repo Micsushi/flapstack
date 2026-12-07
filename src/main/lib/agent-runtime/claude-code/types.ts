@@ -1,10 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import type { AgentActivityAppend } from "../../../../shared/agent-activity"
-import type {
-  RuntimeAdapterContext,
-  RuntimeAdapterProbe,
-  RuntimeAdapterSession,
-} from "../../../../shared/agent-runtime"
+import type { RuntimeAdapterContext, RuntimeAdapterSession } from "../../../../shared/agent-runtime"
 
 export const CLAUDE_AGENT_SDK_VERSION = "0.3.207"
 export const CLAUDE_CODE_VERSION = "2.1.284"
@@ -39,7 +35,7 @@ export type ClaudeRuntimeProbeInput = {
   unavailableReason?: string | null
 }
 
-export type ClaudeRuntimeRecoveryStatus = "running" | "completed" | "uncertain"
+type ClaudeRuntimeRecoveryStatus = "running" | "completed" | "uncertain"
 
 export type ClaudeRuntimeDependencies = {
   streamingInput?: boolean
@@ -73,5 +69,3 @@ export type ClaudeRuntimeDependencies = {
   cleanup?(context: RuntimeAdapterContext): Promise<void> | void
   isMissingSessionError?(error: unknown): boolean
 }
-
-export type ClaudeRuntimeAdapterProbe = RuntimeAdapterProbe

@@ -101,28 +101,6 @@ export const widgetOrderAtomFamily = atomFamily((workspaceId: string) =>
   ),
 )
 
-const expandedWidgetStorageAtom = atom<Record<string, WidgetId | null>>({})
-
-export const expandedWidgetAtomFamily = atomFamily((workspaceId: string) =>
-  atom(
-    (get) => get(expandedWidgetStorageAtom)[workspaceId] ?? null,
-    (get, set, expandedWidget: WidgetId | null) => {
-      const current = get(expandedWidgetStorageAtom)
-      set(expandedWidgetStorageAtom, {
-        ...current,
-        [workspaceId]: expandedWidget,
-      })
-    },
-  ),
-)
-
-export const expandedWidgetSidebarWidthAtom = atomWithStorage<number>(
-  "overview:expandedWidgetWidth",
-  500,
-  undefined,
-  { getOnInit: true },
-)
-
 export const unifiedSidebarEnabledAtom = atomWithStorage<boolean>(
   "overview:unifiedEnabled",
   true,
@@ -162,38 +140,12 @@ export const detailsSidebarTabAtom = atomWithWindowStorage<DetailsSidebarTab>(
 
 export const productMcpAuditOpenChatIdsAtom = atom<Set<string>>(new Set<string>())
 
-export type OverviewSection = "info" | "plan" | "terminal" | "diff"
-
-const DEFAULT_EXPANDED_SECTIONS: OverviewSection[] = ["info", "plan", "terminal"]
-
-const sectionExpandStorageAtom = atomWithStorage<Record<string, OverviewSection[]>>(
-  "overview:expandedSections",
-  {},
-  undefined,
-  { getOnInit: true },
-)
-
-export const expandedSectionsAtomFamily = atomFamily((workspaceId: string) =>
-  atom(
-    (get) => get(sectionExpandStorageAtom)[workspaceId] ?? DEFAULT_EXPANDED_SECTIONS,
-    (get, set, expandedSections: OverviewSection[]) => {
-      const current = get(sectionExpandStorageAtom)
-      set(sectionExpandStorageAtom, {
-        ...current,
-        [workspaceId]: expandedSections,
-      })
-    },
-  ),
-)
-
 export const detailsSidebarWidthAtom = atomWithStorage<number>(
   "overview:sidebarWidth",
   500,
   undefined,
   { getOnInit: true },
 )
-
-export const focusedSectionAtom = atom<OverviewSection | null>(null)
 
 export interface PlanContentCache {
   content: string

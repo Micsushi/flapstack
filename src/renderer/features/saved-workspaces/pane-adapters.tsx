@@ -193,7 +193,7 @@ function ReadyPane({
   }
 }
 
-export function ArchivedFileReferencePane({ path }: { path: string }) {
+function ArchivedFileReferencePane({ path }: { path: string }) {
   return (
     <PaneStatus title="Archived file reference">
       <p className="break-all">{path}</p>
@@ -251,7 +251,7 @@ function WorkspaceOperationPane({
   return <OperationActivityPane operation={operation.data} />
 }
 
-export function OperationRosterPane({
+function OperationRosterPane({
   operation,
   onSelectAgent,
 }: {
@@ -306,7 +306,7 @@ export function OperationRosterPane({
   )
 }
 
-export function OperationSelectedAgentPane({
+function OperationSelectedAgentPane({
   operation,
   agentId,
 }: {
@@ -341,11 +341,7 @@ export function OperationSelectedAgentPane({
   return <WorkspaceChatPane chatId={agent.chatId} />
 }
 
-export function OperationActivityPane({
-  operation,
-}: {
-  operation: SavedWorkspaceOperationProjection
-}) {
+function OperationActivityPane({ operation }: { operation: SavedWorkspaceOperationProjection }) {
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label="Operation status and artifacts">
       <header className="shrink-0 border-b border-border px-3 py-2">
@@ -413,7 +409,7 @@ function WorkspaceChatPane({ chatId }: { chatId: string }) {
   )
 }
 
-export function WorkspaceTerminalPane({
+function WorkspaceTerminalPane({
   workspaceId,
   pane,
   terminalCwd,

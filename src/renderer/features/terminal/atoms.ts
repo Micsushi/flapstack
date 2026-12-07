@@ -21,8 +21,6 @@ export const terminalSidebarOpenAtomFamily = atomFamily((chatId: string) =>
   ),
 )
 
-export const terminalSidebarOpenAtom = atom(false)
-
 export const terminalSidebarWidthAtom = atomWithStorage<number>(
   "terminal-sidebar-width",
   500,
@@ -51,8 +49,6 @@ export const terminalBottomHeightAtom = atomWithStorage<number>(
   undefined,
   { getOnInit: true },
 )
-
-export const terminalSearchOpenAtom = atom<Record<string, boolean>>({})
 
 export const terminalsAtom = atomWithWindowStorage<Record<string, TerminalInstance[]>>(
   "terminals-by-scope",

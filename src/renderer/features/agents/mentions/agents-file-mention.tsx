@@ -4,16 +4,7 @@ import { cn } from "../../../lib/utils"
 import { api } from "../../../lib/mock-api"
 import { trpc } from "../../../lib/trpc"
 import { keepPreviousData } from "@tanstack/react-query"
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  createElement,
-  memo,
-} from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, createElement, memo } from "react"
 import { flushSync, createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
 import { useAtomValue } from "jotai"
@@ -53,7 +44,6 @@ import {
   PythonIcon,
   GoIcon,
   RustIcon,
-  CodeIcon,
   ReactIcon,
   MarkdownInfoIcon,
   MarkdownIcon,
@@ -119,59 +109,6 @@ const CATEGORY_OPTIONS: FileMentionOption[] = [
   { id: "agents", label: "Agents", type: "category", path: "", repository: "" },
   { id: "tools", label: "MCP", type: "category", path: "", repository: "" },
 ]
-
-const KNOWN_FILE_ICON_EXTENSIONS = new Set([
-  "tsx",
-  "ts",
-  "js",
-  "mjs",
-  "cjs",
-  "jsx",
-  "py",
-  "pyw",
-  "pyi",
-  "go",
-  "rs",
-  "md",
-  "mdx",
-  "css",
-  "html",
-  "htm",
-  "scss",
-  "sass",
-  "json",
-  "jsonc",
-  "yaml",
-  "yml",
-  "sh",
-  "bash",
-  "zsh",
-  "sql",
-  "graphql",
-  "gql",
-  "prisma",
-  "dockerfile",
-  "toml",
-  "env",
-  "java",
-  "c",
-  "h",
-  "cpp",
-  "cc",
-  "cxx",
-  "hpp",
-  "cs",
-  "php",
-  "rb",
-  "kt",
-  "vue",
-  "svelte",
-  "astro",
-  "swift",
-  "pdf",
-  "svg",
-  "txt",
-])
 
 export function getFileIconByExtension(filename: string, returnNullForUnknown = false) {
   const filenameLower = filename.toLowerCase()
@@ -446,7 +383,7 @@ function CategoryIcon({ className, categoryId }: { className?: string; categoryI
   return <FilesIcon className={className} />
 }
 
-export function getOptionIcon(option: {
+function getOptionIcon(option: {
   id?: string
   label: string
   type?: "file" | "folder" | "skill" | "agent" | "category" | "tool"
@@ -660,23 +597,22 @@ export const AgentsFileMention = memo(function AgentsFileMention({
   const placementRef = useRef<"above" | "below" | null>(null)
   const [debouncedApiSearchText, setDebouncedApiSearchText] = useState(searchText)
 
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null)
+  const [, setHoverIndex] = useState<number | null>(null)
 
   const sessionInfo = useAtomValue(sessionInfoAtom)
 
-  const { data: skills = [], isFetching: isFetchingSkills } = trpc.skills.listEnabled.useQuery(
-    skillScope,
+  const { data: skills = [] } = trpc.skills.listEnabled.useQuery(skillScope, {
+    enabled: isOpen,
+    staleTime: 0,
+  })
+
+  const { data: customAgents = [] } = trpc.agents.listEnabled.useQuery(
+    projectPath ? { cwd: projectPath } : undefined,
     {
       enabled: isOpen,
-      staleTime: 0,
+      staleTime: 5 * 60 * 1000,
     },
   )
-
-  const { data: customAgents = [], isFetching: isFetchingAgents } =
-    trpc.agents.listEnabled.useQuery(projectPath ? { cwd: projectPath } : undefined, {
-      enabled: isOpen,
-      staleTime: 5 * 60 * 1000,
-    })
 
   useEffect(() => {
     const timer = setTimeout(() => {

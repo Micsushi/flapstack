@@ -1,15 +1,13 @@
 import { z } from "zod"
 
-export const PROVIDER_EXTENSION_SCHEMA_VERSION = 1 as const
+const PROVIDER_EXTENSION_SCHEMA_VERSION = 1 as const
 
-export const providerExtensionProviders = ["claude", "codex", "cursor", "opencode"] as const
-export const providerExtensionKinds = ["skill", "command", "plugin", "custom-agent", "mcp"] as const
-export const providerExtensionScopes = ["user", "project", "plugin"] as const
+const providerExtensionProviders = ["claude", "codex", "cursor", "opencode"] as const
+const providerExtensionKinds = ["skill", "command", "plugin", "custom-agent", "mcp"] as const
+const providerExtensionScopes = ["user", "project", "plugin"] as const
 
-export const providerExtensionProviderSchema = z.enum(providerExtensionProviders)
-export const providerExtensionKindSchema = z.enum(providerExtensionKinds)
-export const providerExtensionScopeSchema = z.enum(providerExtensionScopes)
-
+const providerExtensionProviderSchema = z.enum(providerExtensionProviders)
+const providerExtensionKindSchema = z.enum(providerExtensionKinds)
 export type ProviderExtensionProvider = (typeof providerExtensionProviders)[number]
 export type ProviderExtensionKind = (typeof providerExtensionKinds)[number]
 export type ProviderExtensionScope = (typeof providerExtensionScopes)[number]

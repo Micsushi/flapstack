@@ -19,8 +19,8 @@ import {
   type ExtensionCapability,
 } from "./capability-registry"
 
-export const PORTABLE_EXTENSION_MANIFEST_SCHEMA_VERSION = 1 as const
-export const CROSS_HARNESS_COPY_SCHEMA_VERSION = 1 as const
+const PORTABLE_EXTENSION_MANIFEST_SCHEMA_VERSION = 1 as const
+const CROSS_HARNESS_COPY_SCHEMA_VERSION = 1 as const
 
 const MAX_PORTABLE_NODES = 10_000
 const MAX_PORTABLE_DEPTH = 20
@@ -56,7 +56,7 @@ const hostOnlyPortableKeys = new Set([
 
 const portableMetadataSchema = z.record(z.string(), z.unknown())
 
-export const portableExtensionManifestSchema = z
+const portableExtensionManifestSchema = z
   .object({
     schemaVersion: z.literal(PORTABLE_EXTENSION_MANIFEST_SCHEMA_VERSION),
     origin: z
@@ -85,10 +85,10 @@ export const crossHarnessCopyApplySchema = crossHarnessCopyPreviewSchema.extend(
   confirmationHash: z.string().length(64),
 })
 
-export type PortableExtensionManifest = z.infer<typeof portableExtensionManifestSchema>
+type PortableExtensionManifest = z.infer<typeof portableExtensionManifestSchema>
 export type CrossHarnessCopyPreviewInput = z.infer<typeof crossHarnessCopyPreviewSchema>
 export type CrossHarnessCopyApplyInput = z.infer<typeof crossHarnessCopyApplySchema>
-export type CrossHarnessCopyStatus = "exact" | "converted" | "unsupported"
+type CrossHarnessCopyStatus = "exact" | "converted" | "unsupported"
 
 export type CrossHarnessCopyPreview = {
   schemaVersion: typeof CROSS_HARNESS_COPY_SCHEMA_VERSION
@@ -124,7 +124,7 @@ type CopyOptions = {
   afterCommit?: (targetPath: string) => void | Promise<void>
 }
 
-export function sanitizePortableExtensionManifest(input: unknown): PortableExtensionManifest {
+function sanitizePortableExtensionManifest(input: unknown): PortableExtensionManifest {
   const parsed = portableExtensionManifestSchema.parse(input)
   const budget = { nodes: 0 }
   return {

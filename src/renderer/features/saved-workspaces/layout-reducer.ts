@@ -9,7 +9,7 @@ import {
   type SavedWorkspacePinnedContext,
 } from "../../../shared/saved-workspaces"
 
-export const MAX_VISIBLE_WORKSPACE_CHATS = 4
+const MAX_VISIBLE_WORKSPACE_CHATS = 4
 
 export type SavedWorkspacePane = {
   id: string

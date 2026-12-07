@@ -1,7 +1,7 @@
 import type { OpencodeProviderId } from "./contract"
 import { DEFAULT_OPENCODE_MODELS } from "../../../../shared/model-catalog"
 
-export type OpencodeProviderChip = "purple" | "rose"
+type OpencodeProviderChip = "purple" | "rose"
 
 export type OpencodeProviderDefinition = {
   id: OpencodeProviderId
@@ -66,10 +66,6 @@ export const OPENCODE_SEED_MODELS: Record<OpencodeProviderId, OpencodeModelInfo[
     supportsReasoning: true,
     supportsTools: true,
   })),
-}
-
-export function toOpencodeModelString(provider: OpencodeProviderId, modelId: string): string {
-  return `${OPENCODE_PROVIDERS[provider].opencodeProviderId}/${modelId}`
 }
 
 export function parseOpencodeModelString(model: string): { providerId: string; modelId: string } {

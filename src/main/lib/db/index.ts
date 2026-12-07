@@ -271,10 +271,6 @@ export async function endDatabaseMaintenance(owner: string): Promise<void> {
     throwMaintenanceFailures("Failed to end database maintenance cleanly.", failures)
 }
 
-export function isDatabaseMaintenanceActive(): boolean {
-  return maintenanceOwner !== null
-}
-
 async function stopAndDrainUsageDaemon(): Promise<void> {
   const configDir = dirname(getDatabasePathUnsafe())
   if (await stopInstalledUsageDaemon(configDir)) stoppedUsageDaemonConfigDir = configDir

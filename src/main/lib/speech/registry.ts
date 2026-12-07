@@ -39,18 +39,6 @@ export async function resolveAvailableSttAdapter(
   return resolveSttAdapter(settings)
 }
 
-export async function resolveAvailableTtsAdapter(settings: Pick<VoiceSettings, "ttsAdapterId">) {
-  return resolveTtsAdapter(settings)
-}
-
-export function resolveTtsVoiceId(
-  configuredAdapterId: string,
-  resolvedAdapterId: string,
-  requestedVoiceId: string | null | undefined,
-): string | null {
-  return configuredAdapterId === resolvedAdapterId ? (requestedVoiceId ?? null) : null
-}
-
 export function resolveSupportedTtsVoiceId(
   requestedVoiceId: string | null,
   voices: Array<{ id: string }>,

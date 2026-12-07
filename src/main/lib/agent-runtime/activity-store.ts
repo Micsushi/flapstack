@@ -470,7 +470,7 @@ export function normalizeUnknownAgentActivity(input: UnknownAgentActivity): Agen
   }
 }
 
-export function effectiveDedupKey(input: AgentActivityAppend): string | null {
+function effectiveDedupKey(input: AgentActivityAppend): string | null {
   const explicit = input.dedupKey?.trim()
   if (explicit) return `${input.provider}:${explicit}`
   const providerEventId = input.providerEventId?.trim()

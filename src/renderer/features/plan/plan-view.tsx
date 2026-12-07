@@ -531,7 +531,7 @@ export function PlanView() {
   )
 }
 
-export function PlanHierarchy({
+function PlanHierarchy({
   nodes,
   sourcePath,
   collapsedIds,

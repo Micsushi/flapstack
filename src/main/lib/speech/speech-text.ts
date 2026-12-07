@@ -1,7 +1,7 @@
 import { filterSpeakableText } from "./speakable-filter"
 import { createFallbackSpokenSummary } from "./spoken-summary"
 
-export const MAX_SPEECH_TEXT_CHARACTERS = 10_000
+const MAX_SPEECH_TEXT_CHARACTERS = 10_000
 
 export function assertSpeechTextWithinLimit(text: string): void {
   if (text.length > MAX_SPEECH_TEXT_CHARACTERS) {

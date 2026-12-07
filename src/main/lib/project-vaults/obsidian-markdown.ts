@@ -6,7 +6,7 @@ const ID_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}._:-]{0,199}$/u
 const TYPE_PATTERN = /^[a-z][a-z0-9-]{0,79}$/
 const SECRET_KEY_PATTERN = /(?:secret|token|password|api[-_]?key|private[-_]?key|credential)/i
 
-export type ObsidianNoteDiagnostic = {
+type ObsidianNoteDiagnostic = {
   code:
     | "frontmatter-malformed"
     | "identity-invalid"

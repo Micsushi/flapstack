@@ -7,58 +7,10 @@ import type { CodexThreadVisibility } from "../../../shared/codex-thread-visibil
 
 export {
   selectedAgentChatIdAtom,
-  subChatModeAtomFamily,
-  lastSelectedModelIdAtom,
-  lastSelectedAgentIdAtom,
-  lastSelectedRepoAtom,
   selectedProjectAtom,
-  agentsUnseenChangesAtom,
-  agentsSubChatUnseenChangesAtom,
-  loadingSubChatsAtom,
-  setLoading,
-  clearLoading,
-  MODEL_ID_MAP,
-  lastChatModesAtom,
   agentsSidebarOpenAtom,
   agentsSidebarWidthAtom,
-  agentsSubChatsSidebarModeAtom,
-  agentsSubChatsSidebarWidthAtom,
-  previewPathAtomFamily,
-  viewportModeAtomFamily,
-  previewScaleAtomFamily,
-  mobileDeviceAtomFamily,
-  agentsPreviewSidebarWidthAtom,
-  agentsPreviewSidebarOpenAtom,
-  agentsDiffSidebarWidthAtom,
-  agentsChangesPanelWidthAtom,
-  agentsDiffSidebarOpenAtom,
-  agentsFocusedDiffFileAtom,
-  filteredDiffFilesAtom,
-  subChatFilesAtom,
-  archivePopoverOpenAtom,
-  archiveSearchQueryAtom,
-  archiveRepositoryFilterAtom,
-  agentsMobileViewModeAtom,
-  agentsDebugModeAtom,
-  currentTodosAtomFamily,
-  pendingUserQuestionsAtom,
-  type SavedRepo,
-  type SelectedProject,
-  type AgentsMobileViewMode,
-  type AgentsDebugMode,
-  type SubChatFileChange,
   type AgentMode,
-  AGENT_MODES,
-  getNextMode,
-  desktopViewAtom,
-  automationDetailIdAtom,
-  automationTemplateParamsAtom,
-  inboxSelectedChatIdAtom,
-  agentsInboxSidebarWidthAtom,
-  inboxMobileViewModeAtom,
-  type DesktopView,
-  type AutomationTemplateParams,
-  type InboxMobileViewMode,
 } from "../../features/agents/atoms"
 
 export const selectedTeamIdAtom = atomWithStorage<string | null>(
@@ -67,8 +19,6 @@ export const selectedTeamIdAtom = atomWithStorage<string | null>(
   undefined,
   { getOnInit: true },
 )
-
-export const createTeamDialogOpenAtom = atom<boolean>(false)
 
 export const selectedAgentChatIdsAtom = atom<Set<string>>(new Set<string>())
 
@@ -165,19 +115,6 @@ export const agentsSettingsDialogOpenAtom = atom(
   },
 )
 
-export type CustomClaudeConfig = {
-  model: string
-  token: string
-  baseUrl: string
-}
-
-export type ModelProfile = {
-  id: string
-  name: string
-  config: CustomClaudeConfig
-  isOffline?: boolean
-}
-
 export const selectedOllamaModelAtom = atomWithStorage<string | null>(
   "agents:selected-ollama-model",
   null,
@@ -199,52 +136,9 @@ export const selectedLocalModelIdAtom = atomWithStorage<string | null>(
   { getOnInit: true },
 )
 
-export const getOfflineProfile = (modelName?: string | null): ModelProfile => ({
-  id: "offline-ollama",
-  name: "Offline (Ollama)",
-  isOffline: true,
-  config: {
-    model: modelName || "qwen2.5-coder:7b",
-    token: "ollama",
-    baseUrl: "http://localhost:11434",
-  },
-})
-
-export const OFFLINE_PROFILE: ModelProfile = {
-  id: "offline-ollama",
-  name: "Offline (Ollama)",
-  isOffline: true,
-  config: {
-    model: "qwen2.5-coder:7b",
-    token: "ollama",
-    baseUrl: "http://localhost:11434",
-  },
-}
-
-export const modelProfilesAtom = atomWithStorage<ModelProfile[]>(
-  "agents:model-profiles",
-  [OFFLINE_PROFILE],
-  undefined,
-  { getOnInit: true },
-)
-
-export const activeProfileIdAtom = atomWithStorage<string | null>(
-  "agents:active-profile-id",
-  null,
-  undefined,
-  { getOnInit: true },
-)
-
 export const autoOfflineModeAtom = atomWithStorage<boolean>(
   "agents:auto-offline-mode",
   true,
-  undefined,
-  { getOnInit: true },
-)
-
-export const simulateOfflineAtom = atomWithStorage<boolean>(
-  "agents:simulate-offline",
-  false,
   undefined,
   { getOnInit: true },
 )
@@ -255,31 +149,6 @@ export const showOfflineModeFeaturesAtom = atomWithStorage<boolean>(
   undefined,
   { getOnInit: true },
 )
-
-export const networkOnlineAtom = atom<boolean>(true)
-
-export const activeConfigAtom = atom((get) => {
-  const activeProfileId = get(activeProfileIdAtom)
-  const profiles = get(modelProfilesAtom)
-  const networkOnline = get(networkOnlineAtom)
-  const autoOffline = get(autoOfflineModeAtom)
-
-  if (!networkOnline && autoOffline) {
-    const offlineProfile = profiles.find((p) => p.isOffline)
-    if (offlineProfile) {
-      return offlineProfile.config
-    }
-  }
-
-  if (activeProfileId) {
-    const profile = profiles.find((p) => p.id === activeProfileId)
-    if (profile) {
-      return profile.config
-    }
-  }
-
-  return undefined
-})
 
 export const reasoningOutputEnabledAtom = atomWithStorage<boolean>(
   "preferences:extended-thinking-enabled",
@@ -351,46 +220,11 @@ export const desktopNotificationsEnabledAtom = atomWithStorage<boolean>(
   { getOnInit: true },
 )
 
-export const useNativeFrameAtom = atomWithStorage<boolean>(
-  "preferences:windows-use-native-frame",
-  false,
-  undefined,
-  { getOnInit: true },
-)
-
 export const analyticsOptOutAtom = atom<boolean>(true)
-
-export const betaGitFeaturesEnabledAtom = atomWithStorage<boolean>(
-  "preferences:beta-git-features-enabled",
-  false,
-  undefined,
-  { getOnInit: true },
-)
-
-export const betaKanbanEnabledAtom = atomWithStorage<boolean>(
-  "preferences:beta-kanban-enabled",
-  false,
-  undefined,
-  { getOnInit: true },
-)
-
-export const betaAutomationsEnabledAtom = atomWithStorage<boolean>(
-  "preferences:beta-automations-enabled",
-  false,
-  undefined,
-  { getOnInit: true },
-)
 
 export const enableTasksAtom = atomWithStorage<boolean>(
   "preferences:enable-tasks",
   true,
-  undefined,
-  { getOnInit: true },
-)
-
-export const betaUpdatesEnabledAtom = atomWithStorage<boolean>(
-  "preferences:beta-updates-enabled",
-  false,
   undefined,
   { getOnInit: true },
 )
@@ -583,10 +417,6 @@ export const importedThemesAtom = atomWithStorage<VSCodeFullTheme[]>(
   { getOnInit: true },
 )
 
-export const allFullThemesAtom = atom<VSCodeFullTheme[]>((get) => {
-  return []
-})
-
 import type { CustomHotkeysConfig } from "../hotkeys/types"
 export type { CustomHotkeysConfig }
 
@@ -620,32 +450,6 @@ export const agentsQuickSwitchSelectedIndexAtom = atom<number>(0)
 
 export const subChatsQuickSwitchOpenAtom = atom<boolean>(false)
 export const subChatsQuickSwitchSelectedIndexAtom = atom<number>(0)
-
-export type UpdateStatus = "idle" | "checking" | "available" | "downloading" | "ready" | "error"
-
-export type UpdateState = {
-  status: UpdateStatus
-  version?: string
-  progress?: number
-  bytesPerSecond?: number
-  transferred?: number
-  total?: number
-  error?: string
-}
-
-export const updateStateAtom = atom<UpdateState>({ status: "idle" })
-
-export const justUpdatedAtom = atom<boolean>(false)
-
-export const justUpdatedVersionAtom = atom<string | null>(null)
-
-export type UpdateInfo = {
-  version: string
-  downloadUrl: string
-  releaseNotes?: string
-}
-
-export const updateInfoAtom = atom<UpdateInfo | null>(null)
 
 export const isDesktopAtom = atom<boolean>(false)
 
@@ -729,9 +533,9 @@ export const hiddenModelsAtom = atomWithStorage<string[]>(
   { getOnInit: true },
 )
 
-export type MCPServerStatus = "connected" | "failed" | "pending" | "needs-auth"
+type MCPServerStatus = "connected" | "failed" | "pending" | "needs-auth"
 
-export type MCPServerIcon = {
+type MCPServerIcon = {
   src: string
   mimeType?: string
   sizes?: string[]
@@ -793,14 +597,3 @@ export const preferredEditorAtom = atomWithStorage<ExternalApp>(
   undefined,
   { getOnInit: true },
 )
-
-export type PendingMcpApproval = {
-  pluginSource: string
-  serverName: string
-  identifier: string
-  config: Record<string, unknown>
-}
-
-export const mcpApprovalDialogOpenAtom = atom<boolean>(false)
-
-export const pendingMcpApprovalsAtom = atom<PendingMcpApproval[]>([])

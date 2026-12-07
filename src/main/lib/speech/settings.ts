@@ -27,7 +27,7 @@ export function setVoiceSettings(settings: Partial<VoiceSettings>): VoiceSetting
   return next
 }
 
-export function normalizeVoiceSettings(raw: Partial<VoiceSettings>): VoiceSettings {
+function normalizeVoiceSettings(raw: Partial<VoiceSettings>): VoiceSettings {
   const voiceByTtsAdapterId = Object.fromEntries(
     Object.entries(raw.voiceByTtsAdapterId ?? {}).filter(
       ([adapterId, voiceId]) =>

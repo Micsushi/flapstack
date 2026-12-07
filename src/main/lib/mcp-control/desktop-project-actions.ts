@@ -183,7 +183,7 @@ async function dispatchProjectTool(
   }
 }
 
-export async function createCanonicalTask(
+async function createCanonicalTask(
   client: Pick<ProjectRecordsClient, "operation">,
   data: z.infer<typeof projectActionSchemas.create_task>,
 ) {
@@ -205,7 +205,7 @@ export async function createCanonicalTask(
   }
 }
 
-export async function attachRecordTaskChat(
+async function attachRecordTaskChat(
   db: Database.Database,
   client: Pick<ProjectRecordsClient, "read" | "storeIdentity">,
   data: z.infer<typeof projectActionSchemas.attach_record_task_chat>,

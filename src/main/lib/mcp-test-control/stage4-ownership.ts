@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { z } from "zod"
 
 type Payload = Record<string, unknown>
@@ -204,10 +204,6 @@ export function configureStage4OwnershipJournal(userDataPath: string) {
   }
 }
 
-export function simulateStage4OwnershipRestartForTests() {
-  if (!journalPath) throw new Error("Stage 4 ownership journal is not configured")
-  configureStage4OwnershipJournal(dirname(journalPath))
-}
 const fixtureProjects = new Map<string, string>()
 
 function issueHandle(prefix: string) {
@@ -1326,10 +1322,4 @@ export async function cleanupPersistedStage4Ownership(adapters: {
     cleanedResources,
     errors,
   }
-}
-
-export function resetStage4OwnershipForTests() {
-  fixtures.clear()
-  fixtureProjects.clear()
-  journalPath = null
 }

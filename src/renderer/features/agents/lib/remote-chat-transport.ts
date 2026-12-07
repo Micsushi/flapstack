@@ -14,7 +14,7 @@ type RemoteChatTransportConfig = {
 }
 
 export class RemoteChatTransport implements ChatTransport<UIMessage> {
-  constructor(private config: RemoteChatTransportConfig) {}
+  constructor(_config: RemoteChatTransportConfig) {}
 
   async sendMessages(options: {
     messages: UIMessage[]

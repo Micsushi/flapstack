@@ -5,7 +5,7 @@ export const projectRecordPathSchema = z
   .regex(
     /^(?:lanes\/(?:vault|flapstack)\/(?:questions|done|tasks)|projects\/[a-z0-9][a-z0-9-]*\/features)\.md$/,
   )
-export const projectAffectedWorkRefsSchema = z
+const projectAffectedWorkRefsSchema = z
   .array(
     z
       .object({
@@ -70,7 +70,7 @@ export const projectQuestionReviewSchema = z
     note: nonblank,
   })
   .passthrough()
-export const projectQuestionFollowUpSchema = z
+const projectQuestionFollowUpSchema = z
   .object({
     id: z.string().min(1).max(200),
     title: z.string().min(1).max(1000),
@@ -106,7 +106,7 @@ const questionFollowUpsSchema = z.array(projectQuestionFollowUpSchema).superRefi
     seen.add(item.id)
   })
 })
-export const projectRecordSchema = z
+const projectRecordSchema = z
   .object({
     id: z.string().min(1).max(200),
     title: z.string().min(1).max(1000),
@@ -146,7 +146,7 @@ export const projectRecordSchema = z
       })
     }
   })
-export const projectRecordDocumentSchema = z.object({
+const projectRecordDocumentSchema = z.object({
   schemaVersion: z.literal(1),
   title: z.string(),
   records: z.array(projectRecordSchema).max(10_000),
@@ -178,7 +178,6 @@ export const patchProjectRecordSchema = z
   })
   .strict()
 export type ProjectRecord = z.infer<typeof projectRecordSchema>
-export type ProjectQuestionFollowUp = z.infer<typeof projectQuestionFollowUpSchema>
 export function questionNeedsOwner(record: ProjectRecord): boolean {
   return record.state === "open" || !!record.followUps?.some((child) => child.state === "open")
 }
@@ -202,7 +201,7 @@ export type ProjectRecordWriteResult = {
   snapshot: ProjectRecordSnapshot
 }
 
-export const yapAttachmentSourceSchema = z
+const yapAttachmentSourceSchema = z
   .object({
     attachmentId: z.string().min(1).max(160),
     sourceId: z.string().min(1).max(160),
@@ -217,7 +216,7 @@ export const yapAttachmentSourceSchema = z
   })
   .strict()
 
-export const yapSourceSegmentSchema = z
+const yapSourceSegmentSchema = z
   .object({
     id: z.string().min(1).max(160),
     start: z.number().int().nonnegative(),
@@ -247,7 +246,7 @@ export const yapInputSchema = z
   })
   .passthrough()
 
-export const yapProposalRowSchema = z
+const yapProposalRowSchema = z
   .object({
     id: z.string().min(1).max(160),
     actionId: z.string().nullable().optional(),
@@ -264,7 +263,7 @@ export const yapProposalRowSchema = z
   })
   .passthrough()
 
-export const yapProposalActionSchema = z
+const yapProposalActionSchema = z
   .object({
     id: z.string().min(1).max(160),
     kind: z.string().min(1),
@@ -335,8 +334,6 @@ export const yapUploadSchema = z
   })
   .passthrough()
 
-export type YapAttachmentSource = z.infer<typeof yapAttachmentSourceSchema>
 export type YapInput = z.infer<typeof yapInputSchema>
-export type YapProposalRow = z.infer<typeof yapProposalRowSchema>
 export type YapProposal = z.infer<typeof yapProposalSchema>
 export type YapUpload = z.infer<typeof yapUploadSchema>

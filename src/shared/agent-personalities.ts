@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const AGENT_PERSONALITY_SCHEMA_VERSION = 1 as const
+const AGENT_PERSONALITY_SCHEMA_VERSION = 1 as const
 export const AGENT_PERSONALITY_MAX_BYTES = 65_536
 
 const idSchema = z

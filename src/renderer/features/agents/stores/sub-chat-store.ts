@@ -445,7 +445,7 @@ const createAgentSubChatState: StateCreator<AgentSubChatStore> = (set, get) => (
 
 export type AgentSubChatStoreApi = StoreApi<AgentSubChatStore>
 
-export function createAgentSubChatStore(): AgentSubChatStoreApi {
+function createAgentSubChatStore(): AgentSubChatStoreApi {
   return createStore<AgentSubChatStore>()(createAgentSubChatState)
 }
 

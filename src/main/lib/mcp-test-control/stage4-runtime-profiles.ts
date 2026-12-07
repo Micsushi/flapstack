@@ -16,7 +16,6 @@ import { createAgentProfileService } from "../agent-profiles/service"
 import { StandaloneAgentLaunchService } from "../agent-profiles/standalone-launch"
 import { AgentProfileWorkflowBindingService } from "../agent-profiles/workflow-binding"
 import { sanitizeStage4ControlBoundary } from "./stage4-boundary"
-export { sanitizeStage4ControlBoundary, sanitizeStage4ControlError } from "./stage4-boundary"
 
 type DatabaseLike = Database.Database | object
 type Payload = Record<string, unknown>

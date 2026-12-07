@@ -738,7 +738,7 @@ export function getDevMcpTool(name: string): DevMcpToolDefinition | null {
   return devMcpTestControlTools.find((tool) => tool.name === name) ?? null
 }
 
-export const devMcpExposedToolNames = [
+const devMcpExposedToolNames = [
   "get_test_environment",
   "get_harness_status",
   "get_provider_status",
@@ -843,7 +843,3 @@ export const devMcpExposedTools = devMcpExposedToolNames.map((name) => {
   if (!tool) throw new Error(`Missing dev MCP tool definition: ${name}`)
   return tool
 })
-
-export function isDevMcpToolName(name: string): name is DevMcpToolName {
-  return getDevMcpTool(name) !== null
-}

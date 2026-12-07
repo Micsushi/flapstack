@@ -1,6 +1,5 @@
 import { Mutex } from "async-mutex"
 import { eq } from "drizzle-orm"
-import { existsSync, readFileSync } from "fs"
 import * as fs from "fs/promises"
 import * as os from "os"
 import * as path from "path"
@@ -28,7 +27,7 @@ export interface McpServerConfig {
   [key: string]: unknown
 }
 
-export interface ProjectConfig {
+interface ProjectConfig {
   mcpServers?: Record<string, McpServerConfig>
   [key: string]: unknown
 }
@@ -48,16 +47,7 @@ export async function readClaudeConfig(): Promise<ClaudeConfig> {
   }
 }
 
-export function readClaudeConfigSync(): ClaudeConfig {
-  try {
-    const content = readFileSync(CLAUDE_CONFIG_PATH, "utf-8")
-    return JSON.parse(content)
-  } catch {
-    return {}
-  }
-}
-
-export async function writeClaudeConfig(config: ClaudeConfig): Promise<void> {
+async function writeClaudeConfig(config: ClaudeConfig): Promise<void> {
   await writeJsonRecoveryAtomic(CLAUDE_CONFIG_PATH, config)
 }
 
@@ -81,18 +71,6 @@ export async function updateClaudeConfigAtomic(
     await writeClaudeConfig(updatedConfig)
     return updatedConfig
   })
-}
-
-export function claudeConfigExists(): boolean {
-  return existsSync(CLAUDE_CONFIG_PATH)
-}
-
-export function getProjectMcpServers(
-  config: ClaudeConfig,
-  projectPath: string,
-): Record<string, McpServerConfig> | undefined {
-  const resolvedPath = resolveProjectPathFromWorktree(projectPath) || projectPath
-  return config.projects?.[resolvedPath]?.mcpServers
 }
 
 export const GLOBAL_MCP_PATH = "__global__"
@@ -315,7 +293,7 @@ export async function readClaudeDirConfig(): Promise<ClaudeConfig> {
   }
 }
 
-export async function readClaudeDirMcpJson(): Promise<Record<string, McpServerConfig>> {
+async function readClaudeDirMcpJson(): Promise<Record<string, McpServerConfig>> {
   try {
     const content = await fs.readFile(CLAUDE_DIR_MCP_PATH, "utf-8")
     const parsed = JSON.parse(content)

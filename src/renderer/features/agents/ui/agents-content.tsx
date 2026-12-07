@@ -41,7 +41,6 @@ import {
   agentsQuickSwitchSelectedIndexAtom,
   subChatsQuickSwitchOpenAtom,
   subChatsQuickSwitchSelectedIndexAtom,
-  type CtrlTabTarget,
   getReleasedCtrlTabTarget,
   groupCloseBehaviorAtom,
   chatSourceModeAtom,
@@ -61,13 +60,12 @@ import { terminalSidebarOpenAtomFamily } from "../../terminal/atoms"
 import { getTerminalScopeKey } from "../../terminal/utils"
 import { useAgentSubChatStore, type SubChatMeta } from "../stores/sub-chat-store"
 import { useShallow } from "zustand/react/shallow"
-import { motion, AnimatePresence } from "motion/react"
 import { ResizableSidebar } from "../../../components/ui/resizable-sidebar"
 const useCombinedAuth = () => ({ userId: null })
 import { Button } from "../../../components/ui/button"
 import { Checkbox } from "../../../components/ui/checkbox"
 import { RenameDialog } from "../../../components/rename-dialog"
-import { AlignJustify, MessageSquare, PanelsTopLeft, Plus, SquareTerminal, X } from "lucide-react"
+import { MessageSquare, PanelsTopLeft, Plus, SquareTerminal, X } from "lucide-react"
 import { AgentsQuickSwitchDialog } from "../components/agents-quick-switch-dialog"
 import { SubChatsQuickSwitchDialog } from "../components/subchats-quick-switch-dialog"
 import {
@@ -473,7 +471,7 @@ function AgentsContentInner() {
   }, [selectedChatId, setSelectedDraftId, setShowNewChatForm])
   const [selectedTeamId] = useAtom(selectedTeamIdAtom)
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
-  const [previewSidebarOpen, setPreviewSidebarOpen] = useAtom(agentsPreviewSidebarOpenAtom)
+  const [, setPreviewSidebarOpen] = useAtom(agentsPreviewSidebarOpenAtom)
   const [mobileViewMode, setMobileViewMode] = useAtom(agentsMobileViewModeAtom)
   const [subChatsSidebarMode, setSubChatsSidebarMode] = useAtom(agentsSubChatsSidebarModeAtom)
   const effectiveSubChatsSidebarMode = SUBCHATS_SIDEBAR_PANEL_ENABLED ? subChatsSidebarMode : "tabs"
@@ -490,9 +488,7 @@ function AgentsContentInner() {
 
   const hasOpenedSubChatsSidebar = useRef(false)
   const wasSubChatsSidebarOpen = useRef(false)
-  const [shouldAnimateSubChatsSidebar, setShouldAnimateSubChatsSidebar] = useState(
-    effectiveSubChatsSidebarMode !== "sidebar",
-  )
+  const [, setShouldAnimateSubChatsSidebar] = useState(effectiveSubChatsSidebarMode !== "sidebar")
   const searchParams = useSearchParams()
   const router = useRouter()
   const isInitialized = useRef(false)
@@ -556,7 +552,7 @@ function AgentsContentInner() {
   subChatQuickSwitchOpenRef.current = subChatQuickSwitchOpen
   subChatQuickSwitchSelectedIndexRef.current = subChatQuickSwitchSelectedIndex
 
-  const { allSubChats, openSubChatIds, activeSubChatId, setActiveSubChat } = useAgentSubChatStore(
+  const { allSubChats, openSubChatIds, activeSubChatId } = useAgentSubChatStore(
     useShallow((state) => ({
       allSubChats: state.allSubChats,
       openSubChatIds: state.openSubChatIds,
@@ -2382,7 +2378,7 @@ function AgentsContentInner() {
     ],
   )
 
-  const [previousChatId, setPreviousChatId] = useAtom(previousAgentChatIdAtom)
+  const [, setPreviousChatId] = useAtom(previousAgentChatIdAtom)
   const prevSelectedChatIdRef = useRef<string | null>(null)
 
   useEffect(() => {

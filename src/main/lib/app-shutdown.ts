@@ -1,4 +1,4 @@
-export type BeforeQuitEvent = {
+type BeforeQuitEvent = {
   preventDefault(): void
 }
 

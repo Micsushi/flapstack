@@ -107,7 +107,7 @@ function inspectTest(test) {
   }
 }
 
-export function testInventory(root) {
+function testInventory(root) {
   const tests = path.join(root, "tests")
   const files = readdirSync(tests, { recursive: true, withFileTypes: true }).filter(
     (entry) => entry.isFile() && /\.test\.(?:tsx?|[mc]?js)$/.test(entry.name),

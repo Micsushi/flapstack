@@ -36,7 +36,7 @@ function stop(child) {
   }
 }
 
-export async function validateWithArchify({
+async function validateWithArchify({
   cliPath,
   workspaceRoot,
   inputPath,

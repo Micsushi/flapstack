@@ -72,14 +72,6 @@ export async function captureLocalModelRunUsage(
   ])
 }
 
-export async function captureOpenCodeRunUsage(
-  db: UsageDb,
-  usage: OpenCodeUsageCapture,
-  options: OpenCodeUsageCaptureOptions = {},
-): Promise<number> {
-  return captureOpenCodeRunUsageBatch(db, [usage], options)
-}
-
 export async function captureOpenCodeRunUsageBatch(
   db: UsageDb,
   observations: OpenCodeUsageCapture[],

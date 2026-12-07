@@ -32,7 +32,7 @@ export function applyUsageStorePragmas(sqlite: { pragma: (source: string) => unk
   sqlite.pragma(`busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`)
 }
 
-export async function withWriteRetry<T>(fn: () => T, attempts = 5): Promise<T> {
+async function withWriteRetry<T>(fn: () => T, attempts = 5): Promise<T> {
   let lastErr: unknown
   for (let i = 0; i < attempts; i++) {
     try {

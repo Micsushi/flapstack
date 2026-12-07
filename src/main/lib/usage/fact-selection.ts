@@ -33,7 +33,7 @@ export function selectLatestUsageOverlapFacts<T>(
   )
 }
 
-export function compareStableIds(left: unknown, right: unknown): number {
+function compareStableIds(left: unknown, right: unknown): number {
   const leftText = String(left)
   const rightText = String(right)
   if (/^\d+$/.test(leftText) && /^\d+$/.test(rightText)) {

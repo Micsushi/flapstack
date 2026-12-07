@@ -150,11 +150,11 @@ class LRUCache<T> {
   }
 }
 
-export function computeContentHash(content: string): string {
+function computeContentHash(content: string): string {
   return createHash("sha256").update(content).digest("hex").slice(0, 16)
 }
 
-export function estimateSizeBytes(value: unknown): number {
+function estimateSizeBytes(value: unknown): number {
   if (typeof value === "string") {
     return value.length * 2
   }

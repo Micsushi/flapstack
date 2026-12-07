@@ -10,15 +10,6 @@ export {
   gitUnstageFiles,
 } from "./git-commands"
 
-export {
-  assertRegisteredWorktree,
-  assertValidGitPath,
-  getRegisteredChat,
-  PathValidationError,
-  type PathValidationErrorCode,
-  resolvePathInWorktree,
-  type ValidatePathOptions,
-  validateRelativePath,
-} from "./path-validation"
+export { assertRegisteredWorktree, getRegisteredChat, PathValidationError } from "./path-validation"
 
 export { secureFs } from "./secure-fs"

@@ -12,7 +12,7 @@ import { join } from "node:path"
 
 const STOP_REQUEST_FILE = "usage-daemon.stop"
 
-export function usageDaemonStopRequestPath(configDir: string): string {
+function usageDaemonStopRequestPath(configDir: string): string {
   return join(configDir, STOP_REQUEST_FILE)
 }
 
@@ -34,7 +34,7 @@ export function clearUsageDaemonStopRequest(configDir: string): void {
   rmSync(usageDaemonStopRequestPath(configDir), { force: true })
 }
 
-export function consumeUsageDaemonStopRequest(configDir: string): boolean {
+function consumeUsageDaemonStopRequest(configDir: string): boolean {
   const target = usageDaemonStopRequestPath(configDir)
   try {
     const value = JSON.parse(readFileSync(target, "utf8")) as { version?: unknown }

@@ -597,7 +597,7 @@ function messageKind(action: CoordinationEngineAction) {
     ? ("mailbox" as const)
     : ("coordination" as const)
 }
-export function canonicalJson(value: unknown): string {
+function canonicalJson(value: unknown): string {
   if (value === undefined) return JSON.stringify("[UNDEFINED]")
   if (value === null || typeof value !== "object") return JSON.stringify(value)
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`

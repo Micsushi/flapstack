@@ -323,7 +323,7 @@ function concatFloat32(buffers: Float32Array[], gapSamples: number): Float32Arra
   return merged
 }
 
-export function encodeWav(samples: Float32Array, sampleRate = DEFAULT_SAMPLE_RATE): Buffer {
+function encodeWav(samples: Float32Array, sampleRate = DEFAULT_SAMPLE_RATE): Buffer {
   const bytesPerSample = 2
   const dataBytes = samples.length * bytesPerSample
   const buffer = Buffer.alloc(44 + dataBytes)

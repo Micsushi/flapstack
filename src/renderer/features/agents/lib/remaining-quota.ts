@@ -93,7 +93,7 @@ export function useRemainingQuota(enabled: boolean) {
   }
 }
 
-export function selectRemainingQuota(
+function selectRemainingQuota(
   samples: readonly Sample[],
   states: readonly ProviderState[],
   settings: Settings | undefined,

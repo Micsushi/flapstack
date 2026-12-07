@@ -67,15 +67,3 @@ export function TrafficLightSpacer({
     />
   )
 }
-
-export function NoDrag({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        WebkitAppRegion: "no-drag",
-      }}
-    >
-      {children}
-    </div>
-  )
-}

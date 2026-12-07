@@ -11,7 +11,7 @@ export interface WorktreeConfig {
   "setup-worktree"?: string[] | string
 }
 
-export type WorktreeConfigSource = "custom" | "cursor" | "flapstack" | null
+type WorktreeConfigSource = "custom" | "cursor" | "flapstack" | null
 
 export interface DetectedWorktreeConfig {
   config: WorktreeConfig | null
@@ -121,7 +121,7 @@ export async function saveWorktreeConfig(
   }
 }
 
-export function getSetupCommands(config: WorktreeConfig): string[] | string | null {
+function getSetupCommands(config: WorktreeConfig): string[] | string | null {
   if (config["setup-worktree"]) {
     return config["setup-worktree"]
   }

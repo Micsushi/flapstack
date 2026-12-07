@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises"
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const model = JSON.parse(await readFile(path.join(root, "src/shared/parakeet-model.json"), "utf8"))
 
-export async function verifySpeechModel(file, expected = model) {
+async function verifySpeechModel(file, expected = model) {
   try {
     if ((await stat(file)).size !== expected.sizeBytes) return false
     const hash = createHash("sha256")

@@ -5,7 +5,7 @@ import * as schema from "../db/schema"
 import { backfillUsageAttribution } from "../usage/attribution"
 import { applyUsageStorePragmas, type UsageDb } from "../usage/store"
 
-export function resolveSharedDbPath(): string {
+function resolveSharedDbPath(): string {
   const explicit = process.env.FLAPSTACK_DB_PATH
   if (explicit) return explicit
   throw new Error(

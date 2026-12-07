@@ -40,10 +40,6 @@ export function createGitForNetwork(worktreePath: string): SimpleGit {
   return createGit(worktreePath, GIT_TIMEOUTS.NETWORK)
 }
 
-export function createGitForLongOperation(worktreePath: string): SimpleGit {
-  return createGit(worktreePath, GIT_TIMEOUTS.LONG)
-}
-
 /**
  * Executes a git operation with a per-worktree mutex lock.
  * Prevents concurrent git operations on the same worktree which can
@@ -86,7 +82,7 @@ export async function withGitLock<T>(
  * @param maxAgeMs - Maximum age in milliseconds before a lock is considered stale (default: 5 minutes)
  * @returns Array of removed lock file paths
  */
-export async function cleanStaleLockFiles(
+async function cleanStaleLockFiles(
   worktreePath: string,
   maxAgeMs: number = 5 * 60 * 1000,
 ): Promise<string[]> {
@@ -112,7 +108,7 @@ export async function cleanStaleLockFiles(
   return removedLocks
 }
 
-export function isLockFileError(error: unknown): boolean {
+function isLockFileError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return (
     message.includes("index.lock") ||
@@ -170,27 +166,6 @@ export async function hasUncommittedChanges(worktreePath: string): Promise<boole
   return !status.isClean()
 }
 
-export async function getUncommittedChanges(worktreePath: string): Promise<{
-  hasChanges: boolean
-  staged: string[]
-  modified: string[]
-  deleted: string[]
-  untracked: string[]
-  conflicted: string[]
-}> {
-  const git = createGit(worktreePath)
-  const status = await git.status()
-
-  return {
-    hasChanges: !status.isClean(),
-    staged: status.staged,
-    modified: status.modified,
-    deleted: status.deleted,
-    untracked: status.not_added,
-    conflicted: status.conflicted,
-  }
-}
-
 export async function getRepositoryState(worktreePath: string): Promise<{
   isRebasing: boolean
   isMerging: boolean
@@ -201,7 +176,6 @@ export async function getRepositoryState(worktreePath: string): Promise<{
   const git = createGit(worktreePath)
   const status = await git.status()
 
-  const isRebasing = status.current?.includes("(no branch") || false
   const hasConflicts = status.conflicted.length > 0
 
   const { existsSync } = await import("fs")

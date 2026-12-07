@@ -7,8 +7,8 @@ import { ensureProjectVaultGitExclusion, removeProjectVaultGitExclusion } from "
 export const vaultLocationModes = ["app-managed", "project-owned"] as const
 export type VaultLocationMode = (typeof vaultLocationModes)[number]
 
-export const VAULT_WORKTREE_MODE = "shared-across-worktrees" as const
-export const VAULT_DELETION_MODE = "retain-until-explicit-delete" as const
+const VAULT_WORKTREE_MODE = "shared-across-worktrees" as const
+const VAULT_DELETION_MODE = "retain-until-explicit-delete" as const
 
 type Database = ReturnType<typeof getDatabase>
 

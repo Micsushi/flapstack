@@ -82,7 +82,7 @@ export type AgentQueueItem = {
 
 export const MAX_QUEUE_SEND_ATTEMPTS = 3
 
-export function queueRetryDelay(attempt: number): number {
+function queueRetryDelay(attempt: number): number {
   return Math.min(30_000, 1_000 * 2 ** Math.max(0, attempt - 1))
 }
 
@@ -172,20 +172,8 @@ export function createQueueItem(
   }
 }
 
-export function getNextQueueItem(queue: AgentQueueItem[]): AgentQueueItem | null {
-  return queue.find((item) => item.status === "pending") || null
-}
-
 export function removeQueueItem(queue: AgentQueueItem[], itemId: string): AgentQueueItem[] {
   return queue.filter((item) => item.id !== itemId)
-}
-
-export function updateQueueItemStatus(
-  queue: AgentQueueItem[],
-  itemId: string,
-  status: AgentQueueItem["status"],
-): AgentQueueItem[] {
-  return queue.map((item) => (item.id === itemId ? { ...item, status } : item))
 }
 
 export function toQueuedImage(img: UploadedImage): QueuedImage {

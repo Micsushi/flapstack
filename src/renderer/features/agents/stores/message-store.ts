@@ -27,9 +27,7 @@ export interface Message {
 export const getPerChatMessageKey = (subChatId: string, messageId: string) =>
   `${subChatId}:::${messageId}`
 
-export const messagesByChatAtom = atomFamily((_subChatId: string) =>
-  atom<Map<string, Message>>(new Map()),
-)
+const messagesByChatAtom = atomFamily((_subChatId: string) => atom<Map<string, Message>>(new Map()))
 
 export const messageAtomFamily = atomFamily((messageKey: string) => {
   const separatorIndex = messageKey.indexOf(":::")
@@ -40,30 +38,28 @@ export const messageAtomFamily = atomFamily((messageKey: string) => {
 
 const activeMessageIdsByChat = new Map<string, Set<string>>()
 
-export const messageIdsAtom = atom<string[]>([])
+const messageIdsAtom = atom<string[]>([])
 
 const messageRolesAtom = atom<Map<string, "user" | "assistant" | "system">>(new Map())
 
-export const messageIdsPerChatAtom = atomFamily((_subChatId: string) => atom<string[]>([]))
+const messageIdsPerChatAtom = atomFamily((_subChatId: string) => atom<string[]>([]))
 
-export const messageRolesPerChatAtom = atomFamily((_subChatId: string) =>
+const messageRolesPerChatAtom = atomFamily((_subChatId: string) =>
   atom<Map<string, "user" | "assistant" | "system">>(new Map()),
 )
 
-export const streamingMessageIdAtom = atom<string | null>(null)
-
-export const chatStatusAtom = atom<string>("ready")
+const chatStatusAtom = atom<string>("ready")
 
 export const isRollingBackAtom = atom<boolean>(false)
 
-export const currentSubChatIdAtom = atom<string>("default")
+const currentSubChatIdAtom = atom<string>("default")
 
-export const lastMessageIdAtom = atom((get) => {
+const lastMessageIdAtom = atom((get) => {
   const ids = get(messageIdsAtom)
   return ids.length > 0 ? ids[ids.length - 1] : null
 })
 
-export const isLastMessageAtomFamily = atomFamily((messageId: string) =>
+const isLastMessageAtomFamily = atomFamily((messageId: string) =>
   atom((get) => get(lastMessageIdAtom) === messageId),
 )
 
@@ -77,17 +73,9 @@ export const isLastMessagePerChatAtomFamily = atomFamily((key: string) => {
   })
 })
 
-export const isMessageStreamingAtomFamily = atomFamily((messageId: string) =>
-  atom((get) => {
-    const streamingId = get(streamingMessageIdAtom)
-    const lastId = get(lastMessageIdAtom)
-    return messageId === lastId && streamingId === messageId
-  }),
-)
-
 const textPartCache = new Map<string, string>()
 
-export const textPartAtomFamily = atomFamily((key: string) => {
+const textPartAtomFamily = atomFamily((key: string) => {
   const sepIdx = key.lastIndexOf(":")
   const messageKey = key.slice(0, sepIdx)
   const partIndexStr = key.slice(sepIdx + 1)
@@ -129,7 +117,7 @@ interface MessageStructure {
 
 const messageStructureCache = new Map<string, MessageStructure>()
 
-export const messageStructureAtomFamily = atomFamily((messageKey: string) =>
+const messageStructureAtomFamily = atomFamily((messageKey: string) =>
   atom((get) => {
     const message = get(messageAtomFamily(messageKey))
     if (!message) return null
@@ -186,7 +174,7 @@ export const messageStructureAtomFamily = atomFamily((messageKey: string) =>
 )
 
 const userMessageIdsCacheByChat = new Map<string, string[]>()
-export const userMessageIdsAtom = atom((get) => {
+const userMessageIdsAtom = atom((get) => {
   const ids = get(messageIdsAtom)
   const roles = get(messageRolesAtom)
   const subChatId = get(currentSubChatIdAtom)
@@ -229,7 +217,7 @@ export const userMessageIdsPerChatAtom = atomFamily((subChatId: string) =>
 export type MessageGroupType = { userMsgId: string; assistantMsgIds: string[] }
 const messageGroupsCacheByChat = new Map<string, MessageGroupType[]>()
 
-export const messageGroupsAtom = atom((get) => {
+const messageGroupsAtom = atom((get) => {
   const ids = get(messageIdsAtom)
   const roles = get(messageRolesAtom)
   const subChatId = get(currentSubChatIdAtom)
@@ -362,7 +350,7 @@ export const isLastUserMessagePerChatAtomFamily = atomFamily((key: string) => {
 })
 
 const assistantIdsCacheByChat = new Map<string, string[]>()
-export const assistantIdsForUserMsgAtomFamily = atomFamily((userMsgId: string) =>
+const assistantIdsForUserMsgAtomFamily = atomFamily((userMsgId: string) =>
   atom((get) => {
     const groups = get(messageGroupsAtom)
     const subChatId = get(currentSubChatIdAtom)
@@ -380,71 +368,14 @@ export const assistantIdsForUserMsgAtomFamily = atomFamily((userMsgId: string) =
   }),
 )
 
-export const isLastUserMessageAtomFamily = atomFamily((userMsgId: string) =>
+const isLastUserMessageAtomFamily = atomFamily((userMsgId: string) =>
   atom((get) => {
     const userIds = get(userMessageIdsAtom)
     return userIds[userIds.length - 1] === userMsgId
   }),
 )
 
-export const isStreamingAtom = atom((get) => {
-  const status = get(chatStatusAtom)
-  return status === "streaming" || status === "submitted"
-})
-
-export const hasMessagesAtom = atom((get) => {
-  const ids = get(messageIdsAtom)
-  return ids.length > 0
-})
-
 const lastAssistantCacheByChat = new Map<string, { id: string | null; msg: Message | null }>()
-
-export const lastAssistantMessageAtom = atom((get) => {
-  const ids = get(messageIdsAtom)
-  const roles = get(messageRolesAtom)
-  const subChatId = get(currentSubChatIdAtom)
-
-  let lastAssistantId: string | null = null
-  for (let i = ids.length - 1; i >= 0; i--) {
-    if (roles.get(ids[i]!) === "assistant") {
-      lastAssistantId = ids[i]!
-      break
-    }
-  }
-
-  const cached = lastAssistantCacheByChat.get(subChatId)
-
-  if (!lastAssistantId) {
-    lastAssistantCacheByChat.set(subChatId, { id: null, msg: null })
-    return null
-  }
-
-  if (lastAssistantId === cached?.id && cached.msg) {
-    const freshMsg = get(messageAtomFamily(getPerChatMessageKey(subChatId, lastAssistantId)))
-    if (freshMsg === cached.msg) {
-      return cached.msg
-    }
-    lastAssistantCacheByChat.set(subChatId, { id: lastAssistantId, msg: freshMsg })
-    return freshMsg
-  }
-
-  const msg = get(messageAtomFamily(getPerChatMessageKey(subChatId, lastAssistantId)))
-  lastAssistantCacheByChat.set(subChatId, { id: lastAssistantId, msg })
-  return msg
-})
-
-export const hasUnapprovedPlanAtom = atom((get) => {
-  const lastAssistant = get(lastAssistantMessageAtom)
-  if (!lastAssistant) return false
-
-  const parts = lastAssistant.parts || []
-  for (const part of parts) {
-    if (part.type === "tool-invocation" && part.toolName === "ExitPlanMode") {
-      if (!part.result) return true
-    }
-  }
-  return false
-})
 
 type TokenData = {
   inputTokens: number
@@ -459,79 +390,6 @@ type TokenData = {
   lastMsgPartsKey: string
 }
 const tokenDataCacheByChat = new Map<string, TokenData>()
-
-export const messageTokenDataAtom = atom((get) => {
-  const ids = get(messageIdsAtom)
-  const subChatId = get(currentSubChatIdAtom)
-
-  const lastId = ids[ids.length - 1]
-  const lastMsg = lastId ? get(messageAtomFamily(getPerChatMessageKey(subChatId, lastId))) : null
-  const lastMsgOutputTokens = (lastMsg?.metadata as any)?.outputTokens || 0
-  const lastMsgParts = (lastMsg as any)?.parts as
-    Array<{ type?: string; state?: string }> | undefined
-  const lastPart = lastMsgParts?.[lastMsgParts.length - 1]
-  const lastMsgPartsKey = `${lastMsgParts?.length ?? 0}:${lastPart?.type ?? ""}:${(lastPart as any)?.state ?? ""}`
-
-  const cached = tokenDataCacheByChat.get(subChatId)
-
-  if (
-    cached &&
-    ids.length === cached.totalMessageCount &&
-    lastMsgOutputTokens === cached.lastMsgOutputTokens &&
-    lastMsgPartsKey === cached.lastMsgPartsKey
-  ) {
-    return cached
-  }
-
-  let startIndex = 0
-  for (let i = 0; i < ids.length; i++) {
-    const msg = get(messageAtomFamily(getPerChatMessageKey(subChatId, ids[i]!)))
-    const parts = (msg as any)?.parts as Array<{ type?: string; state?: string }> | undefined
-    if (
-      parts?.some(
-        (part) =>
-          part.type === "tool-Compact" &&
-          (part.state === "output-available" || part.state === "result"),
-      )
-    ) {
-      startIndex = i
-    }
-  }
-
-  let inputTokens = 0
-  let outputTokens = 0
-  let cacheReadTokens = 0
-  let cacheWriteTokens = 0
-  let reasoningTokens = 0
-  for (let i = startIndex; i < ids.length; i++) {
-    const msg = get(messageAtomFamily(getPerChatMessageKey(subChatId, ids[i]!)))
-    const metadata = msg?.metadata as any
-    if (metadata) {
-      inputTokens += metadata.inputTokens || 0
-      outputTokens += metadata.outputTokens || 0
-      cacheReadTokens += metadata.cacheReadInputTokens || 0
-      cacheWriteTokens += metadata.cacheCreationInputTokens || 0
-      reasoningTokens += metadata.reasoningTokens || 0
-    }
-  }
-  const messageCount = Math.max(0, ids.length - startIndex)
-
-  const newTokenData: TokenData = {
-    inputTokens,
-    outputTokens,
-    cacheReadTokens,
-    cacheWriteTokens,
-    reasoningTokens,
-    totalTokens: inputTokens + outputTokens,
-    messageCount,
-    totalMessageCount: ids.length,
-    lastMsgOutputTokens,
-    lastMsgPartsKey,
-  }
-
-  tokenDataCacheByChat.set(subChatId, newTokenData)
-  return newTokenData
-})
 
 const previousMessageState = new Map<
   string,
@@ -753,20 +611,8 @@ export const syncMessagesWithStatusAtom = atom(
 
       activeMessageIdsByChat.set(currentSubChatId, newIdsSet)
     }
-
-    if (updateGlobal) {
-      if (status === "streaming" || status === "submitted") {
-        set(streamingMessageIdAtom, lastMessageId)
-      } else {
-        set(streamingMessageIdAtom, null)
-      }
-    }
   },
 )
-
-export const syncMessagesAtom = atom(null, (get, set, messages: Message[]) => {
-  set(syncMessagesWithStatusAtom, { messages, status: get(chatStatusAtom) })
-})
 
 export function clearSubChatCaches(subChatId: string): {
   messageIds: string[]
@@ -806,7 +652,6 @@ export function clearSubChatCaches(subChatId: string): {
 
       if (isMessageIdOwnedOnlyByThisChat(id)) {
         isLastMessageAtomFamily.remove(id)
-        isMessageStreamingAtomFamily.remove(id)
         assistantIdsForUserMsgAtomFamily.remove(id)
         isLastUserMessageAtomFamily.remove(id)
       }
@@ -847,22 +692,4 @@ export function clearSubChatCaches(subChatId: string): {
     messageIds: clearedMessageIds,
     toolCallIds: Array.from(clearedToolCallIds),
   }
-}
-
-export function clearAllCaches() {
-  for (const subChatId of activeMessageIdsByChat.keys()) {
-    clearSubChatCaches(subChatId)
-  }
-
-  const remainingStructureIds = Array.from(messageStructureCache.keys())
-  for (const messageId of remainingStructureIds) {
-    messageStructureAtomFamily.remove(messageId)
-  }
-  messageStructureCache.clear()
-
-  const remainingTextPartKeys = Array.from(textPartCache.keys())
-  for (const key of remainingTextPartKeys) {
-    textPartAtomFamily.remove(key)
-  }
-  textPartCache.clear()
 }

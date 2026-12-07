@@ -25,7 +25,7 @@ type Receipt = {
 }
 const stamp = (value: unknown) => sha256Text(canonicalJson(value))
 
-export class ProfileActionHistory {
+class ProfileActionHistory {
   private readonly mutex = new Mutex()
   private readonly receipts = new Map<string, Receipt>()
   private readonly chains = new Map<string, Chain>()

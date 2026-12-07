@@ -473,7 +473,7 @@ async function closeServer(server: Server | null): Promise<void> {
   })
 }
 
-export async function closeWatcher(watcher: FSWatcher | null): Promise<void> {
+async function closeWatcher(watcher: FSWatcher | null): Promise<void> {
   if (!watcher) return
   await new Promise<void>((resolve, reject) => {
     const onClose = () => resolve()

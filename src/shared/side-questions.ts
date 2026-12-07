@@ -2,7 +2,7 @@ import { z } from "zod"
 
 export const sideQuestionQuoteLimit = 16_384
 
-export const sideQuestionMessageSchema = z
+const sideQuestionMessageSchema = z
   .object({
     id: z.string().min(1).max(200),
     role: z.enum(["user", "assistant"]),

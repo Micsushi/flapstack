@@ -69,7 +69,7 @@ export type UsageRollupResult = {
   }
 }
 
-export type UsageRollupCacheStatus = {
+type UsageRollupCacheStatus = {
   revision: string
   rebuiltAtMs: number
   rawFactCount: number
@@ -153,16 +153,6 @@ export function queryUsageRollups(db: UsageDb, input: UsageRollupQueryInput): Us
       suppressedMetricCount,
     },
     cache: { revision: cache.revision, rebuiltAtMs: cache.rebuiltAtMs },
-  }
-}
-
-export function rebuildUsageRollupCache(db: UsageDb): UsageRollupCacheStatus {
-  const cache = readFactCache(db, true)
-  return {
-    revision: cache.revision,
-    rebuiltAtMs: cache.rebuiltAtMs,
-    rawFactCount: cache.rawFactCount,
-    selectedFactCount: cache.selectedFactCount,
   }
 }
 

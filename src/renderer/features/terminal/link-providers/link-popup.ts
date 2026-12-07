@@ -11,7 +11,7 @@ export function isMac(): boolean {
   return typeof navigator !== "undefined" ? /Mac/.test(navigator.platform) : false
 }
 
-export function getModifierKeyName(): string {
+function getModifierKeyName(): string {
   return isMac() ? "Cmd" : "Ctrl"
 }
 

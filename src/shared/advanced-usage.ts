@@ -6,21 +6,21 @@ const nullableIdSchema = idSchema.nullable()
 const nullableNameSchema = z.string().trim().min(1).max(256).nullable()
 const timestampSchema = z.number().int().nonnegative()
 
-export const usageAttributionStates = ["attributed", "unknown"] as const
-export const usageAttributionStateSchema = z.enum(usageAttributionStates)
+const usageAttributionStates = ["attributed", "unknown"] as const
+const usageAttributionStateSchema = z.enum(usageAttributionStates)
 
-export const usageSourceClasses = [
+const usageSourceClasses = [
   "provider-account-total",
   "flapstack-run",
   "external-provider",
   "unknown",
 ] as const
-export const usageSourceClassSchema = z.enum(usageSourceClasses)
+const usageSourceClassSchema = z.enum(usageSourceClasses)
 
-export const usageDedupeStrategies = ["exact-fact", "overlap-group", "unknown"] as const
-export const usageDedupeStrategySchema = z.enum(usageDedupeStrategies)
+const usageDedupeStrategies = ["exact-fact", "overlap-group", "unknown"] as const
+const usageDedupeStrategySchema = z.enum(usageDedupeStrategies)
 
-export const usageAttributionSnapshotSchema = z
+const usageAttributionSnapshotSchema = z
   .object({
     state: usageAttributionStateSchema,
     harness: z.enum(AGENT_HARNESSES).nullable(),
@@ -57,7 +57,7 @@ export const usageAttributionSnapshotSchema = z
     }
   })
 
-export const usageFactClassificationSchema = z
+const usageFactClassificationSchema = z
   .object({
     sourceClass: usageSourceClassSchema,
     dedupeStrategy: usageDedupeStrategySchema,
@@ -81,18 +81,7 @@ export const usageFactClassificationSchema = z
     }
   })
 
-export const usageRollupScopeTypes = [
-  "global",
-  "provider-account",
-  "project",
-  "task",
-  "chat",
-  "automation",
-  "orchestration",
-  "run",
-] as const
-
-export const usageRollupScopeSchema = z.discriminatedUnion("type", [
+const usageRollupScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("global") }).strict(),
   z
     .object({
@@ -109,7 +98,7 @@ export const usageRollupScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("run"), id: idSchema }).strict(),
 ])
 
-export const usageRollupGroupDimensions = [
+const usageRollupGroupDimensions = [
   "none",
   "provider-account",
   "project",
@@ -124,13 +113,13 @@ export const usageRollupGroupDimensions = [
   "source-class",
   "quality",
 ] as const
-export const usageRollupGroupDimensionSchema = z.enum(usageRollupGroupDimensions)
+const usageRollupGroupDimensionSchema = z.enum(usageRollupGroupDimensions)
 
-export const usageRollupBucketUnits = ["none", "hour", "day", "week", "month"] as const
-export const usageRollupBucketUnitSchema = z.enum(usageRollupBucketUnits)
+const usageRollupBucketUnits = ["none", "hour", "day", "week", "month"] as const
+const usageRollupBucketUnitSchema = z.enum(usageRollupBucketUnits)
 
-export const usageRollupQualities = ["exact", "provider-reported", "estimated", "unknown"] as const
-export const usageRollupQualitySchema = z.enum(usageRollupQualities)
+const usageRollupQualities = ["exact", "provider-reported", "estimated", "unknown"] as const
+const usageRollupQualitySchema = z.enum(usageRollupQualities)
 
 export const usageRollupQuerySchema = z
   .object({
@@ -170,13 +159,13 @@ export const usageRollupQuerySchema = z
     }
   })
 
-export const usageInsightMetrics = ["cost-usd-micros", "total-tokens", "request-count"] as const
+const usageInsightMetrics = ["cost-usd-micros", "total-tokens", "request-count"] as const
 export const usageInsightMetricSchema = z.enum(usageInsightMetrics)
 
-export const usageInsightUnits = ["usd-micros", "tokens", "requests"] as const
-export const usageInsightUnitSchema = z.enum(usageInsightUnits)
+const usageInsightUnits = ["usd-micros", "tokens", "requests"] as const
+const usageInsightUnitSchema = z.enum(usageInsightUnits)
 
-export const usageInsightResetWindowSchema = z
+const usageInsightResetWindowSchema = z
   .object({
     startMs: timestampSchema,
     endMs: timestampSchema,
@@ -193,7 +182,7 @@ export const usageInsightResetWindowSchema = z
     }
   })
 
-export const usageInsightCapacitySchema = z
+const usageInsightCapacitySchema = z
   .object({
     value: z.number().positive().max(Number.MAX_SAFE_INTEGER),
     unit: usageInsightUnitSchema,
@@ -267,17 +256,7 @@ function metricUnit(metric: z.infer<typeof usageInsightMetricSchema>) {
   return "requests" as const
 }
 
-export const usageBudgetScopeTypes = [
-  "global",
-  "provider-account",
-  "project",
-  "task",
-  "automation",
-  "orchestration",
-] as const
-export const usageBudgetScopeTypeSchema = z.enum(usageBudgetScopeTypes)
-
-export const usageBudgetScopeSchema = z.discriminatedUnion("type", [
+const usageBudgetScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("global") }).strict(),
   z
     .object({
@@ -292,17 +271,9 @@ export const usageBudgetScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("orchestration"), orchestrationId: idSchema }).strict(),
 ])
 
-export const usageBudgetThresholdTypes = [
-  "cost-usd-micros",
-  "total-tokens",
-  "request-count",
-  "quota-percent-micros",
-] as const
-export const usageBudgetThresholdTypeSchema = z.enum(usageBudgetThresholdTypes)
-
 const positiveThresholdSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 
-export const usageBudgetThresholdSchema = z.discriminatedUnion("type", [
+const usageBudgetThresholdSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cost-usd-micros"), value: positiveThresholdSchema }).strict(),
   z.object({ type: z.literal("total-tokens"), value: positiveThresholdSchema }).strict(),
   z.object({ type: z.literal("request-count"), value: positiveThresholdSchema }).strict(),
@@ -314,19 +285,10 @@ export const usageBudgetThresholdSchema = z.discriminatedUnion("type", [
     .strict(),
 ])
 
-export const usageBudgetActions = ["soft-alert", "hard-stop"] as const
-export const usageBudgetActionSchema = z.enum(usageBudgetActions)
+const usageBudgetActions = ["soft-alert", "hard-stop"] as const
+const usageBudgetActionSchema = z.enum(usageBudgetActions)
 
-export const usageBudgetResetTypes = [
-  "none",
-  "daily",
-  "weekly",
-  "monthly",
-  "provider-cycle",
-] as const
-export const usageBudgetResetTypeSchema = z.enum(usageBudgetResetTypes)
-
-export const usageBudgetResetSchema = z.discriminatedUnion("type", [
+const usageBudgetResetSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("none") }).strict(),
   z.object({ type: z.literal("daily"), timezone: idSchema }).strict(),
   z.object({ type: z.literal("weekly"), timezone: idSchema }).strict(),
@@ -468,4 +430,3 @@ export type UsageBudgetPolicyDto = z.infer<typeof usageBudgetPolicyDtoSchema>
 export type UsageBudgetContext = z.infer<typeof usageBudgetContextSchema>
 export type UsageBudgetCreate = z.infer<typeof usageBudgetCreateSchema>
 export type UsageBudgetUpdate = z.infer<typeof usageBudgetUpdateSchema>
-export type UsageBudgetOverrideRequest = z.infer<typeof usageBudgetOverrideRequestSchema>

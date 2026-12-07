@@ -9,7 +9,7 @@ const exec = promisify(execFile)
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex")
 const imageLimit = 4 * 1024 * 1024
 
-export function reviewPage(diff: string, offset: number) {
+function reviewPage(diff: string, offset: number) {
   let left = 0,
     right = 0
   const lines = diff.split("\n")

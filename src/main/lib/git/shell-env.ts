@@ -14,7 +14,7 @@ const FALLBACK_CACHE_TTL_MS = 10_000
 let pathFixAttempted = false
 let pathFixSucceeded = false
 
-export function shouldRecoverMissingCommandWithShellEnv(
+function shouldRecoverMissingCommandWithShellEnv(
   platform: NodeJS.Platform,
   error: unknown,
 ): boolean {
@@ -139,12 +139,6 @@ export async function checkGitLfsAvailable(env: Record<string, string>): Promise
   } catch {
     return false
   }
-}
-
-export function clearShellEnvCache(): void {
-  cachedEnv = null
-  cacheTime = 0
-  isFallbackCache = false
 }
 
 export async function execWithShellEnv(

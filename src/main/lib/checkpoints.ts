@@ -1,4 +1,4 @@
-import { constants, createReadStream, existsSync, readFileSync, type BigIntStats } from "node:fs"
+import { constants, existsSync, readFileSync, type BigIntStats } from "node:fs"
 import {
   copyFile,
   mkdir,
@@ -67,7 +67,7 @@ export type CheckpointStatusSnapshot = {
   error?: string
 }
 
-export type ManifestEntryInput = {
+type ManifestEntryInput = {
   filePath: string
   changeType: string
   additions: number
@@ -78,22 +78,6 @@ export type ManifestEntryInput = {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-export async function hashWorktreeFile(
-  worktreePath: string,
-  filePath: string,
-): Promise<string | null> {
-  const absolutePath = join(worktreePath, filePath)
-  const hash = createHash("sha256")
-  try {
-    for await (const chunk of createReadStream(absolutePath, { encoding: "base64" }))
-      hash.update(chunk)
-    return hash.digest("hex").slice(0, 16)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
-    throw error
-  }
 }
 
 function normalizeCheckpointExclusions(paths: readonly string[]) {
@@ -347,7 +331,7 @@ export function checkpointReadEnvironment(profile = dirname(getDatabasePath())):
   }
 }
 
-export function checkpointReader(
+function checkpointReader(
   worktreePath: string,
   profileObjects?: boolean,
   profile?: string,
@@ -984,7 +968,7 @@ function readFileSyncForLineCount(absolutePath: string): number {
   return content.endsWith("\n") ? content.split("\n").length - 1 : content.split("\n").length
 }
 
-export function buildManifestEntriesFromSnapshots(
+function buildManifestEntriesFromSnapshots(
   beforeSnapshot: CheckpointStatusSnapshot,
   afterSnapshot: CheckpointStatusSnapshot,
   diffStats: Map<string, { additions: number; deletions: number }> = new Map(),

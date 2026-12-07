@@ -4,10 +4,10 @@ import type {
   RuntimeVersionSnapshot,
 } from "../../../../shared/agent-runtime"
 
-export const FLAPSTACK_NATIVE_ADAPTER_VERSION = "1.0.0"
-export const FLAPSTACK_NATIVE_PROTOCOL_VERSION = "stage3-normalized-v1"
+const FLAPSTACK_NATIVE_ADAPTER_VERSION = "1.0.0"
+const FLAPSTACK_NATIVE_PROTOCOL_VERSION = "stage3-normalized-v1"
 
-export type FlapstackNativeProviderPath =
+type FlapstackNativeProviderPath =
   | "codex-acp"
   | "claude-transformed"
   | "cursor-stream-json"
@@ -16,9 +16,9 @@ export type FlapstackNativeProviderPath =
   | "custom-provider"
   | "generic-provider"
 
-export type FlapstackNativeCapabilityState = "supported" | "unsupported" | "provider-delegated"
+type FlapstackNativeCapabilityState = "supported" | "unsupported" | "provider-delegated"
 
-export type FlapstackNativeLimitationCode =
+type FlapstackNativeLimitationCode =
   | "normalized-provider-events"
   | "legacy-reasoning-tool-bridge"
   | "native-provider-identity-may-be-unavailable"
@@ -27,7 +27,7 @@ export type FlapstackNativeLimitationCode =
   | "ordinary-streams-are-not-resumable"
   | "custom-provider-capabilities-are-delegated"
 
-export type FlapstackNativeLimitation = {
+type FlapstackNativeLimitation = {
   code: FlapstackNativeLimitationCode
   message: string
 }
@@ -172,10 +172,6 @@ const DESCRIPTORS: Readonly<Record<string, ProviderDescriptor>> = {
       },
     ],
   },
-}
-
-export function flapstackNativeProviderPath(harness: string): FlapstackNativeProviderPath {
-  return descriptorForHarness(harness).path
 }
 
 export function getFlapstackNativeDiagnostics(harness: string): FlapstackNativeDiagnostics {

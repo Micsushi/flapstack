@@ -20,15 +20,15 @@ const BUILD_TYPE_THRESHOLD_OVERRIDES = new Map<string, number>([
   ["renderer.search-response.large.dev.steady", 600],
 ])
 
-export type PerformanceScenario = (typeof PERFORMANCE_SCENARIOS)[number]
+type PerformanceScenario = (typeof PERFORMANCE_SCENARIOS)[number]
 export type PerformancePlatform = (typeof PERFORMANCE_PLATFORMS)[number]
 export type PerformanceHardwareClass = (typeof PERFORMANCE_HARDWARE_CLASSES)[number]
 export type PerformanceDataset = "small" | "medium" | "large" | "stress"
 export type PerformanceBuildType = (typeof PERFORMANCE_BUILD_TYPES)[number]
-export type PerformanceTemperature = "cold" | "warm" | "steady" | "soak"
-export type PerformanceAggregation = "minimum" | "median" | "p95" | "maximum" | "mean"
-export type PerformanceUnit = "milliseconds" | "percent" | "bytes" | "count"
-export type PerformanceDirection = "at-most" | "at-least"
+type PerformanceTemperature = "cold" | "warm" | "steady" | "soak"
+type PerformanceAggregation = "minimum" | "median" | "p95" | "maximum" | "mean"
+type PerformanceUnit = "milliseconds" | "percent" | "bytes" | "count"
+type PerformanceDirection = "at-most" | "at-least"
 
 export interface PerformanceDatasetDefinition {
   id: PerformanceDataset
@@ -69,7 +69,7 @@ export interface PerformanceSampleSet {
   measuredSamples: number[]
 }
 
-export interface PerformanceSummary {
+interface PerformanceSummary {
   repeats: number
   minimum: number
   maximum: number
@@ -525,9 +525,7 @@ export function assertPerformanceSupportRequest(input: {
   }
 }
 
-export function summarizePerformanceSamples(
-  samples: PerformanceSampleSet,
-): PerformanceSummaryComputation {
+function summarizePerformanceSamples(samples: PerformanceSampleSet): PerformanceSummaryComputation {
   validateSamples(samples.measuredSamples)
   const sorted = [...samples.measuredSamples].sort((left, right) => left - right)
   const middle = Math.floor(sorted.length / 2)
@@ -589,34 +587,6 @@ export function evaluatePerformanceSamples(
   if (reasons.length === 0) return { status: "pass", reasons, summary }
   if (validException(exception, now)) return { status: "exception", reasons, summary }
   return { status: "fail", reasons, summary }
-}
-
-export function validatePerformanceBudgetCoverage(): string[] {
-  const errors: string[] = []
-  const ids = new Set<string>()
-  for (const budget of STAGE6_PERFORMANCE_BUDGETS.budgets) {
-    if (ids.has(budget.id)) errors.push(`duplicate budget id ${budget.id}`)
-    ids.add(budget.id)
-  }
-  for (const metric of REQUIRED_PERFORMANCE_METRICS) {
-    const matching = STAGE6_PERFORMANCE_BUDGETS.budgets.filter((budget) => budget.metric === metric)
-    for (const buildType of PERFORMANCE_BUILD_TYPES) {
-      if (!matching.some((budget) => budget.buildType === buildType)) {
-        errors.push(`${metric} missing build ${buildType}`)
-      }
-    }
-    for (const hardwareClass of PERFORMANCE_HARDWARE_CLASSES) {
-      if (!matching.some((budget) => budget.hardwareClasses.includes(hardwareClass))) {
-        errors.push(`${metric} missing hardware ${hardwareClass}`)
-      }
-    }
-    for (const platform of PERFORMANCE_PLATFORMS) {
-      if (!matching.some((budget) => budget.platforms.includes(platform))) {
-        errors.push(`${metric} missing platform ${platform}`)
-      }
-    }
-  }
-  return errors
 }
 
 function spec(

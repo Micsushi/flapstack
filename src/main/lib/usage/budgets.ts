@@ -42,7 +42,7 @@ const scopePrecedence: Record<UsageBudgetScope["type"], number> = {
   automation: 5,
 }
 
-export type UsageBudgetEvaluation = {
+type UsageBudgetEvaluation = {
   policy: UsageBudgetPolicyDto
   precedence: number
   observedValue: number | null

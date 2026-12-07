@@ -12,8 +12,7 @@ import {
   type LocalModelProviderIdentity,
 } from "../../../shared/local-model-contract"
 
-export { DEFAULT_OLLAMA_BASE_URL }
-export const DEFAULT_LOCAL_MODEL_CACHE_TTL_MS = 5 * 60 * 1000
+const DEFAULT_LOCAL_MODEL_CACHE_TTL_MS = 5 * 60 * 1000
 
 export type OllamaEndpointConfig = {
   provider: "ollama"

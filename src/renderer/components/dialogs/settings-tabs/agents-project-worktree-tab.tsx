@@ -1080,5 +1080,3 @@ export function AgentsProjectsTab() {
     </div>
   )
 }
-
-export const AgentsProjectWorktreeTab = AgentsProjectsTab

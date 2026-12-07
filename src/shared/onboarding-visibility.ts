@@ -10,8 +10,7 @@ import {
   type VisibilityState,
 } from "./feature-visibility"
 
-export type OnboardingVisibilityStep =
-  "welcome" | "hierarchy" | "questionnaire" | "review" | "complete"
+type OnboardingVisibilityStep = "welcome" | "hierarchy" | "questionnaire" | "review" | "complete"
 
 export type OnboardingVisibilitySession = {
   version: 1

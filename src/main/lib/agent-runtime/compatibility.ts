@@ -16,9 +16,7 @@ const explicitCompatibility: Readonly<Record<string, readonly ResolvedAgentRunti
   generic: ["flapstack-native"],
 }
 
-export const RUNTIME_COMPATIBILITY_MATRIX = explicitCompatibility
-
-export function allowedRuntimesForHarness(harness: string): readonly ResolvedAgentRuntime[] {
+function allowedRuntimesForHarness(harness: string): readonly ResolvedAgentRuntime[] {
   return explicitCompatibility[harness] ?? explicitCompatibility.generic
 }
 

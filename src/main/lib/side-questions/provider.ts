@@ -15,7 +15,7 @@ function record(value: unknown): Record<string, unknown> {
     : {}
 }
 
-export function codexSideQuestionConfig(configRead: unknown): Record<string, unknown> {
+function codexSideQuestionConfig(configRead: unknown): Record<string, unknown> {
   return {
     features: {
       shell_tool: false,
@@ -42,7 +42,7 @@ export function codexSideQuestionConfig(configRead: unknown): Record<string, unk
   }
 }
 
-export async function runCodexSideAnswer(
+async function runCodexSideAnswer(
   client: CodexProtocolClient,
   input: Parameters<SideQuestionGenerator>[0],
   cwd: string,
@@ -179,7 +179,7 @@ async function claudeSideAnswer(
   return runClaudeSideAnswer(query, input, cwd, getBundledClaudeBinaryPath(), env)
 }
 
-export async function runClaudeSideAnswer(
+async function runClaudeSideAnswer(
   query: (
     input: Parameters<typeof import("@anthropic-ai/claude-agent-sdk").query>[0],
   ) => AsyncIterable<unknown>,
@@ -247,7 +247,7 @@ export async function runClaudeSideAnswer(
   }
 }
 
-export function completedLocalSideAnswer(value: Record<string, unknown>): string {
+function completedLocalSideAnswer(value: Record<string, unknown>): string {
   if (typeof value.response !== "string" || value.done !== true || value.done_reason === "length")
     throw new Error("Local side question did not complete within its output limit.")
   return value.response

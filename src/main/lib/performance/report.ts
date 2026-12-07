@@ -7,19 +7,14 @@ import {
   REQUIRED_PERFORMANCE_METRICS,
   STAGE6_PERFORMANCE_BUDGETS,
   evaluatePerformanceSamples,
-  type PerformanceAggregation,
-  type PerformanceBudgetAuthority,
   type PerformanceBudget,
   type PerformanceException,
   type PerformanceSampleSet,
-  type PerformanceTemperature,
-  type PerformanceUnit,
 } from "./budgets"
 import { candidateBindingSchema, verifyCandidateBinding, type CandidateBinding } from "./candidate"
 import { canonicalJson, sha256Bytes } from "./canonical"
 import { conditionsForBudget, type PerformanceConditions } from "./conditions"
 import {
-  createPerformanceFixture,
   performanceFixtureManifestSchema,
   verifyPerformanceFixture,
   type PerformanceFixtureManifest,
@@ -45,7 +40,7 @@ const MAX_SAMPLES = STAGE6_PERFORMANCE_BUDGETS.supportLimits.maxMeasuredSamplesP
 const MAX_OMISSIONS = STAGE6_PERFORMANCE_BUDGETS.supportLimits.maxOmissionsPerReport
 const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/
 
-export const PERFORMANCE_REPORT_LANES = ["all", "core", "capability"] as const
+const PERFORMANCE_REPORT_LANES = ["all", "core", "capability"] as const
 export type PerformanceReportLane = (typeof PERFORMANCE_REPORT_LANES)[number]
 
 const performanceBudgetAuthoritySchema = z.discriminatedUnion("status", [
@@ -63,17 +58,7 @@ const performanceBudgetAuthoritySchema = z.discriminatedUnion("status", [
     .strict(),
 ])
 
-export function parsePerformanceBudgetAuthority(input: unknown): PerformanceBudgetAuthority {
-  const parsed = performanceBudgetAuthoritySchema.safeParse(input)
-  if (!parsed.success) {
-    throw new Error(
-      "Reviewed performance budget authority requires a SHA-256 reviewed-evidence digest; provisional authority cannot claim one.",
-    )
-  }
-  return parsed.data
-}
-
-export const performanceConditionsSchema = z
+const performanceConditionsSchema = z
   .object({
     scenario: z.enum(PERFORMANCE_SCENARIOS),
     dataset: z.enum(["small", "medium", "large", "stress"]),
@@ -473,59 +458,6 @@ function createPerformanceReportInternal(
   return report
 }
 
-export function parsePerformanceReport(serialized: string): PerformanceReport {
-  if (Buffer.byteLength(serialized, "utf8") > MAX_REPORT_BYTES) {
-    throw new Error(`Performance report exceeds the ${MAX_REPORT_BYTES}-byte size limit.`)
-  }
-  const parsed = performanceReportSchema.parse(JSON.parse(serialized))
-  const { integrity, ...unsigned } = parsed
-  if (integrity.digest !== sha256Bytes(canonicalJson(unsigned))) {
-    throw new Error("Performance report digest does not match report content.")
-  }
-  for (const result of parsed.results) {
-    if (result.exception && Date.parse(result.exception.expiresAt) <= Date.now()) {
-      throw new Error(`Performance exception is expired: ${result.budgetId}`)
-    }
-  }
-  const recomputed = createPerformanceReportInternal(
-    {
-      budgetVersion: parsed.budgetVersion,
-      lane: parsed.lane,
-      measuredAt: parsed.measuredAt,
-      candidate: parsed.candidate,
-      results: parsed.results.map((result) => ({
-        budgetId: result.budgetId,
-        fixture: result.fixture,
-        fixtureBytes: createPerformanceFixture(result.fixture.dataset).bytes,
-        conditions: result.conditions,
-        samples: result.samples,
-        runtimeBuildIdentity: result.runtimeBuildIdentity,
-        runtimeBuildIdentities: result.runtimeBuildIdentities,
-        runtimeRendererProcessIds: result.runtimeRendererProcessIds,
-        persistedProvenance: result.provenance,
-        exception: result.exception,
-        exceptionEvidenceBytes: result.exceptionEvidenceBase64
-          ? decodeEmbeddedEvidence(result.exceptionEvidenceBase64)
-          : undefined,
-      })),
-      omissions: parsed.omissions,
-    },
-    "parsed-verify",
-  )
-  if (canonicalJson(parsed) !== canonicalJson(recomputed)) {
-    throw new Error("Performance report derived evidence does not match recomputed evidence.")
-  }
-  return downgradePersistedProductAuthority(recomputed)
-}
-
-function decodeEmbeddedEvidence(value: string): Buffer {
-  const decoded = Buffer.from(value, "base64")
-  if (decoded.toString("base64") !== value) {
-    throw new Error("Performance exception evidence is not canonical base64.")
-  }
-  return decoded
-}
-
 function applicableBudgets(
   candidate: CandidateBinding,
   lane: PerformanceReportLane,
@@ -645,51 +577,5 @@ function verifyRuntimeBuildIdentity(
   return parsed
 }
 
-function downgradePersistedProductAuthority(report: PerformanceReport): PerformanceReport {
-  if (!report.results.some((result) => result.provenance.authority === "built-in-product")) {
-    return report
-  }
-  const results = report.results.map((result) => {
-    if (result.provenance.authority !== "built-in-product") return result
-    const budget = budgetForCandidate(result.budgetId, report.candidate, report.lane)
-    return {
-      ...result,
-      provenance: createProvenance(
-        {
-          authority: "persisted-untrusted",
-          adapterId: result.provenance.adapterId,
-          productionSeam: result.provenance.productionSeam,
-        },
-        budget,
-        report.candidate,
-        result.fixture.sha256,
-        result.conditions,
-        result.samples,
-        result.runtimeBuildIdentity,
-        result.runtimeBuildIdentities,
-        result.runtimeRendererProcessIds,
-      ),
-    }
-  })
-  const { integrity: _previousIntegrity, ...previousUnsigned } = report
-  const unsigned = reportWithoutIntegritySchema.parse({
-    ...previousUnsigned,
-    results,
-    evidenceStatus: report.coverage.complete ? "untrusted" : "incomplete",
-  })
-  return performanceReportSchema.parse({
-    ...unsigned,
-    integrity: {
-      algorithm: "sha256",
-      digest: sha256Bytes(canonicalJson(unsigned)),
-    },
-  })
-}
-
 export { conditionsForBudget }
-export type {
-  PerformanceAggregation,
-  PerformanceConditions,
-  PerformanceTemperature,
-  PerformanceUnit,
-}
+export type { PerformanceConditions }

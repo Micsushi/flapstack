@@ -19,7 +19,7 @@ function processText(entry) {
   return `${entry?.ExecutablePath ?? ""}\n${entry?.CommandLine ?? ""}`
 }
 
-export function parsePosixProcessList(output) {
+function parsePosixProcessList(output) {
   const processes = []
   for (const line of String(output ?? "").split("\n")) {
     const match =
@@ -38,9 +38,7 @@ export function parsePosixProcessList(output) {
   return processes
 }
 
-export const parseDarwinProcessList = parsePosixProcessList
-
-export function queryPosixProcesses(options = {}) {
+function queryPosixProcesses(options = {}) {
   const runner = options.spawn ?? spawnSync
   const platformName = options.platform === "linux" ? "Linux" : "macOS"
   const result = runner("ps", ["-axo", "pid=,ppid=,lstart=,command="], {
@@ -56,10 +54,6 @@ export function queryPosixProcesses(options = {}) {
     )
   }
   return parsePosixProcessList(result.stdout)
-}
-
-export function queryDarwinProcesses(options = {}) {
-  return queryPosixProcesses({ ...options, platform: "darwin" })
 }
 
 export function queryNativeProcesses(options = {}) {

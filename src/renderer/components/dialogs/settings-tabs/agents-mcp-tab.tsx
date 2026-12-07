@@ -21,7 +21,8 @@ import { Label } from "../../ui/label"
 import { ResizableSidebar } from "../../ui/resizable-sidebar"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select"
 import { Switch } from "../../ui/switch"
-import { DeleteServerConfirm, getStatusText, type McpServer, type ScopeType } from "./mcp"
+import { DeleteServerConfirm } from "./mcp/delete-server-confirm"
+import type { McpServer, ScopeType } from "./mcp/types"
 import { useListKeyboardNav } from "./use-list-keyboard-nav"
 
 type McpProvider = "claude-code" | "codex"
@@ -63,7 +64,26 @@ type ListedServer = {
   server: McpServer
 }
 
-export function McpStatusDot({ status, disabled }: { status: string; disabled?: boolean }) {
+function getStatusText(status: string): string {
+  switch (status) {
+    case "connected":
+      return "Connected"
+    case "failed":
+      return "Failed"
+    case "needs-auth":
+      return "Needs auth"
+    case "pending":
+      return "Connecting..."
+    case "pending-approval":
+      return "Approval required"
+    case "disabled":
+      return "Disabled"
+    default:
+      return status
+  }
+}
+
+function McpStatusDot({ status, disabled }: { status: string; disabled?: boolean }) {
   if (disabled) {
     return <span className="w-2 h-2 rounded-full bg-muted-foreground/30 shrink-0" />
   }

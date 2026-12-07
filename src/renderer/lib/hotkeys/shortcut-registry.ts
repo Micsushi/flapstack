@@ -199,7 +199,7 @@ export function hotkeyStringToKeys(hotkey: string): string[] {
     )
 }
 
-export function normalizeHotkey(hotkey: string): string {
+function normalizeHotkey(hotkey: string): string {
   const aliases: Record<string, string> = {
     meta: "cmd",
     command: "cmd",
@@ -224,7 +224,7 @@ const RESERVED_HOTKEYS: Record<ShortcutPlatform, Set<string>> = {
   linux: new Set(["opt+f4", "ctrl+opt+delete"]),
 }
 
-export function validateHotkey(
+function validateHotkey(
   hotkey: string,
   platform = getShortcutPlatform(),
 ): ShortcutValidationResult {
@@ -274,22 +274,6 @@ export function getResolvedHotkey(
     if (validation.valid) return validation.hotkey
   }
   return action.defaults[platform]
-}
-
-export function getResolvedKeys(
-  actionId: ShortcutActionId,
-  config: CustomHotkeysConfig,
-  platform = getShortcutPlatform(),
-): string[] | null {
-  const hotkey = getResolvedHotkey(actionId, config, platform)
-  return hotkey ? hotkeyStringToKeys(hotkey) : null
-}
-
-export function isCustomHotkey(actionId: ShortcutActionId, config: CustomHotkeysConfig): boolean {
-  const safeConfig = migrateHotkeysConfig(config)
-  return (
-    getShortcutAction(actionId)?.editable === true && safeConfig.bindings[actionId] !== undefined
-  )
 }
 
 export function parseHotkeysConfig(
@@ -474,11 +458,6 @@ export function hotkeyToDisplay(
   return hotkeyStringToKeys(hotkey)
     .map((key) => keyToDisplay(key, platform))
     .join(platform === "darwin" ? "" : "+")
-}
-
-export function keysToDisplay(keys: string[]): string {
-  const platform = getShortcutPlatform()
-  return keys.map((key) => keyToDisplay(key, platform)).join(platform === "darwin" ? "" : "+")
 }
 
 export const CATEGORY_LABELS: Record<ShortcutCategory, string> = {

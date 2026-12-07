@@ -42,7 +42,7 @@ export function getOpenAIApiKey(): string | null {
   return cachedOpenAIKey
 }
 
-export function readOpenAIKeyFromShell(
+function readOpenAIKeyFromShell(
   platform: NodeJS.Platform = process.platform,
   runner: typeof execFileSync = execFileSync,
   environment: NodeJS.ProcessEnv = process.env,

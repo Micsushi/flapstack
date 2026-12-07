@@ -36,7 +36,7 @@ const CHAT_WORKBENCH_GROUP_HUES: Record<ChatWorkbenchGroupColor, number> = {
   violet: 258,
 }
 
-export type ChatWorkbenchSavedGroup = {
+type ChatWorkbenchSavedGroup = {
   id: string
   name: string
   color?: ChatWorkbenchGroupColor

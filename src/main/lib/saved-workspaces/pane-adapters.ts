@@ -14,9 +14,9 @@ import {
 import { getOperationWorkspaceProjection, SavedWorkspaceOperationError } from "./operations"
 import { SavedWorkspaceLifecycleService } from "./service"
 
-export type SavedWorkspaceTargetState = "ready" | "missing" | "stale"
+type SavedWorkspaceTargetState = "ready" | "missing" | "stale"
 
-export type SavedWorkspaceContextResolution = {
+type SavedWorkspaceContextResolution = {
   id: string
   state: SavedWorkspaceTargetState
   label: string

@@ -223,7 +223,7 @@ export function previewLifecycle(input: {
   }
 }
 
-export function exactDraftRows(
+function exactDraftRows(
   before: AutomationDraft | null,
   after: AutomationDraft,
 ): AutomationMutationPreview["rows"] {

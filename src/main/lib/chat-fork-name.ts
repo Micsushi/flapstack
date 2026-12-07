@@ -1,4 +1,4 @@
-export function getChatForkBaseName(name: string | null | undefined): string {
+function getChatForkBaseName(name: string | null | undefined): string {
   return (name?.trim() || "Chat").replace(/ \((\d+)\)$/, "")
 }
 

@@ -14,9 +14,9 @@ function debounce<T extends (...args: unknown[]) => unknown>(
   }
 }
 
-export type FileChangeType = "add" | "change" | "unlink"
+type FileChangeType = "add" | "change" | "unlink"
 
-export interface FileChange {
+interface FileChange {
   path: string
   type: FileChangeType
 }
@@ -34,7 +34,7 @@ interface GitWatcherConfig {
   ignorePatterns?: string[]
 }
 
-export class GitWatcher extends EventEmitter {
+class GitWatcher extends EventEmitter {
   private watcher: FSWatcher | null = null
   private worktreePath: string
   private pendingChanges: Map<string, FileChangeType> = new Map()

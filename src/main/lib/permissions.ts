@@ -14,9 +14,6 @@ import type {
   HarnessPermissionLimitation,
 } from "../../shared/harness-types"
 import {
-  CUSTOM_PERMISSION_SCHEMA_VERSION,
-  customPermissionCapabilityKeys,
-  disabledCustomPermissions,
   parseCustomPermissionCapabilities,
   type CustomPermissionCapabilities,
 } from "../../shared/permission-capabilities"
@@ -54,14 +51,11 @@ export type ClaudeSdkPermissionApplication = {
 }
 
 export type CustomPermissionToggles = CustomPermissionCapabilities
-export const customPermissionKeys = customPermissionCapabilityKeys
-export { CUSTOM_PERMISSION_SCHEMA_VERSION, disabledCustomPermissions }
-
 export function parseCustomPermissionToggles(value: unknown): CustomPermissionToggles | null {
   return parseCustomPermissionCapabilities(value)
 }
 
-export type PermissionSource = "chat" | "task" | "project" | "global" | "fallback"
+type PermissionSource = "chat" | "task" | "project" | "global" | "fallback"
 
 export type PermissionResolutionInput = {
   chatMode?: PermissionMode | null
@@ -84,13 +78,13 @@ type PermissionConfig = {
   pendingAllChatsSync?: boolean
 }
 
-export const defaultPermissionMode: PermissionMode = "ask-before-edits"
+const defaultPermissionMode: PermissionMode = "ask-before-edits"
 
 const permissionModeSet = new Set<string>(permissionModes)
 const permissionChangeBehaviorSet = new Set<string>(permissionChangeBehaviors)
 const configFileName = "permissions.json"
 
-export function isPermissionMode(value: unknown): value is PermissionMode {
+function isPermissionMode(value: unknown): value is PermissionMode {
   return typeof value === "string" && permissionModeSet.has(value)
 }
 
@@ -98,17 +92,10 @@ export function parsePermissionMode(value: unknown): PermissionMode | null {
   return isPermissionMode(value) ? value : null
 }
 
-export function parsePermissionChangeBehavior(value: unknown): PermissionChangeBehavior | null {
+function parsePermissionChangeBehavior(value: unknown): PermissionChangeBehavior | null {
   return typeof value === "string" && permissionChangeBehaviorSet.has(value)
     ? (value as PermissionChangeBehavior)
     : null
-}
-
-export function copyOnCreate(
-  parentMode: PermissionMode | null | undefined,
-  fallbackMode: PermissionMode = defaultPermissionMode,
-): PermissionMode {
-  return parentMode ?? fallbackMode
 }
 
 export function resolvePermission(input: PermissionResolutionInput): PermissionResolution {
@@ -135,10 +122,6 @@ export function getGlobalDefault(): PermissionMode {
   return readPermissionConfig().globalDefault ?? defaultPermissionMode
 }
 
-export function getPermissionChangeBehavior(): PermissionChangeBehavior {
-  return readPermissionConfig().changeBehavior ?? "ask"
-}
-
 export function getPermissionPreferences(): PermissionPreferences {
   const config = readPermissionConfig()
   const preferences: PermissionPreferences = {
@@ -149,24 +132,6 @@ export function getPermissionPreferences(): PermissionPreferences {
     preferences.globalCustomPermissions = config.globalCustomPermissions ?? null
   }
   return preferences
-}
-
-export function setGlobalDefault(mode: PermissionMode): PermissionMode {
-  const parsedMode = parsePermissionMode(mode)
-
-  if (!parsedMode) {
-    throw new Error(`Invalid permission mode: ${String(mode)}`)
-  }
-  if (parsedMode === "custom") {
-    throw new Error("Custom global defaults require explicit capability toggles.")
-  }
-
-  writePermissionConfig({
-    ...readPermissionConfig(),
-    globalDefault: parsedMode,
-    globalCustomPermissions: null,
-  })
-  return parsedMode
 }
 
 export function setPermissionChangeBehavior(
@@ -616,15 +581,7 @@ export function buildClaudePermissionApplication(params: {
   }
 }
 
-export function isClaudeMutatingTool(toolName: string): boolean {
-  if (CLAUDE_MUTATING_TOOLS.has(toolName)) return true
-  if (!toolName.startsWith("mcp__")) return false
-
-  const normalized = toolName.toLowerCase()
-  return CLAUDE_MUTATING_MCP_PATTERNS.some((pattern) => normalized.includes(pattern))
-}
-
-export function isClaudeReadOnlyToolAllowed(toolName: string): boolean {
+function isClaudeReadOnlyToolAllowed(toolName: string): boolean {
   return CLAUDE_READ_ONLY_TOOLS.has(toolName)
 }
 
@@ -640,7 +597,7 @@ export function claudeReadOnlyToolOptions(mode: PermissionMode) {
   }
 }
 
-export function customCapabilityForToolName(
+function customCapabilityForToolName(
   toolName: string,
 ): Exclude<keyof CustomPermissionToggles, "schemaVersion"> | "unknown" | null {
   const normalized = toolName.toLowerCase()
@@ -716,17 +673,6 @@ export async function resolveClaudeRuntimeToolPermission(input: {
     }
   }
   return allow
-}
-
-export async function resolveClaudeRuntimeToolPermissionWithoutBridge(
-  input: Parameters<typeof resolveClaudeRuntimeToolPermission>[0],
-): Promise<ClaudeRuntimeToolDecision> {
-  return (
-    (await resolveClaudeRuntimeToolPermission(input)) ?? {
-      behavior: "deny",
-      message: "Tool requires approval, but this Claude path has no Flapstack approval bridge.",
-    }
-  )
 }
 
 export async function resolveClaudeRuntimeToolPermissionWithBridge(
@@ -836,15 +782,6 @@ function getClaudePermissionLimitations(
   }
 }
 
-const CLAUDE_MUTATING_TOOLS = new Set([
-  "Bash",
-  "Edit",
-  "MultiEdit",
-  "Write",
-  "NotebookEdit",
-  "WebFetch",
-])
-
 const CLAUDE_READ_ONLY_TOOLS = new Set([
   "AskUserQuestion",
   "Glob",
@@ -855,32 +792,6 @@ const CLAUDE_READ_ONLY_TOOLS = new Set([
   "TodoRead",
   "WebSearch",
 ])
-
-const CLAUDE_MUTATING_MCP_PATTERNS = [
-  "write",
-  "edit",
-  "create",
-  "update",
-  "delete",
-  "remove",
-  "move",
-  "rename",
-  "copy",
-  "patch",
-  "apply",
-  "commit",
-  "push",
-  "merge",
-  "rebase",
-  "run",
-  "execute",
-  "exec",
-  "shell",
-  "send",
-  "post",
-  "put",
-  "mutate",
-]
 
 function limitation(
   control: HarnessPermissionLimitation["control"],

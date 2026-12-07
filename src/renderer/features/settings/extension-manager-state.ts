@@ -17,10 +17,10 @@ export const extensionManagerKinds = [
 export const extensionManagerSources = ["all", "native", "plugin", "managed"] as const
 export const extensionManagerScopes = ["all", "user", "project", "plugin"] as const
 
-export type ExtensionManagerHarness = (typeof extensionManagerHarnesses)[number]
+type ExtensionManagerHarness = (typeof extensionManagerHarnesses)[number]
 export type ExtensionManagerKind = (typeof extensionManagerKinds)[number]
-export type ExtensionManagerSource = (typeof extensionManagerSources)[number]
-export type ExtensionManagerScope = (typeof extensionManagerScopes)[number]
+type ExtensionManagerSource = (typeof extensionManagerSources)[number]
+type ExtensionManagerScope = (typeof extensionManagerScopes)[number]
 
 export type ExtensionManagerRow = {
   id: string
@@ -43,7 +43,7 @@ export type ExtensionManagerFilters = {
   query: string
 }
 
-export type ExtensionManagerFlow =
+type ExtensionManagerFlow =
   | "create"
   | "edit"
   | "copy"
@@ -202,7 +202,7 @@ export function filterExtensionManagerRows(
     )
 }
 
-export function normalizeExtensionSearch(value: string): string {
+function normalizeExtensionSearch(value: string): string {
   return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")

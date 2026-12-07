@@ -1,4 +1,4 @@
-export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
+const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
   "--background": ["editor.background", "editorPane.background"],
   "--foreground": ["editor.foreground", "foreground"],
 
@@ -77,7 +77,7 @@ export const VSCODE_TO_CSS_MAP: Record<string, string[]> = {
  * @param backgroundHex - Optional background to blend with for transparent colors
  * @param preserveAlpha - If true, output alpha as "H S% L% / A%" instead of blending
  */
-export function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: boolean): string {
+function hexToHSL(hex: string, backgroundHex?: string, preserveAlpha?: boolean): string {
   hex = hex.replace(/^#/, "")
 
   if (hex.length === 3) {

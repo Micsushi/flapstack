@@ -28,7 +28,7 @@ import { getPlanningStatus } from "./planning-status"
 import { fileChangeOutcome } from "../utils/git-activity"
 import { commandStep, formatSavedCommandStep } from "../../../../shared/command-step"
 
-export type ToolVariant = "simple" | "collapsible"
+type ToolVariant = "simple" | "collapsible"
 
 export interface ToolMeta {
   icon: React.ComponentType<{ className?: string }>
@@ -557,7 +557,7 @@ export const AgentToolRegistry: Record<string, ToolMeta> = {
 
 const MCP_TOOL_PREFIX = "tool-mcp__"
 
-export type McpToolCategory =
+type McpToolCategory =
   "search" | "list" | "get" | "create" | "update" | "delete" | "send" | "generate" | "other"
 
 export interface McpToolInfo {
@@ -615,7 +615,7 @@ export function parseMcpToolType(partType: string): McpToolInfo | null {
   }
 }
 
-export function formatMcpToolName(toolName: string): string {
+function formatMcpToolName(toolName: string): string {
   return toolName
     .replace(/_/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase())

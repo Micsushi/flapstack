@@ -1211,12 +1211,6 @@ export const chatsRouter = router({
         }
       }
 
-      let worktreeResult: {
-        worktreePath?: string
-        branch?: string
-        baseBranch?: string
-      } = {}
-
       const worktreeStrategy = confirmedProfileWorktreeStrategy ?? "inherit"
       const useTaskPrimary =
         worktreeStrategy === "task-primary" ||
@@ -1241,10 +1235,6 @@ export const chatsRouter = router({
           })
           .where(eq(chats.id, chat.id))
           .run()
-        worktreeResult = {
-          worktreePath: taskWithWorktree.primaryWorktreePath ?? undefined,
-          branch: taskWithWorktree.primaryBranch ?? undefined,
-        }
       } else if (useManagedWorktree && project) {
         console.log(
           "[chats.create] creating worktree with baseBranch:",
@@ -1282,11 +1272,6 @@ export const chatsRouter = router({
             })
             .where(eq(chats.id, chat.id))
             .run()
-          worktreeResult = {
-            worktreePath: result.worktreePath,
-            branch: result.branch,
-            baseBranch: result.baseBranch,
-          }
         } else {
           console.warn(`[Worktree] Failed: ${result.error}`)
           sendWorktreeSetupFailure(requestingWindowId, {
@@ -1295,12 +1280,10 @@ export const chatsRouter = router({
             projectId: project.id,
           })
           db.update(chats).set({ worktreePath: project.path }).where(eq(chats.id, chat.id)).run()
-          worktreeResult = { worktreePath: project.path }
         }
       } else if (project && worktreeStrategy !== "none") {
         console.log("[chats.create] local mode - using project path directly")
         db.update(chats).set({ worktreePath: project.path }).where(eq(chats.id, chat.id)).run()
-        worktreeResult = { worktreePath: project.path }
       }
 
       const persistedChat = db.select().from(chats).where(eq(chats.id, chat.id)).get() ?? chat

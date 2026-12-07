@@ -83,8 +83,6 @@ export class AgentOrchestrationError extends Error {
   }
 }
 
-export type AgentOrchestrationService = ReturnType<typeof createAgentOrchestrationService>
-
 export function createAgentOrchestrationService(databasePath: string) {
   const open = () => {
     const db = openAppDatabase(databasePath)

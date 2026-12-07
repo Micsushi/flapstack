@@ -8,8 +8,7 @@ import {
   type RegisteredFilesystemRoot,
 } from "../security/path-validation"
 
-export type GitWatcherSubscriptionResult =
-  { status: "subscribed" } | { status: "blocked"; reason: string }
+type GitWatcherSubscriptionResult = { status: "subscribed" } | { status: "blocked"; reason: string }
 
 type ActiveSubscription = {
   windowId: number

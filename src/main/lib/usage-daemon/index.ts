@@ -10,7 +10,7 @@ import { watchUsageDaemonStopRequests } from "./stop-request"
 
 const HEARTBEAT_INTERVAL_MS = 60_000
 
-export function createDaemonSignalGate(shutdown: () => void): {
+function createDaemonSignalGate(shutdown: () => void): {
   onSignal: () => void
   markReady: () => void
 } {

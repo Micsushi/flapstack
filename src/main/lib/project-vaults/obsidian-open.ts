@@ -10,7 +10,7 @@ export type ObsidianOpenResult =
   | { status: "opened"; path: string; uri: string }
   | { status: "unavailable"; path: string; canReveal: true; canCopyPath: true }
 
-export function buildObsidianOpenUri(rootPath: string): string {
+function buildObsidianOpenUri(rootPath: string): string {
   if (!isAbsolute(rootPath)) throw new Error("Obsidian vault path must be absolute.")
   if (/[\u0000-\u001f\u007f]/u.test(rootPath)) {
     throw new Error("Obsidian vault path contains control characters.")

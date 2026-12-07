@@ -451,14 +451,6 @@ export function getProviderBaseUrl(provider: OpencodeProviderId): string | undef
   return readSettings()[provider]?.baseUrl
 }
 
-export function clearProviderKey(provider: OpencodeProviderId): void {
-  const mutation = beginMutation(provider, null)
-  applyAndCommitMainMutation(provider, mutation)
-  if (process.env.NODE_ENV !== "test") {
-    writeDaemonCredentialSync(provider, null)
-  }
-}
-
 export async function clearProviderKeyAsync(provider: OpencodeProviderId): Promise<void> {
   const mutation = beginMutation(provider, null)
   return serializeProviderOperation(provider, async () => {
@@ -476,11 +468,7 @@ export async function clearProviderKeyAsync(provider: OpencodeProviderId): Promi
   })
 }
 
-export function hasProviderKey(provider: OpencodeProviderId): boolean {
-  return getProviderKey(provider) !== null
-}
-
-export function getCredentialStatus(provider: OpencodeProviderId): ProviderCredentialStatus {
+function getCredentialStatus(provider: OpencodeProviderId): ProviderCredentialStatus {
   const status = getCredentialService().status(credentialId(provider))
   const legacyFile = isLegacyProviderRetired(provider)
     ? undefined

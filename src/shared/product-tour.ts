@@ -1,5 +1,5 @@
-export const PRODUCT_TOUR_VERSION = 1
-export const PRODUCT_TOUR_STORAGE_KEY = `flapstack:product-tour:v${PRODUCT_TOUR_VERSION}`
+const PRODUCT_TOUR_VERSION = 1
+const PRODUCT_TOUR_STORAGE_KEY = `flapstack:product-tour:v${PRODUCT_TOUR_VERSION}`
 
 export type ProductTourStatus = "completed" | "dismissed"
 

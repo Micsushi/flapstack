@@ -91,7 +91,7 @@ export const createBranchesRouter = () => {
         }),
       )
       .mutation(async ({ input }): Promise<{ success: boolean }> => {
-        const chat = getRegisteredChat(input.worktreePath)
+        getRegisteredChat(input.worktreePath)
         await gitSwitchBranch(input.worktreePath, input.branch)
 
         const db = getDatabase()

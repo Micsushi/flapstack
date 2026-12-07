@@ -3,7 +3,7 @@ import type { McpControlResponse } from "../main/lib/mcp-control/types"
 export const PRODUCT_MCP_INVALIDATION_CHANNEL = "product-mcp:renderer-invalidation"
 export const PRODUCT_MCP_INVALIDATION_ENDPOINT_ENV = "FLAPSTACK_PRODUCT_MCP_INVALIDATION_ENDPOINT"
 
-export const productMcpInvalidationDomains = [
+const productMcpInvalidationDomains = [
   "projects",
   "tasks",
   "chats",
@@ -21,18 +21,18 @@ export const productMcpInvalidationDomains = [
   "speech",
 ] as const
 
-export type ProductMcpInvalidationDomain = (typeof productMcpInvalidationDomains)[number]
+type ProductMcpInvalidationDomain = (typeof productMcpInvalidationDomains)[number]
 
-export const projectVaultChangeKinds = [
+const projectVaultChangeKinds = [
   "section-saved",
   "conflict-resolved",
   "backup-restored",
   "external-change-adopted",
 ] as const
 
-export type ProjectVaultChangeKind = (typeof projectVaultChangeKinds)[number]
+type ProjectVaultChangeKind = (typeof projectVaultChangeKinds)[number]
 
-export const projectVaultInvalidationSectionIds = [
+const projectVaultInvalidationSectionIds = [
   "index",
   "handoff",
   "decisions",
@@ -41,7 +41,7 @@ export const projectVaultInvalidationSectionIds = [
   "logs",
 ] as const
 
-export type ProjectVaultInvalidationSectionId = (typeof projectVaultInvalidationSectionIds)[number]
+type ProjectVaultInvalidationSectionId = (typeof projectVaultInvalidationSectionIds)[number]
 
 export type ProjectVaultRendererChange = {
   projectId: string

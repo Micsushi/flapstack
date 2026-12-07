@@ -25,7 +25,7 @@ export const DEVICE_PRESETS: DevicePreset[] = [
   { name: "Android Medium", width: 412, height: 915 },
 ] as const
 
-export const SCALE_PRESETS = [50, 75, 100, 125, 150] as const
+const SCALE_PRESETS = [50, 75, 100, 125, 150] as const
 
 export const AGENTS_PREVIEW_CONSTANTS = {
   DEVICE_PRESETS,
@@ -40,15 +40,13 @@ export const AGENTS_PREVIEW_CONSTANTS = {
   MAX_SCALE: 200,
 } as const
 
-export type AgentsPreviewConstants = typeof AGENTS_PREVIEW_CONSTANTS
-
 export type HarnessChipMeta = {
   name: string
   color: "blue" | "indigo" | "orange" | "green" | "purple" | "rose" | "teal" | "gray"
   className: string
 }
 
-export const HARNESS_CHIP_META: Record<HarnessChipKind, HarnessChipMeta> = {
+const HARNESS_CHIP_META: Record<HarnessChipKind, HarnessChipMeta> = {
   antigravity: {
     name: "Gemini",
     color: "indigo",
@@ -104,7 +102,7 @@ export function getHarnessChipMeta(harness?: string | null): HarnessChipMeta {
   return HARNESS_CHIP_META.unknown
 }
 
-export function inferHarnessFromModel(model?: string | null): HarnessChipKind | null {
+function inferHarnessFromModel(model?: string | null): HarnessChipKind | null {
   const normalized = model?.toLowerCase().trim()
   if (!normalized) return null
   if (normalized.startsWith("gemini-") || normalized.startsWith("antigravity/"))

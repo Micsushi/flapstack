@@ -280,15 +280,6 @@ export function AgentsAppearanceTab() {
     [setSystemDarkThemeId, resolvedTheme, selectedThemeId],
   )
 
-  const importedDarkThemes = useMemo(
-    () => importedThemes.filter((t) => t.type === "dark"),
-    [importedThemes],
-  )
-  const importedLightThemes = useMemo(
-    () => importedThemes.filter((t) => t.type === "light"),
-    [importedThemes],
-  )
-
   useEffect(() => {
     if (selectedThemeId === null && mounted) {
       const isDark = resolvedTheme === "dark"

@@ -17,10 +17,10 @@ export const SAMPLE_SOURCES = [
 ] as const
 export type SampleSource = (typeof SAMPLE_SOURCES)[number]
 
-export const COST_QUALITIES = ["exact", "provider-reported", "estimated", "unknown"] as const
+const COST_QUALITIES = ["exact", "provider-reported", "estimated", "unknown"] as const
 export type CostQuality = (typeof COST_QUALITIES)[number]
 
-export const PROVIDER_STATUSES = [
+const PROVIDER_STATUSES = [
   "not-configured",
   "ok",
   "auth-failed",

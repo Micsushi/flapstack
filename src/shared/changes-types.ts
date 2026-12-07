@@ -37,37 +37,8 @@ export interface GitChangesStatus {
 
 export type DiffViewMode = "side-by-side" | "inline"
 
-export interface FileDiffInput {
-  worktreePath: string
-  filePath: string
-  category: ChangeCategory
-  commitHash?: string
-}
-
 export interface FileContents {
   original: string
   modified: string
   language: string
-}
-
-export interface ParsedDiffFile {
-  key: string
-  oldPath: string
-  newPath: string
-  diffText: string
-  isBinary: boolean
-  additions: number
-  deletions: number
-  isValid: boolean
-  fileLang: string | null
-  isNewFile: boolean
-  isDeletedFile: boolean
-}
-
-export interface ParsedDiffResponse {
-  files: ParsedDiffFile[]
-  totalAdditions: number
-  totalDeletions: number
-  fileContents: Record<string, string>
-  diffHash: string
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
-export function patchNodePtyMacosSource(source) {
+function patchNodePtyMacosSource(source) {
   let patched = source
 
   patched = replaceOnce(
@@ -42,7 +42,7 @@ export function patchNodePtyMacosSource(source) {
   return { source: patched, changed: patched !== source }
 }
 
-export function patchInstalledNodePty(options = {}) {
+function patchInstalledNodePty(options = {}) {
   if ((options.platform ?? process.platform) !== "darwin") return false
 
   const packageRoot = options.packageRoot ?? dirname(require.resolve("node-pty/package.json"))

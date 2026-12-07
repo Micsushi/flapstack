@@ -42,7 +42,7 @@ function lockPackage(lock, name, target) {
   }
 }
 
-export function resolveDarwinTargetPackages(targets, lock) {
+function resolveDarwinTargetPackages(targets, lock) {
   const unique = new Map()
   for (const target of targets) {
     for (const name of packageNamesForTarget(target)) {

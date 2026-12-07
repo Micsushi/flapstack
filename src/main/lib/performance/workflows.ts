@@ -1,5 +1,4 @@
 import {
-  PERFORMANCE_BUILD_TYPES,
   REQUIRED_PERFORMANCE_METRICS,
   STAGE6_PERFORMANCE_BUDGETS,
   type PerformanceBudget,
@@ -65,39 +64,6 @@ export const REQUIRED_PRODUCT_PERFORMANCE_WORKFLOWS =
         STAGE6_REQUIRED_PRODUCT_SEAMS[metric as keyof typeof STAGE6_REQUIRED_PRODUCT_SEAMS],
     }
   })
-
-export function validateRequiredPerformanceWorkflowCoverage(): string[] {
-  const errors: string[] = []
-  const workflows = new Map<RequiredMetric, RequiredProductPerformanceWorkflow>()
-  for (const workflow of REQUIRED_PRODUCT_PERFORMANCE_WORKFLOWS) {
-    if (workflows.has(workflow.metric))
-      errors.push(`duplicate required workflow ${workflow.metric}`)
-    workflows.set(workflow.metric, workflow)
-  }
-  for (const metric of REQUIRED_PERFORMANCE_METRICS) {
-    const workflow = workflows.get(metric)
-    if (!workflow) {
-      errors.push(`required metric ${metric} has no product workflow`)
-      continue
-    }
-    const budgets = STAGE6_PERFORMANCE_BUDGETS.budgets.filter((budget) => budget.metric === metric)
-    for (const buildType of PERFORMANCE_BUILD_TYPES) {
-      if (!budgets.some((budget) => budget.buildType === buildType)) {
-        errors.push(`${metric} has no ${buildType} budget`)
-      }
-    }
-    if (!budgets.every((budget) => budget.measurementMethod.includes(workflow.methodologyToken))) {
-      errors.push(`${metric} budget methodology does not match ${workflow.methodologyToken}`)
-    }
-    if (workflow.availability === "implemented" && !workflow.productionSeam) {
-      errors.push(`${metric} has no fixed production seam`)
-    }
-    if (workflow.availability !== "implemented" && !workflow.runPrerequisite) {
-      errors.push(`${metric} has no concrete run prerequisite`)
-    }
-  }
-  return errors
-}
 
 function areaFor(metric: RequiredMetric): RequiredProductPerformanceWorkflow["productArea"] {
   const budget = STAGE6_PERFORMANCE_BUDGETS.budgets.find((entry) => entry.metric === metric)!

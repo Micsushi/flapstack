@@ -23,7 +23,7 @@ export type RuntimeResolutionInput = {
   adapterProbes?: Partial<Record<ResolvedAgentRuntime, RuntimeAdapterProbe>>
 }
 
-export type RuntimeResolutionResult =
+type RuntimeResolutionResult =
   { ok: true; launch: ResolvedRuntimeLaunch } | { ok: false; reason: RuntimeBlockReason }
 
 export class AgentRuntimeResolutionError extends Error {
@@ -33,7 +33,7 @@ export class AgentRuntimeResolutionError extends Error {
   }
 }
 
-export function resolveAgentRuntime(input: RuntimeResolutionInput): RuntimeResolutionResult {
+function resolveAgentRuntime(input: RuntimeResolutionInput): RuntimeResolutionResult {
   const selected = selectPreference(input)
   const probe = input.adapterProbes?.[selected.runtime]
   if (probe && (probe.harness !== input.harness || probe.runtime !== selected.runtime)) {

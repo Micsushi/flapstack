@@ -1,10 +1,9 @@
 import { memo, useMemo, useCallback, useEffect } from "react"
 import { trpc } from "../../../../lib/trpc"
 import { formatRelativeDate } from "../../utils/date"
-import { FileText, ArrowUp } from "lucide-react"
+import { ArrowUp } from "lucide-react"
 import { cn } from "../../../../lib/utils"
 import { writeClipboardText } from "../../../../lib/clipboard"
-import { getStatusIndicator } from "../../utils/status"
 import type { ChangedFile } from "../../../../../shared/changes-types"
 import {
   ContextMenu,
@@ -60,12 +59,7 @@ export const HistoryView = memo(function HistoryView({
     { enabled: !!worktreePath },
   )
 
-  const {
-    data: commitFiles,
-    isLoading: isLoadingFiles,
-    error: filesError,
-    refetch: refetchFiles,
-  } = trpc.changes.getCommitFiles.useQuery(
+  const { data: commitFiles, refetch: refetchFiles } = trpc.changes.getCommitFiles.useQuery(
     { worktreePath, commitHash: selectedCommitHash! },
     {
       enabled: !!worktreePath && !!selectedCommitHash,
@@ -114,15 +108,6 @@ export const HistoryView = memo(function HistoryView({
       onCommitSelect?.(commit)
     },
     [onCommitSelect],
-  )
-
-  const handleFileClick = useCallback(
-    (file: ChangedFile) => {
-      if (selectedCommitHash) {
-        onFileSelect?.(file, selectedCommitHash)
-      }
-    },
-    [selectedCommitHash, onFileSelect],
   )
 
   if (isLoading) {
@@ -240,40 +225,5 @@ const HistoryCommitItem = memo(function HistoryCommitItem({
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
-  )
-})
-
-const CommitFileItem = memo(function CommitFileItem({
-  file,
-  isSelected,
-  onClick,
-}: {
-  file: ChangedFile
-  isSelected: boolean
-  onClick: () => void
-}) {
-  const fileName = file.path.split("/").pop() || file.path
-  const dirPath = file.path.includes("/") ? file.path.substring(0, file.path.lastIndexOf("/")) : ""
-
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-2 px-2 py-1 cursor-pointer transition-colors",
-        "hover:bg-muted/80",
-        isSelected && "bg-muted",
-      )}
-      onClick={onClick}
-    >
-      <FileText className="size-3.5 text-muted-foreground shrink-0 ml-5" />
-      <div className="flex-1 min-w-0 flex items-center overflow-hidden">
-        {dirPath && (
-          <span className="text-xs text-muted-foreground truncate flex-shrink min-w-0">
-            {dirPath}/
-          </span>
-        )}
-        <span className="text-xs font-medium flex-shrink-0 whitespace-nowrap">{fileName}</span>
-      </div>
-      <div className="shrink-0">{getStatusIndicator(file.status)}</div>
-    </div>
   )
 })

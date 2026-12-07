@@ -54,13 +54,3 @@ export const betaProcedure = (feature: BetaFeatureId) =>
     }
     return next()
   })
-
-export const loggerMiddleware = middleware(async ({ path, type, next }) => {
-  const start = Date.now()
-  const result = await next()
-  const duration = Date.now() - start
-  console.log(`[tRPC] ${type} ${path} - ${duration}ms`)
-  return result
-})
-
-export const loggedProcedure = publicProcedure.use(loggerMiddleware)

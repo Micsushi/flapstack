@@ -5,11 +5,7 @@ import type {
   AgentActivityPayloadByKind,
   AgentActivityPhase,
 } from "../../../../shared/agent-activity"
-import type {
-  ResolvedAgentRuntime,
-  RuntimeCapabilitySnapshot,
-  RuntimeLaunchControls,
-} from "../../../../shared/agent-runtime"
+import type { ResolvedAgentRuntime } from "../../../../shared/agent-runtime"
 import { CODEX_THREAD_NAME_RECEIPT_EVENT } from "../../../../shared/codex-thread-visibility"
 import {
   projectLegacyActivity,
@@ -148,7 +144,7 @@ const KNOWN_KINDS = new Set<AgentActivityKind>([
 
 const TERMINAL_PHASES = new Set<AgentActivityPhase>(["completed", "failed", "cancelled"])
 
-export class CriticalActivityFormatError extends Error {
+class CriticalActivityFormatError extends Error {
   constructor(kind: string) {
     super(`Unsupported critical Runtime activity kind: ${kind}`)
     this.name = "CriticalActivityFormatError"
@@ -172,11 +168,11 @@ function isLocalRun(source: RuntimeActivitySource): source is LocalRunProjection
   return !isPersisted(source) && source.provenance === "persisted-run-projection"
 }
 
-export function runtimeActivityKey(source: RuntimeActivitySource): string {
+function runtimeActivityKey(source: RuntimeActivitySource): string {
   return isPersisted(source) ? `event:${source.eventId}` : source.projectionId
 }
 
-export function compareRuntimeActivity(a: RuntimeActivitySource, b: RuntimeActivitySource): number {
+function compareRuntimeActivity(a: RuntimeActivitySource, b: RuntimeActivitySource): number {
   if (isPersisted(a) && isPersisted(b)) {
     return (
       a.storageId - b.storageId ||
@@ -190,15 +186,6 @@ export function compareRuntimeActivity(a: RuntimeActivitySource, b: RuntimeActiv
     return a.sequence - b.sequence || a.projectionId.localeCompare(b.projectionId)
   }
   return isPersisted(a) ? 1 : -1
-}
-
-export function mergeRuntimeActivityPages(
-  existing: RuntimeActivitySource[],
-  incoming: RuntimeActivitySource[],
-): RuntimeActivitySource[] {
-  const byKey = new Map<string, RuntimeActivitySource>()
-  for (const source of [...existing, ...incoming]) byKey.set(runtimeActivityKey(source), source)
-  return [...byKey.values()].sort(compareRuntimeActivity)
 }
 
 export function selectRuntimeActivitySource(
@@ -406,7 +393,7 @@ function isPrivateOrCorrupt(source: RuntimeActivitySource): boolean {
   )
 }
 
-export function formatRuntimeActivity(source: RuntimeActivitySource): RuntimeActivityRow {
+function formatRuntimeActivity(source: RuntimeActivitySource): RuntimeActivityRow {
   if (!KNOWN_KINDS.has(source.kind)) throw new CriticalActivityFormatError(String(source.kind))
   const runtime = sourceRuntime(source)
   const corrupt = isPersisted(source) && source.redactionState === "corrupt"
@@ -580,36 +567,6 @@ export function serializeRuntimeActivity(
   return safe.map((row) => `${row.label}:\n${row.content}`).join("\n\n")
 }
 
-export type RuntimeActivityVirtualWindow = {
-  start: number
-  end: number
-  topSpacer: number
-  bottomSpacer: number
-  rows: RuntimeActivityRow[]
-}
-
-export function virtualizeRuntimeActivity(
-  rows: RuntimeActivityRow[],
-  scrollTop: number,
-  viewportHeight: number,
-  rowHeight = 96,
-  overscan = 6,
-): RuntimeActivityVirtualWindow {
-  const safeRowHeight = Math.max(24, rowHeight)
-  const safeViewport = Math.max(safeRowHeight, viewportHeight)
-  const visibleStart = Math.floor(Math.max(0, scrollTop) / safeRowHeight)
-  const start = Math.max(0, visibleStart - overscan)
-  const visibleCount = Math.ceil(safeViewport / safeRowHeight)
-  const end = Math.min(rows.length, visibleStart + visibleCount + overscan)
-  return {
-    start,
-    end,
-    topSpacer: start * safeRowHeight,
-    bottomSpacer: Math.max(0, (rows.length - end) * safeRowHeight),
-    rows: rows.slice(start, end),
-  }
-}
-
 export function nextRuntimeActivityFocusIndex(
   current: number,
   key: string,
@@ -633,23 +590,4 @@ export function nextRuntimeActivityFocusIndex(
     default:
       return Math.max(0, Math.min(count - 1, current))
   }
-}
-
-export function updateRuntimeLaunchControl<K extends keyof RuntimeLaunchControls>(
-  controls: RuntimeLaunchControls,
-  key: K,
-  value: RuntimeLaunchControls[K],
-): RuntimeLaunchControls {
-  return { ...controls, [key]: value }
-}
-
-export function visibleRuntimeControlKeys(
-  capabilities: RuntimeCapabilitySnapshot,
-): Array<keyof RuntimeLaunchControls> {
-  const keys: Array<keyof RuntimeLaunchControls> = []
-  if (capabilities.controls.modelThinking.supported) keys.push("modelEffort", "modelThinking")
-  if (capabilities.controls.reasoningDisplay.supported) keys.push("reasoningDisplay")
-  if (capabilities.controls.subagentActivity.supported) keys.push("subagentActivity")
-  if (capabilities.controls.hookDiagnostics.supported) keys.push("hookDiagnostics")
-  return keys
 }

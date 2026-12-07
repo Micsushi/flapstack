@@ -64,11 +64,11 @@ export const AGENT_ACTIVITY_REDACTION_STATES = [
   "retained-redaction",
   "corrupt",
 ] as const
-export type AgentActivityRedactionState = (typeof AGENT_ACTIVITY_REDACTION_STATES)[number]
+type AgentActivityRedactionState = (typeof AGENT_ACTIVITY_REDACTION_STATES)[number]
 
 export const MAX_AGENT_ACTIVITY_PAYLOAD_BYTES = 65_536
 export const MAX_AGENT_ACTIVITY_BATCH_SIZE = 1_000
-export const MAX_AGENT_ACTIVITY_QUERY_SIZE = 500
+const MAX_AGENT_ACTIVITY_QUERY_SIZE = 500
 export const MAX_AGENT_ACTIVITY_METADATA_DEPTH = 6
 export const MAX_AGENT_ACTIVITY_METADATA_ENTRIES = 100
 export const MAX_AGENT_ACTIVITY_METADATA_STRING = 4_096
@@ -191,7 +191,7 @@ export type AgentActivityPayloadByKind = {
   [K in keyof typeof payloadSchemas]: z.infer<(typeof payloadSchemas)[K]>
 }
 
-export type AgentActivityProviderIdentity = {
+type AgentActivityProviderIdentity = {
   providerEventId?: string | null
   providerSessionId?: string | null
   providerThreadId?: string | null
@@ -300,7 +300,7 @@ const appendBaseSchema = z.object({
   sectionBoundary: z.string().max(512).nullable().optional(),
 })
 
-export const agentActivityAppendSchema = appendBaseSchema
+const agentActivityAppendSchema = appendBaseSchema
   .extend({
     kind: z.enum(AGENT_ACTIVITY_KINDS),
     payload: z.unknown(),

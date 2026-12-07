@@ -82,7 +82,7 @@ export function requireCodexApiUrl(rawUrl) {
   return url
 }
 
-export function requireCodexReleaseAssetUrl(version, assetName, rawUrl) {
+function requireCodexReleaseAssetUrl(version, assetName, rawUrl) {
   const url = new URL(rawUrl)
   const expectedPath = `/${RELEASE_REPO}/releases/download/${RELEASE_TAG_PREFIX}${version}/${assetName}`
   if (

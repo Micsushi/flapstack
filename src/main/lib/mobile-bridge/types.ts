@@ -95,8 +95,7 @@ export type MobileBridgeAdmissionController = {
   reset(): void
 }
 
-export type MobileBridgeLifecycleState =
-  "disabled" | "starting" | "running" | "stopping" | "faulted"
+type MobileBridgeLifecycleState = "disabled" | "starting" | "running" | "stopping" | "faulted"
 
 export type MobileBridgeStatus = {
   state: MobileBridgeLifecycleState

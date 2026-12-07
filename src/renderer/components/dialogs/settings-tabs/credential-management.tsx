@@ -27,7 +27,7 @@ export type ManagedCredentialDefinition = {
   metadata?: "claude-custom"
 }
 
-export const MANAGED_CREDENTIALS: readonly ManagedCredentialDefinition[] = [
+const MANAGED_CREDENTIALS: readonly ManagedCredentialDefinition[] = [
   {
     id: "codex.api-key",
     provider: "OpenAI / Codex",

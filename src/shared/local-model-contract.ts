@@ -1,7 +1,7 @@
 import type { CustomPermissionCapabilities } from "./permission-capabilities"
 import type { RunPermissionMode } from "./harness-types"
 
-export const LOCAL_MODEL_CONTRACT_VERSION = 1 as const
+const LOCAL_MODEL_CONTRACT_VERSION = 1 as const
 export const LOCAL_MODEL_CATALOG_CACHE_VERSION = 1 as const
 export const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 
@@ -42,10 +42,10 @@ export function validateLocalModelEndpoint(value: string): LocalModelEndpointVal
   return { valid: true, endpoint: endpoint.origin, message: null }
 }
 
-export type LocalModelProviderId = "ollama"
+type LocalModelProviderId = "ollama"
 export type LocalModelCapabilityName = "chat" | "streaming" | "tools" | "vision"
 export type LocalModelCapabilityState = "supported" | "unsupported" | "unknown"
-export type LocalModelCapabilitySource = "provider-declared" | "provider-contract" | "unknown"
+type LocalModelCapabilitySource = "provider-declared" | "provider-contract" | "unknown"
 
 export type LocalModelCapability = {
   state: LocalModelCapabilityState
@@ -73,7 +73,7 @@ export const LOCAL_MODEL_LIMITATION_CODES = [
   "permission-denied",
 ] as const
 
-export type LocalModelLimitationCode = (typeof LOCAL_MODEL_LIMITATION_CODES)[number]
+type LocalModelLimitationCode = (typeof LOCAL_MODEL_LIMITATION_CODES)[number]
 
 export type LocalModelLimitation = {
   code: LocalModelLimitationCode
@@ -120,14 +120,14 @@ export type LocalModelCatalogSnapshot = {
 
 export type LocalModelToolTier = "chat" | "read" | "project-write" | "shell" | "git" | "network"
 
-export type LocalModelToolTierDeclaration = {
+type LocalModelToolTierDeclaration = {
   tier: LocalModelToolTier
   requiredCapability: "chat" | "tools"
   mutates: boolean
   customPermission: keyof Omit<CustomPermissionCapabilities, "schemaVersion"> | null
 }
 
-export const LOCAL_MODEL_TOOL_TIERS = [
+const LOCAL_MODEL_TOOL_TIERS = [
   { tier: "chat", requiredCapability: "chat", mutates: false, customPermission: null },
   { tier: "read", requiredCapability: "tools", mutates: false, customPermission: null },
   {
@@ -146,13 +146,13 @@ export type LocalModelToolTierState = LocalModelToolTierDeclaration & {
   limitation: LocalModelLimitation | null
 }
 
-export type LocalModelFallbackPolicy = {
+type LocalModelFallbackPolicy = {
   mode: "none"
   cloudAllowed: false
   reason: "cloud-fallback-disabled"
 }
 
-export const LOCAL_MODEL_FALLBACK_POLICY: LocalModelFallbackPolicy = {
+const LOCAL_MODEL_FALLBACK_POLICY: LocalModelFallbackPolicy = {
   mode: "none",
   cloudAllowed: false,
   reason: "cloud-fallback-disabled",
@@ -208,7 +208,7 @@ export function createLocalModelRunMetadata(input: {
   }
 }
 
-export type LocalModelSelectionState =
+type LocalModelSelectionState =
   | "ready"
   | "provider-unavailable"
   | "endpoint-error"

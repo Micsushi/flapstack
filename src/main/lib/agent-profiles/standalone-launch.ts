@@ -51,7 +51,7 @@ import {
 
 type Row = Record<string, unknown>
 
-export class StandaloneAgentLaunchError extends Error {
+class StandaloneAgentLaunchError extends Error {
   constructor(
     readonly code:
       | "source-missing"

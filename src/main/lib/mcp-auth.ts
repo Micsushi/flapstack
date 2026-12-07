@@ -11,19 +11,11 @@ import {
   updateMcpServerConfig,
 } from "./claude-config"
 import { getClaudeShellEnvironment } from "./claude/env"
-import {
-  CraftOAuth,
-  fetchOAuthMetadata,
-  getMcpBaseUrl,
-  type OAuthMetadata,
-  type OAuthTokens,
-} from "./oauth"
+import { CraftOAuth, getMcpBaseUrl, type OAuthTokens } from "./oauth"
 import { discoverPluginMcpServers } from "./plugins"
 import { bringToFront } from "./window"
 import { sanitizeMcpAmbientEnvironment } from "./mcp-environment"
 import { hydrateMcpServerSecrets, protectMcpServerSecrets } from "./mcp-secrets"
-
-export { sanitizeMcpAmbientEnvironment } from "./mcp-environment"
 
 /**
  * Fetch tools from an MCP server using the official MCP SDK
@@ -307,10 +299,7 @@ function needsRefresh(expiresAt: number | undefined): boolean {
   return Date.now() > expiresAt - fiveMinutes
 }
 
-export async function refreshMcpToken(
-  serverName: string,
-  projectPath: string,
-): Promise<string | null> {
+async function refreshMcpToken(serverName: string, projectPath: string): Promise<string | null> {
   try {
     const config = await readClaudeConfig()
     let serverConfig = getMcpServerConfig(config, projectPath, serverName)
@@ -450,31 +439,11 @@ async function saveTokensToClaudeJson(
 }
 
 export function cancelAllPendingOAuth(): void {
-  for (const [state, pending] of pendingOAuthFlows) {
+  for (const pending of pendingOAuthFlows.values()) {
     clearTimeout(pending.timeoutId)
     pending.resolve({ success: false, error: "Cancelled" })
   }
   pendingOAuthFlows.clear()
-}
-
-export async function fetchMcpOAuthMetadata(
-  serverName: string,
-  projectPath: string,
-): Promise<OAuthMetadata | undefined> {
-  try {
-    const config = await readClaudeConfig()
-    const serverConfig = getMcpServerConfig(config, projectPath, serverName)
-
-    if (!serverConfig?.url) {
-      return undefined
-    }
-
-    const baseUrl = getMcpBaseUrl(serverConfig.url)
-    const metadata = await fetchOAuthMetadata(baseUrl)
-    return metadata ?? undefined
-  } catch {
-    return undefined
-  }
 }
 
 export async function getMcpAuthStatus(

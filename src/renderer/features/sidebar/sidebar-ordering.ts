@@ -221,7 +221,7 @@ export function resolveMoveIndicatorIds({
   }
 }
 
-export function buildOrderedIds(currentOrder: string[], activeIds: string[]) {
+function buildOrderedIds(currentOrder: string[], activeIds: string[]) {
   const activeIdSet = new Set(activeIds)
   const ordered = currentOrder.filter((id) => activeIdSet.has(id))
 

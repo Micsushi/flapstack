@@ -338,7 +338,7 @@ function setWindowsCredential(key: string, value: string | null): boolean {
   return result.status === 0
 }
 
-export function buildWindowsCredentialScript(
+function buildWindowsCredentialScript(
   operation: "read" | "write" | "delete",
   target: string,
   valueBase64: string,

@@ -34,13 +34,13 @@ export interface AutomationFileTriggerOccurrence {
   }
 }
 
-export interface AutomationFileTriggerWatchAdapter {
+interface AutomationFileTriggerWatchAdapter {
   on(event: "all", listener: (eventName: string, changedPath: string) => void): this
   on(event: "error", listener: (error: unknown) => void): this
   close(): Promise<void>
 }
 
-export type AutomationFileTriggerWatchFactory = (
+type AutomationFileTriggerWatchFactory = (
   rootPath: string,
   options: ChokidarOptions,
 ) => AutomationFileTriggerWatchAdapter

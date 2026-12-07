@@ -3,7 +3,7 @@ import type { DesktopView } from "../atoms"
 
 export type AgentActionSource = "hotkey" | "ui_button" | "context-menu"
 
-export type AgentActionCategory = "general" | "navigation" | "chat" | "view"
+type AgentActionCategory = "general" | "navigation" | "chat" | "view"
 
 export interface AgentActionContext {
   setSelectedChatId?: (id: string | null) => void
@@ -26,7 +26,7 @@ export interface AgentActionResult {
   error?: string
 }
 
-export type AgentActionHandler = (
+type AgentActionHandler = (
   context: AgentActionContext,
   source: AgentActionSource,
 ) => Promise<AgentActionResult> | AgentActionResult
@@ -151,7 +151,7 @@ const fileSearchAction: AgentActionDefinition = {
   },
 }
 
-export const AGENT_ACTIONS: Record<string, AgentActionDefinition> = {
+const AGENT_ACTIONS: Record<string, AgentActionDefinition> = {
   "open-shortcuts": openShortcutsAction,
   "create-new-agent": createNewAgentAction,
   "open-settings": openSettingsAction,
@@ -160,10 +160,6 @@ export const AGENT_ACTIONS: Record<string, AgentActionDefinition> = {
   "open-automations": openAutomationsAction,
   "open-inbox": openInboxAction,
   "file-search": fileSearchAction,
-}
-
-export function getAgentAction(id: string): AgentActionDefinition | undefined {
-  return AGENT_ACTIONS[id]
 }
 
 export function getAvailableAgentActions(context: AgentActionContext): AgentActionDefinition[] {

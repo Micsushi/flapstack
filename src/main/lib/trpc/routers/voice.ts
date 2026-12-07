@@ -78,7 +78,7 @@ function floatPcmToWav(chunks: Buffer[]) {
   return output
 }
 
-export function clearPlanCache(): void {}
+function clearPlanCache(): void {}
 
 export const voiceRouter = router({
   transcribe: publicProcedure

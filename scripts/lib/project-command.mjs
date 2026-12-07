@@ -24,7 +24,7 @@ export function assertPortablePackageScripts(manifest, requiredNames) {
   }
 }
 
-export function resolvePackageBin(packageName, binName, options = {}) {
+function resolvePackageBin(packageName, binName, options = {}) {
   const root = path.resolve(options.root ?? process.cwd())
   const directory = packageDirectory(root, packageName)
   const manifestPath = path.join(directory, "package.json")

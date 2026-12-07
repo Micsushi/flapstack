@@ -17,8 +17,8 @@ import {
 } from "node:fs"
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
-export const FLAPSTACK_GIT_EXCLUDE_BEGIN = "# BEGIN Flapstack project knowledge exclusion (owned):"
-export const FLAPSTACK_GIT_EXCLUDE_END = "# END Flapstack project knowledge exclusion (owned):"
+const FLAPSTACK_GIT_EXCLUDE_BEGIN = "# BEGIN Flapstack project knowledge exclusion (owned):"
+const FLAPSTACK_GIT_EXCLUDE_END = "# END Flapstack project knowledge exclusion (owned):"
 const FLAPSTACK_GIT_EXCLUDE_LOCK = "flapstack-project-vault-exclude.lock"
 const LOCK_WAIT_TIMEOUT_MS = 10_000
 const LOCK_STALE_AFTER_MS = 30_000

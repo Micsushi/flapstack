@@ -33,7 +33,7 @@ interface LocalDateTime {
   minute: number
 }
 
-export class AutomationCronError extends Error {
+class AutomationCronError extends Error {
   constructor(message: string) {
     super(message)
     this.name = "AutomationCronError"

@@ -25,7 +25,7 @@ const PANE_DRAG_TYPE = "application/x-flapstack-workspace-pane"
 
 export type WorkspacePaneState = { kind: "ready" } | { kind: "stale" | "missing"; message: string }
 
-export const SAVED_WORKSPACE_A11Y = {
+const SAVED_WORKSPACE_A11Y = {
   shell: "Saved workspace layout",
   toolbar: "Saved workspace layout actions",
   tabs: "Workspace pane tabs",

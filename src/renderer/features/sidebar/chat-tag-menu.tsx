@@ -48,7 +48,7 @@ import { recordAppAction } from "../../lib/app-action-history"
 
 export type ChatTagView = { id: string; name: string; color: string; icon?: string | null }
 
-export const CHAT_TAG_ICONS = {
+const CHAT_TAG_ICONS = {
   alert: CircleAlert,
   bug: Bug,
   ban: Ban,
@@ -119,7 +119,7 @@ const tagStyles: Record<string, string> = {
   violet: "border-violet-500/30 bg-violet-500/10 text-violet-300",
 }
 
-export function ChatTagIcon({ icon, className }: { icon?: string | null; className?: string }) {
+function ChatTagIcon({ icon, className }: { icon?: string | null; className?: string }) {
   const Icon = icon ? CHAT_TAG_ICONS[icon as ChatTagIconName] : null
   return Icon ? <Icon className={className} aria-hidden="true" /> : null
 }

@@ -62,9 +62,9 @@ export const candidateBindingSchema = candidatePayloadSchema
   .strict()
 
 export type CandidateBinding = z.infer<typeof candidateBindingSchema>
-export type CandidateBindingInput = z.input<typeof candidatePayloadSchema>
+type CandidateBindingInput = z.input<typeof candidatePayloadSchema>
 
-export interface LocalPowerProfileObservationSeams {
+interface LocalPowerProfileObservationSeams {
   execFile?: (file: string, args: readonly string[]) => string
   readDirectory?: (path: string) => string[]
   readTextFile?: (path: string) => string | null
@@ -79,13 +79,6 @@ const observedCandidateState = new WeakMap<
     repositoryRoot: string
   }
 >()
-
-export function createCandidateBinding(input: CandidateBindingInput): CandidateBinding {
-  if (input.authority === "local-observed") {
-    throw new Error("Locally observed performance candidates must come from local capture.")
-  }
-  return bindCandidate(input)
-}
 
 function bindCandidate(input: CandidateBindingInput): CandidateBinding {
   const payload = candidatePayloadSchema.parse(input)
@@ -233,7 +226,7 @@ export function localCandidateCaptureSupport(
   }
 }
 
-export function observeLocalPowerProfile(
+function observeLocalPowerProfile(
   platform: PerformancePlatform,
   seams: LocalPowerProfileObservationSeams = {},
 ): {

@@ -19,7 +19,7 @@ export const overlayItemHover = "dark:hover:bg-neutral-800 hover:bg-accent hover
 export const overlayItemFocus =
   "focus:bg-accent dark:focus:bg-neutral-800 focus:text-accent-foreground"
 
-export const overlayItemHighlighted =
+const overlayItemHighlighted =
   "data-[highlighted]:bg-accent dark:data-[highlighted]:bg-neutral-800 data-[highlighted]:text-accent-foreground"
 
 export const overlayItemDisabled = "data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
@@ -30,8 +30,7 @@ export const overlayItem = `${overlayItemBase} ${overlayItemHover} ${overlayItem
 
 export const overlayItemWithIcon = `${overlayItem} [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([data-menu-chevron])]:hidden`
 
-export const overlaySubTriggerOpen =
-  "data-[state=open]:bg-accent dark:data-[state=open]:bg-neutral-800"
+const overlaySubTriggerOpen = "data-[state=open]:bg-accent dark:data-[state=open]:bg-neutral-800"
 
 export const overlaySubTrigger = `${overlayItemWithIcon} ${overlaySubTriggerOpen}`
 
@@ -43,7 +42,5 @@ export const overlayItemIndicator = "absolute left-2 flex h-3.5 w-3.5 items-cent
 export const overlaySeparator = "my-1 h-px bg-border mx-1"
 
 export const overlayLabel = "px-2.5 py-1.5 mx-1 text-xs font-medium text-muted-foreground"
-
-export const overlayShortcut = "ml-auto text-xs tracking-widest text-muted-foreground/60"
 
 export const overlayChevron = "ml-auto h-3.5 w-3.5 text-muted-foreground"

@@ -1,6 +1,6 @@
-export const TERMINAL_FLUSH_MS = 8
+const TERMINAL_FLUSH_MS = 8
 
-export const TERMINAL_FLUSH_BYTES = 32 * 1024
+const TERMINAL_FLUSH_BYTES = 32 * 1024
 
 export interface TerminalOutputBatcher {
   push: (data: string) => void

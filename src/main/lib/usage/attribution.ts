@@ -6,11 +6,9 @@ import type {
   UsageFactClassification,
   UsageSourceClass,
 } from "../../../shared/advanced-usage"
-import type { CostQuality, SampleSource, UsageSampleInput } from "./types"
+import type { SampleSource, UsageSampleInput } from "./types"
 import type { UsageDb } from "./store"
 import { stringOrNull } from "./time"
-import { compareStableIds, selectLatestUsageOverlapFacts } from "./fact-selection"
-
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
@@ -24,53 +22,6 @@ export type UsageAttributionBackfillReport = {
   attributed: number
   classified: number
   unresolved: number
-}
-
-export type UsageRollupQuality = CostQuality
-export type UsageRollupDimension =
-  | "provider-account"
-  | "run"
-  | "chat"
-  | "task"
-  | "project"
-  | "automation"
-  | "orchestration"
-  | "harness"
-  | "model"
-  | "source"
-
-export type UsageRollupProvenance = {
-  factId: string
-  dedupeKey: string
-  source: string
-  sourceClass: UsageSourceClass
-  costQuality: string
-  attributionState: "attributed" | "unknown"
-}
-
-export type UsageAttributionRollup = {
-  key: string
-  dimension: UsageRollupDimension
-  value: string
-  label: string | null
-  sourceClass: UsageSourceClass
-  quality: UsageRollupQuality
-  inputTokens: number | null
-  outputTokens: number | null
-  reasoningTokens: number | null
-  totalTokens: number | null
-  requestCount: number | null
-  costUsdMicros: number | null
-  costUsdEstimatedMicros: number | null
-  factIds: string[]
-  provenance: UsageRollupProvenance[]
-}
-
-export type UsageAttributionRebuild = {
-  rawFactCount: number
-  selectedFactCount: number
-  backfill: UsageAttributionBackfillReport
-  rollups: UsageAttributionRollup[]
 }
 
 const UNKNOWN_ATTRIBUTION: UsageAttributionSnapshot = {
@@ -178,7 +129,7 @@ export function resolveUsageAttributionFromSqlite(
   }
 }
 
-export function classifyUsageFact(
+function classifyUsageFact(
   sample: Pick<
     UsageSampleInput,
     | "providerId"
@@ -323,86 +274,6 @@ export function backfillUsageAttribution(db: UsageDb): UsageAttributionBackfillR
   }
 }
 
-export function rebuildUsageAttributionRollups(db: UsageDb): UsageAttributionRebuild {
-  const backfill = backfillUsageAttribution(db)
-  const rows = rawClient(db)
-    .prepare(
-      `SELECT id, provider_id, account_tag, source, cost_quality, captured_at,
-              input_tokens, output_tokens, reasoning_tokens, total_tokens, request_count,
-              cost_usd_micros, cost_usd_estimated_micros, model,
-              attribution_state, attribution_harness,
-              attribution_project_id, attribution_project_name,
-              attribution_task_id, attribution_task_name,
-              attribution_chat_id, attribution_chat_name,
-              attribution_automation_id, attribution_automation_name,
-              attribution_orchestration_id, attribution_orchestration_name,
-              attribution_run_id, source_class, dedupe_strategy, dedupe_group_key, dedupe_key
-       FROM usage_samples
-       ORDER BY id`,
-    )
-    .all() as Row[]
-  const selected = selectLatestOverlapFacts(rows)
-  const groups = new Map<
-    string,
-    {
-      dimension: UsageRollupDimension
-      value: string
-      label: string | null
-      sourceClass: UsageSourceClass
-      rows: Row[]
-    }
-  >()
-
-  for (const row of selected) {
-    const sourceClass = usageSourceClass(row.source_class)
-    for (const dimension of dimensions(row)) {
-      const key = JSON.stringify([dimension.type, dimension.value, sourceClass])
-      const group = groups.get(key) ?? {
-        ...dimension,
-        dimension: dimension.type,
-        sourceClass,
-        rows: [],
-      }
-      group.rows.push(row)
-      groups.set(key, group)
-    }
-  }
-
-  const rollups = [...groups.entries()]
-    .map(([key, group]): UsageAttributionRollup => {
-      const ordered = [...group.rows].sort((left, right) =>
-        String(left.id).localeCompare(String(right.id)),
-      )
-      return {
-        key,
-        dimension: group.dimension,
-        value: group.value,
-        label: group.label,
-        sourceClass: group.sourceClass,
-        quality: weakestQuality(ordered.map((row) => String(row.cost_quality))),
-        inputTokens: sumNullable(ordered, "input_tokens"),
-        outputTokens: sumNullable(ordered, "output_tokens"),
-        reasoningTokens: sumNullable(ordered, "reasoning_tokens"),
-        totalTokens: sumNullable(ordered, "total_tokens"),
-        requestCount: sumNullable(ordered, "request_count"),
-        costUsdMicros: sumNullable(ordered, "cost_usd_micros"),
-        costUsdEstimatedMicros: sumNullable(ordered, "cost_usd_estimated_micros"),
-        factIds: ordered.map((row) => String(row.id)),
-        provenance: ordered.map((row) => ({
-          factId: String(row.id),
-          dedupeKey: String(row.dedupe_key),
-          source: String(row.source),
-          sourceClass: usageSourceClass(row.source_class),
-          costQuality: String(row.cost_quality),
-          attributionState: row.attribution_state === "attributed" ? "attributed" : "unknown",
-        })),
-      }
-    })
-    .sort((left, right) => left.key.localeCompare(right.key))
-
-  return { rawFactCount: rows.length, selectedFactCount: selected.length, backfill, rollups }
-}
-
 function rawClient(db: UsageDb): Sqlite {
   return (db as unknown as { $client: Sqlite }).$client
 }
@@ -434,106 +305,9 @@ function sampleFromRow(row: Row): UsageSampleInput {
   }
 }
 
-function dimensions(
-  row: Row,
-): Array<{ type: UsageRollupDimension; value: string; label: string | null }> {
-  const values: Array<{ type: UsageRollupDimension; value: string | null; label: string | null }> =
-    [
-      {
-        type: "provider-account",
-        value: JSON.stringify([String(row.provider_id), String(row.account_tag ?? "")]),
-        label: null,
-      },
-      { type: "run", value: stringOrNull(row.attribution_run_id), label: null },
-      {
-        type: "chat",
-        value: stringOrNull(row.attribution_chat_id),
-        label: normalizedName(row.attribution_chat_name),
-      },
-      {
-        type: "task",
-        value: stringOrNull(row.attribution_task_id),
-        label: normalizedName(row.attribution_task_name),
-      },
-      {
-        type: "project",
-        value: stringOrNull(row.attribution_project_id),
-        label: normalizedName(row.attribution_project_name),
-      },
-      {
-        type: "automation",
-        value: stringOrNull(row.attribution_automation_id),
-        label: normalizedName(row.attribution_automation_name),
-      },
-      {
-        type: "orchestration",
-        value: stringOrNull(row.attribution_orchestration_id),
-        label: normalizedName(row.attribution_orchestration_name),
-      },
-      { type: "harness", value: stringOrNull(row.attribution_harness), label: null },
-      { type: "model", value: stringOrNull(row.model), label: null },
-      { type: "source", value: stringOrNull(row.source), label: null },
-    ]
-  return values.flatMap((value) =>
-    value.value === null ? [] : [{ type: value.type, value: value.value, label: value.label }],
-  )
-}
-
-function selectLatestOverlapFacts(rows: Row[]): Row[] {
-  return selectLatestUsageOverlapFacts(rows, {
-    id: (row) => row.id,
-    capturedAt: (row) => numericOrZero(row.captured_at),
-    sourceClass: (row) => row.source_class,
-    dedupeStrategy: (row) => row.dedupe_strategy,
-    dedupeGroupKey: (row) => stringOrNull(row.dedupe_group_key),
-  })
-}
-
-export function compareUsageFactRecency(left: Row, right: Row): number {
-  const time = numericOrZero(left.captured_at) - numericOrZero(right.captured_at)
-  if (time) return time
-  return compareStableIds(left.id, right.id)
-}
-
-function sumNullable(rows: Row[], field: string): number | null {
-  const values = rows.flatMap((row) =>
-    typeof row[field] === "number" && Number.isFinite(row[field]) ? [row[field] as number] : [],
-  )
-  return values.length ? values.reduce((total, value) => total + value, 0) : null
-}
-
-function weakestQuality(qualities: string[]): UsageRollupQuality {
-  if (qualities.length === 0) return "unknown"
-  const rank: Record<UsageRollupQuality, number> = {
-    exact: 3,
-    "provider-reported": 2,
-    estimated: 1,
-    unknown: 0,
-  }
-  return qualities
-    .map((quality): UsageRollupQuality =>
-      quality === "exact" || quality === "provider-reported" || quality === "estimated"
-        ? quality
-        : "unknown",
-    )
-    .reduce((weakest, quality) => (rank[quality] < rank[weakest] ? quality : weakest), "exact")
-}
-
-function usageSourceClass(value: unknown): UsageSourceClass {
-  return value === "provider-account-total" ||
-    value === "flapstack-run" ||
-    value === "external-provider"
-    ? value
-    : "unknown"
-}
-
 function normalizedName(value: unknown): string | null {
   const string = stringOrNull(value)?.trim()
   return string ? string.slice(0, 256) : null
-}
-
-function numericOrZero(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0
 }
 
 function dateOrUndefined(value: unknown): Date | undefined {

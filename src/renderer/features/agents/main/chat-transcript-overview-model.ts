@@ -1,13 +1,3 @@
-import type { AgentActivityEvent, AgentActivityKind } from "../../../../shared/agent-activity"
-
-export type ChatProgressSummary = {
-  state: "Ready" | "Working" | "Compacting"
-  currentStep: string | null
-  messageCount: number | null
-  changeCount: number | null
-  plan: { completed: number; total: number } | null
-}
-
 export type TranscriptMarker = {
   id: string
   ordinal: number
@@ -16,50 +6,9 @@ export type TranscriptMarker = {
   responsePreview: string | null
 }
 
-const PRIVATE_KINDS = new Set<AgentActivityKind>([
-  "reasoning-summary",
-  "provider-visible-reasoning",
-  "private-metadata",
-])
-const COMPLETED_PLAN_STATES = new Set(["built", "completed", "done", "finished"])
 const PROMPT_PREVIEW_LIMIT = 96
 const RESPONSE_PREVIEW_LIMIT = 160
 const MAX_TRANSCRIPT_MARKERS = 12
-
-export function summarizeChatProgress(input: {
-  events: readonly AgentActivityEvent[]
-  isStreaming: boolean
-  isCompacting: boolean
-  messageCount: number
-  changeCount: number
-}): ChatProgressSummary {
-  const safeEvents = input.events.filter(
-    (event) =>
-      event.privacyClass !== "private" &&
-      event.privacyClass !== "encrypted" &&
-      !PRIVATE_KINDS.has(event.kind),
-  )
-  const latest = [...safeEvents].sort((left, right) => right.storageId - left.storageId)[0]
-  const latestPlan = [...safeEvents]
-    .sort((left, right) => right.storageId - left.storageId)
-    .find((event) => event.kind === "plan" && Array.isArray(event.payload.items))
-  const planItems = latestPlan?.kind === "plan" ? (latestPlan.payload.items ?? []) : []
-  return {
-    state: input.isCompacting ? "Compacting" : input.isStreaming ? "Working" : "Ready",
-    currentStep: latest ? `${activityLabel(latest.kind)} ${latest.phase}` : null,
-    messageCount: input.messageCount > 0 ? input.messageCount : null,
-    changeCount: input.changeCount > 0 ? input.changeCount : null,
-    plan:
-      planItems.length > 0
-        ? {
-            completed: planItems.filter((item) =>
-              COMPLETED_PLAN_STATES.has(item.status?.toLocaleLowerCase("en") ?? ""),
-            ).length,
-            total: planItems.length,
-          }
-        : null,
-  }
-}
 
 export function buildTranscriptTurns(messages: readonly unknown[]): TranscriptMarker[] {
   const turns: Array<Pick<TranscriptMarker, "id" | "promptPreview" | "responsePreview">> = []
@@ -132,41 +81,4 @@ function truncatePreview(text: string, maximumLength: number): string {
   const wordBoundary = text.lastIndexOf(" ", lastCharacter)
   const cutAt = wordBoundary >= Math.floor(maximumLength * 0.6) ? wordBoundary : lastCharacter
   return `${text.slice(0, cutAt).trimEnd()}…`
-}
-
-function activityLabel(kind: AgentActivityKind): string {
-  switch (kind) {
-    case "agent-text":
-      return "Response"
-    case "plan":
-      return "Plan"
-    case "tool":
-      return "Tool"
-    case "command":
-      return "Command"
-    case "patch":
-      return "Change"
-    case "permission":
-      return "Permission"
-    case "subagent":
-      return "Subagent"
-    case "compaction":
-      return "Compaction"
-    case "usage":
-      return "Usage"
-    case "warning":
-      return "Warning"
-    case "hook":
-      return "Hook"
-    case "lifecycle":
-      return "Run"
-    case "status":
-      return "Status"
-    case "opaque-metadata":
-      return "Activity"
-    case "reasoning-summary":
-    case "provider-visible-reasoning":
-    case "private-metadata":
-      return "Private activity"
-  }
 }

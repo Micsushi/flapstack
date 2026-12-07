@@ -1283,7 +1283,7 @@ export function SavedWorkspacesView({
   )
 }
 
-export function WorkspaceLifecycleImpact({
+function WorkspaceLifecycleImpact({
   action,
   workspaceName,
   loading,
@@ -1371,7 +1371,7 @@ export function WorkspaceLifecycleImpact({
   )
 }
 
-export function WorkspaceNotice({ title, children }: { title: string; children: ReactNode }) {
+function WorkspaceNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section
       className="flex h-full min-h-48 items-center justify-center rounded-lg border border-dashed border-border p-8 text-center"
@@ -1395,7 +1395,7 @@ function paneTitle(binding: SavedWorkspacePaneBinding): string {
   return binding.type.charAt(0).toUpperCase() + binding.type.slice(1)
 }
 
-export function isolateWorkspacePane(
+function isolateWorkspacePane(
   layout: SavedWorkspaceLayout,
   paneId: string,
 ): SavedWorkspaceLayout | null {
@@ -1420,7 +1420,7 @@ export type WorkspaceWindowLayoutResolution =
   | { kind: "empty"; message: string }
   | { kind: "repair"; message: string }
 
-export function resolveWorkspaceWindowLayout(
+function resolveWorkspaceWindowLayout(
   layout: SavedWorkspaceLayout,
   target: { paneId?: string; skipPaneId?: string },
 ): WorkspaceWindowLayoutResolution {

@@ -2,7 +2,7 @@ import { networkInterfaces } from "node:os"
 import { canBindMobileBridge, classifyMobileBindAddress } from "../../../shared/mobile-control"
 import type { MobileNetworkInterface, MobileNetworkSource } from "./types"
 
-export function listMobileNetworkInterfaces(): MobileNetworkInterface[] {
+function listMobileNetworkInterfaces(): MobileNetworkInterface[] {
   return Object.entries(networkInterfaces()).flatMap(([name, entries]) =>
     (entries ?? []).map((entry) => ({
       name,

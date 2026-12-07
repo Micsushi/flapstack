@@ -14,7 +14,7 @@ export const restoreWorktreeDeclarationSchema = setWorktreeDeclarationSchema
     targetRevision: z.number().int().nonnegative(),
   })
   .strict()
-export type WorktreeDeclaration = {
+type WorktreeDeclaration = {
   agentId: string
   chatId: string
   subChatId: string | null

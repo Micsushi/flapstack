@@ -11,7 +11,7 @@ const FEATURE_VISIBILITY_SEARCH_KEYWORDS = FEATURE_VISIBILITY_REGISTRY.flatMap((
   ...feature.searchKeywords,
 ])
 
-export const SETTINGS_PROVIDER_ORDER: readonly SettingsProviderScope[] = [
+const SETTINGS_PROVIDER_ORDER: readonly SettingsProviderScope[] = [
   "claude",
   "codex",
   "cursor",
@@ -632,10 +632,6 @@ export const SETTINGS_CONTROL_REGISTRY: readonly SettingsControlMetadata[] = [
     "provider-extensions",
   ),
 ] as const
-
-export const HIDDEN_SETTINGS_TABS = SETTINGS_TAB_REGISTRY.filter((entry) => !entry.released).map(
-  (entry) => entry.id,
-)
 
 export function getVisibleSettingsTabs(
   section: "main" | "advanced",

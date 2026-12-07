@@ -92,10 +92,6 @@ function SearchHighlightProviderActive({ children }: SearchHighlightProviderProp
   return <SearchHighlightContext.Provider value={value}>{children}</SearchHighlightContext.Provider>
 }
 
-export function useSearchHighlightContext() {
-  return useContext(SearchHighlightContext)
-}
-
 export function useSearchHighlight(
   messageId: string,
   partIndex: number,
@@ -108,11 +104,6 @@ export function useSearchHighlight(
   }
 
   return context.getHighlightRanges(messageId, partIndex, partType)
-}
-
-export function useIsSearchActive(): boolean {
-  const context = useContext(SearchHighlightContext)
-  return context?.isSearchActive ?? false
 }
 
 export function useSearchQuery(): string {

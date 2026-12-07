@@ -126,7 +126,7 @@ export async function runAlerts(params: {
   return sent
 }
 
-export function elapsedWindowHours(
+function elapsedWindowHours(
   windowStart: Date | null | undefined,
   windowEnd: Date | null | undefined,
   now: Date,

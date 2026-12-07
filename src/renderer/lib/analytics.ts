@@ -28,10 +28,7 @@ export function initAnalytics(): Promise<void> {
   return pending
 }
 
-export async function capture(
-  eventName: string,
-  properties?: Record<string, unknown>,
-): Promise<void> {
+async function capture(eventName: string, properties?: Record<string, unknown>): Promise<void> {
   if (!consentGranted) return
   const generation = lifecycleGeneration
   const granted = await getMainConsent()
@@ -44,17 +41,6 @@ export async function capture(
     await window.desktopApi?.captureAnalyticsEvent(eventName, properties)
   } catch {}
 }
-
-export function identify(userId: string, traits?: Record<string, unknown>): void {
-  void userId
-  void traits
-}
-
-export function getCurrentUserId(): string | null {
-  return null
-}
-
-export function reset(): void {}
 
 export async function shutdown(): Promise<void> {
   lifecycleGeneration += 1

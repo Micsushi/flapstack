@@ -1,6 +1,6 @@
 import type { PlanCandidate, PlanSourceStatus, PlanSourceType } from "./plan-sources"
 
-export type PlanSourceLinkKind = "task" | "proposal"
+type PlanSourceLinkKind = "task" | "proposal"
 export type PlanSourceLinkStatus =
   "current" | "diverged" | "source-missing" | "candidate-missing" | "malformed"
 

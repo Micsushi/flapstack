@@ -41,7 +41,7 @@ import { getShikiTheme } from "../../../lib/themes/diff-view-highlighter"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import { AlertTriangle, Check, ChevronDown, Columns2, Rows2 } from "lucide-react"
-import { ClipboardIcon, ExternalLinkIcon, FolderIcon, UndoIcon } from "../../../components/ui/icons"
+import { ClipboardIcon, FolderIcon } from "../../../components/ui/icons"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { getFileIconByExtension } from "../mentions/agents-file-mention"
 import {
@@ -53,13 +53,7 @@ import {
   AlertDialogTitle,
 } from "../../../components/ui/alert-dialog"
 import { Button } from "../../../components/ui/button"
-import {
-  IconSpinner,
-  PullRequestIcon,
-  IconChatBubble,
-  ExpandIcon,
-  CollapseIcon,
-} from "../../../components/ui/icons"
+import { IconSpinner, IconChatBubble, ExpandIcon, CollapseIcon } from "../../../components/ui/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip"
 import { Kbd } from "../../../components/ui/kbd"
 import {
@@ -73,7 +67,6 @@ const useIsHydrated = () => true
 import { cn } from "../../../lib/utils"
 import { getFileManagerName, isDesktopApp } from "../../../lib/utils/platform"
 import { writeClipboardText } from "../../../lib/clipboard"
-import { api } from "../../../lib/mock-api"
 import { trpcClient } from "../../../lib/trpc"
 import { remoteApi } from "../../../lib/remote-api"
 import {
@@ -82,12 +75,7 @@ import {
   type DiffViewMode,
   type ParsedDiffFile,
 } from "./agent-diff-model"
-export {
-  diffViewModeAtom,
-  splitUnifiedDiffByFile,
-  type DiffViewMode,
-  type ParsedDiffFile,
-} from "./agent-diff-model"
+export { type DiffViewMode, type ParsedDiffFile } from "./agent-diff-model"
 
 const LARGE_DIFF_LINE_THRESHOLD = 2000
 const EMPTY_FILE_CONTENTS: Record<string, string> = {}
@@ -428,7 +416,6 @@ const FileDiffCard = memo(function FileDiffCard({
   }, [fileContent, file.diffText, file.oldPath, file.newPath, isLargeDiff])
 
   const openInFinderMutation = trpcClient.external.openInFinder.mutate
-  const openInEditorMutation = trpcClient.external.openFileInEditor.mutate
   const openInAppMutation = trpcClient.external.openInApp.mutate
 
   const preferredEditor = useAtomValue(preferredEditorAtom)

@@ -18,7 +18,7 @@ import {
 const idSchema = z.string().trim().min(1).max(200)
 const boundedText = (max: number) => z.string().trim().max(max)
 
-export const AGENT_PROFILE_SCHEMA_VERSION = 1 as const
+const AGENT_PROFILE_SCHEMA_VERSION = 1 as const
 export const AGENT_PROFILE_LAUNCH_BLOCKING_CONFLICT_CODES = [
   "model-blocked",
   "runtime-policy-blocked",
@@ -30,16 +30,16 @@ export const AGENT_PROFILE_LAUNCH_BLOCKING_CONFLICT_CODES = [
   "evaluation-failed",
   "speed-unsupported",
 ] as const
-export const AGENT_PROFILE_BUNDLE_VERSION = 1 as const
+const AGENT_PROFILE_BUNDLE_VERSION = 1 as const
 
-export const agentProfileScopeSchema = z.discriminatedUnion("type", [
+const agentProfileScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("built-in"), projectId: z.null() }).strict(),
   z.object({ type: z.literal("user"), projectId: z.null() }).strict(),
   z.object({ type: z.literal("project"), projectId: idSchema }).strict(),
 ])
 
-export const agentProfileSourceSchema = z.enum(["built-in", "user", "imported"])
-export const agentProfileEvaluationStateSchema = z.enum([
+const agentProfileSourceSchema = z.enum(["built-in", "user", "imported"])
+const agentProfileEvaluationStateSchema = z.enum([
   "untested",
   "tested-local",
   "supported",
@@ -52,7 +52,7 @@ export const agentProfilePermissionModeSchema = z.enum([
   "full-access",
   "custom",
 ])
-export const agentProfileWorktreeStrategySchema = z.enum([
+const agentProfileWorktreeStrategySchema = z.enum([
   "inherit",
   "task-primary",
   "existing",
@@ -114,7 +114,7 @@ export const agentProfileVersionRefSchema = z
   .object({ profileId: idSchema, version: z.number().int().min(1) })
   .strict()
 
-export const agentProfileBaseRefSchema = agentProfileVersionRefSchema.nullable()
+const agentProfileBaseRefSchema = agentProfileVersionRefSchema.nullable()
 
 export const agentProfileVersionInputSchema = z
   .object({
@@ -171,7 +171,7 @@ export const agentProfileVersionInputSchema = z
     }
   })
 
-export const agentProfileIdentityInputSchema = z
+const agentProfileIdentityInputSchema = z
   .object({
     name: z.string().trim().min(1).max(160),
     description: boundedText(2_000),
@@ -303,7 +303,7 @@ export const standaloneAgentLaunchInputSchema = z
   })
   .strict()
 
-export const agentProfileBundleEntrySchema = z
+const agentProfileBundleEntrySchema = z
   .object({
     identity: agentProfileIdentityInputSchema.omit({ scope: true }),
     definition: agentProfileVersionInputSchema,
@@ -334,7 +334,7 @@ export const agentProfileImportConfirmInputSchema = z
   })
   .strict()
 
-export const AGENT_PROFILE_REQUIRED_EVALUATION_FIXTURES = [
+const AGENT_PROFILE_REQUIRED_EVALUATION_FIXTURES = [
   "schema",
   "capability",
   "permission",
@@ -381,10 +381,6 @@ export type AgentProfileScope = z.infer<typeof agentProfileScopeSchema>
 export type AgentProfileBoundedOverride = z.infer<typeof agentProfileBoundedOverrideSchema>
 export type AgentProfileLaunchPolicy = z.infer<typeof agentProfileLaunchPolicySchema>
 export type AgentProfileRuntimeAuthority = z.infer<typeof agentProfileRuntimeAuthoritySchema>
-export type AgentProfileWorkflowBinding = z.infer<typeof agentProfileWorkflowBindingSchema>
-export type AgentProfileWorkflowTemplateReference = z.infer<
-  typeof agentProfileWorkflowTemplateReferenceSchema
->
 
 export type AgentProfileDto = {
   id: string
@@ -421,7 +417,7 @@ export type AgentProfileResolvedFieldSource = {
   note: string
 }
 
-export type AgentProfileSnapshotRuntimeResolution = {
+type AgentProfileSnapshotRuntimeResolution = {
   preference: Exclude<AgentRuntimePreference, "auto">
   source: RuntimePreferenceSource | "profile"
   defaultVersion: number | null
@@ -459,7 +455,7 @@ export type ResolvedAgentProfileSnapshot = ResolvedAgentProfileSnapshotBody & {
   runtimeResolution: AgentProfileSnapshotRuntimeResolution
 }
 
-export type LegacyResolvedAgentProfileSnapshot = ResolvedAgentProfileSnapshotBody & {
+type LegacyResolvedAgentProfileSnapshot = ResolvedAgentProfileSnapshotBody & {
   schemaVersion: 1
   runtimeResolution?: never
 }

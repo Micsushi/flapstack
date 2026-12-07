@@ -2,7 +2,7 @@ import type { ResolvedRuntimeLaunch } from "../../../shared/agent-runtime"
 import type { RuntimeSnapshotColumns } from "./snapshot"
 import { RUNTIME_RELEASE_POLICY } from "./release-policy"
 
-export class RuntimeProviderRouterError extends Error {
+class RuntimeProviderRouterError extends Error {
   readonly code = "runtime-provider-router-mismatch"
 
   constructor(

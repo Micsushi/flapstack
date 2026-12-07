@@ -1,4 +1,4 @@
-export interface VSCodeTheme {
+interface VSCodeTheme {
   id: string
   name: string
   type: "light" | "dark"
@@ -6,7 +6,7 @@ export interface VSCodeTheme {
   source: "builtin" | "vscode-extensions" | "imported"
 }
 
-export const VSCODE_BUILTIN_THEMES: VSCodeTheme[] = [
+const VSCODE_BUILTIN_THEMES: VSCodeTheme[] = [
   { id: "dark-plus", name: "Dark+ (default dark)", type: "dark", source: "builtin" },
   { id: "light-plus", name: "Light+ (default light)", type: "light", source: "builtin" },
   { id: "min-dark", name: "Min Dark", type: "dark", source: "builtin" },
@@ -32,14 +32,6 @@ export const VSCODE_BUILTIN_THEMES: VSCodeTheme[] = [
   },
   { id: "poimandres", name: "Poimandres", type: "dark", source: "builtin" },
 ]
-
-export function getThemesByType(type: "light" | "dark"): VSCodeTheme[] {
-  return VSCODE_BUILTIN_THEMES.filter((theme) => theme.type === type)
-}
-
-export function getThemeById(id: string): VSCodeTheme | undefined {
-  return VSCODE_BUILTIN_THEMES.find((theme) => theme.id === id)
-}
 
 export function isBuiltinTheme(themeId: string): boolean {
   return VSCODE_BUILTIN_THEMES.some((theme) => theme.id === themeId)

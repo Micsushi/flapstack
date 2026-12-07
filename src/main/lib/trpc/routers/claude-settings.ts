@@ -18,11 +18,11 @@ let approvedProjectMcpCache: { configs: string[]; timestamp: number } | null = n
 const APPROVED_MCP_CACHE_TTL_MS = 5000
 const settingsMutex = new Mutex()
 
-export function invalidateEnabledPluginsCache(): void {
+function invalidateEnabledPluginsCache(): void {
   enabledPluginsCache = null
 }
 
-export function invalidateApprovedMcpCache(): void {
+function invalidateApprovedMcpCache(): void {
   approvedMcpCache = null
   approvedProjectMcpCache = null
 }
@@ -113,15 +113,6 @@ export async function getApprovedPluginMcpServers(): Promise<string[]> {
 
   approvedMcpCache = { servers, timestamp: Date.now() }
   return servers
-}
-
-export async function isPluginMcpApproved(
-  pluginSource: string,
-  serverName: string,
-): Promise<boolean> {
-  const approved = await getApprovedPluginMcpServers()
-  const identifier = `${pluginSource}:${serverName}`
-  return approved.includes(identifier)
 }
 
 async function writeClaudeSettings(settings: Record<string, unknown>): Promise<void> {

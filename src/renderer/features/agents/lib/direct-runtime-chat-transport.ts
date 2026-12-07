@@ -284,7 +284,7 @@ export async function createDirectRuntimeStream(input: {
   })
 }
 
-export function isClaudeRuntimeAuthenticationError(error: unknown): boolean {
+function isClaudeRuntimeAuthenticationError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return (
     /\b(authentication[ _-](?:required|failed)|not logged in|login required|invalid[ _-](?:api[ _-]?key|oauth|token)|(?:api[ _-]?key|oauth(?: token)?|access token|credentials?)\s+(?:is |are |has )?(?:missing|expired|invalid)|(?:missing|expired|invalid)\s+(?:api[ _-]?key|oauth(?: token)?|access token|credentials?))\b/i.test(
@@ -296,7 +296,7 @@ export function isClaudeRuntimeAuthenticationError(error: unknown): boolean {
   )
 }
 
-export function hasClaudeRuntimeAuthenticationFailure(events: readonly unknown[]): boolean {
+function hasClaudeRuntimeAuthenticationFailure(events: readonly unknown[]): boolean {
   return events.some((event) => {
     if (!event || typeof event !== "object") return false
     const activity = event as { kind?: unknown; phase?: unknown; payload?: unknown }

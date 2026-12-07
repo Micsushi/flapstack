@@ -49,7 +49,7 @@ const ENGINE_CAPABILITIES: Record<CoordinationEngine, CoordinationEngineCapabili
   "codex-v1": ["legacy-agent-ids", "legacy-resume", "legacy-close"],
 }
 
-export class CoordinationEngineError extends Error {
+class CoordinationEngineError extends Error {
   constructor(
     readonly code: CoordinationEngineBlockReason["code"],
     message: string,
@@ -163,14 +163,14 @@ export class CoordinationEngineDefaultsService {
   }
 }
 
-export type CoordinationEngineResolutionInput = {
+type CoordinationEngineResolutionInput = {
   perLaunchEngine?: CoordinationEngine | null
   projectEngine?: CoordinationEngine | null
   globalEngine?: CoordinationEngine | null
   probes?: Partial<Record<CoordinationEngine, CoordinationEngineProbe>>
 }
 
-export type CoordinationEngineResolutionResult =
+type CoordinationEngineResolutionResult =
   | { ok: true; snapshot: ResolvedCoordinationEngineSnapshot }
   | { ok: false; reason: CoordinationEngineBlockReason }
 
@@ -199,7 +199,7 @@ export function resolveCoordinationEngine(
   }
 }
 
-export function previewCoordinationEngine(
+function previewCoordinationEngine(
   input: CoordinationEngineResolutionInput,
 ): CoordinationEngineLaunchPreview {
   const selected = selectEngine(input)
@@ -278,7 +278,7 @@ export function previewCoordinationEngineForProject(
   })
 }
 
-export function coordinationEngineSnapshotColumns(snapshot: ResolvedCoordinationEngineSnapshot): {
+function coordinationEngineSnapshotColumns(snapshot: ResolvedCoordinationEngineSnapshot): {
   engineSnapshotVersion: number
   coordinationEngine: CoordinationEngine
   coordinationEngineVersion: string
@@ -376,7 +376,7 @@ export function interpretCoordinationEngineSnapshot(row: Row): ResolvedCoordinat
   }
 }
 
-export function legacyCoordinationEngineSnapshot(): ResolvedCoordinationEngineSnapshot {
+function legacyCoordinationEngineSnapshot(): ResolvedCoordinationEngineSnapshot {
   return {
     schemaVersion: 1,
     requestedEngine: "workflow",

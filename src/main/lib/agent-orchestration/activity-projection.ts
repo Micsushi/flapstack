@@ -233,7 +233,7 @@ export class OrchestrationActivityProjectionService {
   }
 }
 
-export function redactActivitySummary(value: string): string {
+function redactActivitySummary(value: string): string {
   let text = value.replace(/[\r\n\t]+/g, " ").trim()
   if (!text) throw new Error("Activity summary is empty.")
   const secrets = [

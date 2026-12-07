@@ -69,7 +69,7 @@ export function AutomationsDetailView() {
 }
 
 function AutomationDetailEditor() {
-  const betaFeatures = useBetaFeatures()
+  useBetaFeatures()
   const automationId = useAtomValue(automationDetailIdAtom)
   const setAutomationId = useSetAtom(automationDetailIdAtom)
   const isCreate = automationId === "new"

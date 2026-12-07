@@ -34,7 +34,7 @@ export interface ReadPlanSourceOptions {
   expectedFingerprints?: Readonly<Record<string, string>>
 }
 
-export class PlanSourcePathError extends Error {
+class PlanSourcePathError extends Error {
   constructor(message: string) {
     super(message)
     this.name = "PlanSourcePathError"
@@ -643,10 +643,7 @@ export interface PlanSourceWatchAdapter {
   close(): Promise<void>
 }
 
-export type PlanSourceWatchFactory = (
-  paths: string[],
-  options: ChokidarOptions,
-) => PlanSourceWatchAdapter
+type PlanSourceWatchFactory = (paths: string[], options: ChokidarOptions) => PlanSourceWatchAdapter
 
 export interface PlanSourceWatcherOptions {
   loadConfig: () => Promise<ProjectPlanSourceConfig> | ProjectPlanSourceConfig

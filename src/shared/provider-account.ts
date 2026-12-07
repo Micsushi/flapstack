@@ -1,12 +1,6 @@
 import { z } from "zod"
 
-export const providerAuthModes = [
-  "system-default",
-  "subscription",
-  "api-key",
-  "local",
-  "legacy",
-] as const
+const providerAuthModes = ["system-default", "subscription", "api-key", "local", "legacy"] as const
 
 export const providerAccountSnapshotSchema = z
   .object({

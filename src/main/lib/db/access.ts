@@ -26,7 +26,7 @@ const localMaintenancePaths = new Set<string>()
 let configuredDatabasePath: string | null = null
 let databaseAccessTestHooks: DatabaseAccessTestHooks | null = null
 
-export type DatabaseAccessTestHooks = {
+type DatabaseAccessTestHooks = {
   beforeMarkerQuarantine?: (path: string, kind: AccessMarker["kind"]) => void
 }
 
@@ -48,10 +48,6 @@ type AccessMarkerBinding = {
 export type DatabaseMaintenanceAccessLease = {
   waitForDrain(): Promise<void>
   release(): void
-}
-
-export function setDatabaseAccessTestHooks(hooks: DatabaseAccessTestHooks | null): void {
-  databaseAccessTestHooks = hooks
 }
 
 export function openAppDatabase(

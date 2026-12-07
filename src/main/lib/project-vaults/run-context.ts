@@ -17,7 +17,7 @@ import {
 
 type Database = ReturnType<typeof getDatabase>
 
-export const PROJECT_VAULT_CONTEXT_POLICY = {
+const PROJECT_VAULT_CONTEXT_POLICY = {
   defaultSelection: "opt-in-none",
   precedence: ["run", "task", "project", "fixed-default"],
   maxBytes: 24_000,
@@ -69,7 +69,7 @@ export type ProjectVaultContextManifest = {
   }
 }
 
-export type ProjectVaultContextManifestEntry = {
+type ProjectVaultContextManifestEntry = {
   sectionId: ProjectVaultSectionId
   title: string
   sourcePath: string

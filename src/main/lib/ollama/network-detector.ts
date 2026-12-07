@@ -1,6 +1,6 @@
 import { isOfflineSimulated } from "../trpc/routers/debug"
 
-export interface NetworkStatus {
+interface NetworkStatus {
   online: boolean
   lastCheck: number
 }

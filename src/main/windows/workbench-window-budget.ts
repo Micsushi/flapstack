@@ -26,13 +26,9 @@ import type {
   WorkbenchWindowState,
 } from "../../shared/workbench-window-budget"
 
-export type {
-  WorkbenchWindowDestination,
-  WorkbenchWindowKind,
-  WorkbenchWindowState,
-} from "../../shared/workbench-window-budget"
+export type { WorkbenchWindowDestination } from "../../shared/workbench-window-budget"
 
-export const MAX_WORKBENCH_WINDOWS = 4
+const MAX_WORKBENCH_WINDOWS = 4
 const DEFAULT_RESERVATION_TTL_MS = 15_000
 const MAX_EXPIRED_RESERVATION_TOMBSTONES = 128
 
@@ -342,7 +338,7 @@ export function createWorkbenchWindowCreationFailure(
   return reason === "window-limit" ? { reason, destinations } : { reason }
 }
 
-export const WORKBENCH_WINDOW_SESSION_VERSION = 2
+const WORKBENCH_WINDOW_SESSION_VERSION = 2
 const MAX_PERSISTED_WORKBENCH_WINDOWS = 128
 
 export interface PersistedWorkbenchWindowBounds {
@@ -403,7 +399,7 @@ export type WorkbenchWindowSessionInspection =
       isolatedCount: number
     }
 
-export class WorkbenchWindowSessionCorruptError extends Error {
+class WorkbenchWindowSessionCorruptError extends Error {
   constructor() {
     super("Persisted workbench-window state is corrupt and was preserved unchanged.")
     this.name = "WorkbenchWindowSessionCorruptError"

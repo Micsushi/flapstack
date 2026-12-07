@@ -31,13 +31,7 @@ export function usesFlapstackRuntimeEnhancements(preference: AgentRuntimePrefere
   return preference === "codex-enhanced" || preference === "claude-code-enhanced"
 }
 
-export const RUNTIME_PREFERENCE_SOURCES = [
-  "chat",
-  "project",
-  "global",
-  "product",
-  "legacy",
-] as const
+const RUNTIME_PREFERENCE_SOURCES = ["chat", "project", "global", "product", "legacy"] as const
 export type RuntimePreferenceSource = (typeof RUNTIME_PREFERENCE_SOURCES)[number]
 
 export type RuntimeBlockReasonCode =
@@ -72,14 +66,14 @@ export type RuntimeCompatibilityResult =
       reason: RuntimeBlockReason
     }
 
-export type RuntimeCapabilityStatus = "available" | "unavailable" | "unprobed" | "legacy"
+type RuntimeCapabilityStatus = "available" | "unavailable" | "unprobed" | "legacy"
 
-export type RuntimeControlCapability = {
+type RuntimeControlCapability = {
   supported: boolean
   reason: string | null
 }
 
-export type RuntimeCompositionCapabilityState = "available" | "unavailable" | "unknown" | "lossy"
+type RuntimeCompositionCapabilityState = "available" | "unavailable" | "unknown" | "lossy"
 
 export type RuntimeAdapterCompositionSnapshot = {
   runtimeMode: "translated"
@@ -239,8 +233,7 @@ export type AgentRuntimeDefaultDto = {
 }
 
 export const agentRuntimePreferenceSchema = z.enum(AGENT_RUNTIME_PREFERENCES)
-export const resolvedAgentRuntimeSchema = z.enum(RESOLVED_AGENT_RUNTIMES)
-export const runtimeDefaultScopeSchema = z.discriminatedUnion("type", [
+const runtimeDefaultScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("global"), id: z.null() }),
   z.object({ type: z.literal("project"), id: z.string().trim().min(1).max(128) }),
 ])

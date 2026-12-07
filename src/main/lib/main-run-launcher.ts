@@ -2100,10 +2100,10 @@ type ClaudeRuntimeReadinessDependencies = {
   probeAuthentication(path: string): Promise<ClaudeAuthenticationProbe>
 }
 
-export type ClaudeAuthenticationProbe =
+type ClaudeAuthenticationProbe =
   { status: "authenticated" } | { status: "logged-out" } | { status: "error"; reason: string }
 
-export async function probeClaudeRuntimeReadiness(
+async function probeClaudeRuntimeReadiness(
   overrides: Partial<ClaudeRuntimeReadinessDependencies> = {},
 ): Promise<ClaudeRuntimeProbeInput> {
   const dependencies: ClaudeRuntimeReadinessDependencies = {
@@ -2165,7 +2165,7 @@ function assertFrozenProfileToolPolicySupported(run: QueuedAgentRun): void {
   }
 }
 
-export function resolveRuntimeTurnPrompt(
+function resolveRuntimeTurnPrompt(
   run: Pick<QueuedAgentRun, "prompt" | "chatMode">,
   launch: Pick<ResolvedRuntimeLaunch, "resolvedRuntime">,
 ): string {
@@ -3062,7 +3062,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-export function codexPermissionProfileApproval(
+function codexPermissionProfileApproval(
   request: Record<string, unknown>,
   allowed: boolean,
 ): { permissions: Record<string, unknown>; scope: "turn"; strictAutoReview: true } {
@@ -3210,7 +3210,7 @@ async function probeBundledClaudeAuthentication(
   }
 }
 
-export function parseClaudeAuthenticationOutput(
+function parseClaudeAuthenticationOutput(
   stdout: string | Buffer | undefined,
 ): ClaudeAuthenticationProbe | null {
   if (stdout === undefined) return null

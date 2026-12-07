@@ -223,7 +223,7 @@ function assertDevice(device: typeof mobileDevices.$inferSelect | undefined): vo
     throw new MobileGrantError("stale-scope", "Mobile scope version cannot advance safely.")
 }
 
-export function grantFromRow(row: GrantRow): MobileAuthorityGrant {
+function grantFromRow(row: GrantRow): MobileAuthorityGrant {
   try {
     return mobileAuthorityGrantSchema.parse({
       grantId: row.id,

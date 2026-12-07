@@ -291,7 +291,7 @@ export function ChangesView({
     },
   )
 
-  const { pr, refetch: refetchPRStatus } = usePRStatus({
+  const { refetch: refetchPRStatus } = usePRStatus({
     worktreePath,
     refetchInterval: 10000,
   })
@@ -307,7 +307,6 @@ export function ChangesView({
   }, [onCommitSuccess])
 
   const openInFinderMutation = trpc.external.openInFinder.useMutation()
-  const openInEditorMutation = trpc.external.openFileInEditor.useMutation()
   const openInAppMutation = trpc.external.openInApp.useMutation()
 
   const preferredEditor = useAtomValue(preferredEditorAtom)

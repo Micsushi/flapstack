@@ -21,18 +21,6 @@ const BUILTIN_CAPABILITIES: Readonly<Record<HarnessProvider, AgentInputCapabilit
 
 const registrations = new Map<string, AgentInputCapability>(Object.entries(BUILTIN_CAPABILITIES))
 
-export function registerAgentInputCapability(
-  harness: string,
-  capability: AgentInputCapability,
-): () => void {
-  const previous = registrations.get(harness)
-  registrations.set(harness, { ...capability })
-  return () => {
-    if (previous) registrations.set(harness, previous)
-    else registrations.delete(harness)
-  }
-}
-
 export function getAgentInputCapability(harness: string): AgentInputCapability {
   return (
     registrations.get(harness) ?? {
@@ -41,13 +29,4 @@ export function getAgentInputCapability(harness: string): AgentInputCapability {
       limitation: `Harness ${harness} has not declared structured-input support.`,
     }
   )
-}
-
-export function listAgentInputCapabilities(): Array<{
-  harness: string
-  capability: AgentInputCapability
-}> {
-  return [...registrations.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([harness, capability]) => ({ harness, capability: { ...capability } }))
 }

@@ -103,7 +103,7 @@ export async function resolveSafeUndoPath(
   return { worktreeRoot: root, absolutePath }
 }
 
-export async function readUndoFileState(path: string): Promise<UndoFileState | null> {
+async function readUndoFileState(path: string): Promise<UndoFileState | null> {
   try {
     const stat = await lstat(path)
     if (stat.isSymbolicLink()) {

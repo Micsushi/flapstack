@@ -1,5 +1,5 @@
-export const REASONING_EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh"] as const
-export type ReasoningEffortLevel = (typeof REASONING_EFFORT_LEVELS)[number]
+const REASONING_EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh"] as const
+type ReasoningEffortLevel = (typeof REASONING_EFFORT_LEVELS)[number]
 
 export type ReasoningControlRequest = {
   enabled: boolean

@@ -52,24 +52,24 @@ export const discussionSourceSchema = z
     ]),
   })
   .strict()
-export const discussionCaptureSchema = z
+const discussionCaptureSchema = z
   .object({
     body,
     kind: z.enum(["fix", "idea", "note"]),
     source: discussionSourceSchema.optional(),
   })
   .strict()
-export const discussionQuestionSchema = z
+const discussionQuestionSchema = z
   .object({
     prompt: body,
     choices: z.array(z.object({ id, label: body }).strict()).max(12),
     blocking: z.boolean().default(false),
   })
   .strict()
-export const discussionAnswerSchema = z
+const discussionAnswerSchema = z
   .object({ choiceIds: z.array(id).max(12), text: z.string().max(16_384) })
   .strict()
-export const discussionChangeSchema = z.discriminatedUnion("type", [
+const discussionChangeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("capture"), capture: discussionCaptureSchema }).strict(),
   z.object({ type: z.literal("summary"), summary: z.string().trim().max(2000) }).strict(),
   z.object({ type: z.literal("question"), question: discussionQuestionSchema }).strict(),

@@ -45,8 +45,8 @@ import type { VoiceSettings } from "../speech/types"
 import type { UsageProviderId } from "../usage/types"
 
 const DEV_USAGE_UI_ACCOUNT_TAG_PREFIX = "dev-stage3-ui-fixture-"
-export const DEV_VOICE_UI_ORIGIN = "Stage 3 Voice UI fixture"
-export const DEV_VOICE_UI_TEXT = "Stage 3 voice history fixture"
+const DEV_VOICE_UI_ORIGIN = "Stage 3 Voice UI fixture"
+const DEV_VOICE_UI_TEXT = "Stage 3 voice history fixture"
 const DEV_VOICE_UI_ORIGIN_ID = "stage3-voice-ui-fixture"
 const activeVoiceUiFixtureIds = new Set<string>()
 

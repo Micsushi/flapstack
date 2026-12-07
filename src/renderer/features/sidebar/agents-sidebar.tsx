@@ -21,7 +21,6 @@ import { useSetAtom, useAtom, useAtomValue } from "jotai"
 import {
   autoAdvanceTargetAtom,
   crossScopeMoveEnabledAtom,
-  createTeamDialogOpenAtom,
   agentsSettingsDialogActiveTabAtom,
   agentsSidebarOpenAtom,
   agentsHelpPopoverOpenAtom,
@@ -2625,9 +2624,6 @@ const ChatListSection = React.memo(function ChatListSection({
                 const isFocused = focusedChatIndex === globalIndex && focusedChatIndex >= 0
 
                 const project = chat.projectId ? projectsMap.get(chat.projectId) : null
-                const repoName = chat.isRemote
-                  ? chat.meta?.repository
-                  : project?.gitRepo || project?.name
                 const displayText = chat.isRemote ? chat.meta?.repository || "Remote project" : ""
 
                 const isChecked = selectedChatIds.has(chat.id)
@@ -2933,7 +2929,6 @@ const HelpSection = memo(function HelpSection({ isMobile }: HelpSectionProps) {
 })
 
 function AgentsSidebarInner({
-  clerkUser = null,
   onToggleSidebar,
   isMobileFullscreen = false,
   onChatSelect,
@@ -3200,9 +3195,8 @@ function AgentsSidebarInner({
     },
     [setDesktopViewForSettings, setSidebarOpenForSettings],
   )
-  const setCreateTeamDialogOpen = useSetAtom(createTeamDialogOpenAtom)
 
-  const debugMode = useAtomValue(agentsDebugModeAtom)
+  useAtomValue(agentsDebugModeAtom)
 
   const showWorkspaceIcon = useAtomValue(showWorkspaceIconAtom)
 
@@ -3210,7 +3204,7 @@ function AgentsSidebarInner({
   const [selectedChatScope, setSelectedChatScope] = useAtom(selectedChatScopeAtom)
 
   const [chatSourceMode, setChatSourceMode] = useAtom(chatSourceModeAtom)
-  const teamId = useAtomValue(selectedTeamIdAtom)
+  useAtomValue(selectedTeamIdAtom)
 
   const hasRunStartupSync = useRef(false)
   useEffect(() => {
@@ -3266,7 +3260,7 @@ function AgentsSidebarInner({
     { refetchInterval: 5_000, enabled: betaFeatures.automations },
   )
 
-  const { data: teams, isLoading: isTeamsLoading, isError: isTeamsError } = useUserTeams(true)
+  useUserTeams(true)
 
   const { data: remoteChats } = useRemoteChats()
 
@@ -3448,7 +3442,7 @@ function AgentsSidebarInner({
     [projects, tasks],
   )
 
-  const { getMatchingProjects, autoImport, isImporting } = useAutoImport()
+  const { getMatchingProjects, autoImport } = useAutoImport()
 
   const projectsMap = useMemo(() => {
     if (!projects) return new Map()
@@ -4374,8 +4368,6 @@ function AgentsSidebarInner({
       clearChatSelection()
     }
   }, [selectedChatIds, agentChats, pinnedChatIds, unpinChatMutation, clearChatSelection])
-
-  const clerkUsername = clerkUser?.username
 
   const {
     pinnedAgents,

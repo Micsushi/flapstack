@@ -56,7 +56,7 @@ function getLocalModelChatService() {
   return chatService
 }
 
-export async function refreshLocalModelCatalog(input: {
+async function refreshLocalModelCatalog(input: {
   endpoint: string
   fetchImpl?: typeof fetch
   now?: () => number

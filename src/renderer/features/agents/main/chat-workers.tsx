@@ -29,7 +29,7 @@ export function isWorkerRunning(state: string) {
   return ["started", "inProgress", "running", "spawnAgent", "pendingInit"].includes(state)
 }
 
-export function WorkerStatus({ state }: { state: string }) {
+function WorkerStatus({ state }: { state: string }) {
   const [Icon, label, color] = isWorkerRunning(state)
     ? ([
         LoaderCircle,

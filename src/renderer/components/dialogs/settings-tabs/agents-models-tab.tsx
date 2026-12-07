@@ -128,7 +128,6 @@ function AnthropicAccountsSection() {
   })
   const {
     data: claudeCodeIntegration,
-    isLoading: isClaudeCodeLoading,
     isFetching: isClaudeCodeFetching,
     error: claudeCodeIntegrationError,
     refetch: refetchClaudeCodeIntegration,

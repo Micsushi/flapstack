@@ -77,7 +77,7 @@ export function looksLikeFilePath(code: string) {
   return /^[\w.@+-]+(?:[\\/][\w.@+-]+)+[\\/]?$|^[\w.@+-]+\.\w+$/.test(path)
 }
 
-export function stripEmojis(text: string): string {
+function stripEmojis(text: string): string {
   return text
     .replace(/[\u{1F600}-\u{1F64F}]/gu, "")
     .replace(/[\u{1F300}-\u{1F5FF}]/gu, "")
@@ -544,26 +544,6 @@ export const ChatMarkdownRenderer = memo(function ChatMarkdownRenderer({
       </Streamdown>
     </div>
   )
-})
-
-export const CompactMarkdownRenderer = memo(function CompactMarkdownRenderer({
-  content,
-  className,
-}: {
-  content: string
-  className?: string
-}) {
-  return <ChatMarkdownRenderer content={content} size="sm" className={className} />
-})
-
-export const FullscreenMarkdownRenderer = memo(function FullscreenMarkdownRenderer({
-  content,
-  className,
-}: {
-  content: string
-  className?: string
-}) {
-  return <ChatMarkdownRenderer content={content} size="lg" className={className} />
 })
 
 function hashString(str: string): string {

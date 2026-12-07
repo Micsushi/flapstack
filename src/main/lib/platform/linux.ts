@@ -4,7 +4,7 @@ import { BasePlatformProvider } from "./base"
 import type { ShellConfig, PathConfig, CliConfig, EnvironmentConfig } from "./types"
 import { isPreviewExecutable } from "../mcp-test-control/lifecycle"
 
-export function linuxCliManagementSupported(
+function linuxCliManagementSupported(
   input: { defaultApp: boolean; executablePath: string } = {
     defaultApp: Boolean(process.defaultApp),
     executablePath: process.execPath,

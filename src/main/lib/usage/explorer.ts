@@ -1,8 +1,5 @@
 import type Database from "better-sqlite3"
-import type {
-  UsageExplorerExportInput,
-  UsageExplorerMetric,
-} from "../../../shared/advanced-usage-explorer"
+import type { UsageExplorerExportInput } from "../../../shared/advanced-usage-explorer"
 import { usageExplorerExportSchema } from "../../../shared/advanced-usage-explorer"
 import type { UsageRollupQuality, UsageRollupQueryInput } from "../../../shared/advanced-usage"
 import { usageRollupQuerySchema } from "../../../shared/advanced-usage"
@@ -205,7 +202,7 @@ export function exportAdvancedUsage(
   }
 }
 
-export function redactUsageRawPayload(value: unknown): unknown {
+function redactUsageRawPayload(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactUsageRawPayload)
   if (value && typeof value === "object") {
     return Object.fromEntries(
@@ -217,18 +214,6 @@ export function redactUsageRawPayload(value: unknown): unknown {
   }
   if (typeof value === "string") return redactSecretText(value)
   return value
-}
-
-export function usageExplorerMetricValue(
-  metrics: UsageRollupMetrics,
-  metric: UsageExplorerMetric,
-): number | null {
-  if (metric === "total-tokens") return metrics.totalTokens
-  if (metric === "request-count") return metrics.requestCount
-  const values = [metrics.costUsdMicros, metrics.costUsdEstimatedMicros].filter(
-    (value): value is number => value !== null,
-  )
-  return values.length ? values.reduce((sum, value) => sum + value, 0) : null
 }
 
 function readExplorerFacts(

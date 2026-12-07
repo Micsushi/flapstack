@@ -42,7 +42,7 @@ function parseArg(args, name) {
   return index >= 0 ? args[index + 1] : undefined
 }
 
-export async function collectLinuxPackageFiles(packageRoot) {
+async function collectLinuxPackageFiles(packageRoot) {
   const base = path.resolve(packageRoot)
   const rootStat = await lstat(base)
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
@@ -160,7 +160,7 @@ async function scanLinuxPackageText(packageRoot, manifest) {
   }
 }
 
-export function assertNoEmbeddedNativePayload(filePath, buffer, unpacked = false) {
+function assertNoEmbeddedNativePayload(filePath, buffer, unpacked = false) {
   if (unpacked) return
   const extension = path.posix.extname(filePath).toLowerCase()
   if (BUILD_OUTPUT_EXTENSIONS.has(extension)) {
@@ -184,7 +184,7 @@ export function assertNoEmbeddedNativePayload(filePath, buffer, unpacked = false
   }
 }
 
-export function assertLinuxNativeInventory(entries, architecture) {
+function assertLinuxNativeInventory(entries, architecture) {
   if (!new Set(["arm64", "x64"]).has(architecture)) {
     throw new Error(`Unsupported Linux architecture: ${architecture}`)
   }
@@ -200,7 +200,7 @@ export function assertLinuxNativeInventory(entries, architecture) {
   }
 }
 
-export function inspectLinuxNativeFiles(packageRoot, manifest, architecture) {
+function inspectLinuxNativeFiles(packageRoot, manifest, architecture) {
   const entries = []
   for (const item of manifest) {
     if (item.kind !== "file") continue
@@ -234,7 +234,7 @@ function dependencyNames(value) {
   )
 }
 
-export function assertDebPackageMetadata(metadata, expected) {
+function assertDebPackageMetadata(metadata, expected) {
   const packageName = expected.channel === "preview" ? "flapstack-preview" : "flapstack"
   const debArchitecture = expected.architecture === "x64" ? "amd64" : "arm64"
   if (metadata.Package !== packageName) {
@@ -254,14 +254,14 @@ export function assertDebPackageMetadata(metadata, expected) {
   }
 }
 
-export function assertLinuxPackageDirectoryMode(mode, label) {
+function assertLinuxPackageDirectoryMode(mode, label) {
   const permissions = mode & 0o777
   if (permissions !== 0o755) {
     throw new Error(`${label} must use mode 0755, found 0${permissions.toString(8)}`)
   }
 }
 
-export function assertDebPostInstallScript(contents, expected, mode) {
+function assertDebPostInstallScript(contents, expected, mode) {
   if (!String(contents).startsWith("#!/bin/sh\n") || String(contents).includes("\r")) {
     throw new Error("Debian post-install script must use an LF /bin/sh shebang and LF line endings")
   }
@@ -292,7 +292,7 @@ export function assertDebPostInstallScript(contents, expected, mode) {
   }
 }
 
-export function assertLinuxDesktopEntry(contents, expected) {
+function assertLinuxDesktopEntry(contents, expected) {
   const preview = expected.channel === "preview"
   const executable =
     expected.kind === "appimage"
@@ -314,7 +314,7 @@ export function assertLinuxDesktopEntry(contents, expected) {
   }
 }
 
-export function assertEmbeddedProvenance(actualBytes, expectedBytes, label) {
+function assertEmbeddedProvenance(actualBytes, expectedBytes, label) {
   const actualSha256 = createHash("sha256").update(actualBytes).digest("hex")
   const expectedSha256 = createHash("sha256").update(expectedBytes).digest("hex")
   if (actualSha256 !== expectedSha256) {

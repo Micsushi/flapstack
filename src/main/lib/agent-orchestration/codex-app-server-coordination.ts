@@ -14,8 +14,8 @@ type Engine = "codex-v2" | "codex-v1"
 type DispatchIdentity = { intentId: string; idempotencyKey: string }
 type RecordValue = Record<string, unknown>
 const POLL_MS = 250
-export const SUPPORTED_CODEX_COORDINATION_VERSION = "0.172.0"
-export type CodexCoordinationRequestMethod =
+const SUPPORTED_CODEX_COORDINATION_VERSION = "0.172.0"
+type CodexCoordinationRequestMethod =
   | "thread/start"
   | "thread/fork"
   | "thread/resume"

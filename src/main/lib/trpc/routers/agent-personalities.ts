@@ -33,7 +33,7 @@ const contentSchema = z.object({
   body: z.string().max(65_536),
 })
 
-export const AGENT_PERSONALITIES_CHANGED_EVENT = "agent-personalities:changed"
+const AGENT_PERSONALITIES_CHANGED_EVENT = "agent-personalities:changed"
 const personalityRootWatcher = new AgentPersonalityRootWatcher(() => changed(undefined))
 
 export const agentPersonalitiesRouter = router({

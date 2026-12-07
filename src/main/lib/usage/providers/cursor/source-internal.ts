@@ -3,8 +3,8 @@ import { UsageProviderError, type UsageProviderContext, type UsageSampleInput } 
 import { fetchProviderResponse, readProviderJson } from "../http"
 import { createHash } from "node:crypto"
 
-export const CURSOR_USAGE_URL = "https://cursor.com/api/usage"
-export const CURSOR_STRIPE_URL = "https://cursor.com/api/auth/stripe"
+const CURSOR_USAGE_URL = "https://cursor.com/api/usage"
+const CURSOR_STRIPE_URL = "https://cursor.com/api/auth/stripe"
 const CURSOR_API_BASE_URL = "https://api2.cursor.sh"
 const CURSOR_OAUTH_URL = "https://api2.cursor.sh/oauth/token"
 const CURSOR_CLIENT_ID = "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB"
@@ -393,7 +393,7 @@ function normalizePercent(
     : Math.max(0, Math.min(100, Math.round(value)))
 }
 
-export function parseCursorTimestamp(value: string | undefined): Date | null {
+function parseCursorTimestamp(value: string | undefined): Date | null {
   if (!value) return null
   const numeric = Number(value)
   if (Number.isFinite(numeric) && numeric > 0)

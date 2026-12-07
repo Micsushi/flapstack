@@ -26,7 +26,7 @@ const id = z.string().trim().min(1).max(200)
 const expectedVersion = z.number().int().positive()
 const service = () => new SavedWorkspaceLifecycleService(getDatabasePath())
 
-export const SAVED_WORKSPACE_TRPC_INVALIDATION = {
+const SAVED_WORKSPACE_TRPC_INVALIDATION = {
   queries: ["savedWorkspaces.list", "savedWorkspaces.get"],
 } as const
 

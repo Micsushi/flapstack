@@ -453,7 +453,7 @@ function CrossProviderConfirmDialog({
   )
 }
 
-export function AgentPickerButton({
+function AgentPickerButton({
   provider,
   label,
   icon,

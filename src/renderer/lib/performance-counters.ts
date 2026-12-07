@@ -5,7 +5,7 @@ export function incrementPerformanceCounter(name: string, amount = 1): void {
   counters.set(name, (counters.get(name) ?? 0) + amount)
 }
 
-export function recordPerformanceDuration(name: string, milliseconds: number): void {
+function recordPerformanceDuration(name: string, milliseconds: number): void {
   const current = durations.get(name) ?? { count: 0, totalMs: 0, maxMs: 0 }
   durations.set(name, {
     count: current.count + 1,
@@ -19,11 +19,11 @@ export function measurePerformanceNextFrame(name: string): void {
   requestAnimationFrame(() => recordPerformanceDuration(name, performance.now() - startedAt))
 }
 
-export function readPerformanceCounters(): Record<string, number> {
+function readPerformanceCounters(): Record<string, number> {
   return Object.fromEntries(counters)
 }
 
-export function readPerformanceDiagnostics() {
+function readPerformanceDiagnostics() {
   return {
     counters: readPerformanceCounters(),
     durations: Object.fromEntries(
@@ -35,12 +35,12 @@ export function readPerformanceDiagnostics() {
   }
 }
 
-export function resetPerformanceCounters(): void {
+function resetPerformanceCounters(): void {
   counters.clear()
   durations.clear()
 }
 
-export type PerformanceDiagnosticsBridge = {
+type PerformanceDiagnosticsBridge = {
   read: typeof readPerformanceDiagnostics
   reset: typeof resetPerformanceCounters
 }

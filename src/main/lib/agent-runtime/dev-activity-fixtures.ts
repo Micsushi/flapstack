@@ -19,7 +19,7 @@ export type DevRuntimeActivityFixtureInput = {
   subChatId: string
 }
 
-export type DevRuntimeActivityFixtureRun = {
+type DevRuntimeActivityFixtureRun = {
   id: string
   terminal: "completed" | "cancelled" | "failed"
   status: "success" | "cancelled" | "failure"

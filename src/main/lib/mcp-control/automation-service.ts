@@ -39,7 +39,7 @@ export const mcpAutomationInputShapes: Record<string, z.ZodRawShape> = Object.fr
   Object.entries(schemas).map(([name, schema]) => [name, schema.shape]),
 )
 
-export type McpAutomationDispatchContext = {
+type McpAutomationDispatchContext = {
   invocationId: string
   approved: boolean
 }

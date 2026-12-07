@@ -108,8 +108,8 @@ export function formatChatHandoff(input: ChatHandoffInput, exportedAt = new Date
 
 export type HandoffBudget = { maxTokens?: number; maxBytes?: number }
 
-export const DEFAULT_HANDOFF_TOKEN_CAP = 16_000
-export const HARD_HANDOFF_BYTE_CAP = 64 * 1024
+const DEFAULT_HANDOFF_TOKEN_CAP = 16_000
+const HARD_HANDOFF_BYTE_CAP = 64 * 1024
 
 function configuredPositiveInteger(value: number, fallback: number) {
   return Number.isSafeInteger(value) && value >= 256 ? value : fallback

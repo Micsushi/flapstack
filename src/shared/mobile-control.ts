@@ -3,7 +3,7 @@ import { AGENT_HARNESSES } from "./harness-types"
 import { REASONING_EFFORTS } from "./model-catalog"
 
 export const MOBILE_CONTROL_PROTOCOL_VERSION = 1 as const
-export const MOBILE_REDACTED = "[redacted]" as const
+const MOBILE_REDACTED = "[redacted]" as const
 
 export const mobileControlLimits = {
   pairingTtlMs: 5 * 60_000,
@@ -29,82 +29,11 @@ export const mobileControlLimits = {
   stringBytes: 8_000,
 } as const
 
-export const mobileBridgeContract = {
-  enabledByDefault: false,
-  transport: "authenticated-https-websocket",
-  bindPolicy: "explicitly-approved-private-interface",
-  publicInternetBinding: false,
-  hostedRelay: false,
-  remoteAccess: "user-owned-vpn-or-tunnel-only",
-  disableBehavior: "close-listener-and-sessions",
-} as const
-
-export const mobileThreatModel = [
-  {
-    threat: "public-network-exposure",
-    boundary: "desktop-listener",
-    control: "default-off exact approved private or overlay address binding",
-    failure: "listener does not start or closes on network change",
-  },
-  {
-    threat: "pairing-token-theft-or-reuse",
-    boundary: "pairing",
-    control: "short-lived single-use token plus displayed certificate fingerprint",
-    failure: "no device or session is created",
-  },
-  {
-    threat: "device-or-session-credential-theft",
-    boundary: "authentication",
-    control: "per-device public key, challenge nonce, rotation, idle and absolute expiry",
-    failure: "authentication fails and the attempt is rate-limited and audited",
-  },
-  {
-    threat: "replayed-or-stale-mutation",
-    boundary: "command-dispatch",
-    control: "unique command and nonce, short expiry, scope and target versions",
-    failure: "command is rejected before dispatch",
-  },
-  {
-    threat: "over-broad-mobile-authority",
-    boundary: "authorization",
-    control: "revocable grants bind exact resources and capability-listed actions",
-    failure: "out-of-scope action is denied before dispatch",
-  },
-  {
-    threat: "secret-or-hidden-reasoning-disclosure",
-    boundary: "read-model-projection",
-    control: "strict DTOs, redaction, bounded summaries, no raw provider payloads",
-    failure: "field is omitted or redacted",
-  },
-  {
-    threat: "slow-client-resource-exhaustion",
-    boundary: "event-stream",
-    control: "payload, backlog, connection, pagination, and rate limits",
-    failure: "client is disconnected and must resnapshot",
-  },
-  {
-    threat: "revocation-race",
-    boundary: "session-and-command-dispatch",
-    control: "revalidate device, session, grant, and scope immediately before dispatch",
-    failure: "connections close and later requests fail",
-  },
-  {
-    threat: "offline-stale-mutation",
-    boundary: "companion-client",
-    control: "offline snapshots are visibly stale and read-only",
-    failure: "reconnect requires a fresh snapshot before mutation",
-  },
-] as const
-
-export const mobileRiskLevels = ["bounded-input", "lifecycle", "privileged"] as const
-export const mobileRiskLevelSchema = z.enum(mobileRiskLevels)
-export const mobileApprovalClasses = [
-  "device-confirmation",
-  "step-up-or-desktop",
-  "desktop-only",
-] as const
-export const mobileApprovalClassSchema = z.enum(mobileApprovalClasses)
-export const mobileAuthorityClasses = ["observe", "respond", "control", "approve"] as const
+const mobileRiskLevels = ["bounded-input", "lifecycle", "privileged"] as const
+const mobileRiskLevelSchema = z.enum(mobileRiskLevels)
+const mobileApprovalClasses = ["device-confirmation", "step-up-or-desktop", "desktop-only"] as const
+const mobileApprovalClassSchema = z.enum(mobileApprovalClasses)
+const mobileAuthorityClasses = ["observe", "respond", "control", "approve"] as const
 export const mobileAuthorityClassSchema = z.enum(mobileAuthorityClasses)
 
 export const mobileActionIds = [
@@ -126,16 +55,6 @@ export const mobileActionIds = [
 ] as const
 export const mobileActionIdSchema = z.enum(mobileActionIds)
 export type MobileActionId = z.infer<typeof mobileActionIdSchema>
-
-export const mobileUnsupportedActionIds = [
-  "shell.execute",
-  "git.execute",
-  "deploy.execute",
-  "secret.read",
-  "vendor-session.control",
-  "terminal.open",
-  "file.write",
-] as const
 
 export type MobileActionCatalogEntry = {
   id: MobileActionId
@@ -322,7 +241,7 @@ const fingerprintSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/)
 const nonceSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/)
 const signatureSchema = z.string().regex(/^[A-Za-z0-9_-]{64,256}$/)
 
-export const mobileResourceKinds = [
+const mobileResourceKinds = [
   "project",
   "task",
   "chat",
@@ -463,7 +382,7 @@ export const mobileSessionProofSchema = z
   })
   .strict()
 
-export const mobileEventCursorSchema = z
+const mobileEventCursorSchema = z
   .object({
     snapshotId: identifierSchema,
     scopeVersion: versionSchema,
@@ -488,15 +407,6 @@ export const mobileSnapshotPageRequestSchema = z
     protocolVersion: z.literal(MOBILE_CONTROL_PROTOCOL_VERSION),
     kind: z.literal("snapshot.page"),
     cursor: z.string().trim().min(1).max(512),
-  })
-  .strict()
-
-export const mobileRevocationSchema = z
-  .object({
-    deviceId: identifierSchema,
-    revokedAt: timestampSchema,
-    reason: z.enum(["user", "credential-suspected", "device-lost", "scope-replaced"]),
-    closeSessions: z.literal(true),
   })
   .strict()
 
@@ -849,15 +759,13 @@ export type MobileChallengeProof = z.infer<typeof mobileChallengeProofSchema>
 export type MobileSessionCredential = z.infer<typeof mobileSessionCredentialSchema>
 export type MobileSessionProof = z.infer<typeof mobileSessionProofSchema>
 export type MobileEventCursor = z.infer<typeof mobileEventCursorSchema>
-export type MobileSubscribeRequest = z.infer<typeof mobileSubscribeRequestSchema>
-export type MobileSnapshotPageRequest = z.infer<typeof mobileSnapshotPageRequestSchema>
 export type MobileAuthorityGrant = z.infer<typeof mobileAuthorityGrantSchema>
 export type MobileSnapshotItem = z.infer<typeof mobileSnapshotItemSchema>
 export type MobileSnapshotEnvelope = z.infer<typeof mobileSnapshotEnvelopeSchema>
 export type MobileEventEnvelope = z.infer<typeof mobileEventEnvelopeSchema>
 export type MobileCommandEnvelope = z.infer<typeof mobileCommandEnvelopeSchema>
 
-export type MobileContractErrorCode =
+type MobileContractErrorCode =
   | "invalid-envelope"
   | "oversize"
   | "bridge-disabled"
@@ -876,12 +784,6 @@ export type MobileContractErrorCode =
 
 export type MobileContractResult<T> =
   { ok: true; value: T } | { ok: false; error: { code: MobileContractErrorCode; message: string } }
-
-export function parseMobileCommandEnvelope(
-  input: unknown,
-): MobileContractResult<MobileCommandEnvelope> {
-  return parseEnvelope(input, mobileCommandEnvelopeSchema, mobileControlLimits.commandBytes)
-}
 
 export function parseMobileEventEnvelope(
   input: unknown,
@@ -1022,40 +924,6 @@ export function evaluateMobileEventCursor(
   return event.sequence === cursor.sequence + 1 ? "accept" : "resnapshot"
 }
 
-export function evaluateMobileClientState(input: {
-  connected: boolean
-  snapshotGeneratedAt: number | null
-  now: number
-  gapDetected: boolean
-  scopeVersionMatches: boolean
-}): {
-  mode: "online" | "offline-read-only" | "resnapshot-required"
-  mutable: boolean
-  stale: boolean
-  lastUpdatedAt: number | null
-} {
-  if (!input.connected)
-    return {
-      mode: "offline-read-only",
-      mutable: false,
-      stale: true,
-      lastUpdatedAt: input.snapshotGeneratedAt,
-    }
-  if (input.gapDetected || !input.scopeVersionMatches || input.snapshotGeneratedAt === null)
-    return {
-      mode: "resnapshot-required",
-      mutable: false,
-      stale: true,
-      lastUpdatedAt: input.snapshotGeneratedAt,
-    }
-  return {
-    mode: "online",
-    mutable: true,
-    stale: false,
-    lastUpdatedAt: input.snapshotGeneratedAt,
-  }
-}
-
 export type MobileBindAddressClass =
   "private" | "private-overlay" | "link-local" | "loopback" | "unspecified" | "public-or-invalid"
 
@@ -1093,29 +961,6 @@ export function canBindMobileBridge(
     approvedAddresses.some(
       (approved) => approved.trim().toLowerCase() === address.trim().toLowerCase(),
     )
-  )
-}
-
-type RedactedValue =
-  null | boolean | number | string | RedactedValue[] | { [key: string]: RedactedValue }
-const sensitiveKey =
-  /(?:secret|token|password|credential|authorization|cookie|private.?key|hidden.?reasoning|chain.?of.?thought|system.?prompt)/i
-
-export function redactMobilePayload(value: unknown, depth = 0): RedactedValue {
-  if (value === null) return null
-  if (typeof value === "boolean" || typeof value === "number") return value
-  if (typeof value === "string") return redactMobileText(value)
-  if (depth >= 8) return "[truncated]"
-  if (Array.isArray(value))
-    return value.slice(0, 100).map((item) => redactMobilePayload(item, depth + 1))
-  if (typeof value !== "object") return String(value).slice(0, mobileControlLimits.stringBytes)
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .slice(0, 100)
-      .map(([key, item]) => [
-        key,
-        sensitiveKey.test(key) ? MOBILE_REDACTED : redactMobilePayload(item, depth + 1),
-      ]),
   )
 }
 

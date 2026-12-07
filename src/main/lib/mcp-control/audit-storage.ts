@@ -122,7 +122,7 @@ export type McpAuditStatus =
   | "reconciled-failed"
   | "recovery-exhausted"
 
-export type McpAuditSnapshot = Record<string, unknown> | null
+type McpAuditSnapshot = Record<string, unknown> | null
 
 export type AppendMcpAuditRecord = {
   id?: string
@@ -145,7 +145,7 @@ type RecoveryDatabase = Pick<
   "insert" | "select" | "transaction"
 >
 
-export type McpAuditDetailDto = {
+type McpAuditDetailDto = {
   callerSummary: string
   chatSummary: string
   runSummary: string
@@ -153,7 +153,7 @@ export type McpAuditDetailDto = {
   resultSummary: string
 }
 
-export type McpAuditRecordDto = {
+type McpAuditRecordDto = {
   id: string
   invocationId: string
   decision: McpAuditStatus

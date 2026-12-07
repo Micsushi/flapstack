@@ -6,7 +6,7 @@ import { inspectSafeStorageBackend } from "../safe-storage-backend"
 import { secureCredentialFile } from "../credential-service"
 import { randomUUID } from "node:crypto"
 
-export const identitySchema = z
+const identitySchema = z
   .object({
     endpoint: z.string(),
     fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/),

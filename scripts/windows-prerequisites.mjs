@@ -20,7 +20,7 @@ function requireVersion(errors, tools, key, label, predicate, expected) {
   else if (!parts || !predicate(parts)) errors.push(`${expected}; found ${value}`)
 }
 
-export function evaluateWindowsToolchain(input) {
+function evaluateWindowsToolchain(input) {
   const errors = []
   const tools = input.tools ?? {}
   if (input.platform !== "win32")
@@ -90,7 +90,7 @@ export function evaluateWindowsToolchain(input) {
   return { ok: errors.length === 0, errors, tools }
 }
 
-export function redactDiagnosticPath(value, options = {}) {
+function redactDiagnosticPath(value, options = {}) {
   const home = path.win32.resolve(options.home ?? os.homedir())
   const normalizedValue = String(value ?? "")
   if (!normalizedValue) return normalizedValue
@@ -189,7 +189,7 @@ function windowsSdkVersion() {
     .at(-1)
 }
 
-export function detectWindowsToolchain() {
+function detectWindowsToolchain() {
   return {
     npm: npmVersion(),
     python: pythonVersion(),

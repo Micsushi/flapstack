@@ -20,7 +20,7 @@ import { AgentToolCall } from "./agent-tool-call"
 import { currentTodosAtomFamily } from "../atoms"
 import { alwaysExpandTodoListAtom } from "../../../lib/atoms"
 
-export interface TodoItem {
+interface TodoItem {
   content: string
   status: "pending" | "in_progress" | "completed"
   activeForm?: string

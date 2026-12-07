@@ -1,4 +1,4 @@
-export const REASONING_OUTPUT_PROVIDERS = [
+const REASONING_OUTPUT_PROVIDERS = [
   "claude-code",
   "codex",
   "cursor",
@@ -9,17 +9,14 @@ export const REASONING_OUTPUT_PROVIDERS = [
 
 export type ReasoningOutputProvider = (typeof REASONING_OUTPUT_PROVIDERS)[number]
 
-export type ReasoningOutputKind =
+type ReasoningOutputKind =
   "reasoning-output" | "reasoning-summary" | "thought" | "reasoning-tokens" | "opaque"
 
-export type ReasoningOutputPhase = "start" | "delta" | "final"
+type ReasoningOutputPhase = "start" | "delta" | "final"
 
-export type ReasoningOutputLabel = "Reasoning output" | "Reasoning summary" | "Reasoning tokens"
+type ReasoningOutputLabel = "Reasoning output" | "Reasoning summary" | "Reasoning tokens"
 
-export type ReasoningVisibilityClass =
-  "visible-text" | "visible-summary" | "token-only" | "opaque-private" | "absent" | "unsupported"
-
-export const REASONING_OUTPUT_LABELS: Record<ReasoningOutputKind, ReasoningOutputLabel | null> = {
+const REASONING_OUTPUT_LABELS: Record<ReasoningOutputKind, ReasoningOutputLabel | null> = {
   "reasoning-output": "Reasoning output",
   "reasoning-summary": "Reasoning summary",
   thought: "Reasoning output",
@@ -35,49 +32,6 @@ export interface ReasoningOutputEvent {
   text?: string
   tokens?: number
   opaque?: unknown
-}
-
-export type ReasoningOutputPersistence = "message" | "opaque-metadata" | "usage-metadata"
-
-export function classifyReasoningOutputPersistence(
-  event: ReasoningOutputEvent,
-): ReasoningOutputPersistence {
-  if (event.kind === "opaque") return "opaque-metadata"
-  if (event.kind === "reasoning-tokens") return "usage-metadata"
-  return "message"
-}
-
-export function isDisplayableReasoningOutput(event: ReasoningOutputEvent): boolean {
-  if (typeof event.text !== "string" || event.text.length === 0) return false
-  return (
-    event.kind === "reasoning-output" ||
-    event.kind === "reasoning-summary" ||
-    event.kind === "thought"
-  )
-}
-
-export function reasoningOutputLabel(event: ReasoningOutputEvent): ReasoningOutputLabel | null {
-  return REASONING_OUTPUT_LABELS[event.kind]
-}
-
-export function classifyReasoningVisibility(
-  event?: ReasoningOutputEvent,
-  capabilitySupported = true,
-): ReasoningVisibilityClass {
-  if (!capabilitySupported) return "unsupported"
-  if (!event) return "absent"
-  if (event.kind === "reasoning-summary" && isDisplayableReasoningOutput(event)) {
-    return "visible-summary"
-  }
-  if (
-    (event.kind === "reasoning-output" || event.kind === "thought") &&
-    isDisplayableReasoningOutput(event)
-  ) {
-    return "visible-text"
-  }
-  if (event.kind === "reasoning-tokens") return "token-only"
-  if (event.kind === "opaque") return "opaque-private"
-  return "absent"
 }
 
 export interface ReasoningOutputUiPart {

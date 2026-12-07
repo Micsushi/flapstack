@@ -4,9 +4,9 @@ import * as os from "os"
 import { ipcMain } from "electron"
 import { parse as parseJsonc } from "jsonc-parser"
 
-export type EditorSource = "vscode" | "vscode-insiders" | "cursor" | "windsurf"
+type EditorSource = "vscode" | "vscode-insiders" | "cursor" | "windsurf"
 
-export interface DiscoveredTheme {
+interface DiscoveredTheme {
   id: string
   name: string
   type: "light" | "dark"
@@ -16,7 +16,7 @@ export interface DiscoveredTheme {
   source: EditorSource
 }
 
-export interface VSCodeThemeData {
+interface VSCodeThemeData {
   id: string
   name: string
   type: "light" | "dark"
@@ -151,7 +151,7 @@ async function scanExtensionsDir(
   return themes
 }
 
-export async function scanVSCodeThemes(): Promise<DiscoveredTheme[]> {
+async function scanVSCodeThemes(): Promise<DiscoveredTheme[]> {
   const allThemes: DiscoveredTheme[] = []
   const seenPaths = new Set<string>()
 
@@ -175,7 +175,7 @@ export async function scanVSCodeThemes(): Promise<DiscoveredTheme[]> {
   return allThemes
 }
 
-export async function loadThemeFromPath(themePath: string): Promise<VSCodeThemeData> {
+async function loadThemeFromPath(themePath: string): Promise<VSCodeThemeData> {
   const content = await fs.readFile(themePath, "utf-8")
 
   const theme = parseJsonc(content)

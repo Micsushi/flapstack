@@ -1,5 +1,5 @@
-export type SpeechAdapterKind = "cloud" | "local" | "os"
-export type SpeechAdapterStatus = "available" | "unavailable" | "not-configured"
+type SpeechAdapterKind = "cloud" | "local" | "os"
+type SpeechAdapterStatus = "available" | "unavailable" | "not-configured"
 
 export type SpeechAdapterAvailability = {
   available: boolean

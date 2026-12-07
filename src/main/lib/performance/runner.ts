@@ -58,12 +58,6 @@ export interface RunPerformancePlanOutcome {
   report: PerformanceReport
 }
 
-export async function runPerformancePlan(
-  input: RunPerformancePlanInput,
-): Promise<RunPerformancePlanOutcome> {
-  return runPerformancePlanInternal(input, "untrusted-adapter")
-}
-
 export async function runBuiltInProductPerformancePlan(
   input: RunPerformancePlanInput,
 ): Promise<RunPerformancePlanOutcome> {
@@ -182,13 +176,6 @@ async function runPerformancePlanInternal(
       omissions,
     }),
   }
-}
-
-export function expectedConditions(
-  budget: PerformanceBudget,
-  candidate: CandidateBinding,
-): PerformanceConditions {
-  return conditionsForBudget(budget, candidate)
 }
 
 function boundedReason(error: unknown): string {

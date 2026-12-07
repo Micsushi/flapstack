@@ -24,10 +24,6 @@ export const STAGE6_CORE_DEV_PERFORMANCE_METRICS = REQUIRED_PERFORMANCE_METRICS.
   (metric) => !STAGE6_CAPABILITY_PERFORMANCE_METRICS.includes(metric as never),
 )
 
-export const STAGE6_HEADLESS_CORE_PERFORMANCE_METRICS = STAGE6_CORE_DEV_PERFORMANCE_METRICS.filter(
-  (metric) => !STAGE6_ELECTRON_CONTROL_PERFORMANCE_METRICS.includes(metric as never),
-)
-
 export const STAGE6_REQUIRED_PRODUCT_SEAMS = {
   "shell-ready": "electron-test-control:navigation-readiness",
   "first-use-ready": "electron-test-control:first-use-paint",
@@ -77,7 +73,3 @@ export const STAGE6_REQUIRED_PRODUCT_SEAMS = {
   "concurrent-terminal-capacity": "TerminalManager:getSessionCountByWorkspaceId",
   "visible-grid-pane-capacity": "chatWorkbenchLayoutSchema:max-groups",
 } as const satisfies Partial<Record<Metric, string>>
-
-export const STAGE6_REQUIRED_EXPLICIT_OMISSIONS = [
-  ...STAGE6_CAPABILITY_PERFORMANCE_METRICS,
-] as const satisfies readonly Metric[]

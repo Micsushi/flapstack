@@ -29,7 +29,7 @@ type ProgressiveOverflowCalculation = {
   collapseOrder?: number[]
 }
 
-export function resolveProgressiveVisibleIndexes({
+function resolveProgressiveVisibleIndexes({
   containerWidth,
   itemWidths,
   usageRatio,
@@ -66,12 +66,6 @@ export function resolveProgressiveVisibleIndexes({
   }
 
   return visibleIndexes
-}
-
-export function resolveProgressiveVisibleCount(
-  calculation: ProgressiveOverflowCalculation,
-): number {
-  return resolveProgressiveVisibleIndexes(calculation).length
 }
 
 type ProgressiveOverflowRowProps = {

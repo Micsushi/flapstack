@@ -1,16 +1,3 @@
-export interface TerminalDataEvent {
-  type: "data"
-  data: string
-}
-
-export interface TerminalExitEvent {
-  type: "exit"
-  exitCode: number
-  signal?: number
-}
-
-export type TerminalEvent = TerminalDataEvent | TerminalExitEvent
-
 export interface TerminalProps {
   paneId: string
   cwd: string

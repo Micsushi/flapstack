@@ -209,13 +209,3 @@ export function VSCodeThemeProvider({ children }: VSCodeThemeProviderProps) {
 
   return <ThemeContext.Provider value={contextValue}>{children}</ThemeContext.Provider>
 }
-
-export function useTerminalTheme(): ITheme {
-  const { terminalTheme } = useVSCodeTheme()
-  return terminalTheme
-}
-
-export function useShikiTheme(): string {
-  const { shikiThemeName } = useVSCodeTheme()
-  return shikiThemeName
-}

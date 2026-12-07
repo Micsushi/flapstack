@@ -411,7 +411,7 @@ function renderTextWithUltrathink(text: string): React.ReactNode {
   })
 }
 
-export function useRenderFileMentions(text: string, selectionActions = false): React.ReactNode[] {
+function useRenderFileMentions(text: string, selectionActions = false): React.ReactNode[] {
   return useMemo(() => {
     const nodes: React.ReactNode[] = []
     const regex = /@\[([^\]]+)\]/g
@@ -467,25 +467,6 @@ export function RenderFileMentions({
 }) {
   const nodes = useRenderFileMentions(text, selectionActions)
   return <span className={className}>{nodes}</span>
-}
-
-export function extractFileMentions(text: string): ParsedMention[] {
-  const mentions: ParsedMention[] = []
-  const regex = /@\[([^\]]+)\]/g
-  let match: RegExpExecArray | null
-
-  while ((match = regex.exec(text)) !== null) {
-    const mention = parseMention(match[1])
-    if (mention) {
-      mentions.push(mention)
-    }
-  }
-
-  return mentions
-}
-
-export function hasFileMentions(text: string): boolean {
-  return /@\[(file|folder|skill|agent|tool|quote|diff|pasted|chatHistory):[^\]]+\]/.test(text)
 }
 
 export function extractTextMentions(text: string): {

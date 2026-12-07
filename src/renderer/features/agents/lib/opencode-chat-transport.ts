@@ -360,6 +360,6 @@ export class OpencodeChatTransport implements ChatTransport<UIMessage> {
   }
 }
 
-export function normalizeOpencodeTransportChunk(chunk: UIMessageChunk): UIMessageChunk {
+function normalizeOpencodeTransportChunk(chunk: UIMessageChunk): UIMessageChunk {
   return chunk?.type === "auth-error" ? { ...chunk, type: "error" } : chunk
 }

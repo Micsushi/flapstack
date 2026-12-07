@@ -9,7 +9,7 @@ export type RuntimeActivityFixtureSettings = {
   enabled: boolean
 }
 
-export const defaultRuntimeActivityFixtureSettings: RuntimeActivityFixtureSettings = {
+const defaultRuntimeActivityFixtureSettings: RuntimeActivityFixtureSettings = {
   enabled: false,
 }
 
@@ -46,7 +46,7 @@ export function setRuntimeActivityFixtureSettings(
   return next
 }
 
-export function normalizeRuntimeActivityFixtureSettings(
+function normalizeRuntimeActivityFixtureSettings(
   raw: Partial<RuntimeActivityFixtureSettings>,
 ): RuntimeActivityFixtureSettings {
   return {

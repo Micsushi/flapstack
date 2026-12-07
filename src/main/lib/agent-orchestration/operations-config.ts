@@ -20,7 +20,7 @@ import {
 
 type Row = Record<string, unknown>
 
-export class OrchestrationOperationsError extends Error {
+class OrchestrationOperationsError extends Error {
   constructor(
     readonly code:
       | "not-found"

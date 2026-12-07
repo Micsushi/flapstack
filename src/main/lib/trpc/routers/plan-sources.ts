@@ -80,7 +80,7 @@ async function devFixtureOperation<T>(
   }
 }
 
-export function getProjectPlanSourceConfig(projectId: string): ProjectPlanSourceConfig {
+function getProjectPlanSourceConfig(projectId: string): ProjectPlanSourceConfig {
   const db = getDatabase()
   const project = db.select().from(projects).where(eq(projects.id, projectId)).get()
   if (!project) throw new Error("Project not found")

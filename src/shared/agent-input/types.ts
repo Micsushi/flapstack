@@ -9,9 +9,9 @@ export const AGENT_INPUT_CAPABILITY_MODES = [
   "unsupported",
 ] as const
 
-export type AgentInputCapabilityMode = (typeof AGENT_INPUT_CAPABILITY_MODES)[number]
+type AgentInputCapabilityMode = (typeof AGENT_INPUT_CAPABILITY_MODES)[number]
 
-export const AGENT_INPUT_STATUSES = [
+const AGENT_INPUT_STATUSES = [
   "pending",
   "submitting",
   "answered",
@@ -22,7 +22,7 @@ export const AGENT_INPUT_STATUSES = [
 ] as const
 
 export type AgentInputStatus = (typeof AGENT_INPUT_STATUSES)[number]
-export type AgentInputResponseMode = "structured" | "chat"
+type AgentInputResponseMode = "structured" | "chat"
 
 export interface AgentInputOption {
   id: string
@@ -45,7 +45,7 @@ export interface AgentInputCapability {
   limitation?: string
 }
 
-export interface AgentInputOrigin {
+interface AgentInputOrigin {
   harness: HarnessProvider
   provider?: string
   model?: string
@@ -97,8 +97,4 @@ export type AgentInputChunk = RegisteredAgentInput &
 export type AgentInputSnapshot = {
   revision: number
   entries: Array<RegisteredAgentInput & { parentChatId: string | null }>
-}
-
-export function formatAgentInputQuestions(request: Pick<AgentInputRequest, "questions">): string {
-  return request.questions.map((question, index) => `${index + 1}. ${question.question}`).join("\n")
 }

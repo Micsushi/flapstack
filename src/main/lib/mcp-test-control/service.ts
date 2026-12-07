@@ -73,12 +73,6 @@ import {
   type Stage6ElectronMeasurementOperation,
 } from "../../../shared/stage6-electron-performance-control"
 import {
-  discoverProviderExtensions,
-  mutateProviderExtension,
-  type ProviderExtensionKind,
-  type ProviderExtensionProvider,
-} from "../provider-extensions"
-import {
   getAvailableProviderModels,
   getCredentialStatusAsync,
   sanitizeOpencodeAuditValue,
@@ -691,7 +685,7 @@ function getDevRendererWindow() {
 
 const MAX_DEV_RENDERER_CONTROL_TIMEOUT_MS = 180_000
 
-export function resolveDevRendererControlTimeoutMs(
+function resolveDevRendererControlTimeoutMs(
   timeoutMs: number | undefined,
   platform = process.platform,
 ): number {
@@ -1986,39 +1980,6 @@ export function archiveTestProject(input: { projectId: string }) {
   }
 }
 
-export async function listProviderExtensions(input?: { cwd?: string }) {
-  const items = await discoverProviderExtensions({ cwd: input?.cwd })
-  const counts = items.reduce<Record<string, number>>((result, item) => {
-    const key = `${item.provider}:${item.kind}:${item.source}`
-    result[key] = (result[key] ?? 0) + 1
-    return result
-  }, {})
-  return {
-    cwd: input?.cwd ?? null,
-    total: items.length,
-    counts,
-    items: items.map(({ content: _content, ...item }) => item),
-  }
-}
-
-export async function mutateProjectProviderExtension(input: {
-  operation: "create" | "update" | "delete"
-  provider: ProviderExtensionProvider
-  kind: ProviderExtensionKind
-  cwd: string
-  sourceId?: string
-  name: string
-  description?: string
-  content?: string
-}) {
-  return mutateProviderExtension({
-    ...input,
-    source: "project",
-    description: input.description ?? "",
-    content: input.content ?? "",
-  })
-}
-
 function safeMessageMetadata(metadata: Record<string, unknown> | undefined) {
   if (!metadata) return null
   const keys = [
@@ -2312,7 +2273,7 @@ export function createTestChat(input: {
   }
 }
 
-export function buildStage6PerformanceMessages(messageCount: 1 | 200) {
+function buildStage6PerformanceMessages(messageCount: 1 | 200) {
   return Array.from({ length: messageCount }, (_, index) => ({
     id: `stage6-performance-${index}`,
     role: index % 2 === 0 ? "user" : "assistant",

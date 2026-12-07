@@ -21,7 +21,7 @@ function powerShellLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`
 }
 
-export function windowsPathContains(
+function windowsPathContains(
   directory: string,
   pathValue = process.env.PATH ?? process.env.Path ?? "",
 ): boolean {
@@ -82,7 +82,7 @@ function isOwnedWindowsCliLauncher(installPath: string, ownerPath: string): bool
   }
 }
 
-export function windowsUserPathScript(
+function windowsUserPathScript(
   action: "add" | "remove",
   directory: string,
   ownershipMarkerPath?: string,

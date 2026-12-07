@@ -24,7 +24,7 @@ const UNINSTALL_CLI_SCRIPT = [
   "end run",
 ].join("\n")
 
-export function darwinCliManagementSupported(
+function darwinCliManagementSupported(
   input: { defaultApp: boolean; executablePath: string } = {
     defaultApp: Boolean(process.defaultApp),
     executablePath: process.execPath,
@@ -122,8 +122,6 @@ export class DarwinPlatformProvider extends BasePlatformProvider {
   }
 
   getEnvironmentConfig(): EnvironmentConfig {
-    const home = this.getHome()
-
     return {
       homeVar: "HOME",
       userVar: "USER",

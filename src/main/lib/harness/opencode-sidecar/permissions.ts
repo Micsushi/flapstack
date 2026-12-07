@@ -7,7 +7,7 @@ import { resolveProviderMcpPermission } from "../../mcp-control/provider-permiss
 import { FLAPSTACK_MCP_SERVER_NAME } from "../../mcp-control/registration"
 import type { SidecarApprovalDecision } from "./contract"
 
-export type OpencodePermissionRule = "allow" | "ask" | "deny"
+type OpencodePermissionRule = "allow" | "ask" | "deny"
 
 export type OpencodePermissionConfig = {
   edit: OpencodePermissionRule
@@ -86,9 +86,7 @@ export function buildOpencodeSessionPermissions(
   ]
 }
 
-export function classifyPermission(
-  permission: string,
-): "read" | "edit" | "bash" | "webfetch" | "other" {
+function classifyPermission(permission: string): "read" | "edit" | "bash" | "webfetch" | "other" {
   const p = permission.toLowerCase()
   if (p.includes("edit") || p.includes("write") || p.includes("patch")) return "edit"
   if (p.includes("bash") || p.includes("shell") || p.includes("run")) return "bash"

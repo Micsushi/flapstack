@@ -4,8 +4,8 @@ import { assertRegisteredWorktree } from "../git/security/path-validation"
 import { readFileInsideRoot, resolveInsideRoot, RootedReadTooLargeError } from "../path-safety"
 import { boundedInteger, isAbortError } from "./local-model-tool-utils"
 
-export const LOCAL_MODEL_READ_TOOL_NAMES = ["read_file", "list_directory", "glob", "grep"] as const
-export type LocalModelReadToolName = (typeof LOCAL_MODEL_READ_TOOL_NAMES)[number]
+const LOCAL_MODEL_READ_TOOL_NAMES = ["read_file", "list_directory", "glob", "grep"] as const
+type LocalModelReadToolName = (typeof LOCAL_MODEL_READ_TOOL_NAMES)[number]
 
 export type LocalModelToolSchema = {
   type: "function"
@@ -68,7 +68,7 @@ export type LocalModelLoopMessage = {
   toolName?: string
 }
 
-export type LocalModelRawToolCall = {
+type LocalModelRawToolCall = {
   id?: unknown
   name?: unknown
   arguments?: unknown
@@ -91,7 +91,7 @@ export type LocalModelProviderTurnEvent =
       reason?: string
     }
 
-export type LocalModelProviderTurnRequest = {
+type LocalModelProviderTurnRequest = {
   messages: readonly LocalModelLoopMessage[]
   tools: readonly LocalModelToolSchema[]
   signal: AbortSignal
@@ -109,7 +109,7 @@ export type LocalModelToolResult = {
   errorCode?: LocalModelToolErrorCode
 }
 
-export type LocalModelToolEvidenceStatus = "started" | "succeeded" | "denied" | "failed"
+type LocalModelToolEvidenceStatus = "started" | "succeeded" | "denied" | "failed"
 
 export type LocalModelToolEvidence = {
   schemaVersion: 1
@@ -137,7 +137,7 @@ export type LocalModelToolLoopEvent =
       reason?: string
     }
 
-export type LocalModelToolErrorCode =
+type LocalModelToolErrorCode =
   | "malformed-tool-call"
   | "unknown-tool"
   | "invalid-tool-arguments"
@@ -182,7 +182,7 @@ export type LocalModelToolLoopLimits = {
   maxWallTimeMs: number
 }
 
-export const DEFAULT_LOCAL_MODEL_TOOL_LOOP_LIMITS: LocalModelToolLoopLimits = {
+const DEFAULT_LOCAL_MODEL_TOOL_LOOP_LIMITS: LocalModelToolLoopLimits = {
   maxIterations: 8,
   maxCalls: 24,
   maxRepeatedCall: 3,

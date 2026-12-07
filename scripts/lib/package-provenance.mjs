@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
-export const PACKAGE_PROVENANCE_SCHEMA_VERSION = 1
+const PACKAGE_PROVENANCE_SCHEMA_VERSION = 1
 
 function git(root, args, runner = spawnSync) {
   const result = runner("git", args, {

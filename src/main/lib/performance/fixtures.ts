@@ -6,7 +6,7 @@ import {
 } from "./budgets"
 import { canonicalJson, sha256Bytes } from "./canonical"
 
-export const PERFORMANCE_FIXTURE_GENERATOR_VERSION = "stage6-fixture-v1" as const
+const PERFORMANCE_FIXTURE_GENERATOR_VERSION = "stage6-fixture-v1" as const
 
 export const performanceFixtureManifestSchema = z
   .object({

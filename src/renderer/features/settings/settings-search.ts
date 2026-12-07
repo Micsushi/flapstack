@@ -24,7 +24,7 @@ export type SettingsSearchEntry = {
   requiresAvailableProvider?: boolean
 }
 
-export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
+const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   ...BETA_FEATURE_REGISTRY.map((feature) => ({
     id: `beta-feature-${feature.id}`,
     tab: "beta" as const,
@@ -80,7 +80,7 @@ export function searchSettings(
     .map((result) => result.entry)
 }
 
-export function normalizeSettingsSearchText(value: string): string {
+function normalizeSettingsSearchText(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

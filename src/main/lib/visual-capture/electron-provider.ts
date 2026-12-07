@@ -5,7 +5,7 @@ import type { VisualCaptureProvider, VisualCaptureSource } from "./session"
 const MAX_SOURCE_COUNT = 50
 const MAX_CACHED_BYTES = 64 * 1_048_576
 
-export class VisualCaptureCapabilityError extends Error {
+class VisualCaptureCapabilityError extends Error {
   constructor(
     message: string,
     readonly recovery: string,

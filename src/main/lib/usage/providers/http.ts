@@ -1,7 +1,7 @@
 import { UsageProviderError, type UsageProviderId } from "../types"
 
-export const DEFAULT_PROVIDER_TIMEOUT_MS = 15_000
-export const DEFAULT_PROVIDER_MAX_ATTEMPTS = 3
+const DEFAULT_PROVIDER_TIMEOUT_MS = 15_000
+const DEFAULT_PROVIDER_MAX_ATTEMPTS = 3
 
 export async function fetchProviderResponse(params: {
   providerId: UsageProviderId

@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useState, useEffect, useMemo, useCallback, useRef } from "react"
-import { useAtomValue, useSetAtom } from "jotai"
+import { useAtomValue } from "jotai"
 import { useCodeTheme } from "../../../lib/hooks/use-code-theme"
 import { highlightCode } from "../../../lib/themes/shiki-theme-loader"
 import { IconSpinner, ExpandIcon, CollapseIcon } from "../../../components/ui/icons"
@@ -12,7 +12,7 @@ import { AgentToolInterrupted } from "./agent-tool-interrupted"
 import { areToolPropsEqual } from "./agent-tool-utils"
 import { getFileIconByExtension } from "../mentions/agents-file-mention"
 import { useFileOpen } from "../mentions"
-import { agentsDiffSidebarOpenAtom, agentsFocusedDiffFileAtom, selectedProjectAtom } from "../atoms"
+import { selectedProjectAtom } from "../atoms"
 import { cn } from "../../../lib/utils"
 
 interface AgentEditToolProps {
@@ -194,8 +194,6 @@ export const AgentEditTool = memo(function AgentEditTool({
   const { isPending, isInterrupted } = getToolStatus(part, chatStatus)
   const codeTheme = useCodeTheme()
 
-  const setDiffSidebarOpen = useSetAtom(agentsDiffSidebarOpenAtom)
-  const setFocusedDiffFile = useSetAtom(agentsFocusedDiffFileAtom)
   const selectedProject = useAtomValue(selectedProjectAtom)
   const projectPath = selectedProject?.path
   const onOpenFile = useFileOpen()
@@ -207,7 +205,6 @@ export const AgentEditTool = memo(function AgentEditTool({
   const isInputStreaming = part.state === "input-streaming" && isActivelyStreaming
 
   const filePath = part.input?.file_path || ""
-  const oldString = part.input?.old_string || ""
   const newString = part.input?.new_string || ""
 
   const writeContent = part.input?.content || ""
@@ -219,12 +216,6 @@ export const AgentEditTool = memo(function AgentEditTool({
   const displayPath = useMemo(() => {
     return getDisplayPath(filePath, projectPath)
   }, [filePath, projectPath])
-
-  const handleOpenInDiff = useCallback(() => {
-    if (!displayPath) return
-    setDiffSidebarOpen(true)
-    setFocusedDiffFile(displayPath)
-  }, [displayPath, setDiffSidebarOpen, setFocusedDiffFile])
 
   const handleHeaderClick = useCallback(() => {
     if (!isPending && !isInputStreaming) {

@@ -15,14 +15,14 @@ export const remoteRunActivityInput = z
   })
   .strict()
 
-export const remoteRunActivityStep = z
+const remoteRunActivityStep = z
   .object({
     title: z.string().min(1).max(200),
     state: z.enum(["queued", "running", "done", "failed", "cancelled", "unknown"]),
   })
   .strict()
 
-export const remoteRunActivityPage = remoteRunActivityInput.extend({
+const remoteRunActivityPage = remoteRunActivityInput.extend({
   steps: z.array(remoteRunActivityStep).max(remoteRunActivityPageSize),
   hasMore: z.boolean(),
   live: z.boolean(),

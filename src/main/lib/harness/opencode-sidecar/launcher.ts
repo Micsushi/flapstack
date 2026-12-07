@@ -10,7 +10,7 @@ import type { McpStdioRegistration } from "../../mcp-control/registration"
 
 const MAX_LOG_LINES = 200
 const BASE_URL_REGEX = /https?:\/\/127\.0\.0\.1:\d+/
-export const DEFAULT_OPENCODE_STARTUP_TIMEOUT_MS = 60_000
+const DEFAULT_OPENCODE_STARTUP_TIMEOUT_MS = 60_000
 
 export type SidecarHandle = {
   baseUrl: string
@@ -212,7 +212,7 @@ export async function startSidecar(params: {
   })
 }
 
-export function stopSidecar(child: ChildProcess, configDir?: string): void {
+function stopSidecar(child: ChildProcess, configDir?: string): void {
   if (child.exitCode === null && child.signalCode === null) {
     try {
       if (process.platform === "win32") {

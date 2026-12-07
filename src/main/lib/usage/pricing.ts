@@ -33,7 +33,7 @@ function cacheKey(providerId: UsageProviderId, model: string): string {
   return `${providerId}:${model}`
 }
 
-export function getModelPricing(
+function getModelPricing(
   providerId: UsageProviderId,
   model: string | null | undefined,
 ): ModelPricing | null {
@@ -51,14 +51,6 @@ export function getModelPricing(
 
 export function upsertModelPricing(pricing: ModelPricing): void {
   cache.set(cacheKey(pricing.providerId, pricing.model), pricing)
-}
-
-export function estimateCostUsd(
-  providerId: UsageProviderId,
-  model: string | null | undefined,
-  tokens: TokenCounts,
-): number | null {
-  return estimateCostWithProvenance(providerId, model, tokens)?.costUsd ?? null
 }
 
 export function estimateCostWithProvenance(

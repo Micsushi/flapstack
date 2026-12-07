@@ -1,11 +1,7 @@
 import type { MCPServer, MCPServerStatus, MessageMetadata, UIMessageChunk } from "./types"
 import { normalizeClaudeReasoningOutput } from "../../../shared/reasoning-output"
 
-export function createTransformer(options?: {
-  isUsingOllama?: boolean
-  emitSdkMessageUuid?: boolean
-}) {
-  const isUsingOllama = options?.isUsingOllama === true
+export function createTransformer(options?: { emitSdkMessageUuid?: boolean }) {
   let textId: string | null = null
   let textStarted = false
   let started = false

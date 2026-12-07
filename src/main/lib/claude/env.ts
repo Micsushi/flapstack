@@ -208,10 +208,6 @@ export function buildClaudeEnv(options?: {
   return env
 }
 
-export function clearClaudeEnvCache(): void {
-  cachedShellEnv = null
-}
-
 export function logClaudeEnv(env: Record<string, string>, prefix: string = ""): void {
   console.log(`${prefix}[claude-env] HOME: ${env.HOME}`)
   console.log(`${prefix}[claude-env] USER: ${env.USER}`)

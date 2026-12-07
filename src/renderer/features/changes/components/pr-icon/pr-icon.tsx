@@ -1,7 +1,7 @@
 import { cn } from "../../../../lib/utils"
 import { LuCircleDot, LuGitMerge, LuGitPullRequest } from "react-icons/lu"
 
-export type PRState = "open" | "merged" | "closed" | "draft"
+type PRState = "open" | "merged" | "closed" | "draft"
 
 interface PRIconProps {
   state: PRState

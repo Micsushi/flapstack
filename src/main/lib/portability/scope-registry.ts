@@ -21,14 +21,14 @@ import {
   type PortableStorageKind,
 } from "../../../shared/portability"
 
-export const PORTABLE_SCOPE_HANDLER_CONTRACT_VERSION = 1 as const
+const PORTABLE_SCOPE_HANDLER_CONTRACT_VERSION = 1 as const
 
-export type PortableScopeVersionContract = {
+type PortableScopeVersionContract = {
   current: number
   minimumImport: number
 }
 
-export type PortableScopeHandlerContract = {
+type PortableScopeHandlerContract = {
   contractVersion: typeof PORTABLE_SCOPE_HANDLER_CONTRACT_VERSION
   id: string
   sourceContract: { id: string; schemaVersion: number }
@@ -39,7 +39,7 @@ export type PortableScopeHandlerContract = {
   privateSync: "not-eligible" | "eligible-after-secret-scan"
 }
 
-export type PortableScopeContract = {
+type PortableScopeContract = {
   id: PortableScopeId
   label: string
   schema: PortableScopeVersionContract
@@ -55,11 +55,11 @@ export type PortableScopeSelection = {
   projectIds?: readonly string[]
 }
 
-export type PortableScopeCompatibility =
+type PortableScopeCompatibility =
   | { status: "current"; fromVersion: number; toVersion: number }
   | { status: "migration-required"; fromVersion: number; toVersion: number }
 
-export type PortabilityContractErrorCode =
+type PortabilityContractErrorCode =
   | "INVALID_REGISTRY"
   | "UNKNOWN_SCOPE"
   | "DUPLICATE_SCOPE"
@@ -74,7 +74,7 @@ export type PortabilityContractErrorCode =
   | "MALFORMED_EXCLUSIONS"
   | "INVALID_PROJECT_FILTER"
 
-export class PortabilityContractError extends Error {
+class PortabilityContractError extends Error {
   constructor(
     public readonly code: PortabilityContractErrorCode,
     message: string,
@@ -90,7 +90,7 @@ const contract = (value: Omit<PortableScopeContract, "contentPath">): PortableSc
   contentPath: `scopes/${value.id}`,
 })
 
-export const PORTABLE_SCOPE_CONTRACTS = [
+const PORTABLE_SCOPE_CONTRACTS = [
   contract({
     id: "settings",
     label: "Settings",
@@ -219,7 +219,7 @@ export const PORTABLE_SCOPE_CONTRACTS = [
   }),
 ] as const satisfies readonly PortableScopeContract[]
 
-export class PortableScopeRegistry {
+class PortableScopeRegistry {
   private readonly contracts: readonly PortableScopeContract[]
   private readonly byId: ReadonlyMap<PortableScopeId, PortableScopeContract>
   private readonly order: ReadonlyMap<PortableScopeId, number>

@@ -25,7 +25,7 @@ import { PORTABILITY_LIMITS } from "../../../shared/portability"
 import { sanitizeStructuredValue } from "./secrets"
 import { stableJson } from "./io"
 
-export const PORTABLE_RECORDS_SCHEMA_VERSION = 1
+const PORTABLE_RECORDS_SCHEMA_VERSION = 1
 export const PORTABLE_LOCAL_PATH_PREFIX = "__FLAPSTACK_LOCAL_PATH__/"
 
 export type PortableDatabaseRecord = {
@@ -58,7 +58,7 @@ const NEVER_EXPORT_TABLES = new Set([
   "project_vault_graph_state",
 ])
 
-export function scopeForTable(tableName: string): PortableScopeId | null {
+function scopeForTable(tableName: string): PortableScopeId | null {
   if (
     tableName === "projects" ||
     tableName === "tasks" ||

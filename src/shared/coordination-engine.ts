@@ -18,7 +18,7 @@ export const COORDINATION_ENGINE_SOURCES = [
 ] as const
 export type CoordinationEngineSource = (typeof COORDINATION_ENGINE_SOURCES)[number]
 
-export const COORDINATION_ENGINE_LIFECYCLE_ACTIONS = [
+const COORDINATION_ENGINE_LIFECYCLE_ACTIONS = [
   "prepare",
   "start",
   "resume",
@@ -31,8 +31,7 @@ export const COORDINATION_ENGINE_LIFECYCLE_ACTIONS = [
   "cancel",
   "cleanup",
 ] as const
-export type CoordinationEngineLifecycleAction =
-  (typeof COORDINATION_ENGINE_LIFECYCLE_ACTIONS)[number]
+type CoordinationEngineLifecycleAction = (typeof COORDINATION_ENGINE_LIFECYCLE_ACTIONS)[number]
 
 export const COORDINATION_ENGINE_CAPABILITIES = [
   "durable-workflow",
@@ -51,7 +50,7 @@ export const COORDINATION_ENGINE_CAPABILITIES = [
 ] as const
 export type CoordinationEngineCapability = (typeof COORDINATION_ENGINE_CAPABILITIES)[number]
 
-export type CoordinationEngineBlockCode =
+type CoordinationEngineBlockCode =
   | "engine-unavailable"
   | "engine-capability-missing"
   | "engine-version-unsupported"
@@ -67,7 +66,7 @@ export type CoordinationEngineBlockReason = {
   repair: string
 }
 
-export type CoordinationEngineCapabilitySnapshot = {
+type CoordinationEngineCapabilitySnapshot = {
   schemaVersion: 1
   engine: CoordinationEngine
   engineVersion: string
@@ -221,20 +220,8 @@ export type CoordinationEngineLaunchPreview = {
   options: CoordinationEngineOptionPreview[]
 }
 
-export const PROFILE_PROMOTION_BOUNDARY = {
-  schemaVersion: 1,
-  capabilityProfile:
-    "Role, instructions, tools, skills, model ceiling, permissions, memory, worktree, and descendants.",
-  presentationStyle: "Tone, verbosity, formatting, response shape, and optional voice only.",
-  workflowBinding: "Topology, phases, dependencies, schemas, gates, and bounded step overrides.",
-  runtimeSnapshot:
-    "Immutable resolved harness, Runtime, model, permissions, controls, and source versions for one launch.",
-  authorityRule:
-    "Presentation and workflow metadata cannot widen capability, permissions, secrets, memory, descendants, model ceiling, Runtime compatibility, or coordination policy.",
-} as const
-
 export const coordinationEngineSchema = z.enum(COORDINATION_ENGINES)
-export const coordinationEngineDefaultScopeSchema = z.discriminatedUnion("type", [
+const coordinationEngineDefaultScopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("global"), id: z.null() }),
   z.object({ type: z.literal("project"), id: z.string().trim().min(1).max(200) }),
 ])

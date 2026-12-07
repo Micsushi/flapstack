@@ -23,7 +23,7 @@ export function windowsProcessCreationEpoch(process) {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-export function parseWindowsProcessJson(output) {
+function parseWindowsProcessJson(output) {
   const value = String(output ?? "")
     .replace(/^\uFEFF/, "")
     .trim()
@@ -137,121 +137,6 @@ export async function drainWindowsOwnedProcessIds({
     }
     await wait()
   }
-}
-
-export function findIsolatedWindowsProcessIds(processes, options = {}) {
-  const owned = new Set(
-    (options.ancestorPids ?? []).map(Number).filter((pid) => Number.isInteger(pid) && pid > 0),
-  )
-  const fragments = (options.commandFragments ?? []).map(normalized).filter(Boolean)
-
-  for (const entry of processes) {
-    const pid = Number(entry.ProcessId)
-    const text = normalized(processText(entry))
-    if (pid > 0 && fragments.some((fragment) => text.includes(fragment))) owned.add(pid)
-  }
-
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const entry of processes) {
-      const pid = Number(entry.ProcessId)
-      const parentPid = Number(entry.ParentProcessId)
-      if (pid > 0 && owned.has(parentPid) && !owned.has(pid)) {
-        owned.add(pid)
-        changed = true
-      }
-    }
-  }
-
-  const present = new Set(processes.map((entry) => Number(entry.ProcessId)))
-  return [...owned].filter((pid) => present.has(pid)).sort((left, right) => left - right)
-}
-
-export function findStage6IsolatedWindowsProcessIds(processes, options) {
-  const root = normalized(windowsPath.resolve(options.root))
-  const electronRoot = `${root}\\node_modules\\electron\\dist\\`
-  const profile = normalized(options.profilePath)
-  const instance = normalized(options.instance)
-  const launchedAtEpoch = Number(options.launchedAtEpoch)
-  const descriptorCreationDate = String(options.descriptorCreationDate ?? "")
-  const launcherPid = Number(options.launcherPid)
-  const descriptorPid = Number(options.descriptorPid)
-  const launchFloor = launchedAtEpoch - 1_000
-  const entriesByPid = new Map(processes.map((entry) => [Number(entry.ProcessId), entry]))
-  const creationByPid = new Map(
-    processes.map((entry) => [Number(entry.ProcessId), windowsProcessCreationEpoch(entry)]),
-  )
-  const candidates = new Set()
-
-  for (const entry of processes) {
-    const pid = Number(entry.ProcessId)
-    const executable = normalized(entry.ExecutablePath)
-    const createdAt = creationByPid.get(pid)
-    if (
-      pid > 0 &&
-      executable.startsWith(electronRoot) &&
-      Number.isFinite(createdAt) &&
-      createdAt >= launchFloor
-    ) {
-      candidates.add(pid)
-    }
-  }
-
-  const owned = new Set()
-  for (const pid of candidates) {
-    const entry = entriesByPid.get(pid)
-    const text = normalized(processText(entry))
-    if ((profile && text.includes(profile)) || (instance && text.includes(instance))) owned.add(pid)
-  }
-  if (
-    descriptorCreationDate &&
-    candidates.has(descriptorPid) &&
-    String(entriesByPid.get(descriptorPid)?.CreationDate ?? "") === descriptorCreationDate
-  ) {
-    owned.add(descriptorPid)
-  }
-  if (
-    options.launcherExited !== true &&
-    candidates.has(launcherPid) &&
-    creationByPid.get(launcherPid) <= launchedAtEpoch + 10_000
-  ) {
-    owned.add(launcherPid)
-  }
-
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const pid of candidates) {
-      if (owned.has(pid)) continue
-      const parentPid = Number(entriesByPid.get(pid)?.ParentProcessId)
-      if (owned.has(parentPid) && creationByPid.get(pid) >= creationByPid.get(parentPid)) {
-        owned.add(pid)
-        changed = true
-      }
-    }
-    for (const pid of candidates) {
-      if (!owned.has(pid)) continue
-      const parentPid = Number(entriesByPid.get(pid)?.ParentProcessId)
-      if (
-        candidates.has(parentPid) &&
-        !owned.has(parentPid) &&
-        creationByPid.get(parentPid) <= creationByPid.get(pid)
-      ) {
-        owned.add(parentPid)
-        changed = true
-      }
-    }
-  }
-
-  if (options.launcherExited === true) owned.delete(launcherPid)
-  const depth = (pid, seen = new Set()) => {
-    if (seen.has(pid)) return 0
-    seen.add(pid)
-    const parentPid = Number(entriesByPid.get(pid)?.ParentProcessId)
-    return owned.has(parentPid) ? 1 + depth(parentPid, seen) : 0
-  }
-  return [...owned].sort((left, right) => depth(left) - depth(right) || left - right)
 }
 
 export function windowsTaskkillArgs(pid, force = false, tree = false) {

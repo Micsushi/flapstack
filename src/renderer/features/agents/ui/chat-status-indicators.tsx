@@ -192,7 +192,7 @@ export function ChatStatusIndicator({ chatIds }: { chatIds: string[] }) {
   return <ChatStatusSummary statuses={entries} />
 }
 
-export function ChatStatusSummary({ statuses }: { statuses: readonly ChatStatus[] }) {
+function ChatStatusSummary({ statuses }: { statuses: readonly ChatStatus[] }) {
   const kinds = chatStatusPriority.filter((kind) => statuses.some((status) => status.kind === kind))
   const primary = kinds[0]
   if (!primary) return <span aria-hidden className={statusSlot} />

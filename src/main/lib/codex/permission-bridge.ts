@@ -139,7 +139,7 @@ export function resolveCodexPermissionOption(
     : rejectCodexPermissionRequest(request)
 }
 
-export function findRejectOption(options: PermissionOption[]): PermissionOption | null {
+function findRejectOption(options: PermissionOption[]): PermissionOption | null {
   return (
     options.find((option) => option.kind === "reject_once") ??
     options.find((option) => option.kind === "reject_always") ??
@@ -147,7 +147,7 @@ export function findRejectOption(options: PermissionOption[]): PermissionOption 
   )
 }
 
-export function findAllowOption(options: PermissionOption[]): PermissionOption | null {
+function findAllowOption(options: PermissionOption[]): PermissionOption | null {
   return (
     options.find((option) => option.kind === "allow_once") ??
     options.find((option) => option.kind === "allow_always") ??

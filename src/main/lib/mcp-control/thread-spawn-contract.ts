@@ -10,7 +10,7 @@ import {
 const identifierSchema = z.string().trim().min(1).max(200)
 export const reasoningEffortSchema = z.enum(REASONING_EFFORTS)
 const supportedThreadSpawnHarnessSchema = z.enum(AGENT_HARNESSES)
-export const threadSpawnScopeSchema = z.discriminatedUnion("kind", [
+const threadSpawnScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("global") }).strict(),
   z.object({ kind: z.literal("project"), projectId: identifierSchema }).strict(),
   z
@@ -18,7 +18,7 @@ export const threadSpawnScopeSchema = z.discriminatedUnion("kind", [
     .strict(),
 ])
 
-export const threadSpawnPermissionSchema = z
+const threadSpawnPermissionSchema = z
   .object({
     mode: z.enum(permissionModes),
     customPermissions: customPermissionCapabilitiesSchema.optional(),
@@ -31,13 +31,13 @@ export const threadSpawnPermissionSchema = z
     )
   })
 
-export const threadSpawnWorktreeSchema = z.discriminatedUnion("strategy", [
+const threadSpawnWorktreeSchema = z.discriminatedUnion("strategy", [
   z.object({ strategy: z.literal("inherit") }).strict(),
   z.object({ strategy: z.literal("none") }).strict(),
   z.object({ strategy: z.literal("existing"), worktreeId: identifierSchema }).strict(),
 ])
 
-export const threadSpawnLaunchSchema = z
+const threadSpawnLaunchSchema = z
   .object({ initialPrompt: z.string().trim().min(1).max(100_000) })
   .strict()
 
@@ -53,7 +53,7 @@ export const threadSpawnRequestSchema = z
   })
   .strict()
 
-export const threadSpawnCallerSchema = z
+const threadSpawnCallerSchema = z
   .object({
     harness: supportedThreadSpawnHarnessSchema,
     chatId: identifierSchema,
@@ -63,13 +63,12 @@ export const threadSpawnCallerSchema = z
   })
   .strict()
 
-export type ThreadSpawnRequest = z.infer<typeof threadSpawnRequestSchema>
-export type ThreadSpawnCaller = z.infer<typeof threadSpawnCallerSchema>
-export type ThreadSpawnScope = z.infer<typeof threadSpawnScopeSchema>
-export type ThreadSpawnPermission = z.infer<typeof threadSpawnPermissionSchema>
-export type ThreadSpawnWorktree = z.infer<typeof threadSpawnWorktreeSchema>
+type ThreadSpawnCaller = z.infer<typeof threadSpawnCallerSchema>
+type ThreadSpawnScope = z.infer<typeof threadSpawnScopeSchema>
+type ThreadSpawnPermission = z.infer<typeof threadSpawnPermissionSchema>
+type ThreadSpawnWorktree = z.infer<typeof threadSpawnWorktreeSchema>
 
-export type ThreadSpawnContractError = {
+type ThreadSpawnContractError = {
   code: "invalid-input" | "invalid-caller" | "forbidden-loop" | "forbidden-target"
   message: string
 }

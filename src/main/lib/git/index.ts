@@ -10,13 +10,6 @@ export * from "./worktree-naming"
 
 export * from "./github"
 
-export type {
-  GitChangesStatus,
-  ChangedFile,
-  CommitInfo,
-  FileContents,
-} from "../../../shared/changes-types"
-
 export const createGitRouter = () => {
   return router({
     ...createStatusRouter()._def.procedures,

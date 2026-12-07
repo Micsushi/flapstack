@@ -90,7 +90,7 @@ const CUSTOM_PERMISSION_LABELS: Record<(typeof customPermissionCapabilityKeys)[n
   productMcpTier3: "Product MCP Tier 3",
 }
 
-export function applyOrchestrationPermissionMode(
+function applyOrchestrationPermissionMode(
   definition: OrchestrationAgentDefinition,
   permissionMode: OrchestrationAgentDefinition["permissionMode"],
 ): OrchestrationAgentDefinition {
@@ -104,7 +104,7 @@ export function applyOrchestrationPermissionMode(
   }
 }
 
-export function formatOrchestrationCost(
+function formatOrchestrationCost(
   exactUsdMicros: number,
   providerReportedUsdMicros: number,
   estimatedUsdMicros: number,
@@ -130,45 +130,13 @@ export function formatOrchestrationCost(
   return parts.length > 0 ? parts.join(" + ") : "$0.00"
 }
 
-export function getLineageNavigation(
-  overview: OrchestrationTaskOverviewDto,
-  lineage: OrchestrationLineageDto,
-  currentChatId: string,
-): { parentChatId: string | null; childChats: Array<{ id: string; label: string }> } {
-  const byAgent = new Map(overview.agents.map((agent) => [agent.id, agent]))
-  const current = overview.agents.find((agent) => agent.chatId === currentChatId)
-  const currentAgentId = current?.id ?? null
-  const isInitiator = overview.orchestration.initiatingChatId === currentChatId
-  const parentAgent = current?.parentAgentId ? byAgent.get(current.parentAgentId) : null
-  const parentChatId = current
-    ? (parentAgent?.chatId ?? overview.orchestration.initiatingChatId)
-    : null
-  const children = overview.agents.filter((agent) =>
-    isInitiator ? !agent.parentAgentId : agent.parentAgentId === currentAgentId,
-  )
-  const nodeNames = new Map(lineage.nodes.map((node) => [node.agentId, node.name || node.role]))
-  return {
-    parentChatId,
-    childChats: children.flatMap((agent) =>
-      agent.chatId
-        ? [
-            {
-              id: agent.chatId,
-              label: nodeNames.get(agent.id) ?? agent.definition.name ?? agent.definition.role,
-            },
-          ]
-        : [],
-    ),
-  }
-}
-
 type ChatLineagePreview = {
   parent: { id: string; name: string | null; archived: boolean } | null
   children: Array<{ id: string; name: string | null; archived: boolean }>
   status: "ok" | "stale"
 }
 
-export function ChatForkLineageLinks({
+function ChatForkLineageLinks({
   lineage,
   onNavigate,
 }: {
@@ -234,7 +202,7 @@ function stopConditionSummary(conditions: OrchestrationStopConditions): string[]
   ].filter((value): value is string => Boolean(value))
 }
 
-export function OrchestrationOverviewCard({
+function OrchestrationOverviewCard({
   overview,
   lineage,
   currentChatId,

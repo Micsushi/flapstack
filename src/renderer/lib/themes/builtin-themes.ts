@@ -872,11 +872,4 @@ export function getBuiltinThemeById(id: string): VSCodeFullTheme | undefined {
   return BUILTIN_THEMES.find((theme) => theme.id === id)
 }
 
-export function getBuiltinThemesByType(type: "light" | "dark"): VSCodeFullTheme[] {
-  return BUILTIN_THEMES.filter((theme) => theme.type === type)
-}
-
-export const DEFAULT_LIGHT_THEME_ID = "flapstack-light"
-export const DEFAULT_DARK_THEME_ID = "flapstack-dark"
-
 export const BUILTIN_THEME_NAMES = new Set(BUILTIN_THEMES.map((t) => t.name.toLowerCase()))

@@ -39,7 +39,7 @@ export function resolveVisibleOpenChatTabs<T extends { id: string }>(params: {
 
 const DEFAULT_PROJECT_COLOR = "#38bdf8"
 const GLOBAL_CHAT_COLOR = "#64748b"
-export const ARCHIVED_CHAT_ACCENT_COLOR = "#ff1f1f"
+const ARCHIVED_CHAT_ACCENT_COLOR = "#ff1f1f"
 
 export function isReservedArchivedAccentColor(color: string | null | undefined): boolean {
   const match = /^#([0-9a-f]{6})$/i.exec(color ?? "")

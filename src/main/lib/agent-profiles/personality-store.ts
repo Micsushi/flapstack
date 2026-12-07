@@ -61,7 +61,7 @@ type PersonalityInput = {
 
 const MAX_PERSONALITY_INHERITANCE_DEPTH = 32
 
-export class AgentPersonalityStoreError extends Error {
+class AgentPersonalityStoreError extends Error {
   constructor(
     readonly code:
       "missing" | "archived" | "version-conflict" | "secret-detected" | "corrupt" | "unsafe-path",

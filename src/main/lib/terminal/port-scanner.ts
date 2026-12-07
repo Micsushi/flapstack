@@ -100,7 +100,7 @@ export async function getListeningPortsForPids(pids: number[]): Promise<PortInfo
   return ports
 }
 
-export function parseSsListeningPorts(output: string, pids: readonly number[]): PortInfo[] {
+function parseSsListeningPorts(output: string, pids: readonly number[]): PortInfo[] {
   const pidSet = new Set(pids)
   const ports: PortInfo[] = []
   for (const line of output.split(/\r?\n/)) {
@@ -252,10 +252,6 @@ async function getListeningPortsWindows(pids: number[]): Promise<PortInfo[]> {
 
 let wmicUnavailable = false
 
-export function __resetWmicAvailabilityForTests(): void {
-  wmicUnavailable = false
-}
-
 async function getProcessNameWmic(pid: number): Promise<string | null> {
   if (wmicUnavailable) return null
   try {
@@ -295,35 +291,6 @@ async function getProcessNameWindowsAsync(pid: number): Promise<string> {
   }
 
   const name = (await getProcessNameWmic(pid)) ?? (await getProcessNameTasklist(pid)) ?? "unknown"
-
-  setCacheEntry(processNameCache, pid, { name, timestamp: Date.now() }, PROCESS_NAME_CACHE_TTL)
-  return name
-}
-
-export async function getProcessName(pid: number): Promise<string> {
-  const cached = processNameCache.get(pid)
-  if (cached && Date.now() - cached.timestamp < PROCESS_NAME_CACHE_TTL) {
-    return cached.name
-  }
-
-  const platform = os.platform()
-  let name = "unknown"
-
-  if (platform === "win32") {
-    name = await getProcessNameWindowsAsync(pid)
-  } else {
-    try {
-      const { stdout: output } = await execFileAsync(
-        "sh",
-        ["-c", `ps -p ${pid} -o comm= 2>/dev/null || true`],
-        { timeout: 2000, windowsHide: true },
-      )
-      const parsedName = output.trim()
-      name = parsedName || "unknown"
-    } catch {
-      name = "unknown"
-    }
-  }
 
   setCacheEntry(processNameCache, pid, { name, timestamp: Date.now() }, PROCESS_NAME_CACHE_TTL)
   return name

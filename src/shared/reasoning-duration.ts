@@ -1,4 +1,4 @@
-export function formatReasoningDuration(ms: number): string {
+function formatReasoningDuration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return `${seconds}s`
 

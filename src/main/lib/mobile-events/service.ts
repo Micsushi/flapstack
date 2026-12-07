@@ -71,7 +71,7 @@ type ActiveConnection = {
   cleanup: () => void
 }
 
-export class MobileEventAuthorizationError extends Error {
+class MobileEventAuthorizationError extends Error {
   constructor(message = "Mobile event authorization failed.") {
     super(message)
     this.name = "MobileEventAuthorizationError"

@@ -148,7 +148,7 @@ export function runtimeSnapshotColumns(
   }
 }
 
-export function legacyRuntimeSnapshot(): RuntimeSnapshotColumns {
+function legacyRuntimeSnapshot(): RuntimeSnapshotColumns {
   return {
     runtimeSnapshotVersion: 0,
     runtimePreference: "flapstack-native",

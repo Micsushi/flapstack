@@ -2,7 +2,7 @@ import type { CustomPermissionToggles, PermissionMode } from "../permissions"
 import type { AgentProfileRuntimeAuthority } from "../../../shared/agent-profiles"
 
 export type McpRiskTier = 0 | 1 | 2 | 3
-export type McpGateDecision = "allowed" | "denied" | "approval-required"
+type McpGateDecision = "allowed" | "denied" | "approval-required"
 export type McpCapability = Exclude<keyof CustomPermissionToggles, "schemaVersion">
 
 export type McpControlTool = {

@@ -40,7 +40,7 @@ export type UIMessageChunk =
 
 export type MCPServerStatus = "connected" | "failed" | "pending" | "needs-auth"
 
-export type MCPServerIcon = {
+type MCPServerIcon = {
   src: string
   mimeType?: string
   sizes?: string[]

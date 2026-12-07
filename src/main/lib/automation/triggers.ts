@@ -6,7 +6,7 @@ import { isAutomationTargetActive, type AutomationTargetReference } from "./targ
 type Sqlite = Database.Database
 type Row = Record<string, unknown>
 
-export type AutomationTerminalRunStatus = "success" | "failure" | "cancelled"
+type AutomationTerminalRunStatus = "success" | "failure" | "cancelled"
 
 export interface AutomationTriggerClock {
   now(): number
@@ -44,7 +44,7 @@ export type RunTerminalTriggerResult =
       reason: "run-not-found" | "non-terminal" | "archived-source"
     }
 
-export class AutomationTriggerError extends Error {
+class AutomationTriggerError extends Error {
   constructor(message: string) {
     super(message)
     this.name = "AutomationTriggerError"
@@ -190,15 +190,7 @@ export class AutomationTriggerService {
   }
 }
 
-export class AutomationRunTerminalEventBridge {
-  constructor(private readonly triggers: AutomationTriggerService) {}
-
-  onRunTerminal(event: { runId: string }): RunTerminalTriggerResult {
-    return this.triggers.handleRunTerminal(event)
-  }
-}
-
-export function manualDedupeKey(triggerId: string, idempotencyKey: string): string {
+function manualDedupeKey(triggerId: string, idempotencyKey: string): string {
   return `manual:${triggerId}:${idempotencyKey}`
 }
 
@@ -206,7 +198,7 @@ export function scheduleDedupeKey(triggerId: string, scheduledFor: number): stri
   return `schedule:${triggerId}:${scheduledFor}`
 }
 
-export function runCompleteDedupeKey(
+function runCompleteDedupeKey(
   triggerId: string,
   runId: string,
   status: AutomationTerminalRunStatus,

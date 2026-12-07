@@ -65,7 +65,7 @@ export type FlapstackNativeAdapterOptions<TChunk = unknown> = {
   now?: () => Date
 }
 
-export type FlapstackNativeProjectionDiagnostic = {
+type FlapstackNativeProjectionDiagnostic = {
   code: "activity-projection-skipped" | "activity-projection-failed"
   message: string
 }

@@ -417,7 +417,7 @@ export class AutomationControlService {
   }
 }
 
-export function classifyAutomationImpact(
+function classifyAutomationImpact(
   current: AutomationDraft,
   next: AutomationDraft,
 ): AutomationImpact {

@@ -12,7 +12,7 @@ import { AgentRuntimeRegistry, RuntimeRegistryError } from "./registry"
 import { sanitizeRuntimeText } from "./sanitizer"
 import { canonicalJson } from "./context-manifest"
 
-export type RuntimeLaunchIdentity = {
+type RuntimeLaunchIdentity = {
   runId: string
   chatId: string
   subChatId: string | null
@@ -30,7 +30,7 @@ export type RuntimeLaunchRequest = RuntimeLaunchIdentity & {
   signal?: AbortSignal
 }
 
-export type RuntimeLaunchLifecycle =
+type RuntimeLaunchLifecycle =
   | "validated"
   | "intent-persisted"
   | "session-started"

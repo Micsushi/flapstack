@@ -386,21 +386,9 @@ contextBridge.exposeInMainWorld("desktopApi", {
   loadVSCodeTheme: (themePath: string) => ipcRenderer.invoke("vscode:load-theme", themePath),
 })
 
-export interface UpdateInfo {
-  version: string
-  releaseDate?: string
-}
+type EditorSource = "vscode" | "vscode-insiders" | "cursor" | "windsurf"
 
-export interface UpdateProgress {
-  percent: number
-  bytesPerSecond: number
-  transferred: number
-  total: number
-}
-
-export type EditorSource = "vscode" | "vscode-insiders" | "cursor" | "windsurf"
-
-export interface DiscoveredTheme {
+interface DiscoveredTheme {
   id: string
   name: string
   type: "light" | "dark"
@@ -410,7 +398,7 @@ export interface DiscoveredTheme {
   source: EditorSource
 }
 
-export interface VSCodeThemeData {
+interface VSCodeThemeData {
   id: string
   name: string
   type: "light" | "dark"
@@ -422,7 +410,7 @@ export interface VSCodeThemeData {
   path: string
 }
 
-export interface DesktopApi {
+interface DesktopApi {
   platform: NodeJS.Platform
   arch: string
   getVersion: () => Promise<string>

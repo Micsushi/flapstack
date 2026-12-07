@@ -7,7 +7,7 @@ import { upsertModelPricing } from "../../usage/pricing"
 
 const cacheFileName = "opencode-provider-models.json"
 
-export type CachedProviderModels = {
+type CachedProviderModels = {
   provider: OpencodeProviderId
   models: OpencodeModelInfo[]
   updatedAt: number
@@ -19,7 +19,7 @@ export type ProviderModelRefreshResult = CachedProviderModels & {
   source: "live"
 }
 
-export function getCachedProviderModels(provider: OpencodeProviderId): CachedProviderModels | null {
+function getCachedProviderModels(provider: OpencodeProviderId): CachedProviderModels | null {
   const cached = readModelCache()[provider]
   return isCachedProviderModels(provider, cached) ? cached : null
 }

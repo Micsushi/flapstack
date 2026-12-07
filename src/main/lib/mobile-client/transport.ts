@@ -21,7 +21,7 @@ export function remoteEndpoint(value: string): URL {
   return url
 }
 
-export function verifyRemoteCertificate(raw: Buffer, fingerprint: string, now = Date.now()) {
+function verifyRemoteCertificate(raw: Buffer, fingerprint: string, now = Date.now()) {
   const cert = new X509Certificate(raw)
   if (
     `sha256:${cert.fingerprint256.replaceAll(":", "").toLowerCase()}` !== fingerprint ||
@@ -33,7 +33,7 @@ export function verifyRemoteCertificate(raw: Buffer, fingerprint: string, now = 
 
 export class RemoteConnectionRejected extends Error {}
 
-export function pinnedAgent(endpoint: string, fingerprint: string) {
+function pinnedAgent(endpoint: string, fingerprint: string) {
   const url = remoteEndpoint(endpoint)
   const agent = new Agent({ keepAlive: false, maxSockets: 1 })
   agent.createConnection = ((

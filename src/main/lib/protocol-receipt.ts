@@ -19,7 +19,7 @@ export type ProtocolReceipt = {
 let sequence = 0
 let lastReceipt: ProtocolReceipt | null = null
 
-export function protocolUrlFingerprint(value: string): string {
+function protocolUrlFingerprint(value: string): string {
   return createHash("sha256").update(value).digest("hex")
 }
 
@@ -57,9 +57,4 @@ export function recordProtocolDispatch(activated: boolean, windowCountAfter: num
 
 export function getLastProtocolReceipt(): ProtocolReceipt | null {
   return lastReceipt ? { ...lastReceipt, queryKeys: [...lastReceipt.queryKeys] } : null
-}
-
-export function resetProtocolReceiptsForTests(): void {
-  sequence = 0
-  lastReceipt = null
 }

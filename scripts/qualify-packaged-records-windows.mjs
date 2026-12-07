@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { childEnvironment, samePath } from "./qualify-packaged-native-windows.mjs"
 
-export async function main() {
+async function main() {
   assert.equal(
     process.env.FLAPSTACK_RUN_PACKAGED_RECORDS_QUALIFICATION,
     "1",

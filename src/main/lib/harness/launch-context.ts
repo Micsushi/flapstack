@@ -14,7 +14,7 @@ const MAX_TOTAL_FILE_CHARS = 5000
 const MAX_BASE_FILES = 6
 const MAX_REFERENCED_FILES = 2
 
-export const FLAPSTACK_DEFAULT_BEHAVIOR_INSTRUCTION = `# Flapstack default behavior
+const FLAPSTACK_DEFAULT_BEHAVIOR_INSTRUCTION = `# Flapstack default behavior
 
 Use plain, concise replies while preserving the detail the task needs. Follow
 explicit user preferences and applicable repository instructions. Named styles
@@ -358,19 +358,6 @@ ${gitSection}
 --- END FLAPSTACK INTERNAL CONTEXT ---`,
     metadata,
   }
-}
-
-export async function buildHarnessStartupContext(params: {
-  cwd: string
-  projectPath?: string
-  harness: "codex" | "claude-code" | "cursor-agent" | "opencode" | "local"
-  vaultConfigPath?: string
-  userPrompt?: string
-  sessionMode?: HarnessContextSessionMode
-  providerNativeInstructions?: boolean
-  previousSourceFingerprint?: string | null
-}): Promise<string> {
-  return (await buildHarnessContextBundle(params)).context
 }
 
 function isHintFile(path: string): boolean {

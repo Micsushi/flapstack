@@ -1377,49 +1377,7 @@ export const ChatInputArea = memo(function ChatInputArea({
     setSettingsOpen(true)
   }, [setSettingsOpen, setSettingsTab])
 
-  const {
-    data: allMcpConfig,
-    isLoading: isMcpLoading,
-    refetch: refetchMcp,
-  } = trpc.claude.getAllMcpConfig.useQuery(undefined, {
-    staleTime: 5 * 60 * 1000,
-  })
-
-  const [isMcpRefreshing, setIsMcpRefreshing] = useState(false)
-  const isMcpBusy = isMcpLoading || isMcpRefreshing
-
-  const handleRefreshMcp = useCallback(async () => {
-    setIsMcpRefreshing(true)
-    try {
-      await refetchMcp()
-    } finally {
-      setIsMcpRefreshing(false)
-    }
-  }, [refetchMcp])
-
-  const mcpGroups = useMemo(() => {
-    if (!allMcpConfig?.groups) return { global: [], local: [] }
-
-    const globalGroup = allMcpConfig.groups.find((g) => g.groupName === "Global")
-    const localGroup = allMcpConfig.groups.find(
-      (g) => g.projectPath && projectPath && g.projectPath === projectPath,
-    )
-
-    return {
-      global: globalGroup?.mcpServers || [],
-      local: localGroup?.mcpServers || [],
-    }
-  }, [allMcpConfig?.groups, projectPath])
-
-  const totalMcps = mcpGroups.global.length + mcpGroups.local.length
-  const connectedMcps =
-    mcpGroups.global.filter((s) => s.status === "connected").length +
-    mcpGroups.local.filter((s) => s.status === "connected").length
-
-  const handleOpenMcpSettings = useCallback(() => {
-    setSettingsTab("mcp")
-    setSettingsOpen(true)
-  }, [setSettingsTab, setSettingsOpen])
+  void trpc.claude.getAllMcpConfig.useQuery(undefined, { staleTime: 5 * 60 * 1000 }).data
 
   const subChatModeAtom = useMemo(() => subChatModeAtomFamily(subChatId), [subChatId])
   const [subChatMode, setSubChatMode] = useAtom(subChatModeAtom)

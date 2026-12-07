@@ -15,7 +15,7 @@ export interface PlanViewNode {
   children: PlanViewNode[]
 }
 
-export interface PlanProgress {
+interface PlanProgress {
   completed: number
   total: number
   percent: number | null
@@ -61,7 +61,7 @@ export function planViewReducer(state: PlanViewState, action: PlanViewAction): P
   }
 }
 
-export function resolvePlanWorkStatus(candidate: PlanCandidate): PlanWorkStatus {
+function resolvePlanWorkStatus(candidate: PlanCandidate): PlanWorkStatus {
   if (candidate.completed === true) return "built"
   if (candidate.kind === "proposal") return "proposed"
   return "active"
@@ -133,7 +133,7 @@ export function buildPlanViewModel(
   }
 }
 
-export function selectPlanSource(
+function selectPlanSource(
   sources: readonly PlanSourceSnapshot[],
   selectedSourceId: string | null,
 ): PlanSourceSnapshot | null {

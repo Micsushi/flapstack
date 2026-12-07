@@ -106,7 +106,7 @@ function parseBuild(args) {
   })
 }
 
-export function runBuilder(args, options = {}) {
+function runBuilder(args, options = {}) {
   const markerPath = options.markerPath ?? defaultNativeAbiMarker
   const cli = options.cli ?? path.join(root, "node_modules", "electron-builder", "cli.js")
   const runner = options.spawn ?? spawnSync
@@ -125,7 +125,7 @@ export function runBuilder(args, options = {}) {
   }
 }
 
-export function runAppBuild(options = {}) {
+function runAppBuild(options = {}) {
   const runner = options.spawn ?? spawnSync
   const cwd = options.cwd ?? root
   const result = runner(process.execPath, [path.join(cwd, "scripts", "build.mjs")], {

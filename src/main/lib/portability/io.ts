@@ -162,13 +162,13 @@ export async function writeJsonAtomic(path: string, value: unknown): Promise<voi
 
 export type JsonAtomicPersistenceGuarantee = "process-crash" | "power-loss"
 
-export type JsonAtomicPersistenceCapability = {
+type JsonAtomicPersistenceCapability = {
   processCrashSafe: true
   powerLossSafe: boolean
   powerLossLimitation: string | null
 }
 
-export function getJsonAtomicPersistenceCapability(): JsonAtomicPersistenceCapability {
+function getJsonAtomicPersistenceCapability(): JsonAtomicPersistenceCapability {
   if (process.platform === "win32") {
     return {
       processCrashSafe: true,
@@ -312,29 +312,12 @@ function sameFileSnapshot(left: BigIntStats, right: BigIntStats): boolean {
   )
 }
 
-export async function copyFileAtomic(source: string, target: string): Promise<void> {
-  await copyRegularFileNoFollow(source, target)
-}
-
 export async function copyDirectory(sourceRoot: string, targetRoot: string): Promise<void> {
   await assertSafeDirectory(sourceRoot)
   await mkdir(targetRoot, { recursive: true, mode: 0o700 })
   for (const relativePath of await listFiles(sourceRoot)) {
     await copyRegularFileNoFollow(join(sourceRoot, relativePath), join(targetRoot, relativePath))
   }
-}
-
-export async function fsyncFile(path: string): Promise<void> {
-  const handle = await open(path, "r")
-  try {
-    await handle.sync()
-  } finally {
-    await handle.close()
-  }
-}
-
-export async function removeIfExists(path: string): Promise<void> {
-  await rm(path, { recursive: true, force: true })
 }
 
 function sortJson(value: unknown): unknown {

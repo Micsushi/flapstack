@@ -7,15 +7,15 @@ import { clearUsageDaemonStopRequest, requestUsageDaemonStop } from "./stop-requ
 
 export type DaemonPlatform = "darwin" | "win32" | "linux" | "unsupported"
 
-export function currentDaemonPlatform(): DaemonPlatform {
+function currentDaemonPlatform(): DaemonPlatform {
   const p = platform()
   if (p === "darwin" || p === "win32" || p === "linux") return p
   return "unsupported"
 }
 
-export const LAUNCH_AGENT_LABEL = "dev.flapstack.usage-daemon"
-export const WINDOWS_TASK_NAME = "Flapstack Usage Daemon"
-export const SYSTEMD_UNIT_NAME = "flapstack-usage-daemon.service"
+const LAUNCH_AGENT_LABEL = "dev.flapstack.usage-daemon"
+const WINDOWS_TASK_NAME = "Flapstack Usage Daemon"
+const SYSTEMD_UNIT_NAME = "flapstack-usage-daemon.service"
 
 export interface DaemonInstallParams {
   nodePath: string
@@ -94,7 +94,7 @@ export function launchAgentPlistPath(serviceId?: string | null): string {
   )
 }
 
-export function buildLaunchAgentPlist(params: DaemonInstallParams): string {
+function buildLaunchAgentPlist(params: DaemonInstallParams): string {
   const label = serviceLabel(LAUNCH_AGENT_LABEL, params.serviceId)
   const xml = (value: string | number) =>
     String(value)
@@ -163,7 +163,7 @@ export function describeInstall(configDir?: string): {
   }
 }
 
-export function installMacLaunchAgent(params: DaemonInstallParams): void {
+function installMacLaunchAgent(params: DaemonInstallParams): void {
   if (currentDaemonPlatform() !== "darwin")
     throw new Error("Usage daemon install is currently supported on macOS only")
   const serviceId = params.serviceId ?? daemonServiceIdForConfig(params.configDir)
@@ -183,11 +183,11 @@ export function windowsDaemonScriptPath(configDir: string): string {
   return join(configDir, "usage-daemon.ps1")
 }
 
-export function windowsDaemonLauncherPath(configDir: string): string {
+function windowsDaemonLauncherPath(configDir: string): string {
   return join(configDir, "usage-daemon.vbs")
 }
 
-export function buildWindowsDaemonLauncher(): string {
+function buildWindowsDaemonLauncher(): string {
   return [
     "Option Explicit",
     "",
@@ -214,7 +214,7 @@ export function buildWindowsDaemonLauncher(): string {
   ].join("\r\n")
 }
 
-export function buildWindowsDaemonScript(params: DaemonInstallParams): string {
+function buildWindowsDaemonScript(params: DaemonInstallParams): string {
   const literal = (value: string | number) =>
     `'${String(value).replace(/\r?\n/g, "").replace(/'/g, "''")}'`
   return [
@@ -364,11 +364,11 @@ export function uninstallWindowsScheduledTask(
   rmSync(join(configDir, "usage-daemon.cmd"), { force: true })
 }
 
-export function systemdUserUnitPath(serviceId?: string | null): string {
+function systemdUserUnitPath(serviceId?: string | null): string {
   return join(homedir(), ".config", "systemd", "user", systemdUnitName(serviceId))
 }
 
-export function buildSystemdUserUnit(params: DaemonInstallParams): string {
+function buildSystemdUserUnit(params: DaemonInstallParams): string {
   const escape = (value: string | number) =>
     String(value)
       .replace(/\\/g, "\\\\")
@@ -397,7 +397,7 @@ WantedBy=default.target
 `
 }
 
-export function installLinuxSystemdUserService(params: DaemonInstallParams): void {
+function installLinuxSystemdUserService(params: DaemonInstallParams): void {
   if (currentDaemonPlatform() !== "linux")
     throw new Error("Linux usage daemon install requires Linux")
   const serviceId = params.serviceId ?? daemonServiceIdForConfig(params.configDir)
@@ -411,7 +411,7 @@ export function installLinuxSystemdUserService(params: DaemonInstallParams): voi
   })
 }
 
-export function uninstallLinuxSystemdUserServiceWithRunner(
+function uninstallLinuxSystemdUserServiceWithRunner(
   configDir: string,
   run: DaemonCommandRunner,
   remove: (path: string) => void = (path) => rmSync(path, { force: true }),
@@ -430,7 +430,7 @@ export function uninstallLinuxSystemdUserServiceWithRunner(
   throw new Error(`systemd user service is still active: ${unitName}`)
 }
 
-export function uninstallLinuxSystemdUserService(
+function uninstallLinuxSystemdUserService(
   configDir: string,
   run: DaemonCommandRunner = runDaemonCommand,
 ): void {
@@ -542,7 +542,7 @@ export async function stopInstalledUsageDaemon(
   }
 }
 
-export async function stopLaunchAgent(
+async function stopLaunchAgent(
   target: string,
   domain: string,
   path: string,
@@ -569,7 +569,7 @@ export async function stopLaunchAgent(
   return true
 }
 
-export async function stopLinuxSystemdUserService(
+async function stopLinuxSystemdUserService(
   unitName: string,
   run: DaemonCommandRunner,
   unitPath?: string,
@@ -604,7 +604,7 @@ async function waitUntilStopped(probe: () => boolean): Promise<void> {
   throw new Error("Timed out stopping the installed usage daemon service.")
 }
 
-export function uninstallMacLaunchAgent(serviceId?: string | null): void {
+function uninstallMacLaunchAgent(serviceId?: string | null): void {
   if (currentDaemonPlatform() !== "darwin")
     throw new Error("Usage daemon install is currently supported on macOS only")
   const path = launchAgentPlistPath(serviceId)

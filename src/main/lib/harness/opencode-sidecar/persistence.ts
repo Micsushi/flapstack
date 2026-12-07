@@ -82,7 +82,7 @@ function isSensitiveKey(key: string): boolean {
   ].some((suffix) => normalized === suffix || normalized.endsWith(suffix))
 }
 
-export function sanitizeOpencodeCommand(command: string, secrets: readonly string[] = []): string {
+function sanitizeOpencodeCommand(command: string, secrets: readonly string[] = []): string {
   return truncate(
     redactKnownSecrets(command, secrets)
       .replace(

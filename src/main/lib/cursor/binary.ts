@@ -86,14 +86,14 @@ export class CursorAgentNotFoundError extends Error {
   }
 }
 
-export class CursorCliTimeoutError extends Error {
+class CursorCliTimeoutError extends Error {
   constructor(args: string[], timeoutMs: number) {
     super(`\`cursor-agent ${args.join(" ")}\` timed out after ${timeoutMs}ms`)
     this.name = "CursorCliTimeoutError"
   }
 }
 
-export const DEFAULT_CURSOR_RUN_TIMEOUT_MS = 30 * 60_000
+const DEFAULT_CURSOR_RUN_TIMEOUT_MS = 30 * 60_000
 
 export function resolveCursorRunTimeoutMs(
   value = process.env.FLAPSTACK_CURSOR_RUN_TIMEOUT_MS,

@@ -14,7 +14,7 @@ type Sqlite = Database.Database
 type DatabaseLike = Sqlite | object
 type Row = Record<string, unknown>
 
-export class RuntimeDefaultsError extends Error {
+class RuntimeDefaultsError extends Error {
   constructor(
     readonly code: RuntimeBlockReasonCode,
     message: string,

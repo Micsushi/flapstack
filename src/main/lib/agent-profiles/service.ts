@@ -32,7 +32,7 @@ type Sqlite = Database.Database
 type DatabaseLike = Sqlite | object
 type Row = Record<string, unknown>
 
-export class AgentProfileServiceError extends Error {
+class AgentProfileServiceError extends Error {
   constructor(
     readonly code:
       | "profile-missing"

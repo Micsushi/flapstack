@@ -440,7 +440,7 @@ export function cancelActiveClaudeSession(input: { subChatId: string; runId?: st
   }
 }
 
-export const workingMcpServers = new Map<string, boolean>()
+const workingMcpServers = new Map<string, boolean>()
 
 const GLOBAL_SCOPE = "__global__"
 function mcpCacheKey(scope: string | null, serverName: string): string {
@@ -1210,10 +1210,7 @@ export const claudeRouter = router({
               return
             }
 
-            const transform = createTransformer({
-              emitSdkMessageUuid: historyEnabled,
-              isUsingOllama,
-            })
+            const transform = createTransformer({ emitSdkMessageUuid: historyEnabled })
 
             const parts: any[] = []
             let currentText = ""
@@ -2284,8 +2281,6 @@ ${prompt}
               let lastAssistantUuid: string | null = null
               const streamIterationStart = Date.now()
 
-              let exitPlanModeToolCallId: string | null = null
-
               if (isUsingOllama) {
                 console.log(`[Ollama] ===== STARTING STREAM ITERATION =====`)
                 console.log(`[Ollama] Model: ${finalCustomConfig?.model}`)
@@ -2592,7 +2587,6 @@ ${prompt}
                           console.log(
                             `[SD] M:PLAN_TOOL_DETECTED sub=${subId} callId=${chunk.toolCallId}`,
                           )
-                          exitPlanModeToolCallId = chunk.toolCallId
                         }
 
                         parts.push({

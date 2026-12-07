@@ -91,7 +91,7 @@ export function generateAgentMd(agent: {
   return `---\n${frontmatter.join("\n")}\n---\n\n${agent.prompt}`
 }
 
-export async function loadAgent(name: string, cwd?: string): Promise<ParsedAgent | null> {
+async function loadAgent(name: string, cwd?: string): Promise<ParsedAgent | null> {
   const locations = [
     path.join(os.homedir(), ".claude", "agents"),
     ...(cwd ? [path.join(cwd, ".claude", "agents")] : []),
@@ -208,11 +208,6 @@ export async function scanAgentsDirectory(
 }
 
 const agentCache = new Map<string, ParsedAgent | null>()
-
-export function clearAgentCache() {
-  agentCache.clear()
-  console.log("[agents] Cache cleared")
-}
 
 export async function buildAgentsOption(
   agentNames: string[],

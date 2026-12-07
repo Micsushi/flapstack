@@ -5,7 +5,7 @@ import { getProductMcpInvalidationEndpoint } from "./invalidation-bridge"
 import { CHILD_LIVE_KEY, childLiveKey } from "./child-live-key"
 
 export const FLAPSTACK_MCP_SERVER_NAME = "flapstack"
-export const FLAPSTACK_THIRD_PARTY_COLLISION_NAME = "flapstack-third-party"
+const FLAPSTACK_THIRD_PARTY_COLLISION_NAME = "flapstack-third-party"
 
 export type McpLaunchIdentity = {
   chatId: string
