@@ -151,10 +151,15 @@ columns**. These controls change only the relevant source text and support
 Undo/Redo while the editor owns the draft. Source handles complete Markdown,
 including code fences, math, Mermaid and unrecognized syntax.
 
+In Preview, choose **Link file**, pick an eligible plain paragraph, and
+select an existing file in the worktree. The relative link becomes a draft
+edit with the same Save, conflict review and Undo/Redo.
+
 Preview does not follow links, fetch images or run HTML or diagram code. Image
 descriptions appear in place of image loads. Larger documents can be opened in
-Source when preview is unavailable. Paste and drop use the text editor's normal
-input behavior. The Markdown preview does not import attachments.
+Source when preview is unavailable. Open a plain table cell to paste or drop
+replacement text, then choose **Apply**. Source supports normal text-editor paste
+and drop. The Markdown preview does not import attachments.
 
 **Reacquire editor** requests a fresh lease after an editor error. It preserves
 local typing, keeps uncertain update/save revisions and UUIDs, and changes only

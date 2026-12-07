@@ -55,6 +55,7 @@ function acquireWorkspaceDraft(target: Target) {
         release: trpcClient.workspaceEditing.releaseDraft.mutate,
         read: trpcClient.workspaceEditing.read.query,
         replace: trpcClient.workspaceEditing.replaceDraft.mutate,
+        fileLink: trpcClient.workspaceEditing.fileLink.query,
       },
       (operation) => {
         let operationId = operation.id,

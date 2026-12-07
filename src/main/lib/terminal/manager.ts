@@ -657,6 +657,34 @@ export class TerminalManager extends EventEmitter {
       }))
   }
 
+  getInventorySessions(
+    workspaceIds: ReadonlySet<string>,
+    sharedCheckout: string | undefined,
+    limit: number,
+  ): {
+    sessions: Array<{
+      paneId: string
+      workspaceId: string
+      lastActive: number
+      isAlive: boolean
+      shared: boolean
+    }>
+    activeWorkspaceIds: Set<string>
+  } {
+    const sessions = []
+    const activeWorkspaceIds = new Set<string>()
+    for (const session of this.sessions.values()) {
+      const { paneId, workspaceId, scopeKey, cwd, lastActive, isAlive } = session
+      if (!workspaceIds.has(workspaceId)) continue
+      const shared = sharedCheckout !== undefined && scopeKey === `path:${sharedCheckout}`
+      if (shared ? cwd !== sharedCheckout : scopeKey !== `ws:${workspaceId}`) continue
+      if (isAlive) activeWorkspaceIds.add(workspaceId)
+      if (sessions.length < limit)
+        sessions.push({ paneId, workspaceId, lastActive, isAlive, shared })
+    }
+    return { sessions, activeWorkspaceIds }
+  }
+
   refreshPromptsForWorkspace(workspaceId: string): void {
     for (const [paneId, session] of this.sessions.entries()) {
       if (session.workspaceId === workspaceId && session.isAlive) {
@@ -716,8 +744,26 @@ export class TerminalManager extends EventEmitter {
     if (this.usesLinuxOwnership) {
       return this.performLinuxCleanup()
     }
+    const platform = this.cleanupOptions?.platform ?? process.platform
+    const stoppedOwnershipChecks: Promise<void>[] = []
     for (const session of this.sessions.values()) {
-      this.captureCleanupProcessOwnership(session)
+      const stoppedProcessIds = this.stopProcessIds.get(session)
+      if (
+        platform === "win32" &&
+        !session.isAlive &&
+        stoppedProcessIds?.length &&
+        stoppedProcessIds.every((processId) => !isTerminalProcessAlive(processId))
+      ) {
+        stoppedOwnershipChecks.push(
+          releaseTerminalPtyResources(session.pty, platform)
+            .catch(() => false)
+            .then((released) => {
+              if (!released) this.captureCleanupProcessOwnership(session)
+            }),
+        )
+      } else {
+        this.captureCleanupProcessOwnership(session)
+      }
     }
     const exitPromises: Promise<void>[] = []
 
@@ -750,7 +796,7 @@ export class TerminalManager extends EventEmitter {
       }
     }
 
-    await Promise.all(exitPromises)
+    await Promise.all([...exitPromises, ...stoppedOwnershipChecks])
     while (this.inFlightCreations.size > 0) {
       await Promise.allSettled(Array.from(this.inFlightCreations))
     }

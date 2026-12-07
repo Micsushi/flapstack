@@ -15,6 +15,7 @@ type Client = {
   release: Api["releaseDraft"]["mutate"]
   read: Api["read"]["query"]
   replace: Api["replaceDraft"]["mutate"]
+  fileLink?: Api["fileLink"]["query"]
 }
 
 export type WorkspaceDraftSessionState = {
@@ -49,6 +50,7 @@ export function createWorkspaceDraftSession(
     autosaveAllowed: false,
   }
   let leaseToken = ""
+  let linkLeaseVersion = 0
   let blocked = false
   let queue = Promise.resolve()
   let pendingUpdate: Update | null = null
@@ -204,6 +206,7 @@ export function createWorkspaceDraftSession(
       if (state.phase === "ready") return !blocked
       const opened = await client.open(target)
       leaseToken = opened.leaseToken
+      linkLeaseVersion++
       blocked = false
       publish({
         phase: "ready",
@@ -251,6 +254,24 @@ export function createWorkspaceDraftSession(
   }
   return {
     getSnapshot: () => state,
+    getLinkLeaseVersion: () =>
+      blocked || state.conflict || state.phase !== "ready" ? null : linkLeaseVersion,
+    fileLink: async (filePath: string) => {
+      if (!client.fileLink || blocked || state.busy || state.conflict)
+        throw new Error("Resolve the current edit before inserting a link")
+      const version = linkLeaseVersion
+      const { draftId, leaseToken } = draftTarget()
+      const link = await client.fileLink({
+        projectId: target.projectId,
+        chatId: target.chatId,
+        draftId,
+        leaseToken,
+        filePath,
+      })
+      if (linkLeaseVersion !== version || state.phase !== "ready" || blocked || state.conflict)
+        throw new Error("The Markdown editor changed before insertion")
+      return link
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => {
@@ -412,6 +433,7 @@ export function createWorkspaceDraftSession(
         })
         const localChanged = !!pendingUpdate || (!!previous && state.content !== previous.content)
         leaseToken = opened.leaseToken
+        linkLeaseVersion++
         if (pendingUpdate) pendingUpdate = { ...pendingUpdate, leaseToken }
         if (pendingSave) pendingSave = { ...pendingSave, leaseToken }
         blocked = false

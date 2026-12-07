@@ -53,6 +53,7 @@ interface FileSearchDialogProps {
   onOpenChange: (open: boolean) => void
   projectPath: string
   onSelectFile: (filePath: string) => void
+  linkMode?: boolean
   getNavigationItems?: (query: string) => QuickOpenItem[]
   onQueryChange?: (query: string) => void
   providerNotice?: string
@@ -65,6 +66,7 @@ export const FileSearchDialog = memo(function FileSearchDialog({
   onOpenChange,
   projectPath,
   onSelectFile,
+  linkMode = false,
   getNavigationItems,
   onQueryChange,
   providerNotice,
@@ -127,10 +129,10 @@ export const FileSearchDialog = memo(function FileSearchDialog({
 
   const recentItems = useMemo(
     () =>
-      includeFiles && projectPath
+      includeFiles && projectPath && !linkMode
         ? recentFileSearchItems(projectPath, recentlyOpenedFiles, query)
         : [],
-    [recentlyOpenedFiles, projectPath, query, includeFiles],
+    [recentlyOpenedFiles, projectPath, query, includeFiles, linkMode],
   )
 
   const recentPathsSet = useMemo(
@@ -323,14 +325,16 @@ export const FileSearchDialog = memo(function FileSearchDialog({
           }}
         >
           <DialogPrimitive.Title className="sr-only">
-            {unified ? "Quick Open" : "Go to file"}
+            {unified ? "Quick Open" : linkMode ? "Link workspace file" : "Go to file"}
           </DialogPrimitive.Title>
           <div className="mx-1 my-1">
             <div className="relative flex items-center gap-1.5 h-7 px-1.5 rounded-md bg-muted/50">
               <SearchIcon className="h-4 w-4 text-muted-foreground shrink-0" />
               <Input
                 ref={searchInputRef}
-                placeholder={unified ? "Quick Open..." : "Go to file..."}
+                placeholder={
+                  unified ? "Quick Open..." : linkMode ? "Link workspace file..." : "Go to file..."
+                }
                 aria-label={unified ? "Quick Open" : "Search workspace files"}
                 role="combobox"
                 aria-autocomplete="list"

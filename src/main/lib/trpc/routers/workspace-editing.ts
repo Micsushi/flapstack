@@ -20,6 +20,7 @@ import {
   replaceWorkspaceDraftSchema,
   saveWorkspaceDraftSchema,
   readWorkspaceDraftSchema,
+  workspaceDraftLinkSchema,
 } from "../../../../shared/workspace-edits"
 
 const procedure = betaProcedure("workspaceEditing")
@@ -111,6 +112,9 @@ export const workspaceEditingRouter = router({
       throw error
     }
   }),
+  fileLink: procedure
+    .input(workspaceDraftLinkSchema)
+    .query(({ input, ctx }) => service().fileLink(input, draftOwner(ctx))),
   read: procedure.input(workspaceEditTargetSchema).query(({ input }) => service().read(input)),
   gitStatus: procedure
     .input(workspaceEditTargetSchema)

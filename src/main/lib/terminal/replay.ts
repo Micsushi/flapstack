@@ -13,6 +13,18 @@ const MAX_QUEUED_BYTES = 4 * 1024 * 1024
 const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 const MAX_SUBSCRIBERS = 8
 const SCROLLBACK_ROWS = 10_000
+const PARK_IDLE_MS = 5000
+const MIN_PARK_CELLS = 4800
+const MAX_PARK_HISTORY_BYTES = 4 * 1024
+const MAX_PARK_HISTORY_OPS = 8
+
+type ReplayOperation =
+  | { type: "data"; data: string }
+  | { type: "resize"; cols: number; rows: number }
+  | { type: "clear" }
+
+type LiveTerminal = { terminal: Terminal; serializer: SerializeAddon }
+
 type Subscriber = {
   next: (event: TerminalReplayEvent) => void
   error: (error: Error) => void
@@ -28,9 +40,11 @@ type Subscriber = {
 export class TerminalReplay {
   private retain?: (value: { data: string; cols: number; rows: number }) => void
   private retainTimer?: ReturnType<typeof setTimeout>
-  private terminal: Terminal
-  private serializer = new SerializeAddon()
-  private jobs: Array<() => Promise<void> | void> = []
+  private live: LiveTerminal | undefined
+  private parkTimer?: ReturnType<typeof setTimeout>
+  private history: ReplayOperation[] | undefined
+  private historyBytes = 0
+  private jobs: Array<(live: LiveTerminal) => Promise<void> | void> = []
   private running = false
   private disposed = false
   private failure: Error | null = null
@@ -42,18 +56,110 @@ export class TerminalReplay {
   private batcher = createTerminalOutputBatcher((data) => this.queueData(data))
 
   constructor(
-    cols: number,
-    rows: number,
+    private readonly initialCols: number,
+    private readonly initialRows: number,
     private readonly flow: { pause: () => void; resume: () => void },
   ) {
-    assertTerminalGeometry(cols, rows)
-    this.terminal = new Terminal({
-      cols,
-      rows,
+    assertTerminalGeometry(initialCols, initialRows)
+    this.live = this.createTerminal()
+    if (initialCols * initialRows >= MIN_PARK_CELLS) this.history = []
+  }
+
+  private createTerminal(): LiveTerminal {
+    const terminal = new Terminal({
+      cols: this.initialCols,
+      rows: this.initialRows,
       scrollback: SCROLLBACK_ROWS,
       allowProposedApi: true,
     })
-    this.terminal.loadAddon(this.serializer as unknown as ITerminalAddon)
+    const serializer = new SerializeAddon()
+    terminal.loadAddon(serializer as unknown as ITerminalAddon)
+    return { terminal, serializer }
+  }
+
+  private remember(operation: ReplayOperation): void {
+    if (!this.history) return
+    const cost = 32 + (operation.type === "data" ? operation.data.length * 2 : 0)
+    if (
+      this.history.length === MAX_PARK_HISTORY_OPS ||
+      this.historyBytes + cost > MAX_PARK_HISTORY_BYTES
+    ) {
+      this.history = undefined
+      this.cancelPark()
+      return
+    }
+    this.historyBytes += cost
+    this.history.push(operation)
+  }
+
+  private cancelPark(): void {
+    if (this.parkTimer) clearTimeout(this.parkTimer)
+    this.parkTimer = undefined
+  }
+
+  private schedulePark(): void {
+    if (
+      !this.history ||
+      !this.live ||
+      this.parkTimer ||
+      this.retainTimer ||
+      this.subscribers.size ||
+      this.running ||
+      this.disposed ||
+      this.failure ||
+      this.ending
+    )
+      return
+    this.parkTimer = setTimeout(() => {
+      this.parkTimer = undefined
+      this.batcher.flush()
+      if (
+        !this.history ||
+        !this.live ||
+        this.retainTimer ||
+        this.subscribers.size ||
+        this.running ||
+        this.disposed ||
+        this.failure ||
+        this.ending
+      )
+        return
+      this.live.terminal.dispose()
+      this.live = undefined
+    }, PARK_IDLE_MS)
+    this.parkTimer.unref()
+  }
+
+  private async restore(): Promise<void> {
+    const history = this.history
+    this.history = undefined
+    if (!history) throw new Error("Parked terminal history is unavailable.")
+    const live = this.createTerminal()
+    const chunks: string[] = []
+    const flushChunks = async () => {
+      const last = chunks.pop()
+      if (last === undefined) return
+      for (const data of chunks) live.terminal.write(data)
+      chunks.length = 0
+      await new Promise<void>((resolve) => live.terminal.write(last, resolve))
+    }
+    try {
+      for (const operation of history) {
+        if (this.disposed || this.failure) return
+        if (operation.type === "data") {
+          chunks.push(operation.data)
+        } else {
+          await flushChunks()
+          if (this.disposed || this.failure) return
+          if (operation.type === "resize") live.terminal.resize(operation.cols, operation.rows)
+          else live.terminal.clear()
+        }
+      }
+      await flushChunks()
+      if (!this.disposed && !this.failure) this.live = live
+    } finally {
+      if (this.live !== live) live.terminal.dispose()
+    }
   }
 
   write(data: string): void {
@@ -88,12 +194,13 @@ export class TerminalReplay {
   }
 
   private saveOutput(): void {
-    if (!this.retain) return
+    const live = this.live
+    if (!this.retain || !live) return
     try {
       this.retain({
-        data: this.serializer.serialize({ scrollback: 1000 }),
-        cols: this.terminal.cols,
-        rows: this.terminal.rows,
+        data: live.serializer.serialize({ scrollback: 1000 }),
+        cols: live.terminal.cols,
+        rows: live.terminal.rows,
       })
     } catch (error) {
       console.warn("[Terminal] Could not snapshot retained output:", error)
@@ -118,9 +225,10 @@ export class TerminalReplay {
       } catch {}
     }
     this.enqueue(
-      () =>
+      (live) =>
         new Promise<void>((resolve) => {
-          this.terminal.write(data, () => {
+          live.terminal.write(data, () => {
+            this.remember({ type: "data", data })
             this.queuedBytes -= bytes
             if (this.paused && this.queuedBytes < 64 * 1024) this.resume()
             this.broadcast({ type: "data", data })
@@ -134,8 +242,9 @@ export class TerminalReplay {
   resize(cols: number, rows: number): void {
     assertTerminalGeometry(cols, rows)
     this.batcher.flush()
-    this.enqueue(() => {
-      this.terminal.resize(cols, rows)
+    this.enqueue(({ terminal }) => {
+      terminal.resize(cols, rows)
+      this.remember({ type: "resize", cols, rows })
       this.scheduleRetention()
       this.invalidateSubscribers()
     })
@@ -143,8 +252,9 @@ export class TerminalReplay {
 
   clear(): void {
     this.batcher.flush()
-    this.enqueue(() => {
-      this.terminal.clear()
+    this.enqueue(({ terminal }) => {
+      terminal.clear()
+      this.remember({ type: "clear" })
       this.saveOutput()
       this.invalidateSubscribers()
     })
@@ -209,9 +319,9 @@ export class TerminalReplay {
 
   private snapshot(id: string, subscriber: Subscriber): void {
     subscriber.scheduled = true
-    this.enqueue(() => {
+    this.enqueue(({ terminal, serializer }) => {
       if (this.subscribers.get(id) !== subscriber) return
-      const data = this.serializer.serialize()
+      const data = serializer.serialize()
       if (Buffer.byteLength(data) > MAX_SNAPSHOT_BYTES) {
         this.remove(id)
         subscriber.error(new Error("Terminal screen exceeds the recovery size limit."))
@@ -219,12 +329,12 @@ export class TerminalReplay {
       }
       subscriber.dirty = false
       subscriber.scheduled = false
-      subscriber.canStream = canStreamAfterTerminalSnapshot(this.terminal)
+      subscriber.canStream = canStreamAfterTerminalSnapshot(terminal)
       this.deliver(id, subscriber, {
         type: "snapshot",
         data,
-        cols: this.terminal.cols,
-        rows: this.terminal.rows,
+        cols: terminal.cols,
+        rows: terminal.rows,
       })
     })
   }
@@ -266,8 +376,9 @@ export class TerminalReplay {
     }
   }
 
-  private enqueue(job: () => Promise<void> | void): void {
+  private enqueue(job: (live: LiveTerminal) => Promise<void> | void): void {
     if (this.disposed || this.failure) return
+    this.cancelPark()
     if (this.jobs.length >= 4096) {
       this.fail(new Error("Terminal recovery exceeded its operation limit."))
       return
@@ -283,7 +394,10 @@ export class TerminalReplay {
   private async drain(): Promise<void> {
     this.running = true
     try {
-      while (!this.disposed && !this.failure && this.jobs.length) await this.jobs.shift()!()
+      while (!this.disposed && !this.failure && this.jobs.length) {
+        if (!this.live) await this.restore()
+        if (this.live && !this.disposed && !this.failure) await this.jobs.shift()!(this.live)
+      }
     } catch {
       this.fail(
         new Error(
@@ -292,6 +406,7 @@ export class TerminalReplay {
       )
     } finally {
       this.running = false
+      this.schedulePark()
     }
   }
 
@@ -299,6 +414,7 @@ export class TerminalReplay {
     const subscriber = this.subscribers.get(id)
     if (subscriber?.timer) clearTimeout(subscriber.timer)
     this.subscribers.delete(id)
+    this.schedulePark()
   }
 
   private resume(): void {
@@ -311,6 +427,8 @@ export class TerminalReplay {
 
   private fail(error: Error): void {
     this.failure = error
+    this.cancelPark()
+    this.history = undefined
     for (const [id, subscriber] of this.subscribers) {
       this.remove(id)
       try {
@@ -324,6 +442,8 @@ export class TerminalReplay {
   dispose(): void {
     if (this.disposed) return
     if (this.retainTimer) clearTimeout(this.retainTimer)
+    this.cancelPark()
+    this.history = undefined
     this.saveOutput()
     this.disposed = true
     this.batcher.dispose()
@@ -333,7 +453,8 @@ export class TerminalReplay {
       subscriber.complete()
     }
     this.resume()
-    this.terminal.dispose()
+    this.live?.terminal.dispose()
+    this.live = undefined
   }
 }
 

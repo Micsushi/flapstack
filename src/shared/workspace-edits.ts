@@ -75,6 +75,10 @@ export const replaceWorkspaceDraftSchema = releaseWorkspaceDraftSchema.extend({
     }),
   ]),
 })
+export const workspaceDraftLinkSchema = releaseWorkspaceDraftSchema.extend({
+  filePath: workspaceEditTargetSchema.shape.relativePath,
+})
+
 export const pendingWorkspaceDraftSaveSchema = z.object({
   id: z.string().uuid(),
   revision: z.number().int().nonnegative(),

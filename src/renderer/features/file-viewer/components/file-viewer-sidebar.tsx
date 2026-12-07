@@ -752,9 +752,35 @@ function CodeViewer({
     if (showPreview) setOpenedSource(true)
     setShowPreview(!showPreview)
   }
-  const changeMarkdownPreview = (before: string, after: string) => {
-    if (!session || !ownsEditor() || session.getSnapshot().content !== before) return
-    if (!session.setContent(after)) return
+  const linkLeaseVersion = session?.getLinkLeaseVersion()
+  const linkRoot = editable && linkLeaseVersion != null ? fileTarget?.rootPath : undefined
+  const linkKey = linkRoot
+    ? JSON.stringify([
+        linkRoot,
+        fileTarget?.relativePath,
+        workspaceScope?.projectId,
+        workspaceScope?.chatId,
+        binding.state.draft?.id,
+        linkLeaseVersion,
+      ])
+    : undefined
+  const getMarkdownFileLink = async (path: string) => {
+    const target = fileTarget && toRootedFileTarget(fileTarget.rootPath, path)
+    if (!target || !session || !ownsEditor()) throw new Error("Reopen the editable Markdown file")
+    return session.fileLink(target.relativePath)
+  }
+  const changeMarkdownPreview = (before: string, after: string, requireConflictFree = false) => {
+    if (!session || !ownsEditor()) return false
+    const current = session.getSnapshot()
+    if (
+      current.content !== before ||
+      (requireConflictFree &&
+        (activeSession.current !== session ||
+          session.getLinkLeaseVersion() !== linkLeaseVersion ||
+          current.conflict))
+    )
+      return false
+    if (!session.setContent(after)) return false
     const restore = async (expected: string, replacement: string) => {
       if (!ownsEditor()) throw new Error("Open this Markdown editor to reverse the preview edit.")
       const current = session.getSnapshot().content
@@ -776,11 +802,12 @@ function CodeViewer({
       .catch(() =>
         toast.error("Could not record the Markdown preview edit. Your draft is still open."),
       )
+    return true
   }
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         if (contextMenu) {
           setContextMenu(null)
           return
@@ -1496,6 +1523,9 @@ function CodeViewer({
       >
         {showPreview && previewKind === "markdown" && (
           <MarkdownViewer
+            linkRoot={linkRoot}
+            linkKey={linkKey}
+            getFileLink={getMarkdownFileLink}
             content={content ?? ""}
             editable={editable}
             onChange={changeMarkdownPreview}

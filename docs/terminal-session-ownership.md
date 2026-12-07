@@ -43,8 +43,12 @@ dependency shapes fall back to snapshots. Its contract is verified against the
 upstream [serializer](https://github.com/xtermjs/xterm.js/blob/6.0.0/addons/addon-serialize/src/SerializeAddon.ts),
 [parser](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/parser/EscapeSequenceParser.ts)
 and [Unicode decoder](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/input/TextDecoder.ts).
-Cold parking cannot discard the interpreter merely because its screen was
-serialized. No automatic cold parking is enabled by this implementation.
+Terminal Recovery can release the main parser after five idle seconds when
+a detached terminal has at least 4,800 cells and the complete replay history
+fits within eight operations and 4 KiB. The next terminal event or attachment
+restores the interpreter from that memory buffer in order. The PTY remains
+owned throughout. A session that exceeds the buffer or resumes after parking
+keeps its parser resident.
 
 Recovery uses the official MIT-licensed [headless xterm](https://github.com/xtermjs/xterm.js/tree/6.0.0)
 and the existing [serialization addon](https://github.com/xtermjs/xterm.js/blob/6.0.0/addons/addon-serialize/README.md).
@@ -76,8 +80,8 @@ only affects recovery files. An active PTY stays owned by the terminal manager.
 Restored panes can reattach to an owned session within the same workspace.
 After app restart, they show a retained screen as read-only when available.
 **Start new terminal** opens a fresh shell in the pane without replaying saved
-startup commands. Process restoration across app restarts, cold parking, and
-mobile attachment remain separate S7 terminal work. Recovery stores the
+startup commands. Process restoration across app restarts and mobile
+attachment remain separate S7 terminal work. Recovery stores the
 terminal screen locally.
 
 Verification includes the real renderer component attached to the production

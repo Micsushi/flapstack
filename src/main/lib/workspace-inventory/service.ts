@@ -1,4 +1,5 @@
-import { and, count, desc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm"
+import { and, count, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { createHash } from "node:crypto"
 import { resolve } from "node:path"
 import type {
   InventoryGroup,
@@ -7,6 +8,7 @@ import type {
 } from "../../../shared/workspace-inventory"
 import {
   agentRuns,
+  attachments,
   chats,
   getDatabase,
   projects,
@@ -84,20 +86,35 @@ export async function scanWorkspaceInventory(
           .map(({ id }) => id)
       : [],
   )
-  const terminals = projectChats.flatMap((chat) =>
-    terminalManager
-      .getSessionsByScopeKey(`ws:${chat.id}`)
-      .map((session) => ({ ...session, chatId: chat.id })),
+  let sharedCheckout: string | undefined
+  try {
+    const root = assertRegisteredFilesystemRoot(project.path)
+    if (root.deviceId !== null && root.inodeId !== null && root.path === root.canonicalPath) {
+      sharedCheckout = root.canonicalPath
+    }
+  } catch {
+    sharedCheckout = undefined
+  }
+  const terminals = terminalManager.getInventorySessions(
+    new Set(chatIds),
+    sharedCheckout,
+    limit + 1,
   )
-  for (const terminal of terminals) activeIds.add(terminal.chatId)
-  const terminalRows = terminals.map((entry) =>
+  for (const chatId of terminals.activeWorkspaceIds) activeIds.add(chatId)
+  const terminalRows = terminals.sessions.map((entry) =>
     row({
-      id: entry.paneId,
-      target: entry.cwd,
-      owner: `Chat ${entry.chatId}`,
-      status: "Active",
+      id: createHash("sha256").update(entry.paneId).digest("hex").slice(0, 24),
+      target: entry.shared ? "Shared terminal" : "Chat terminal",
+      owner: entry.shared
+        ? `Chat ${entry.workspaceId} · shared checkout`
+        : `Chat ${entry.workspaceId}`,
+      status: entry.isAlive ? "Active" : "Unverified",
       changedAt: entry.lastActive,
-      evidence: "Live terminal owned by this chat.",
+      evidence: entry.isAlive
+        ? entry.shared
+          ? "Live shell started at the verified project checkout."
+          : "Live shell in this chat's scope."
+        : "Shell no longer reported live. Process cleanup and retained history were not verified.",
     }),
   )
   add(
@@ -125,7 +142,7 @@ export async function scanWorkspaceInventory(
     "Terminals",
     "Removal could stop a shell and lose terminal history.",
     terminalRows,
-    "Only live chat-scoped terminals are listed. Shared, exited and unverified sessions are outside this view.",
+    "Sessions still tracked by this desktop for recent project chats. Shared scopes require the verified project checkout. Recovered history is outside this view.",
   )
 
   const artifacts = db
@@ -211,6 +228,45 @@ export async function scanWorkspaceInventory(
       }),
     ),
     "Audio metadata linked to a chat in this project. Voice history without a verified project chat is outside this view.",
+  )
+
+  const attachmentRows = db
+    .select({
+      id: attachments.id,
+      chatId: chats.id,
+      taskId: tasks.id,
+      createdAt: attachments.createdAt,
+      bytes: attachments.byteLength,
+    })
+    .from(attachments)
+    .innerJoin(chats, eq(chats.id, attachments.chatId))
+    .leftJoin(tasks, eq(tasks.id, attachments.taskId))
+    .where(
+      and(
+        eq(chats.projectId, projectId),
+        or(isNull(attachments.taskId), eq(tasks.projectId, projectId)),
+      ),
+    )
+    .orderBy(desc(attachments.createdAt), attachments.id)
+    .limit(limit + 1)
+    .all()
+  add(
+    "Attachments",
+    "Removal could make a file or pasted text unavailable in a chat or task.",
+    attachmentRows.map((attachment) =>
+      row({
+        id: attachment.id,
+        target: "Attachment",
+        owner: attachment.taskId
+          ? `Chat ${attachment.chatId} · Task ${attachment.taskId}`
+          : `Chat ${attachment.chatId}`,
+        status: "Unverified",
+        changedAt: attachment.createdAt?.getTime(),
+        bytes: attachment.bytes ?? undefined,
+        evidence: "The saved owner links were verified. Attachment contents were not checked.",
+      }),
+    ),
+    "Attachments without verified owner links in this project are outside this view.",
   )
 
   const cache = Object.values(gitCache.getStats()).reduce(

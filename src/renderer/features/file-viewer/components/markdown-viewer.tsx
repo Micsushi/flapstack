@@ -3,6 +3,7 @@ import { Streamdown, defaultRehypePlugins, type Components } from "streamdown"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { FileSearchDialog } from "./file-search-dialog"
 
 const previewLimit = 120_000
 const taskMarker = /^(?:[-+*]|\d{1,9}[.)])[\t ]+\[([ xX])\][\t ]*(.*)/
@@ -33,7 +34,10 @@ function frontmatterEnd(content: string) {
 interface MarkdownViewerProps {
   content: string
   editable: boolean
-  onChange: (before: string, after: string) => void
+  onChange: (before: string, after: string, requireConflictFree?: boolean) => boolean
+  linkRoot?: string
+  linkKey?: string
+  getFileLink?: (path: string) => Promise<string>
 }
 
 const MarkdownViewContext = createContext<
@@ -46,7 +50,7 @@ const MarkdownViewContext = createContext<
   frontmatterEnd: 0,
   focusPreviewEdit: { current: null },
   editable: false,
-  onChange: () => undefined,
+  onChange: () => false,
 })
 
 const TaskItem: NonNullable<Exclude<Components["li"], string | undefined>> = ({
@@ -187,6 +191,10 @@ function isPlainCell(value: string) {
   )
 }
 
+function isPlainTextDrop(data: DataTransfer) {
+  return data.types.length === 1 && data.types[0] === "text/plain" && data.files.length === 0
+}
+
 interface CellSelection {
   draft: CellEdit | null
   select: (draft: CellEdit | null) => void
@@ -213,6 +221,7 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
   const { content, onChange, focusPreviewEdit } = useContext(MarkdownViewContext)
   const draft = selection?.draft
   const [invalidInput, setInvalidInput] = useState(false)
+  const [draggingText, setDraggingText] = useState(false)
   const leadingBom = Number(content.startsWith(bom))
   const textNode = node?.children.length === 1 ? node.children[0] : undefined
   const textPosition = textNode?.type === "text" ? textNode.position : undefined
@@ -277,7 +286,10 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
           <input
             autoFocus
             aria-label={isHeader ? "Table header text" : "Table cell text"}
-            className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs"
+            className={cn(
+              "h-7 w-full rounded-md border border-input bg-background px-2 text-xs",
+              draggingText && "ring-1 ring-ring",
+            )}
             maxLength={120}
             value={draft.value}
             onChange={(event) => {
@@ -303,10 +315,27 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
               event.preventDefault()
               setInvalidInput(true)
             }}
+            onDragOver={(event) => {
+              event.stopPropagation()
+              event.preventDefault()
+              const plain = isPlainTextDrop(event.dataTransfer)
+              event.dataTransfer.dropEffect = plain ? "copy" : "none"
+              setDraggingText(plain)
+            }}
+            onDragLeave={() => setDraggingText(false)}
             onDrop={(event) => {
               event.stopPropagation()
               event.preventDefault()
-              setInvalidInput(true)
+              setDraggingText(false)
+              const transfer = event.dataTransfer
+              const value = isPlainTextDrop(transfer) ? transfer.getData("text/plain") : ""
+              if (isPlainCell(value)) {
+                event.currentTarget.focus()
+                selection.select({ ...draft, value })
+                setInvalidInput(false)
+              } else {
+                setInvalidInput(true)
+              }
             }}
           />
           <Button
@@ -320,7 +349,11 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
           <Button type="button" size="sm" variant="ghost" onClick={() => finish(false)}>
             Cancel
           </Button>
-          {invalidInput || !isPlainCell(draft.value) ? (
+          {draggingText ? (
+            <span className="w-full text-xs text-muted-foreground" role="status">
+              Drop text to replace this cell
+            </span>
+          ) : invalidInput || !isPlainCell(draft.value) ? (
             <span className="w-full text-xs text-muted-foreground" role="status">
               Use plain text here. Open Source for Markdown syntax.
             </span>
@@ -340,6 +373,7 @@ const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
           }}
           onClick={() => {
             setInvalidInput(false)
+            setDraggingText(false)
             selection.select({ before: content, start, end, value: raw })
           }}
         >
@@ -513,7 +547,144 @@ const Table: NonNullable<Exclude<Components["table"], string | undefined>> = ({
   )
 }
 
+function ParagraphLink({
+  raw,
+  offset,
+  restoreFocus,
+}: {
+  raw: string
+  offset: number
+  restoreFocus: (pickerFocus: Element | null, button: HTMLButtonElement | null) => void
+}) {
+  const { content, linkRoot, linkKey, getFileLink, onChange } = useContext(MarkdownViewContext)
+  const [open, setOpen] = useState<boolean | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const snapshot = useRef(content)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const current = useRef({ content, linkKey })
+  current.current = { content, linkKey }
+  if (!linkRoot || !getFileLink) return null
+  return (
+    <>
+      {" "}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={pending}
+        ref={trigger}
+        aria-label={`Link file after ${raw}`}
+        onClick={() => {
+          snapshot.current = content
+          setError("")
+          setOpen(true)
+        }}
+      >
+        Add link here
+      </Button>
+      {open !== null && (
+        <FileSearchDialog
+          open={open === true}
+          onOpenChange={setOpen}
+          projectPath={linkRoot}
+          linkMode
+          onSelectFile={(path) => {
+            const before = snapshot.current
+            const pickerFocus = document.activeElement
+            const button = trigger.current
+            setPending(true)
+            void getFileLink(path)
+              .then((link) => {
+                if (!trigger.current) return
+                if (current.current.content !== before || current.current.linkKey !== linkKey) {
+                  setError("The paragraph changed. Open the picker again.")
+                  return
+                }
+                if (
+                  onChange(
+                    before,
+                    before.slice(0, offset) + " " + link + before.slice(offset),
+                    true,
+                  )
+                ) {
+                  restoreFocus(pickerFocus, button)
+                } else {
+                  setError("The draft changed. Open the picker again.")
+                }
+              })
+              .catch(() => {
+                if (trigger.current)
+                  setError("This file is unavailable. Select another workspace file.")
+              })
+              .finally(() => {
+                if (trigger.current) {
+                  setPending(false)
+                  restoreFocus(pickerFocus, button)
+                }
+              })
+          }}
+        />
+      )}
+      {error && (
+        <span role="status" className="block text-xs text-muted-foreground">
+          {error}
+        </span>
+      )}
+    </>
+  )
+}
+
+const Paragraph: NonNullable<Exclude<Components["p"], string | undefined>> = ({
+  node,
+  children,
+  className,
+  ...attributes
+}) => {
+  const { content, linkKey, frontmatterEnd } = useContext(MarkdownViewContext)
+  const paragraph = useRef<HTMLParagraphElement>(null)
+  const activeLinkKey = useRef(linkKey)
+  activeLinkKey.current = linkKey
+  const restoreFocus = (pickerFocus: Element | null, button: HTMLButtonElement | null) => {
+    const anchor = paragraph.current
+    requestAnimationFrame(() => {
+      if (activeLinkKey.current !== linkKey || paragraph.current !== anchor) return
+      const focused = document.activeElement
+      if (focused === document.body || focused === pickerFocus || focused === button)
+        anchor?.focus()
+    })
+  }
+  const leadingBom = Number(content.startsWith(bom))
+  const from = (node?.position?.start.offset ?? -1) + leadingBom
+  const to = (node?.position?.end.offset ?? -1) + leadingBom
+  const textNode = node?.children.length === 1 ? node.children[0] : undefined
+  const raw = content.slice(from, to)
+  const eligible =
+    linkKey &&
+    from >= Math.max(leadingBom, frontmatterEnd) &&
+    (from === leadingBom || /[\r\n]/.test(content[from - 1])) &&
+    (to === content.length || /[\r\n]/.test(content[to])) &&
+    textNode?.type === "text" &&
+    textNode.value === raw &&
+    /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,!?’'-]{0,239}$/u.test(raw)
+  if (
+    textNode?.type === "element" &&
+    (textNode.tagName === "img" ||
+      (textNode.tagName === "code" && "dataBlock" in textNode.properties))
+  )
+    return <>{children}</>
+  return (
+    <p {...attributes} ref={paragraph} tabIndex={linkKey ? -1 : undefined} className={className}>
+      {children}
+      {eligible && (
+        <ParagraphLink key={linkKey} raw={raw} offset={to} restoreFocus={restoreFocus} />
+      )}
+    </p>
+  )
+}
+
 const components: Components = {
+  p: Paragraph,
   table: Table,
   th: TableCell,
   td: TableCell,
@@ -532,6 +703,9 @@ const components: Components = {
 }
 
 export function MarkdownViewer(props: MarkdownViewerProps) {
+  const [linkModeKey, setLinkModeKey] = useState<string | null>(null)
+  if (linkModeKey !== null && linkModeKey !== props.linkKey) setLinkModeKey(null)
+  const linkMode = !!props.linkKey && linkModeKey === props.linkKey
   const focusPreviewEdit = useRef<{ offset: number; content: string } | null>(null)
   return (
     <section className="h-full overflow-auto px-4 py-3" aria-label="Rendered Markdown">
@@ -541,8 +715,27 @@ export function MarkdownViewer(props: MarkdownViewerProps) {
         </p>
       ) : (
         <MarkdownViewContext.Provider
-          value={{ ...props, frontmatterEnd: frontmatterEnd(props.content), focusPreviewEdit }}
+          value={{
+            ...props,
+            linkKey: linkMode ? props.linkKey : undefined,
+            frontmatterEnd: frontmatterEnd(props.content),
+            focusPreviewEdit,
+          }}
         >
+          {props.linkKey && (
+            <div className="mb-2 flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="min-h-8"
+                aria-pressed={linkMode}
+                onClick={() => setLinkModeKey(linkMode ? null : (props.linkKey ?? null))}
+              >
+                Link file
+              </Button>
+            </div>
+          )}
           <Streamdown
             mode="static"
             className="space-y-3 break-words text-sm"

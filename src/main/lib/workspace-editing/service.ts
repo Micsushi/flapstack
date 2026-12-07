@@ -34,6 +34,7 @@ import {
   saveWorkspaceDraftSchema,
   pendingWorkspaceDraftSaveSchema,
   readWorkspaceDraftSchema,
+  workspaceDraftLinkSchema,
   type WorkspaceEditScope,
   type SaveWorkspaceEdit,
 } from "../../../shared/workspace-edits"
@@ -155,6 +156,53 @@ export class WorkspaceEditingService {
     const result = relative(root, resolveInsideRoot(root, path))
     if (!result) throw new Error("Editor target must be a file")
     return result
+  }
+
+  async fileLink(input: z.infer<typeof workspaceDraftLinkSchema>, owner: WorkspaceDraftOwner) {
+    const value = workspaceDraftLinkSchema.parse(input)
+    const { root, identity } = this.writable(value, "save")
+    const draft = this.draft(value, value.draftId)
+    const lease = this.draftLease(draft.id, value.leaseToken, owner)
+    if (lease.saving) throw new Error("Wait for the current save to finish")
+    if (
+      /[\x00-\x1f\x7f\\:]/.test(value.filePath) ||
+      value.filePath
+        .split("/")
+        .some((part) => !part || part === "." || part === ".." || part.trim() !== part)
+    )
+      throw new Error("Select an unambiguous workspace file")
+    const path = this.path(root.canonicalPath, value.filePath)
+    return actOnPathInsideRoot(root.canonicalPath, path, async (target) => {
+      const info = await lstat(target, { bigint: true })
+      if (
+        !info.isFile() ||
+        info.isSymbolicLink() ||
+        info.nlink !== 1n ||
+        realpathSync.native(target) !== target
+      )
+        throw new Error("Select a regular workspace file without aliases")
+      if (this.writable(value, "save").identity !== identity) throw new Error("Editor root changed")
+      this.draftLease(draft.id, value.leaseToken, owner)
+      if (
+        lstatSync(draft.canonicalPath).isSymbolicLink() ||
+        realpathSync.native(draft.canonicalPath) !== draft.canonicalPath
+      )
+        throw new Error("Reopen the Markdown file before inserting a link")
+      if (
+        fileIdentity(draft.canonicalPath) ===
+        JSON.stringify([info.dev.toString(), info.ino.toString()])
+      )
+        throw new Error("Select a different workspace file")
+      const destination = relative(dirname(draft.canonicalPath), target)
+        .split(sep)
+        .map((segment) => encodeURIComponent(segment))
+        .join("/")
+      const label = basename(target).replace(
+        /[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g,
+        (character) => `&#${character.charCodeAt(0)};`,
+      )
+      return `[${label}](<${destination.startsWith("../") ? "" : "./"}${destination}>)`
+    })
   }
 
   async read(input: z.infer<typeof workspaceEditTargetSchema>, exactName = false) {
