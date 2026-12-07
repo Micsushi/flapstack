@@ -68,7 +68,7 @@ Profile instructions cannot change workflow topology, dependencies, budgets, gat
 
 ### F3 integration
 
-F12 exports `AgentProfileWorkflowMaterializerPort` and `createAgentProfileWorkflowMaterializerPort`. The exact hook is:
+The F12 materializer implements this hook for F3.
 
 ```ts
 materialize(request: {
