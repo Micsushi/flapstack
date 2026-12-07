@@ -254,6 +254,7 @@ export function createWorkspaceDraftSession(
   }
   return {
     getSnapshot: () => state,
+    getLeaseVersion: () => linkLeaseVersion,
     getLinkLeaseVersion: () =>
       blocked || state.conflict || state.phase !== "ready" ? null : linkLeaseVersion,
     fileLink: async (filePath: string) => {

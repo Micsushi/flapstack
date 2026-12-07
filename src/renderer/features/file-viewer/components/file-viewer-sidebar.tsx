@@ -62,6 +62,7 @@ import { defaultEditorOptions, getMonacoTheme, registerMonacoTheme } from "./mon
 import { useVSCodeTheme } from "@/lib/themes"
 import { ImageViewer } from "./image-viewer"
 import { MarkdownViewer } from "./markdown-viewer"
+import { createMixedMarkdownProjection, mixedMarkdownEol } from "./mixed-markdown-source"
 import { HtmlViewer } from "./html-viewer"
 import { NotebookPreview, NotebookViewer } from "./notebook-viewer"
 import { PdfViewer } from "./pdf-viewer"
@@ -746,7 +747,43 @@ function CodeViewer({
   const preview = useFileContent(projectPath, filePath)
   const content = binding.state.draft ? binding.state.content : preview.content
   const markdownBom = previewKind === "markdown" ? (/^\uFEFF+/.exec(content ?? "")?.[0] ?? "") : ""
-  const sourceValue = content?.slice(markdownBom.length) ?? ""
+  const [mixedSource, setMixedSource] = useState<{
+    scope: string
+    session: typeof session
+    generation: number
+    projection: ReturnType<typeof createMixedMarkdownProjection>
+  } | null>(null)
+  const sourceLeaseVersion = session?.getLeaseVersion()
+  const sourceScope = JSON.stringify([
+    projectPath,
+    filePath,
+    workspaceScope?.projectId,
+    workspaceScope?.chatId,
+    binding.state.draft?.id,
+    sourceLeaseVersion,
+  ])
+  let activeMixed = mixedSource
+  if (!editable || !openedSource || previewKind !== "markdown" || content === null) {
+    if (mixedSource) setMixedSource(null)
+    activeMixed = null
+  } else if (
+    mixedSource?.scope !== sourceScope ||
+    mixedSource.session !== session ||
+    mixedSource.projection.raw !== content
+  ) {
+    const eol = mixedMarkdownEol(content)
+    activeMixed = eol
+      ? {
+          scope: sourceScope,
+          session,
+          generation: (mixedSource?.generation ?? 0) + 1,
+          projection: createMixedMarkdownProjection(content, eol),
+        }
+      : null
+    if (mixedSource !== activeMixed) setMixedSource(activeMixed)
+  }
+  const mixedProjection = activeMixed?.projection
+  const sourceValue = mixedProjection?.value ?? content?.slice(markdownBom.length) ?? ""
   const isLoading = !binding.state.draft && preview.isLoading
   const error = binding.state.draft ? null : preview.error
   const togglePreview = () => {
@@ -868,6 +905,7 @@ function CodeViewer({
     (monacoEditor: editor.IStandaloneCodeEditor, monacoInstance: Monaco) => {
       editorRef.current = monacoEditor
       monacoRef.current = monacoInstance
+      mixedProjection?.attach(monacoEditor.getModel())
       const origin = editFocus.current
       if (origin && editable) {
         editFocus.current = null
@@ -910,7 +948,7 @@ function CodeViewer({
         setHasSelection(hasText)
       })
     },
-    [currentTheme, editable],
+    [currentTheme, editable, mixedProjection],
   )
 
   const handleCopy = useCallback(() => {
@@ -1554,6 +1592,7 @@ function CodeViewer({
                 workspaceScope?.projectId,
                 workspaceScope?.chatId,
                 editable,
+                activeMixed?.generation,
               ])}
               height="100%"
               language={language}
@@ -1562,17 +1601,39 @@ function CodeViewer({
               options={editorOptions}
               loading={<LoadingSpinner />}
               onMount={handleEditorMount}
-              onChange={(value) => {
+              onChange={(value, event) => {
                 const session = binding.session
-                const next = markdownBom + (value ?? "")
-                if (
-                  !editable ||
-                  !session ||
-                  !binding.ownsEditor() ||
-                  restoringInput.current ||
-                  next === binding.state.content
-                )
+                if (!editable || !session || !binding.ownsEditor() || restoringInput.current) return
+                if (mixedProjection) {
+                  if (
+                    activeSession.current !== session ||
+                    session.getLeaseVersion() !== sourceLeaseVersion
+                  )
+                    return
+                  const model = editorRef.current?.getModel()
+                  if (!model) return
+                  const result = mixedProjection.apply(
+                    session.getSnapshot().content,
+                    model,
+                    value ?? "",
+                    event,
+                  )
+                  if (result.status === "waiting") return
+                  if (result.status === "applied" && session.setContent(result.value)) return
+                  restoringInput.current = true
+                  try {
+                    mixedProjection.reset(session.getSnapshot().content, model)
+                    if (result.status === "stale")
+                      toast.error(
+                        "This Source edit could not preserve line endings. Your draft was kept.",
+                      )
+                  } finally {
+                    restoringInput.current = false
+                  }
                   return
+                }
+                const next = markdownBom + (value ?? "")
+                if (next === binding.state.content) return
                 if (!session.setContent(next)) {
                   restoringInput.current = true
                   try {
