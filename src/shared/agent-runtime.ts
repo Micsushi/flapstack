@@ -169,6 +169,7 @@ export type RuntimeGoalControl = {
   action: "pause" | "resume"
   taskIdentity: string
   pausedGoalIdentity: string | null
+  assertCurrent: () => void
 }
 
 export type RuntimeAdapterContext = {

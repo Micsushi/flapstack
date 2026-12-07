@@ -81,7 +81,12 @@ type CodexRunState = {
   acceptedTurnSettings?: AgentActivityAppend
   pendingNotifications: CodexProtocolNotification[]
   pausedGoal?: NativeGoal
-  goalResume?: { goal: NativeGoal; startup: Promise<void>; settled?: Promise<void> }
+  goalResume?: {
+    goal: NativeGoal
+    startup: Promise<void>
+    activationRequested: boolean
+    settled?: Promise<void>
+  }
 }
 
 type CodexRuntimeAdapterOptions = {
@@ -280,8 +285,9 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
         if (!current || (current.status !== "active" && current.status !== "paused")) {
           throw new Error("This Codex thread has no active or paused goal to control.")
         }
+        control.assertCurrent()
         if (control.action === "pause") {
-          // The pinned App Server can pause an unloaded thread without waking goal work.
+          // Invariant: Pausing an unloaded thread must not wake goal work.
           state.pausedGoal =
             current.status === "paused"
               ? current
@@ -399,7 +405,8 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     let dispatched = false
     try {
       dispatched = true
-      if (context.goalControl?.action === "resume") {
+      const control = context.goalControl
+      if (control?.action === "resume") {
         if (!state.pausedGoal || threadId !== state.threadId)
           throw new Error("Codex goal resume has no matching paused thread.")
         const goal = state.pausedGoal
@@ -408,7 +415,8 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
           throw new Error("The Codex goal changed while reopening this thread.")
         }
         context.signal.throwIfAborted()
-        // As in T3 Code, establish the run's native turn and settings before activating the goal.
+        control.assertCurrent()
+        // Invariant: Goal activation must use this run's native turn settings.
         const startup = (async () => {
           await this.startPromptTurn(state, threadId, [])
           if (state.acceptedTurnSettings) {
@@ -426,17 +434,20 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
                   eventType: "codex.goal-owned-turn",
                   metadata: {
                     goalIdentity: goal.identity,
-                    taskIdentity: context.goalControl?.taskIdentity,
+                    taskIdentity: control.taskIdentity,
                   },
                 },
               },
             ])
             delete state.acceptedTurnSettings
           }
-          if (!context.signal.aborted)
+          if (!context.signal.aborted) {
+            control.assertCurrent()
+            if (state.goalResume) state.goalResume.activationRequested = true
             await setNativeGoalStatus(state.client, threadId, goal, "active", true)
+          }
         })()
-        state.goalResume = { goal, startup }
+        state.goalResume = { goal, startup, activationRequested: false }
         await startup
       } else if (goalObjective) {
         await state.client.request("thread/goal/set", {
@@ -729,6 +740,12 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     resume.settled ??= (async () => {
       await resume.startup.catch(() => undefined)
       try {
+        if (!resume.activationRequested) {
+          if (state.turnId)
+            await state.client.request("turn/interrupt", { threadId, turnId: state.turnId })
+          else await interruptActiveGoalTurns(state.client, threadId)
+          return
+        }
         try {
           const current = await readNativeGoal(state.client, threadId)
           if (current?.identity !== resume.goal.identity) {
@@ -739,8 +756,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
             await this.append(state.context, pausedGoalActivity(threadId))
           }
         } finally {
-          // Codex can start its next turn between the terminal event and the pause receipt.
-          // It still belongs to this run's App Server and must stop before releasing the workspace.
+          // Why: Codex can start another turn before acknowledging the pause.
           await interruptActiveGoalTurns(state.client, threadId)
         }
       } catch (error) {

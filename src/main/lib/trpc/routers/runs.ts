@@ -307,6 +307,14 @@ export const runsRouter = router({
          )`,
         )
         .all(run.id) as Array<{ provider: string; state: string; key: string | null }>
+      const acceptedCodexTurn =
+        resolvedRuntime === "codex" &&
+        db
+          .prepare(
+            `SELECT 1 FROM agent_activity_events WHERE run_id=? AND provider='runtime'
+             AND dedup_key='runtime:runtime:turn-started' AND provider_turn_id IS NOT NULL LIMIT 1`,
+          )
+          .get(run.id)
       const terminalStates = new Set(
         receipts.filter((row) => row.provider === "codex-app-server").map((row) => row.state),
       )
@@ -317,7 +325,8 @@ export const runsRouter = router({
         terminalStates.size > 1 ||
         terminalStates.has("turn-completed") ||
         (terminalStates.size === 0 &&
-          (receipts.some((row) => row.key === "runtime:runtime:lifecycle:uncertain") ||
+          (acceptedCodexTurn ||
+            receipts.some((row) => row.key === "runtime:runtime:lifecycle:uncertain") ||
             (receipts.length === 0 &&
               (resolvedRuntime === "codex" || resolvedRuntime === "claude-code"))))
       )

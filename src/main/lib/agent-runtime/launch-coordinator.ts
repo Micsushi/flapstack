@@ -326,7 +326,7 @@ export class RuntimeLaunchCoordinator<TActivity = AgentActivityAppend> {
         return true
       } catch (error) {
         active.state = "failed"
-        await this.hooks.onLifecycle?.(active.request, "failed", safeMessage(error))
+        await this.hooks.onLifecycle?.(active.request, "uncertain", safeMessage(error))
         return false
       }
     })()

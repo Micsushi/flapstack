@@ -4751,7 +4751,7 @@ const ChatViewInner = memo(function ChatViewInner({
         await regenerate()
     } finally {
       if (retryingPersistedRunId.current === runId) retryingPersistedRunId.current = null
-      void refetchLatestRun()
+      refetchLatestRun({ throwOnError: true }).catch(warnOnFailure("Could not refresh latest run"))
     }
   }
   const jumpToTranscriptMarker = useCallback((marker: TranscriptMarker) => {
@@ -5172,9 +5172,7 @@ const ChatViewInner = memo(function ChatViewInner({
                         onRetry={(event) => {
                           if (document.activeElement === event.currentTarget)
                             editorRef.current?.focus()
-                          retryFailedRun().catch(
-                            warnOnFailure("Could not retry this response"),
-                          )
+                          retryFailedRun().catch(warnOnFailure("Could not retry this response"))
                         }}
                       />
                     )}

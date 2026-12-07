@@ -106,6 +106,7 @@ describe("process-wide Runtime launch service", () => {
     }
     const clients: FakeCodexProtocolClient[] = []
     let recoveredTurnStatus: "interrupted" | "inProgress" | null = null
+    let loseStartReply = false
     const createClient = vi.fn(() => {
       const client = new FakeCodexProtocolClient()
       client.responses.set("model/list", {
@@ -124,6 +125,11 @@ describe("process-wide Runtime launch service", () => {
           turns: [{ id: "turn-1", status: recoveredTurnStatus ?? "inProgress" }],
         },
       }))
+      if (loseStartReply) {
+        client.responses.set("turn/start", () => {
+          throw new Error("Lost the provider turn acknowledgment.")
+        })
+      }
       client.responses.set("turn/interrupt", () => {
         client.queue.emit({
           method: "turn/completed",
@@ -196,6 +202,17 @@ describe("process-wide Runtime launch service", () => {
     sqlite.prepare("DELETE FROM record_chat_links WHERE chat_id=?").run(chatId)
     await expect(reopened.launch(command("denied-goal", "/goal resume"))).rejects.toThrow(
       /not linked/,
+    )
+    expect(createClient).toHaveBeenCalledTimes(1)
+    sqlite
+      .prepare("INSERT INTO record_chat_links VALUES (?, ?, ?, ?, ?, ?)")
+      .run(chatId, "fixture-store", recordPath, recordId, "canonical-project", "fixture-revision")
+    readRecord.mockImplementationOnce(async () => {
+      sqlite.prepare("DELETE FROM record_chat_links WHERE chat_id=?").run(chatId)
+      return { path: recordPath, revision: "fixture-revision", document: { records: [task] } }
+    })
+    await expect(reopened.launch(command("detached-reading-goal", "/goal resume"))).rejects.toThrow(
+      /task link changed/,
     )
     expect(createClient).toHaveBeenCalledTimes(1)
     sqlite
@@ -286,6 +303,19 @@ describe("process-wide Runtime launch service", () => {
     expect(
       sqlite.prepare("SELECT status FROM agent_runs WHERE id='failed-goal-turn'").get(),
     ).toEqual({ status: "failure" })
+
+    loseStartReply = true
+    await expect(reopened.launch(command("lost-goal-start", "/goal resume"))).rejects.toThrow(
+      "Lost the provider turn acknowledgment.",
+    )
+    loseStartReply = false
+    const lostStartClient = clients.at(-1)!
+    expect(lostStartClient.requests).toContainEqual({
+      method: "turn/interrupt",
+      params: { threadId, turnId: "turn-1" },
+    })
+    expect(lostStartClient.requests.some(({ method }) => method === "thread/goal/set")).toBe(false)
+    expect(goal.status).toBe("paused")
 
     const originalOwner = sqlite
       .prepare(

@@ -16,6 +16,7 @@ import {
 import { join } from "node:path"
 import { z } from "zod"
 import { CHAT_MODES } from "../../../../shared/chat-mode"
+import { MAX_ATTACHMENT_BYTES } from "../../../../shared/attachment-mime"
 import { MAX_AGENT_ACTIVITY_PAYLOAD_BYTES } from "../../../../shared/agent-activity"
 import { CODEX_THREAD_VISIBILITIES } from "../../../../shared/codex-thread-visibility"
 import { openAppDatabase } from "../../db/access"
@@ -31,6 +32,7 @@ import {
   resolveInteractiveRuntime,
 } from "../../agent-runtime/interactive-chat"
 import { requireRuntimeLaunchAuthority } from "../../agent-runtime/launch-access"
+import { sanitizeRuntimeText } from "../../agent-runtime/sanitizer"
 import { agentInputLifecycle } from "../../agent-input/service"
 import { getResolvedWorktreeStatus } from "../../worktree-resolver"
 import { bindVisualCaptureImagesToRun } from "../../visual-capture/run-provenance"
@@ -74,7 +76,10 @@ const launchInputSchema = resolveInputSchema.extend({
   images: z
     .array(
       z.object({
-        base64Data: z.string().min(1).max(20_000_000),
+        base64Data: z
+          .string()
+          .min(1)
+          .max(Math.ceil(MAX_ATTACHMENT_BYTES / 3) * 4),
         mediaType: z
           .string()
           .trim()
@@ -88,6 +93,7 @@ const launchInputSchema = resolveInputSchema.extend({
 
 type RuntimeChatEvent =
   | { type: "started"; runId: string; runtime: ResolvedAgentRuntime }
+  | { type: "launch-rejected"; runId: string; message: string }
   | {
       type: "assistant-text"
       runId: string
@@ -180,11 +186,14 @@ export const agentRuntimeChatRouter = router({
     return observable<RuntimeChatEvent>((emit) => {
       const launchReceived = Date.now()
       const path = getDatabasePath()
-      const authority = requireRuntimeLaunchAuthority(path)
+      let authority: ReturnType<typeof requireRuntimeLaunchAuthority> | undefined
       let disposed = false
       let finished = false
+      let materialized = false
 
       void (async () => {
+        const launcher = requireRuntimeLaunchAuthority(path)
+        authority = launcher
         await assertRuntimeCheckoutReady(input.chatId)
         const checkoutReady = Date.now()
         const database = openAppDatabase(path)
@@ -195,7 +204,7 @@ export const agentRuntimeChatRouter = router({
             input.expectedRuntimePreference,
             preliminary.runtimePreference,
           )
-          const probe = await authority.probe(preliminary.resolvedRuntime, input.harness)
+          const probe = await launcher.probe(preliminary.resolvedRuntime, input.harness)
           const providerProbed = Date.now()
           run = materializeInteractiveRuntimeRun(
             database,
@@ -205,6 +214,7 @@ export const agentRuntimeChatRouter = router({
             },
             { [preliminary.resolvedRuntime]: probe },
           )
+          materialized = true
           recordSubmittedAt(database, run.runId, input.submittedAtMs, input.preparedAtMs, {
             "launch-received": launchReceived,
             "checkout-ready": checkoutReady,
@@ -232,7 +242,7 @@ export const agentRuntimeChatRouter = router({
           database.close()
         }
         if (disposed) {
-          await authority.cancel(input.runId, "interactive-runtime-subscription-closed")
+          await launcher.cancel(input.runId, "interactive-runtime-subscription-closed")
           return
         }
         const startedAtMs = Date.now()
@@ -243,7 +253,7 @@ export const agentRuntimeChatRouter = router({
         })
         let launchSettled = false
         let launchError: unknown = null
-        const launch = authority.launch(run).then(
+        const launch = launcher.launch(run).then(
           () => {
             launchSettled = true
           },
@@ -336,12 +346,26 @@ export const agentRuntimeChatRouter = router({
         emit.next({ type: "finished", runId: input.runId, durationMs: Date.now() - startedAtMs })
         emit.complete()
       })().catch((error) => {
-        if (!disposed) emit.error(error)
+        if (disposed) return
+        if (!materialized && confirmsNoRuntimeRun(path, input.runId)) {
+          finished = true
+          emit.next({
+            type: "launch-rejected",
+            runId: input.runId,
+            message: sanitizeRuntimeText(error instanceof Error ? error.message : String(error), {
+              maxLength: 2048,
+              mode: "diagnostic",
+            }),
+          })
+          emit.complete()
+        } else {
+          emit.error(error instanceof Error ? new Error(error.message) : new Error(String(error)))
+        }
       })
 
       return () => {
         disposed = true
-        if (!finished) {
+        if (!finished && authority) {
           void authority
             .cancel(input.runId, "interactive-runtime-subscription-closed")
             .catch(() => console.warn("[runtime-chat] Could not cancel the closed subscription"))
@@ -391,6 +415,19 @@ export const agentRuntimeChatRouter = router({
 
 function delay(milliseconds: number): Promise<void> {
   return sleep(milliseconds)
+}
+
+function confirmsNoRuntimeRun(databasePath: string, runId: string): boolean {
+  try {
+    const database = openAppDatabase(databasePath, { readonly: true })
+    try {
+      return !database.prepare("SELECT 1 FROM agent_runs WHERE id = ?").get(runId)
+    } finally {
+      database.close()
+    }
+  } catch {
+    return false
+  }
 }
 
 async function assertRuntimeCheckoutReady(chatId: string): Promise<void> {

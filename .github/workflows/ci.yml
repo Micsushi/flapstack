@@ -50,7 +50,11 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Check
-        run: npm run check -- --portable-linux
+        env:
+          FLAPSTACK_COMMENT_BASE: ${{ github.event.before }}
+        run: |
+          git cat-file -e "${FLAPSTACK_COMMENT_BASE}^{commit}" || git fetch --no-tags --depth=1 origin "$FLAPSTACK_COMMENT_BASE"
+          npm run check -- --portable-linux
 
       - name: Cache the pinned dictation model
         shell: bash

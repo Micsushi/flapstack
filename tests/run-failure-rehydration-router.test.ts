@@ -150,6 +150,15 @@ it("keeps a lost acknowledgment on its accepted prompt across relaunch and only 
     dedupKey: "runtime:turn-started",
     payload: { state: "turn-started", detail: null },
   })
+  const host = () => runsRouter.createCaller({ getWindow: () => null }).latestForSubChat(target)
+  activity.append(runId, {
+    ...lifecycle,
+    provider: "runtime",
+    phase: "failed",
+    dedupKey: "runtime:lifecycle:failed",
+    payload: { state: "failed", detail: "Provider interruption was not acknowledged" },
+  })
+  expect(await host()).toMatchObject({ failureKind: "uncertain" })
   activity.append(runId, {
     ...lifecycle,
     provider: "runtime",
@@ -188,9 +197,7 @@ it("keeps a lost acknowledgment on its accepted prompt across relaunch and only 
     return renderToStaticMarkup(notice)
   }
 
-  // An older host snapshot cannot authorize the currently unacknowledged run.
   expect(renderComposer(undefined, runId)).toContain("Run outcome unknown")
-  const host = () => runsRouter.createCaller({ getWindow: () => null }).latestForSubChat(target)
   expect(await host()).toMatchObject({ id: runId, promptMessageId, failureKind: "uncertain" })
   closeDatabase()
   expect(renderComposer(await host())).toContain("Check run status")
@@ -226,7 +233,7 @@ it("keeps a lost acknowledgment on its accepted prompt across relaunch and only 
     payload: { state: "turn-failed", detail: "Confirmed host failure" },
   })
   expect(await host()).toMatchObject({ failureKind: "uncertain" })
-  // Replay the alternate, consistent history for this same owned turn.
+  // Why: Remove the conflicting cancellation to exercise the same turn's confirmed failure.
   sqlite
     .prepare(
       "DELETE FROM agent_activity_events WHERE run_id=? AND provider='codex-app-server' AND phase='cancelled'",

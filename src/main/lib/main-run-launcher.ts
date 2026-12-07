@@ -1,7 +1,7 @@
 import { linkPastedText } from "./attachments/pasted-reference"
 import { buildVisibleContextManifest } from "./agent-runtime/context-manifest"
 import { fullContinuationHistory, type HandoffMessage } from "./chat-handoff"
-import { readRecordTaskRunContext } from "./project-records/run-context"
+import { readLocalRecordTaskRunLink, readRecordTaskRunContext } from "./project-records/run-context"
 import { recordRunTimingInterval } from "./run-timings"
 import { createAntigravityAdapter } from "./agent-runtime/antigravity/adapter"
 import { codexFileChangeQuestion } from "./agent-runtime/codex/file-change-approval"
@@ -485,7 +485,7 @@ export class MainRuntimeLaunchService {
         )
         void workspace.catch(() => {})
       }
-      // Validate task links after this command owns its workspace, including queued commands.
+      // Invariant: Queued goal commands must own the workspace before task links are checked.
       if (goalAction) await workspace
       const persistedSession = await this.loadPersistedSession(run.runId)
       if (goalAction && !persistedSession?.providerThreadId) {
@@ -515,10 +515,14 @@ export class MainRuntimeLaunchService {
       ) {
         const sqlite = this.open()
         try {
-          const recordTask = await readRecordTaskRunContext(drizzle(sqlite, { schema }), {
+          const taskLocation = {
             chatId: run.chatId,
             cwd: run.worktreePath || run.projectPath || "",
-          })
+          }
+          const recordTask = await readRecordTaskRunContext(
+            drizzle(sqlite, { schema }),
+            taskLocation,
+          )
           recordTaskContext = recordTask?.prompt ?? ""
           if (goalAction) {
             if (!recordTask) throw new Error("This chat is not linked to a Project Records task.")
@@ -548,6 +552,25 @@ export class MainRuntimeLaunchService {
               action: goalAction,
               taskIdentity: recordTask.taskIdentity,
               pausedGoalIdentity: pausedGoal?.identity ?? null,
+              assertCurrent: () => {
+                const current = this.open()
+                try {
+                  const linked = readLocalRecordTaskRunLink(
+                    drizzle(current, { schema }),
+                    taskLocation,
+                  )
+                  if (
+                    linked?.taskIdentity !== recordTask.taskIdentity ||
+                    !ownsCodexGoalThread(current, run, threadId)
+                  ) {
+                    throw new Error(
+                      "The linked task or Codex thread changed before the goal command.",
+                    )
+                  }
+                } finally {
+                  current.close()
+                }
+              },
             }
           }
           const enabled = sqlite

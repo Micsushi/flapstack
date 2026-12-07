@@ -112,6 +112,18 @@ export async function createDirectRuntimeStream(input: {
           controller.close()
         } catch {}
       }
+      const fail = (error: Error) => {
+        clearSteering()
+        if (closed) return
+        closed = true
+        chunks.cancel()
+        input.abortSignal?.removeEventListener("abort", abort)
+        subscription?.unsubscribe()
+        toast.error(`${runtimeLabel(input.harness)} Runtime stream ended with an error`, {
+          description: error.message,
+        })
+        controller.error(error)
+      }
       const failClaudeAuthentication = async () => {
         clearSteering()
         if (closed) return
@@ -189,7 +201,12 @@ export async function createDirectRuntimeStream(input: {
         {
           onData(event) {
             if (closed) return
-            if (event.type === "started") {
+            if (event.type === "launch-rejected") {
+              const error = new Error(event.message)
+              if (input.harness === "claude-code" && isClaudeRuntimeAuthenticationError(error))
+                showClaudeRuntimeAuthenticationRequired(input)
+              fail(error)
+            } else if (event.type === "started") {
               if (input.harness !== "antigravity") steerableRuns.set(input.subChatId, runId)
               chunks.push({ type: "start", messageId: `reply-${runId}` })
               refreshPinnedRuntimeSelection(input.chatId)
@@ -246,20 +263,16 @@ export async function createDirectRuntimeStream(input: {
             }
           },
           onError(error) {
-            clearSteering()
             if (closed) return
+            if (error.data?.code === "BAD_REQUEST") {
+              fail(new Error(error.message))
+              return
+            }
             if (input.harness === "claude-code" && isClaudeRuntimeAuthenticationError(error)) {
               handleClaudeAuthenticationFailure()
               return
             }
-            closed = true
-            chunks.cancel()
-            input.abortSignal?.removeEventListener("abort", abort)
-            subscription?.unsubscribe()
-            toast.error(`${runtimeLabel(input.harness)} Runtime stream ended with an error`, {
-              description: error.message,
-            })
-            controller.error(new DirectRuntimeAcknowledgmentError(runId, error.message))
+            fail(new DirectRuntimeAcknowledgmentError(runId, error.message))
           },
           onComplete: close,
         },

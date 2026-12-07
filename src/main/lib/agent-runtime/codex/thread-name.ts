@@ -6,7 +6,7 @@ import { CODEX_THREAD_NAME_RECEIPT_EVENT } from "../../../../shared/codex-thread
 
 function nameDigest(name: string): number[] {
   const bytes = createHash("sha256").update(name).digest()
-  // Private activity strips text fields, so store the digest as unsigned words.
+  // Why: Private activity strips text fields, so the digest must use numeric words.
   return Array.from({ length: 8 }, (_, index) => bytes.readUInt32BE(index * 4))
 }
 

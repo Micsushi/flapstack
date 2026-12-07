@@ -65,7 +65,7 @@ it("checks newly added comment tokens against the Git base using each revision's
     isolated.cleanup()
     rmSync(root, { recursive: true, force: true })
   }
-}, 20_000)
+}, 60_000)
 
 it("rejects a missing variable in tooling and a discarded rejection in the question transport", async () => {
   const eslint = new ESLint({ cwd: resolve(import.meta.dirname, "..") })

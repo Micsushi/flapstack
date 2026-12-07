@@ -19,14 +19,10 @@ export async function buildRecordTaskRunContext(
   return (await readRecordTaskRunContext(...args))?.prompt ?? ""
 }
 
-export async function readRecordTaskRunContext(
+export function readLocalRecordTaskRunLink(
   database: Database,
   input: { chatId: string; cwd: string },
-  connect: () => Promise<
-    Pick<ProjectRecordsClient, "endpoint" | "read"> &
-      Partial<Pick<ProjectRecordsClient, "storeIdentity">>
-  > = configuredProjectRecordsClient,
-): Promise<{ prompt: string; taskIdentity: string } | null> {
+) {
   const worktree = database
     .select()
     .from(recordTaskWorktrees)
@@ -54,6 +50,34 @@ export async function readRecordTaskRunContext(
   )
     throw new Error("The linked task workspace changed. Reopen the task from the Workboard.")
   const root = assertRegisteredFilesystemRoot(input.cwd, database)
+  const taskIdentity = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "storeIdentity" in link ? link.storeIdentity : [link.endpoint, link.claimId],
+        link.recordPath,
+        link.recordId,
+        link.canonicalProjectId,
+        chat.id,
+        root.canonicalPath,
+        root.deviceId,
+        root.inodeId,
+      ]),
+    )
+    .digest("hex")
+  return { link, taskIdentity }
+}
+
+export async function readRecordTaskRunContext(
+  database: Database,
+  input: { chatId: string; cwd: string },
+  connect: () => Promise<
+    Pick<ProjectRecordsClient, "endpoint" | "read"> &
+      Partial<Pick<ProjectRecordsClient, "storeIdentity">>
+  > = configuredProjectRecordsClient,
+): Promise<{ prompt: string; taskIdentity: string } | null> {
+  const local = readLocalRecordTaskRunLink(database, input)
+  if (!local) return null
+  const { link, taskIdentity } = local
   const client = await connect()
   if (
     "storeIdentity" in link
@@ -63,6 +87,8 @@ export async function readRecordTaskRunContext(
     throw new Error("The linked task belongs to a different Project Records connection.")
   }
   const snapshot = await client.read(link.recordPath)
+  if (readLocalRecordTaskRunLink(database, input)?.taskIdentity !== taskIdentity)
+    throw new Error("The chat's Project Records task link changed while reading the task.")
   const record = snapshot.document.records.find((item) => item.id === link.recordId)
   if (
     snapshot.path !== link.recordPath ||
@@ -111,19 +137,5 @@ export async function readRecordTaskRunContext(
     ...data.split("\n").map((line) => `> ${line}`),
     "--- END CURRENT CANONICAL TASK DATA ---",
   ].join("\n")
-  const taskIdentity = createHash("sha256")
-    .update(
-      JSON.stringify([
-        "storeIdentity" in link ? link.storeIdentity : [link.endpoint, link.claimId],
-        link.recordPath,
-        link.recordId,
-        link.canonicalProjectId,
-        chat.id,
-        root.canonicalPath,
-        root.deviceId,
-        root.inodeId,
-      ]),
-    )
-    .digest("hex")
   return { prompt, taskIdentity }
 }
