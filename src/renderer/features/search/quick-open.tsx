@@ -47,18 +47,35 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
   const peerHost = peer.data?.host
   const peerConnection = peer.data?.connectionId
   const peerProject = remoteTarget?.projectId
-  const peerReady = Boolean(
+  const peerGrant = peer.data?.grantId
+  const peerOnline = Boolean(
     !peer.error &&
     peer.data?.current &&
-    peer.data.peerSearchAvailable &&
     peerHost &&
     remoteTarget?.hostKey === remoteHostKey(peerHost),
   )
+  const peerSnapshot = peer.data?.snapshot
+  const peerProjectShared = peerSnapshot?.items.some(
+    (item) => item.kind === "project" && item.id === peerProject,
+  )
+  const peerReady = Boolean(peerOnline && peerProjectShared && peer.data?.peerSearchAvailable)
   const [peerQuery, setPeerQuery] = useState("")
-  const peerKey = JSON.stringify([peerConnection, peerProject, peerQuery])
-  const [peerRows, setPeerRows] = useState<{ key: string; hits: PeerHit[]; notice: string }>()
+  const peerChatIds = peerSnapshot?.items
+    .filter((item) => item.kind === "chat" && item.projectId === peerProject)
+    .map((item) => item.id)
+    .sort()
+  const peerKey = JSON.stringify([peerConnection, peerGrant, peerProject, peerQuery, peerChatIds])
+  const peerScope = useMemo(
+    () => (open && peerReady ? { key: peerKey } : null),
+    [open, peerReady, peerKey],
+  )
+  const [peerRows, setPeerRows] = useState<{
+    scope: NonNullable<typeof peerScope>
+    hits: PeerHit[]
+    notice: string
+  }>()
   useEffect(() => {
-    if (!open || !peerReady || !peerConnection || !peerProject || !peerQuery) return
+    if (!peerScope || !peerConnection || !peerProject || !peerQuery) return
     let active = true
     let subscription: { unsubscribe(): void } | undefined
     const timer = setTimeout(() => {
@@ -71,7 +88,7 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
           onData: (result) => {
             if (!active || result.operation !== "search") return
             setPeerRows({
-              key: peerKey,
+              scope: peerScope,
               hits: result.hits,
               notice: result.incomplete
                 ? "Peer search covers recent saved messages and chat-linked branches."
@@ -81,7 +98,7 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
           onError: () => {
             if (!active) return
             setPeerRows({
-              key: peerKey,
+              scope: peerScope,
               hits: [],
               notice: "Search unavailable on the paired computer.",
             })
@@ -94,7 +111,7 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       clearTimeout(timer)
       subscription?.unsubscribe()
     }
-  }, [open, peerReady, peerConnection, peerProject, peerKey, peerQuery])
+  }, [peerScope, peerConnection, peerProject, peerQuery])
   const navigationRequest = useRef(0)
   const pendingChatId = useRef<string | null>(null)
   const updatePeerQuery = useCallback((query: string) => {
@@ -301,8 +318,9 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
           })
       }
       if (
-        peerReady &&
-        peerRows?.key === peerKey &&
+        peerRows &&
+        peerRows.scope === peerScope &&
+        peerChatIds &&
         peerHost &&
         peerConnection &&
         remoteTarget &&
@@ -310,6 +328,7 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
         query.trim().slice(0, 160) === peerQuery
       ) {
         for (const hit of peerRows.hits) {
+          if (!peerChatIds.includes(hit.locator.chatId)) continue
           items.push({
             id: `peer:${JSON.stringify(hit.locator)}`,
             label: hit.label,
@@ -332,7 +351,26 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
                 store.get(remoteTargetAtom) !== remoteTarget
               )
                 return false
-              if (result?.operation !== "resolve" || !result.hit) {
+              const current = utils.mobileClient.status.getData()
+              if (
+                result?.operation !== "resolve" ||
+                !result.hit ||
+                !current?.current ||
+                !current.peerSearchAvailable ||
+                current.connectionId !== peerConnection ||
+                current.grantId !== peerGrant ||
+                !current.host ||
+                remoteHostKey(current.host) !== remoteTarget.hostKey ||
+                !current.snapshot?.items.some(
+                  (item) => item.kind === "project" && item.id === remoteTarget.projectId,
+                ) ||
+                !current.snapshot.items.some(
+                  (item) =>
+                    item.kind === "chat" &&
+                    item.id === hit.locator.chatId &&
+                    item.projectId === remoteTarget.projectId,
+                )
+              ) {
                 toast.error("This match is no longer available on the paired computer.")
                 return false
               }
@@ -376,14 +414,16 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       developer,
       beta,
       actions,
-      peerReady,
+      peerChatIds,
+      peerGrant,
       peerRows,
-      peerKey,
+      peerScope,
       peerHost,
       peerConnection,
       peerQuery,
       remoteTarget,
       setRemoteTarget,
+      utils,
     ],
   )
   const failures = [
@@ -419,11 +459,13 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       onQueryChange={remoteTarget ? updatePeerQuery : undefined}
       providerNotice={
         remoteTarget && peerQuery
-          ? !peerReady
-            ? "Search unavailable on the paired computer."
-            : peerRows?.key === peerKey
-              ? peerRows.notice
-              : "Searching paired computer…"
+          ? peerOnline && peerSnapshot && !peerProjectShared
+            ? "Project access is unavailable on this computer."
+            : !peerReady
+              ? "Search unavailable on the paired computer."
+              : peerRows?.scope === peerScope
+                ? peerRows.notice
+                : "Searching paired computer…"
           : undefined
       }
       navigationBusy={open && (chats.isLoading || projects.isLoading)}
