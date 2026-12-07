@@ -17,12 +17,9 @@ import {
   type SettingsTab,
 } from "../../lib/atoms"
 import { AlertDialog, AlertDialogCancel, AlertDialogContent } from "../ui/alert-dialog"
+import { ProviderSignInBrowserSelect } from "../ui/provider-sign-in-browser-select"
 
-type CodexLoginModalProps = {
-  autoStart?: boolean
-}
-
-export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
+export function CodexLoginModal() {
   const [open, setOpen] = useAtom(codexLoginModalOpenAtom)
   const [requestedMethod, setRequestedMethod] = useAtom(codexLoginModalMethodAtom)
   const setSettingsOpen = useSetAtom(agentsSettingsDialogOpenAtom)
@@ -31,21 +28,20 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
   const setCodexOnboardingAuthMethod = useSetAtom(codexOnboardingAuthMethodAtom)
   const [pendingAuthRetry, setPendingAuthRetry] = useAtom(pendingAuthRetryMessageAtom)
   const didInitForOpenRef = useRef(false)
-  const didStartForOpenRef = useRef(false)
-  const dialogScopeRef = useRef<{ attempt: object | null; autoOpen: boolean } | null>(null)
-  const [readyToOpenAttempt, setReadyToOpenAttempt] = useState<object | null>(null)
+  const dialogScopeRef = useRef<{ attempt: object | null } | null>(null)
   const [initializedScope, setInitializedScope] = useState<object | null>(null)
   const isAuthRetryFlow = pendingAuthRetry?.provider === "codex"
-  const shouldAutoStartForCurrentFlow = autoStart && !isAuthRetryFlow
 
   const {
     state,
     method,
     apiKeyInput,
-    url,
+    canOpenBrowser,
     error,
     isRunning,
     isOpeningUrl,
+    browser,
+    setBrowser,
     start,
     saveApiKey,
     setMethod,
@@ -57,43 +53,30 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
 
   useLayoutEffect(() => {
     if (!open) return
-    dialogScopeRef.current = { attempt: null, autoOpen: false }
+    dialogScopeRef.current = { attempt: null }
     return () => {
       dialogScopeRef.current = null
       didInitForOpenRef.current = false
-      didStartForOpenRef.current = false
     }
   }, [open])
 
-  const startSignIn = useCallback(
-    (autoOpen = false) => {
-      const scope = dialogScopeRef.current
-      if (!scope) return
-      const attempt = {}
-      scope.attempt = attempt
-      scope.autoOpen = autoOpen
-      start()
-        .then(() => {
-          if (dialogScopeRef.current === scope && scope.attempt === attempt && scope.autoOpen) {
-            setReadyToOpenAttempt(attempt)
-          }
-        })
-        .catch(() => {
-          if (dialogScopeRef.current === scope && scope.attempt === attempt) {
-            scope.autoOpen = false
-            toast.error("Could not start Codex sign-in")
-          }
-        })
-    },
-    [start],
-  )
+  const startSignIn = useCallback(() => {
+    const scope = dialogScopeRef.current
+    if (!scope) return
+    const attempt = {}
+    scope.attempt = attempt
+    start().catch(() => {
+      if (dialogScopeRef.current === scope && scope.attempt === attempt) {
+        toast.error("Could not start Codex sign-in")
+      }
+    })
+  }, [start])
 
   const handleSaveApiKey = () => {
     const scope = dialogScopeRef.current
     if (!scope) return
     const attempt = {}
     scope.attempt = attempt
-    scope.autoOpen = false
     saveApiKey().catch(() => {
       if (dialogScopeRef.current === scope && scope.attempt === attempt) {
         toast.error("Could not save the Codex API key")
@@ -135,35 +118,7 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
         return
       }
     }
-
-    if (!shouldAutoStartForCurrentFlow || method !== "chatgpt") {
-      return
-    }
-
-    if (didStartForOpenRef.current) {
-      return
-    }
-
-    didStartForOpenRef.current = true
-    startSignIn()
-  }, [method, open, requestedMethod, reset, setMethod, shouldAutoStartForCurrentFlow, startSignIn])
-
-  useEffect(() => {
-    const scope = dialogScopeRef.current
-    if (!scope?.autoOpen || method !== "chatgpt" || scope.attempt !== readyToOpenAttempt) {
-      return
-    }
-
-    if (state === "error" || state === "cancelled" || state === "success") {
-      scope.autoOpen = false
-      return
-    }
-
-    if (url) {
-      scope.autoOpen = false
-      handleOpenUrl()
-    }
-  }, [handleOpenUrl, method, readyToOpenAttempt, state, url])
+  }, [method, open, requestedMethod, reset, setMethod])
 
   useEffect(() => {
     if (
@@ -204,7 +159,7 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
       return
     }
 
-    startSignIn(true)
+    startSignIn()
   }
 
   const handleMethodChange = (nextMethod: typeof method) => {
@@ -212,11 +167,9 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
     if (!scope || nextMethod === method) return
     const attempt = {}
     scope.attempt = attempt
-    scope.autoOpen = false
     cancel()
       .then(() => {
         if (dialogScopeRef.current !== scope || scope.attempt !== attempt) return
-        didStartForOpenRef.current = false
         reset()
         setMethod(nextMethod)
       })
@@ -258,20 +211,25 @@ export function CodexLoginModal({ autoStart = true }: CodexLoginModalProps) {
           method={method}
           apiKey={apiKeyInput}
           error={error}
-          url={url}
+          canOpenBrowser={canOpenBrowser}
+          browserControl={
+            method === "chatgpt" ? (
+              <ProviderSignInBrowserSelect
+                value={browser}
+                onChange={setBrowser}
+                disabled={isRunning}
+              />
+            ) : undefined
+          }
           isOpeningUrl={isOpeningUrl}
-          showConnectButton={!shouldAutoStartForCurrentFlow}
+          showConnectButton
           isConnecting={isRunning || isOpeningUrl}
           onConnect={handleConnect}
           onOpenUrl={handleOpenUrl}
+          onCancel={() => void cancel()}
           onRetry={() => {
             if (method === "api_key") {
               handleSaveApiKey()
-              return
-            }
-
-            if (shouldAutoStartForCurrentFlow) {
-              startSignIn()
               return
             }
 

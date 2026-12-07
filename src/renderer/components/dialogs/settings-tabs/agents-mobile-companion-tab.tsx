@@ -30,6 +30,13 @@ export function AgentsMobileCompanionTab() {
     refetchInterval: 5000,
     refetchIntervalInBackground: false,
   })
+  trpc.mobileBridge.pairedDeviceChanges.useSubscription(undefined, {
+    onData: () => {
+      void utils.mobileBridge.listDevices.invalidate().catch(() => {
+        console.warn("[mobile-companion] Could not refresh the paired-device list.")
+      })
+    },
+  })
   const grants = trpc.mobileBridge.listGrants.useQuery(
     {},
     {

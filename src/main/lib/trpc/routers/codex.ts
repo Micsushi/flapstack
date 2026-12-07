@@ -1,6 +1,14 @@
 import { withFullContinuationHistory } from "../../chat-handoff"
 import { REASONING_EFFORTS, type ReasoningEffort } from "../../../../shared/model-catalog"
-import { spawnCodexProtocolClient } from "../../agent-runtime/codex/protocol-client"
+import {
+  spawnCodexProtocolClient,
+  type CodexProtocolClient,
+} from "../../agent-runtime/codex/protocol-client"
+import { openProviderSignInBrowser } from "../../provider-sign-in-browser"
+import {
+  providerSignInBrowsers,
+  type ProviderSignInBrowser,
+} from "../../../../shared/provider-sign-in-browser"
 import { requireRuntimeLaunchAuthority } from "../../agent-runtime/launch-access"
 import { changeCodexMcpWithUndo } from "../../codex-mcp-actions"
 import { applyMcpAction } from "../../mcp-action-history"
@@ -11,7 +19,7 @@ import { observable } from "@trpc/server/observable"
 import { streamText } from "ai"
 import { and, eq } from "drizzle-orm"
 import { app } from "electron"
-import { spawn, type ChildProcess } from "node:child_process"
+import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"
 import { readdir, readFile } from "node:fs/promises"
@@ -162,12 +170,15 @@ type CodexLoginSessionState = "running" | "success" | "error" | "cancelled"
 
 type CodexLoginSession = {
   id: string
-  process: ChildProcess | null
+  client: CodexProtocolClient
+  browser: ProviderSignInBrowser
   state: CodexLoginSessionState
-  output: string
+  loginId: string | null
   url: string | null
   error: string | null
-  exitCode: number | null
+  opening: boolean
+  expiry: ReturnType<typeof setTimeout> | null
+  cleanup: Promise<void> | null
 }
 
 type CodexIntegrationState = "connected_chatgpt" | "connected_api_key" | "not_logged_in" | "unknown"
@@ -251,10 +262,10 @@ export function cancelActiveCodexRun(input: { subChatId: string; runId: string }
   return { cancelled: true, ignoredStale: false }
 }
 
+let loginSession: CodexLoginSession | null = null
 const loginSessions = new Map<string, CodexLoginSession>()
 const codexMcpCache = new Map<string, CodexMcpSnapshot>()
 
-const URL_CANDIDATE_REGEX = /https?:\/\/[^\s]+/g
 const ANSI_ESCAPE_REGEX = /\u001B\[[0-?]*[ -/]*[@-~]/g
 const ANSI_OSC_REGEX = /\u001B\][^\u0007]*(?:\u0007|\u001B\\)/g
 
@@ -347,63 +358,86 @@ function stripAnsi(input: string): string {
   return input.replace(ANSI_OSC_REGEX, "").replace(ANSI_ESCAPE_REGEX, "")
 }
 
-function isLocalhostHostname(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase()
-  return (
-    normalized === "localhost" ||
-    normalized === "127.0.0.1" ||
-    normalized === "::1" ||
-    normalized === "[::1]" ||
-    normalized.endsWith(".localhost")
-  )
-}
-
-function extractFirstNonLocalhostUrl(output: string): string | null {
-  const matches = stripAnsi(output).match(URL_CANDIDATE_REGEX)
-  if (!matches) return null
-
-  for (const match of matches) {
-    try {
-      const parsedUrl = new URL(match.trim().replace(/[),.;!?]+$/, ""))
-      if (!isLocalhostHostname(parsedUrl.hostname)) {
-        return parsedUrl.toString()
-      }
-    } catch {}
+function validateCodexLoginUrl(value: string): string {
+  const url = new URL(value)
+  const callback = new URL(url.searchParams.get("redirect_uri") ?? "")
+  if (
+    url.origin !== "https://auth.openai.com" ||
+    url.pathname !== "/oauth/authorize" ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    callback.protocol !== "http:" ||
+    !["127.0.0.1", "localhost"].includes(callback.hostname) ||
+    !callback.port ||
+    callback.pathname !== "/auth/callback" ||
+    callback.username ||
+    callback.password ||
+    callback.search ||
+    callback.hash
+  ) {
+    throw new Error("Codex returned an unexpected sign-in address.")
   }
-
-  return null
-}
-
-function appendLoginOutput(session: CodexLoginSession, chunk: string): void {
-  const cleanChunk = stripAnsi(chunk)
-  if (!cleanChunk) return
-
-  session.output += cleanChunk
-
-  if (!session.url) {
-    session.url = extractFirstNonLocalhostUrl(session.output)
-  }
+  return url.href
 }
 
 function toLoginSessionResponse(session: CodexLoginSession) {
   return {
     sessionId: session.id,
     state: session.state,
-    url: session.url,
-    output: session.output,
+    browser: session.browser,
+    canOpenBrowser: session.state === "running" && Boolean(session.url),
     error: session.error,
-    exitCode: session.exitCode,
   }
 }
 
-function getActiveLoginSession(): CodexLoginSession | null {
-  for (const session of loginSessions.values()) {
-    if (session.state === "running" && session.process && !session.process.killed) {
-      return session
+function finishCodexLogin(
+  session: CodexLoginSession,
+  state: Exclude<CodexLoginSessionState, "running">,
+  error: string | null,
+  cancelProvider = false,
+): Promise<void> {
+  if (session.cleanup) return session.cleanup
+  if (session.expiry) clearTimeout(session.expiry)
+  session.state = state
+  session.error = error
+  session.url = null
+  session.cleanup = (async () => {
+    try {
+      if (cancelProvider && session.loginId && session.client.isAlive()) {
+        await session.client.request("account/login/cancel", { loginId: session.loginId }, 2_000)
+      }
+    } catch {
+      // Why: The owned process still needs to close if protocol cancellation fails.
+    } finally {
+      await session.client.close()
+    }
+  })()
+  return session.cleanup
+}
+
+async function followCodexLogin(session: CodexLoginSession): Promise<void> {
+  try {
+    for await (const notification of session.client.notifications()) {
+      if (session.state !== "running") return
+      if (
+        notification.method !== "account/login/completed" ||
+        notification.params.loginId !== session.loginId
+      )
+        continue
+      const success = notification.params.success === true
+      await finishCodexLogin(
+        session,
+        success ? "success" : "error",
+        success ? null : "Codex could not complete sign-in. Start a new attempt.",
+      )
+      return
+    }
+  } finally {
+    if (session.state === "running") {
+      await finishCodexLogin(session, "error", "Codex sign-in ended unexpectedly. Try again.")
     }
   }
-
-  return null
 }
 
 function extractCodexError(error: unknown): { message: string; code?: string } {
@@ -449,6 +483,7 @@ async function runCodexCli(
 }> {
   const codexCliPath = resolveCodexRuntimeCommand()
   const cwd = options?.cwd?.trim()
+  const isMcpAuth = args[0] === "mcp" && (args[1] === "login" || args[1] === "logout")
 
   return await new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(codexCliPath, args, {
@@ -475,7 +510,12 @@ async function runCodexCli(
       )
     })
 
-    child.once("close", (exitCode) => {
+    child.once(isMcpAuth ? "exit" : "close", (exitCode) => {
+      // Why: Auth can exit while another process still holds the pipes.
+      if (isMcpAuth) {
+        child.stdout.destroy()
+        child.stderr.destroy()
+      }
       resolvePromise({
         stdout: stripAnsi(stdout),
         stderr: stripAnsi(stderr),
@@ -1654,100 +1694,106 @@ export const codexRouter = router({
     }
   }),
 
-  startLogin: publicProcedure.mutation(() => {
-    const existingSession = getActiveLoginSession()
-    if (existingSession) {
-      return toLoginSessionResponse(existingSession)
-    }
-
-    const codexCliPath = resolveCodexRuntimeCommand()
-    const sessionId = crypto.randomUUID()
-
-    const child = spawn(codexCliPath, ["login"], {
-      stdio: ["ignore", "pipe", "pipe"],
-      env: process.env,
-      windowsHide: true,
-    })
-
-    const session: CodexLoginSession = {
-      id: sessionId,
-      process: child,
-      state: "running",
-      output: "",
-      url: null,
-      error: null,
-      exitCode: null,
-    }
-
-    const handleChunk = (chunk: Buffer | string) => {
-      appendLoginOutput(session, chunk.toString("utf8"))
-    }
-
-    child.stdout.on("data", handleChunk)
-    child.stderr.on("data", handleChunk)
-
-    child.once("error", (error) => {
-      session.state = "error"
-      session.error = `[codex] Failed to start login flow: ${error.message}`
-      session.process = null
-    })
-
-    child.once("close", (exitCode) => {
-      session.exitCode = exitCode
-      session.process = null
-
-      if (session.state === "cancelled") {
-        return
+  startLogin: publicProcedure
+    .input(z.object({ browser: z.enum(providerSignInBrowsers) }).strict())
+    .mutation(async ({ input }) => {
+      const previousSession = loginSession
+      if (previousSession?.state === "running") {
+        return toLoginSessionResponse(previousSession)
+      }
+      if (previousSession?.cleanup) await previousSession.cleanup
+      if (loginSession && loginSession !== previousSession) {
+        return toLoginSessionResponse(loginSession)
       }
 
-      if (exitCode === 0) {
-        session.state = "success"
-        session.error = null
-      } else {
-        session.state = "error"
-        session.error = session.error || `Codex login exited with code ${exitCode ?? "unknown"}`
+      const session: CodexLoginSession = {
+        id: crypto.randomUUID(),
+        client: spawnCodexProtocolClient({
+          command: resolveCodexRuntimeCommand(),
+          disableInheritedMcp: true,
+          requestTimeoutMs: 10_000,
+        }),
+        browser: input.browser,
+        state: "running",
+        loginId: null,
+        url: null,
+        error: null,
+        opening: false,
+        expiry: null,
+        cleanup: null,
       }
-    })
-
-    loginSessions.set(sessionId, session)
-
-    return toLoginSessionResponse(session)
-  }),
-
-  getLoginSession: publicProcedure
-    .input(
-      z.object({
-        sessionId: z.string(),
-      }),
-    )
-    .query(({ input }) => {
-      const session = loginSessions.get(input.sessionId)
-      if (!session) {
-        throw new Error("Codex login session not found")
+      loginSession = session
+      loginSessions.set(session.id, session)
+      if (loginSessions.size > 16) {
+        const oldest = loginSessions.keys().next().value
+        if (oldest) loginSessions.delete(oldest)
       }
 
+      try {
+        await session.client.request("initialize", {
+          clientInfo: { name: "flapstack", title: "Flapstack", version: app.getVersion() },
+        })
+        const result = z
+          .object({
+            type: z.literal("chatgpt"),
+            loginId: z.string().min(1),
+            authUrl: z.string(),
+          })
+          .parse(await session.client.request("account/login/start", { type: "chatgpt" }))
+        session.loginId = result.loginId
+        session.url = validateCodexLoginUrl(result.authUrl)
+        session.expiry = setTimeout(() => {
+          finishCodexLogin(
+            session,
+            "error",
+            "Codex sign-in expired. Start a new attempt.",
+            true,
+          ).catch(() => console.warn("Could not close expired Codex sign-in"))
+        }, 10 * 60_000)
+        void followCodexLogin(session).catch(() =>
+          console.warn("Codex sign-in process did not close cleanly"),
+        )
+      } catch {
+        await finishCodexLogin(
+          session,
+          "error",
+          "Could not start Codex sign-in. Try again.",
+          true,
+        ).catch(() => console.warn("Could not close failed Codex sign-in"))
+      }
       return toLoginSessionResponse(session)
     }),
 
-  cancelLogin: publicProcedure
-    .input(
-      z.object({
-        sessionId: z.string(),
-      }),
-    )
-    .mutation(({ input }) => {
+  getLoginSession: publicProcedure
+    .input(z.object({ sessionId: z.string() }).strict())
+    .query(({ input }) => {
       const session = loginSessions.get(input.sessionId)
-      if (!session) {
-        return { success: true, found: false }
+      if (!session) throw new Error("Codex login session not found")
+      return toLoginSessionResponse(session)
+    }),
+
+  openLoginBrowser: publicProcedure
+    .input(z.object({ sessionId: z.string() }).strict())
+    .mutation(async ({ input }) => {
+      const session = loginSession
+      if (session?.id !== input.sessionId || session.state !== "running" || !session.url) {
+        throw new Error("Codex sign-in has ended. Start a new attempt.")
       }
-
-      session.state = "cancelled"
-      session.error = null
-
-      if (session.process && !session.process.killed) {
-        session.process.kill("SIGTERM")
+      if (session.opening) return
+      session.opening = true
+      try {
+        await openProviderSignInBrowser(session.url, session.browser)
+      } finally {
+        session.opening = false
       }
+    }),
 
+  cancelLogin: publicProcedure
+    .input(z.object({ sessionId: z.string() }).strict())
+    .mutation(async ({ input }) => {
+      const session = loginSession
+      if (session?.id !== input.sessionId) return { success: true, found: false }
+      if (session.state === "running") await finishCodexLogin(session, "cancelled", null, true)
       return { success: true, found: true, session: toLoginSessionResponse(session) }
     }),
 

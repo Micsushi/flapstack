@@ -117,12 +117,20 @@ export class MobilePairingService {
   private readonly randomId: () => string
   private readonly randomSecret: () => string
   private readonly connections: MobileDeviceConnectionTerminator
+  private readonly pairedDeviceListeners = new Set<() => void>()
 
   constructor(private readonly options: MobilePairingServiceOptions) {
     this.now = options.now ?? Date.now
     this.randomId = options.randomId ?? randomUUID
     this.randomSecret = options.randomSecret ?? (() => randomBytes(32).toString("base64url"))
     this.connections = options.connections ?? { terminateDevice: () => undefined }
+  }
+
+  subscribeToPairedDevices(listener: () => void): () => void {
+    this.pairedDeviceListeners.add(listener)
+    return () => {
+      this.pairedDeviceListeners.delete(listener)
+    }
   }
 
   createPairingOffer(input: {
@@ -175,9 +183,10 @@ export class MobilePairingService {
     const challenge = this.randomSecret()
     const keyFingerprint = publicKeyFingerprint(publicKey)
 
+    let result: MobilePairingResult
     try {
       this.prepareChallengeCapacity(now)
-      const result = this.options.database.transaction((tx) => {
+      result = this.options.database.transaction((tx) => {
         const offer = tx
           .select()
           .from(mobilePairingTokens)
@@ -229,6 +238,13 @@ export class MobilePairingService {
             expiresAt: toDate(now + mobileControlLimits.challengeTtlMs),
           })
           .run()
+        this.audit(
+          deviceId,
+          "pairing",
+          "allowed",
+          { publicKeyAlgorithm: request.publicKeyAlgorithm },
+          tx,
+        )
         return {
           device: deviceFromRow(
             tx.select().from(mobileDevices).where(eq(mobileDevices.id, deviceId)).get()!,
@@ -242,13 +258,19 @@ export class MobilePairingService {
           },
         }
       })
-      this.audit(deviceId, "pairing", "allowed", { publicKeyAlgorithm: request.publicKeyAlgorithm })
-      return result
     } catch (error) {
       const normalized = normalizeDatabaseError(error)
       this.audit(deviceId, "pairing", "denied", { reason: normalized.code })
       throw normalized
     }
+    for (const listener of [...this.pairedDeviceListeners]) {
+      try {
+        listener()
+      } catch {
+        console.warn("[mobile-pairing] Could not notify a paired-device observer.")
+      }
+    }
+    return result
   }
 
   createChallenge(deviceId: string): MobilePairingResult["challenge"] {
@@ -643,12 +665,13 @@ export class MobilePairingService {
     event: string,
     outcome: AuditOutcome,
     summary: Record<string, string | number | boolean>,
+    database: Pick<MobilePairingServiceOptions["database"], "select" | "insert"> = this.options
+      .database,
   ): void {
     const total =
-      this.options.database.select({ value: count() }).from(mobileDeviceAuditRecords).get()
-        ?.value ?? 0
+      database.select({ value: count() }).from(mobileDeviceAuditRecords).get()?.value ?? 0
     if (total >= mobileControlLimits.auditEntries) return
-    this.options.database
+    database
       .insert(mobileDeviceAuditRecords)
       .values({
         id: this.randomId(),

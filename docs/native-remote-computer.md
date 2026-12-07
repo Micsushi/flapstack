@@ -13,8 +13,10 @@ same private network or VPN.
 3. On the host, choose the paired device and the workspaces it can access.
    **Allow workspace chats** lets it read, start and continue chats in those
    workspaces. Choose **Chats and controls** if it also needs to manage runs or
-   respond to approval requests. Copy the grant ID into the connecting desktop
-   and select **Connect**.
+   respond to approval requests. On the connecting desktop, select **Refresh
+   access** when it is waiting, choose the available projects if prompted, and
+   select **Connect**. If an older host cannot list access, copy the grant ID
+   from that host and expand **Use a grant ID from an older host**.
 4. Wait for current host state. Review the exact host, chat and request before
    confirming and sending an answer. A pending delivery is not a completed
    answer; wait for the host receipt.

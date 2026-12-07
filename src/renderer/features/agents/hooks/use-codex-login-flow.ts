@@ -1,3 +1,4 @@
+import type { ProviderSignInBrowser } from "../../../../shared/provider-sign-in-browser"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { normalizeCodexApiKey } from "../../../lib/atoms"
@@ -11,6 +12,7 @@ type LoginAttempt = {
   sessionId: string | null
   sessionEnded: boolean
   verifying: boolean
+  opening: boolean
 }
 
 const VERIFY_ATTEMPTS = 6
@@ -53,11 +55,11 @@ export function useCodexLoginFlow() {
   const [session, setSession] = useState<{ id: string; attempt: LoginAttempt } | null>(null)
   const sessionId = session?.id ?? null
   const [state, setState] = useState<CodexLoginFlowState>("idle")
-  const [url, setUrl] = useState<string | null>(null)
-  const [output, setOutput] = useState<string>("")
+  const [canOpenBrowser, setCanOpenBrowser] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [method, setMethod] = useState<CodexAuthMethod>("chatgpt")
   const [apiKeyInput, setApiKeyInput] = useState<string>("")
+  const [browser, setBrowser] = useState<ProviderSignInBrowser>("system")
 
   const activeAttemptRef = useRef<LoginAttempt | null>(null)
   const sessionWorkRef = useRef<Promise<void> | null>(null)
@@ -65,7 +67,7 @@ export function useCodexLoginFlow() {
 
   const startLoginMutation = trpc.codex.startLogin.useMutation()
   const setCredentialMutation = trpc.credentials.set.useMutation()
-  const openExternalMutation = trpc.external.openExternal.useMutation()
+  const openLoginBrowser = trpc.codex.openLoginBrowser.useMutation()
   const trpcUtils = trpc.useUtils()
 
   const sessionQuery = trpc.codex.getLoginSession.useQuery(
@@ -108,10 +110,15 @@ export function useCodexLoginFlow() {
 
   const beginAttempt = useCallback(() => {
     retireAttempt()?.catch(() => {})
-    const attempt: LoginAttempt = { sessionId: null, sessionEnded: false, verifying: false }
+    const attempt: LoginAttempt = {
+      sessionId: null,
+      sessionEnded: false,
+      verifying: false,
+      opening: false,
+    }
     activeAttemptRef.current = attempt
     setSession(null)
-    setUrl(null)
+    setCanOpenBrowser(false)
     lastErrorToastRef.current = null
     return attempt
   }, [retireAttempt])
@@ -176,7 +183,6 @@ export function useCodexLoginFlow() {
     })
     if (activeAttemptRef.current === attempt) {
       setApiKeyInput("")
-      setOutput("Using app-managed API key")
       setError(null)
       setState("success")
     }
@@ -194,6 +200,43 @@ export function useCodexLoginFlow() {
     return true
   }, [apiKeyInput, beginAttempt, notifyError, setCredentialMutation, trpcUtils])
 
+  const openAttemptBrowser = useCallback(
+    async (attempt: LoginAttempt) => {
+      if (
+        activeAttemptRef.current !== attempt ||
+        !attempt.sessionId ||
+        attempt.sessionEnded ||
+        attempt.opening
+      )
+        return false
+
+      attempt.opening = true
+      setError(null)
+      try {
+        await openLoginBrowser.mutateAsync({ sessionId: attempt.sessionId })
+        return activeAttemptRef.current === attempt
+      } catch (openError) {
+        if (activeAttemptRef.current === attempt && !attempt.sessionEnded) {
+          setError(
+            toErrorMessage(
+              openError,
+              "Could not open the selected browser. Try opening sign-in again.",
+            ),
+          )
+        }
+        return false
+      } finally {
+        attempt.opening = false
+      }
+    },
+    [openLoginBrowser],
+  )
+
+  const openUrl = useCallback(async () => {
+    const attempt = activeAttemptRef.current
+    return attempt ? await openAttemptBrowser(attempt) : false
+  }, [openAttemptBrowser])
+
   const start = useCallback(async () => {
     if (method === "api_key") {
       await saveApiKey()
@@ -202,7 +245,7 @@ export function useCodexLoginFlow() {
 
     const attempt = beginAttempt()
     setError(null)
-    setOutput("")
+    setState("running")
 
     try {
       const integration = await trpcClient.codex.getIntegration.query()
@@ -216,18 +259,16 @@ export function useCodexLoginFlow() {
         await trpcUtils.codex.getIntegration.invalidate()
         if (activeAttemptRef.current !== attempt) return
         setState("success")
-        setOutput(integration.rawOutput || "Already connected")
         return
       }
     } catch {}
 
     if (activeAttemptRef.current !== attempt) return
-    setState("running")
 
     try {
       await queueSessionWork(async () => {
         if (activeAttemptRef.current !== attempt) return
-        const started = await startLoginMutation.mutateAsync()
+        const started = await startLoginMutation.mutateAsync({ browser })
         const sessionEnded = isTerminalState(started.state)
         if (activeAttemptRef.current !== attempt) {
           if (started.sessionId && !sessionEnded) await cancelSession(started.sessionId)
@@ -236,12 +277,19 @@ export function useCodexLoginFlow() {
 
         attempt.sessionId = started.sessionId
         attempt.sessionEnded = sessionEnded
+        setBrowser(started.browser)
         setSession(started.sessionId ? { id: started.sessionId, attempt } : null)
         setState(started.state === "success" ? "running" : started.state)
-        setUrl(started.url || null)
-        setOutput(started.output || "")
+        setCanOpenBrowser(started.canOpenBrowser)
         setError(started.error || null)
-        toast.info("Waiting for Codex sign-in in your browser")
+        if (
+          started.state === "running" &&
+          started.canOpenBrowser &&
+          (await openAttemptBrowser(attempt))
+        ) {
+          toast.info("Waiting for Codex sign-in in your browser")
+        }
+        if (started.state === "error" && started.error) notifyError(started.error)
       })
     } catch (startError) {
       if (activeAttemptRef.current !== attempt) return
@@ -253,9 +301,11 @@ export function useCodexLoginFlow() {
     }
   }, [
     beginAttempt,
+    browser,
     cancelSession,
     method,
     notifyError,
+    openAttemptBrowser,
     queueSessionWork,
     saveApiKey,
     startLoginMutation,
@@ -269,8 +319,9 @@ export function useCodexLoginFlow() {
 
     const cancellation = retireAttempt()
     setSession(null)
-    setUrl(null)
+    setCanOpenBrowser(false)
     setState("cancelled")
+    setError(null)
     await cancellation
   }, [retireAttempt, state])
 
@@ -278,30 +329,10 @@ export function useCodexLoginFlow() {
     retireAttempt()?.catch(() => {})
     setSession(null)
     setState("idle")
-    setUrl(null)
-    setOutput("")
+    setCanOpenBrowser(false)
     setError(null)
     lastErrorToastRef.current = null
   }, [retireAttempt])
-
-  const openUrl = useCallback(async () => {
-    const attempt = activeAttemptRef.current
-    if (!url) {
-      setError("Auth URL is not available yet")
-      return false
-    }
-    if (!attempt || session?.attempt !== attempt || attempt.sessionEnded) return false
-
-    try {
-      await openExternalMutation.mutateAsync(url)
-      return activeAttemptRef.current === attempt
-    } catch (openError) {
-      if (activeAttemptRef.current === attempt) {
-        setError(toErrorMessage(openError, "Failed to open auth URL"))
-      }
-      return false
-    }
-  }, [openExternalMutation, session, url])
 
   useEffect(() => {
     const data = sessionQuery.data
@@ -316,10 +347,7 @@ export function useCodexLoginFlow() {
     const { attempt } = session
     attempt.sessionEnded = isTerminalState(data.state)
 
-    if (data.url) {
-      setUrl(data.url)
-    }
-    setOutput(data.output || "")
+    setCanOpenBrowser(data.canOpenBrowser)
     if (data.state === "success") {
       if (attempt.verifying) return
       attempt.verifying = true
@@ -330,7 +358,7 @@ export function useCodexLoginFlow() {
     }
 
     setState(data.state)
-    setError(data.error || null)
+    if (data.state !== "running") setError(data.error || null)
     if (data.state === "error") {
       const message = data.error || "Codex login failed. Please retry."
       if (message) {
@@ -350,7 +378,7 @@ export function useCodexLoginFlow() {
       if (nextMethod !== method) {
         retireAttempt()?.catch(() => {})
         setSession(null)
-        setUrl(null)
+        setCanOpenBrowser(false)
         setState("idle")
       } else if (state !== "running") {
         setState("idle")
@@ -366,11 +394,12 @@ export function useCodexLoginFlow() {
     state,
     method,
     apiKeyInput,
-    url,
-    output,
+    canOpenBrowser,
     error,
     isRunning: state === "running",
-    isOpeningUrl: openExternalMutation.isPending,
+    isOpeningUrl: openLoginBrowser.isPending,
+    browser,
+    setBrowser,
     start,
     saveApiKey,
     cancel,

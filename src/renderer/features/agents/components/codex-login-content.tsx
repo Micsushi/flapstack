@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { Button } from "../../../components/ui/button"
 import { CodexIcon } from "../../../components/ui/icons"
 import { Input } from "../../../components/ui/input"
@@ -11,12 +12,14 @@ type CodexLoginContentProps = {
   method: CodexAuthMethod
   apiKey: string
   error: string | null
-  url: string | null
+  canOpenBrowser: boolean
+  browserControl?: ReactNode
   isOpeningUrl: boolean
   showConnectButton?: boolean
   isConnecting?: boolean
   onConnect?: () => void
   onOpenUrl: () => void
+  onCancel?: () => void
   onRetry: () => void
   onMethodChange?: (method: CodexAuthMethod) => void
   onApiKeyChange: (value: string) => void
@@ -28,12 +31,14 @@ export function CodexLoginContent({
   method,
   apiKey,
   error,
-  url,
+  canOpenBrowser,
+  browserControl,
   isOpeningUrl,
   showConnectButton = false,
   isConnecting = false,
   onConnect,
   onOpenUrl,
+  onCancel,
   onRetry,
   onMethodChange,
   onApiKeyChange,
@@ -77,24 +82,35 @@ export function CodexLoginContent({
             {isApiKeyMode ? "Connect with your API key" : "Connect your Codex subscription"}
           </p>
 
-          {!isApiKeyMode && url && (
+          {!isApiKeyMode && canOpenBrowser && (
             <p className="text-xs text-muted-foreground">
               <button
+                type="button"
                 onClick={onOpenUrl}
                 disabled={isOpeningUrl}
                 className="text-primary hover:underline disabled:opacity-50"
               >
-                {isOpeningUrl ? "Opening..." : "Didn't open? Click here"}
+                {isOpeningUrl ? "Opening…" : "Open sign-in again"}
               </button>
             </p>
           )}
         </div>
       </div>
 
+      {browserControl}
+      {!isApiKeyMode && state === "running" && onCancel && (
+        <Button type="button" variant="outline" onClick={onCancel} className="w-full">
+          Cancel sign-in
+        </Button>
+      )}
+
       {showFooter && (
         <div className={isApiKeyMode ? "space-y-4" : "space-y-6"}>
           {error && (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
               {error}
             </div>
           )}

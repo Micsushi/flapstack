@@ -4,7 +4,8 @@ import { rmdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { openExternalSafe } from "../../open-external"
+import type { ProviderSignInBrowser } from "../../../../shared/provider-sign-in-browser"
+import { openProviderSignInBrowser } from "../../provider-sign-in-browser"
 import { childHarnessEnvironment } from "../../mcp-control/child-registration"
 import { antigravityIntegration, resolveAntigravityBinary } from "./adapter"
 
@@ -12,13 +13,19 @@ type Login = {
   id: string
   child: ReturnType<typeof spawn>
   state: "starting" | "waiting" | "verifying" | "connected" | "unconfirmed" | "error"
+  browser: ProviderSignInBrowser
+  browserError?: string
   url?: string
 }
 
 let login: Login | undefined
 
 function publicStatus(current: Login) {
-  return { state: current.state, canOpenBrowser: Boolean(current.url) }
+  return {
+    state: current.state,
+    canOpenBrowser: Boolean(current.url),
+    ...(current.browserError ? { browserError: current.browserError } : {}),
+  }
 }
 
 function isActive(current: Login) {
@@ -38,7 +45,7 @@ function googleSignInUrl(line: string) {
     return url.href
 }
 
-export function beginAntigravityLogin(id: string) {
+export function beginAntigravityLogin(id: string, browser: ProviderSignInBrowser = "system") {
   if (login && isActive(login)) throw new Error("Antigravity sign-in is already in progress.")
   const binary = resolveAntigravityBinary()
   if (!binary) throw new Error("Install the Antigravity CLI to sign in.")
@@ -47,7 +54,7 @@ export function beginAntigravityLogin(id: string) {
   delete env.DISPLAY
   delete env.WAYLAND_DISPLAY
   const child = spawn(binary, ["--login"], { cwd, env, windowsHide: true, stdio: "pipe" })
-  const current: Login = { id, child, state: "starting" }
+  const current: Login = { id, child, state: "starting", browser }
   login = current
 
   const timeout = setTimeout(() => {
@@ -62,7 +69,11 @@ export function beginAntigravityLogin(id: string) {
     if (!url) return
     current.url = url
     current.state = "waiting"
-    void openExternalSafe(url).catch(() => undefined)
+    void openProviderSignInBrowser(url, current.browser).catch((error: unknown) => {
+      if (login === current && current.state === "waiting") {
+        current.browserError = error instanceof Error ? error.message : "Could not open sign-in."
+      }
+    })
   }
   for (const output of [child.stdout, child.stderr]) {
     createInterface({ input: output }).on("line", observe)
@@ -106,10 +117,12 @@ export function submitAntigravityCode(id: string, code: string) {
   return publicStatus(current)
 }
 
-export async function reopenAntigravityLogin(id: string) {
+export async function reopenAntigravityLogin(id: string, browser?: ProviderSignInBrowser) {
   const current = matching(id)
   if (current.state !== "waiting" || !current.url) throw new Error("Google sign-in is not ready.")
-  await openExternalSafe(current.url)
+  await openProviderSignInBrowser(current.url, browser ?? current.browser)
+  if (browser) current.browser = browser
+  current.browserError = undefined
 }
 
 export function cancelAntigravityLogin(id: string) {

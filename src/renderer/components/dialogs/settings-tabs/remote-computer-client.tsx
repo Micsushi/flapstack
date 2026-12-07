@@ -11,6 +11,10 @@ import { parseMobileConnectionLink } from "../../../../shared/mobile-connection-
 
 type Clarification = Extract<MobileSnapshotItem, { kind: "agent-input" }>
 
+function hostKey(host: { fingerprint: string; deviceId: string }) {
+  return host.fingerprint + ":" + host.deviceId
+}
+
 function reportRemoteRefreshFailure() {
   console.warn("Could not refresh remote computer data")
 }
@@ -25,7 +29,12 @@ export function RemoteComputerClientSection() {
   const [offerText, setOfferText] = useState("")
   const [label, setLabel] = useState("")
   const [confirmed, setConfirmed] = useState(false)
-  const [enteredGrant, setGrant] = useState<string | null>(null)
+  const [selectedGrant, setSelectedGrant] = useState("")
+  const [manualGrant, setManualGrant] = useState("")
+  const requestedAccess = useRef("")
+  const pairButton = useRef<HTMLButtonElement>(null)
+  const refreshAccessButton = useRef<HTMLButtonElement>(null)
+  const focusNewAccess = useRef("")
   const [error, setError] = useState("")
   const [operation, setOperation] = useState<"pair" | "connect" | "disconnect" | null>(null)
   const [now, setNow] = useState(Date.now)
@@ -40,11 +49,14 @@ export function RemoteComputerClientSection() {
     setError(error.message)
   }
   const pair = trpc.mobileClient.pair.useMutation({
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (document.activeElement === document.body || document.activeElement === pairButton.current)
+        focusNewAccess.current = result.host ? hostKey(result.host) : ""
       refreshed()
       void utils.mobileClient.hosts.invalidate().catch(reportRemoteRefreshFailure)
       setOfferText("")
-      setGrant(null)
+      setSelectedGrant("")
+      setManualGrant("")
       setConfirmed(false)
     },
     onError: failed,
@@ -52,12 +64,15 @@ export function RemoteComputerClientSection() {
   const selectHost = trpc.mobileClient.selectHost.useMutation({
     onSuccess: () => {
       refreshed()
-      setGrant(null)
+      setSelectedGrant("")
+      setManualGrant("")
       setOfferText("")
       setConfirmed(false)
     },
     onError: failed,
   })
+  const access = trpc.mobileClient.discoverAccess.useMutation()
+  const discoverAccess = access.mutate
   const connect = trpc.mobileClient.connect.useMutation({ onSuccess: refreshed, onError: failed })
   const disconnect = trpc.mobileClient.disconnect.useMutation({
     onSuccess: refreshed,
@@ -75,7 +90,23 @@ export function RemoteComputerClientSection() {
   }, [expiresAt])
   const expired = !!offer && offer.expiresAt <= now
   const state = status.data
-  const grant = enteredGrant ?? state?.host?.lastGrantId ?? ""
+  const deviceId = state?.host?.deviceId
+  const fingerprint = state?.host?.fingerprint
+  const key = deviceId && fingerprint ? hostKey({ deviceId, fingerprint }) : ""
+  const accessMatchesHost = Boolean(access.variables && hostKey(access.variables) === key)
+  const grants = accessMatchesHost ? access.data : undefined
+  const legacyHost = grants === null
+  const refreshingAccess = accessMatchesHost && access.isPending
+  const accessError = accessMatchesHost ? access.error : null
+  const savedGrant = state?.host?.lastGrantId
+  const chosenGrant = grants?.find(({ grantId }) => grantId === selectedGrant)?.grantId
+  const grant =
+    chosenGrant ??
+    (grants?.length === 1 ? grants[0]?.grantId : undefined) ??
+    (grants?.some(({ grantId }) => grantId === savedGrant) || !accessMatchesHost || legacyHost
+      ? savedGrant
+      : "") ??
+    ""
   const busy =
     selectHost.isPending ||
     pair.isPending ||
@@ -84,6 +115,26 @@ export function RemoteComputerClientSection() {
     state?.busy
   const statusUnavailable = status.isLoading || Boolean(status.error)
   const current = state?.current && !status.error
+  useEffect(() => {
+    if (
+      !deviceId ||
+      !fingerprint ||
+      savedGrant ||
+      busy ||
+      statusUnavailable ||
+      current ||
+      requestedAccess.current === key
+    )
+      return
+    requestedAccess.current = key
+    discoverAccess({ deviceId, fingerprint })
+  }, [deviceId, fingerprint, key, savedGrant, busy, statusUnavailable, current, discoverAccess])
+  useEffect(() => {
+    if (!key || focusNewAccess.current !== key || busy) return
+    focusNewAccess.current = ""
+    if (document.activeElement === document.body || document.activeElement === pairButton.current)
+      refreshAccessButton.current?.focus()
+  }, [key, busy])
   const connectionLabel = current
     ? "Connected"
     : state?.reconnecting
@@ -91,12 +142,12 @@ export function RemoteComputerClientSection() {
       : busy
         ? "Connecting…"
         : "Offline"
-  const connectToHost = () => {
-    if (operationPending.current || !grant.trim()) return
+  const connectToHost = (grantId: string) => {
+    if (operationPending.current || !deviceId || !fingerprint || !grantId.trim()) return
     operationPending.current = true
     setOperation("connect")
     setError("")
-    connect.mutate({ grantId: grant.trim() })
+    connect.mutate({ grantId: grantId.trim(), host: { deviceId, fingerprint } })
   }
   return (
     <section className="min-w-0 space-y-4 border-t pt-5" aria-label="Remote computer">
@@ -146,11 +197,6 @@ export function RemoteComputerClientSection() {
               {connectionLabel}
             </p>
           </div>
-          {state.host.lastGrantId === grant && !current && !busy && !state.reconnecting && (
-            <Button size="sm" disabled={statusUnavailable} onClick={connectToHost}>
-              {state.error ? "Try again" : "Connect"}
-            </Button>
-          )}
         </div>
       )}
       {error && operation !== "pair" && (
@@ -167,27 +213,71 @@ export function RemoteComputerClientSection() {
         <div className="space-y-3">
           {state.host && (
             <div className="space-y-2 border-b pb-3">
-              <h3 className="text-sm font-medium">Choose projects</h3>
-              <label className="block space-y-1 text-sm">
-                Workspace grant ID
-                <input
-                  className="w-full rounded border bg-background px-3 py-2"
-                  disabled={busy || Boolean(state.pending)}
-                  value={grant}
-                  onChange={(event) => setGrant(event.target.value)}
-                  maxLength={200}
-                />
-              </label>
+              <h3 className="text-sm font-medium">Workspace access</h3>
+              {refreshingAccess && (
+                <p role="status" className="text-sm">
+                  Checking access…
+                </p>
+              )}
+              {accessError && (
+                <p role="alert" className="text-sm text-destructive">
+                  Could not check access. Confirm the computer is online and refresh.
+                </p>
+              )}
+              {grants?.length === 0 && (
+                <p role="status" className="text-sm">
+                  Waiting for access. Choose this device and its projects on the host computer.
+                </p>
+              )}
+              {grants && grants.length > 1 && (
+                <label className="block space-y-1 text-sm">
+                  Projects
+                  <select
+                    className="w-full min-w-0 rounded border bg-background px-3 py-2"
+                    disabled={busy || refreshingAccess || Boolean(state.pending)}
+                    value={grant}
+                    onChange={(event) => setSelectedGrant(event.target.value)}
+                  >
+                    <option value="" disabled>
+                      Choose access
+                    </option>
+                    {grants.map(({ grantId, label }) => (
+                      <option key={grantId} value={grantId}>
+                        {label || "Workspace access"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {grants?.length === 1 && (
+                <p className="break-words text-sm">{grants[0]?.label || "Workspace access"}</p>
+              )}
               <div className="flex flex-wrap gap-2">
-                {(!state.host.lastGrantId || grant.trim() !== state.host.lastGrantId) && (
+                {!current && !state.reconnecting && grant && (
                   <Button
                     size="sm"
-                    disabled={!grant.trim() || busy || Boolean(state.pending) || statusUnavailable}
-                    onClick={connectToHost}
+                    disabled={
+                      busy || refreshingAccess || Boolean(state.pending) || statusUnavailable
+                    }
+                    onClick={() => connectToHost(grant)}
                   >
-                    Connect
+                    {state.error ? "Try again" : "Connect"}
                   </Button>
                 )}
+                <Button
+                  ref={refreshAccessButton}
+                  size="sm"
+                  variant="outline"
+                  aria-disabled={busy || refreshingAccess || statusUnavailable}
+                  onClick={() => {
+                    if (!deviceId || !fingerprint || busy || refreshingAccess || statusUnavailable)
+                      return
+                    requestedAccess.current = key
+                    discoverAccess({ deviceId, fingerprint })
+                  }}
+                >
+                  Refresh access
+                </Button>
                 {(current || state.reconnecting) && (
                   <Button
                     size="sm"
@@ -203,6 +293,34 @@ export function RemoteComputerClientSection() {
                   </Button>
                 )}
               </div>
+              {!current && !state.reconnecting && legacyHost && (
+                <details className="space-y-2 text-sm">
+                  <summary className="cursor-pointer">Use a grant ID from an older host</summary>
+                  <label className="block space-y-1">
+                    Workspace grant ID
+                    <input
+                      className="w-full rounded border bg-background px-3 py-2"
+                      disabled={busy || Boolean(state.pending)}
+                      value={manualGrant}
+                      onChange={(event) => setManualGrant(event.target.value)}
+                      maxLength={200}
+                    />
+                  </label>
+                  <Button
+                    size="sm"
+                    disabled={
+                      !manualGrant.trim() ||
+                      busy ||
+                      refreshingAccess ||
+                      Boolean(state.pending) ||
+                      statusUnavailable
+                    }
+                    onClick={() => connectToHost(manualGrant)}
+                  >
+                    Connect with grant ID
+                  </Button>
+                </details>
+              )}
             </div>
           )}
           <label className="block space-y-1 text-sm">
@@ -245,6 +363,7 @@ export function RemoteComputerClientSection() {
             </div>
           )}
           <Button
+            ref={pairButton}
             disabled={!offer || expired || !confirmed || !label.trim() || busy || statusUnavailable}
             onClick={() => {
               if (!offer || offer.expiresAt <= Date.now() || operationPending.current) return

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { and, eq, isNull } from "drizzle-orm"
+import { observable } from "@trpc/server/observable"
 import { publicProcedure, router } from "../index"
 import { getDatabase } from "../../db"
 import { agentRuns, chats, subChats } from "../../db/schema"
@@ -113,6 +114,12 @@ export const mobileBridgeRouter = router({
   }),
 
   listDevices: publicProcedure.query(() => getAppMobileControlRuntime().pairing.listDevices()),
+
+  pairedDeviceChanges: publicProcedure.subscription(() =>
+    observable<null>((emit) =>
+      getAppMobileControlRuntime().pairing.subscribeToPairedDevices(() => emit.next(null)),
+    ),
+  ),
 
   renameDevice: publicProcedure
     .input(z.object({ deviceId, name: z.string().trim().min(1).max(120) }).strict())

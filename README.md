@@ -54,6 +54,8 @@ Plan/Kanban contracts are documented in [Plan and Kanban](docs/plan-and-kanban.m
 ### Using Gemini through Antigravity
 
 Connect Antigravity during onboarding or sign in through the installed CLI.
+For sign-in through Flapstack, choose a browser or keep **System default**.
+The Codex sign-in dialog offers the same choice.
 In a chat, select Antigravity and choose a model and effort that your account
 offers. Antigravity 1.5.1 and newer can advertise models beyond Gemini.
 

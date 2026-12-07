@@ -15,6 +15,7 @@ import {
 } from "../../agent-runtime/antigravity/login"
 import { join } from "node:path"
 import { z } from "zod"
+import { providerSignInBrowsers } from "../../../../shared/provider-sign-in-browser"
 import { CHAT_MODES } from "../../../../shared/chat-mode"
 import { MAX_ATTACHMENT_BYTES } from "../../../../shared/attachment-mime"
 import { MAX_AGENT_ACTIVITY_PAYLOAD_BYTES } from "../../../../shared/agent-activity"
@@ -115,8 +116,10 @@ export const agentRuntimeChatRouter = router({
   antigravityModels: publicProcedure.query(() => antigravityModels()),
   antigravityIntegration: publicProcedure.query(() => antigravityIntegration()),
   startAntigravitySignIn: publicProcedure
-    .input(z.object({ loginId: z.string().uuid() }))
-    .mutation(({ input }) => beginAntigravityLogin(input.loginId)),
+    .input(
+      z.object({ loginId: z.string().uuid(), browser: z.enum(providerSignInBrowsers).optional() }),
+    )
+    .mutation(({ input }) => beginAntigravityLogin(input.loginId, input.browser)),
   antigravitySignInStatus: publicProcedure
     .input(z.object({ loginId: z.string().uuid() }))
     .query(({ input }) => antigravityLoginStatus(input.loginId)),
@@ -133,8 +136,10 @@ export const agentRuntimeChatRouter = router({
     )
     .mutation(({ input }) => submitAntigravityCode(input.loginId, input.code)),
   reopenAntigravitySignIn: publicProcedure
-    .input(z.object({ loginId: z.string().uuid() }))
-    .mutation(({ input }) => reopenAntigravityLogin(input.loginId)),
+    .input(
+      z.object({ loginId: z.string().uuid(), browser: z.enum(providerSignInBrowsers).optional() }),
+    )
+    .mutation(({ input }) => reopenAntigravityLogin(input.loginId, input.browser)),
   cancelAntigravitySignIn: publicProcedure
     .input(z.object({ loginId: z.string().uuid() }))
     .mutation(({ input }) => cancelAntigravityLogin(input.loginId)),

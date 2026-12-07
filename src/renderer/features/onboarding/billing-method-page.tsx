@@ -10,12 +10,14 @@ import {
   ScanLine,
   Sparkles,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ClaudeLocalAuthPanel } from "../../components/claude-local-auth-panel"
 import { Button } from "../../components/ui/button"
 import { ClaudeCodeIcon, CodexIcon } from "../../components/ui/icons"
 import { Input } from "../../components/ui/input"
 import { Label } from "../../components/ui/label"
+import { ProviderSignInBrowserSelect } from "../../components/ui/provider-sign-in-browser-select"
+import type { ProviderSignInBrowser } from "../../../shared/provider-sign-in-browser"
 import { billingMethodAtom, normalizeCodexApiKey } from "../../lib/atoms"
 import { trpc } from "../../lib/trpc"
 import { lastSelectedAgentIdAtom } from "../agents/atoms"
@@ -65,40 +67,50 @@ const installLinks: Partial<Record<NativeProvider, string>> = {
 
 function CodexSignIn({ onConnected }: { onConnected: () => void }) {
   const flow = useCodexLoginFlow()
-  const start = flow.start
-  const started = useRef(false)
   const callback = useRef(onConnected)
   callback.current = onConnected
-  const startSignIn = useCallback(() => {
-    void start().catch(() => console.warn("Could not start Codex sign-in"))
-  }, [start])
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    startSignIn()
-  }, [startSignIn])
   useEffect(() => {
     if (flow.state === "success") callback.current()
   }, [flow.state])
-  if (flow.state === "error" || flow.state === "cancelled")
-    return (
-      <div className="space-y-2">
-        <p role="alert" className="text-sm text-destructive">
-          {flow.error ?? "Codex sign-in ended."}
-        </p>
-        <Button size="sm" onClick={startSignIn}>
-          Try again
-        </Button>
-      </div>
-    )
+
   return (
     <div className="space-y-2">
-      <p role="status" className="text-sm text-muted-foreground">
-        Complete ChatGPT sign-in in your browser.
-      </p>
-      {flow.url && (
-        <Button size="sm" variant="outline" onClick={() => void flow.openUrl()}>
-          Open sign-in
+      <ProviderSignInBrowserSelect
+        value={flow.browser}
+        onChange={flow.setBrowser}
+        disabled={flow.isRunning}
+      />
+      {flow.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {flow.error}
+        </p>
+      )}
+      {flow.isRunning ? (
+        <>
+          <p role="status" className="text-sm text-muted-foreground">
+            {flow.canOpenBrowser
+              ? "Complete ChatGPT sign-in in your browser."
+              : "Preparing Codex sign-in…"}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {flow.canOpenBrowser && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={flow.isOpeningUrl}
+                onClick={() => void flow.openUrl()}
+              >
+                {flow.isOpeningUrl ? "Opening…" : "Open sign-in again"}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => void flow.cancel().catch(() => {})}>
+              Cancel sign-in
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button size="sm" onClick={() => void flow.start()}>
+          {flow.state === "error" || flow.state === "cancelled" ? "Try again" : "Connect Codex"}
         </Button>
       )}
     </div>
@@ -106,7 +118,11 @@ function CodexSignIn({ onConnected }: { onConnected: () => void }) {
 }
 
 function AntigravitySignIn({ onConnected }: { onConnected: () => void }) {
-  const [loginId, setLoginId] = useState(() => crypto.randomUUID())
+  const [request, setRequest] = useState<{
+    loginId: string
+    browser: ProviderSignInBrowser
+  } | null>(null)
+  const [browser, setBrowser] = useState<ProviderSignInBrowser>("system")
   const [code, setCode] = useState("")
   const [error, setError] = useState<string>()
   const start = trpc.agentRuntimeChat.startAntigravitySignIn.useMutation()
@@ -114,37 +130,45 @@ function AntigravitySignIn({ onConnected }: { onConnected: () => void }) {
   const submit = trpc.agentRuntimeChat.submitAntigravitySignInCode.useMutation()
   const reopen = trpc.agentRuntimeChat.reopenAntigravitySignIn.useMutation()
   const status = trpc.agentRuntimeChat.antigravitySignInStatus.useQuery(
-    { loginId },
+    { loginId: request?.loginId ?? "" },
     {
-      enabled: start.isSuccess,
+      enabled: Boolean(request) && start.isSuccess,
       retry: false,
       refetchInterval: (query) =>
         ["connected", "error", "unconfirmed"].includes(query.state.data?.state ?? "") ? false : 700,
     },
   )
-  const started = useRef<string | undefined>(undefined)
-  const startRef = useRef(start.mutate)
+  const startRef = useRef(start.mutateAsync)
   const cancelRef = useRef(cancel.mutate)
-  startRef.current = start.mutate
+  startRef.current = start.mutateAsync
   cancelRef.current = cancel.mutate
   const done = useRef(onConnected)
   done.current = onConnected
 
   useEffect(() => {
-    if (started.current === loginId) return
-    started.current = loginId
-    startRef.current({ loginId })
+    if (!request) return
+    const pending = startRef.current(request).catch(() => undefined)
     return () => {
-      started.current = undefined
-      cancelRef.current({ loginId })
+      void pending.then(() => cancelRef.current({ loginId: request.loginId })).catch(() => {})
     }
-  }, [loginId])
+  }, [request])
 
   useEffect(() => {
     if (status.data?.state === "connected") done.current()
   }, [status.data?.state])
 
   const state = status.data?.state
+  if (!request) {
+    return (
+      <div className="space-y-2">
+        <ProviderSignInBrowserSelect value={browser} onChange={setBrowser} />
+        <Button size="sm" onClick={() => setRequest({ loginId: crypto.randomUUID(), browser })}>
+          Continue with Google
+        </Button>
+      </div>
+    )
+  }
+  const { loginId } = request
   if (start.isError || state === "error" || state === "unconfirmed" || status.isError) {
     return (
       <div className="space-y-2">
@@ -156,7 +180,8 @@ function AntigravitySignIn({ onConnected }: { onConnected: () => void }) {
           onClick={() => {
             start.reset()
             setError(undefined)
-            setLoginId(crypto.randomUUID())
+            setCode("")
+            setRequest(null)
           }}
         >
           Try again
@@ -194,6 +219,11 @@ function AntigravitySignIn({ onConnected }: { onConnected: () => void }) {
             )
           }}
         >
+          <ProviderSignInBrowserSelect
+            value={browser}
+            onChange={setBrowser}
+            disabled={reopen.isPending}
+          />
           <Label htmlFor="antigravity-login-code">Authorization code</Label>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -211,21 +241,28 @@ function AntigravitySignIn({ onConnected }: { onConnected: () => void }) {
               size="sm"
               variant="outline"
               type="button"
-              onClick={() =>
+              disabled={reopen.isPending}
+              onClick={() => {
+                setError(undefined)
                 reopen.mutate(
-                  { loginId },
-                  { onError: () => setError("Could not reopen Google sign-in.") },
+                  { loginId, browser },
+                  {
+                    onSuccess: () => {
+                      void status.refetch().catch(() => {})
+                    },
+                    onError: (error) => setError(error.message),
+                  },
                 )
-              }
+              }}
             >
               Open browser
             </Button>
           </div>
         </form>
       )}
-      {error && (
+      {(error || status.data?.browserError) && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {error || status.data?.browserError}
         </p>
       )}
     </div>

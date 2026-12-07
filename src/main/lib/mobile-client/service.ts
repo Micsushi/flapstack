@@ -29,11 +29,20 @@ import {
 } from "../../../shared/remote-run-activity"
 import type { MobileSideQuestionRequest } from "../mobile-bridge/side-questions"
 import type { RemoteIdentity } from "./identity"
-import { RemoteConnectionRejected, RemoteTransport, remoteEndpoint } from "./transport"
+import {
+  RemoteAccessDiscoveryUnavailable,
+  RemoteConnectionRejected,
+  RemoteTransport,
+  remoteEndpoint,
+} from "./transport"
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex")
 const nonce = () => randomBytes(32).toString("base64url")
 const reconnectDelays = [1_000, 3_000, 8_000, 20_000, 30_000]
+const accessResponse = z.object({
+  grants: z.array(z.object({ grantId: z.string().min(1).max(200), label: z.string() })),
+})
+type SelectedHost = Pick<RemoteIdentity, "deviceId" | "fingerprint">
 type ClientTransport = Pick<RemoteTransport, "post" | "socket" | "close">
 type IdentityStore = {
   all?(): RemoteIdentity[]
@@ -130,6 +139,7 @@ type Receipt = {
 
 export class RemoteComputerClient {
   private readonly changes = new EventEmitter()
+  private accessTransport: ClientTransport | null = null
   private notifying = false
   private composer: RemoteComposerCatalog | null = null
   private requestComposer = true
@@ -273,6 +283,8 @@ export class RemoteComputerClient {
   private closeConnection() {
     this.notifyStatus()
     this.epoch++
+    this.accessTransport?.close()
+    this.accessTransport = null
     clearInterval(this.refreshTimer)
     clearTimeout(this.snapshotDeadline)
     clearTimeout(this.reconnectTimer)
@@ -373,9 +385,34 @@ export class RemoteComputerClient {
       }
     }
   }
-  async connect(grantId: string, reconnect = false) {
-    this.identity ??= this.store.load()
-    if (!this.identity) throw new Error("Pair a remote computer first.")
+  async discoverAccess(host: SelectedHost) {
+    const identity = this.selectedIdentity(host)
+    if (this.busy || this.accessTransport)
+      throw new Error("Wait for the current connection request.")
+    const epoch = this.epoch
+    const transport = this.createTransport(identity.endpoint, identity.fingerprint)
+    this.accessTransport = transport
+    try {
+      const credential = await this.authenticate(transport, identity, epoch)
+      this.checkEpoch(epoch)
+      const proof = this.signSessionProof(credential, identity, credential.session.issuedAt)
+      const response = await transport.post("/mobile/v1/grants", proof)
+      this.checkEpoch(epoch)
+      return accessResponse.parse(response).grants
+    } catch (error) {
+      this.checkEpoch(epoch)
+      if (error instanceof RemoteAccessDiscoveryUnavailable) return null
+      throw error
+    } finally {
+      if (this.accessTransport === transport) {
+        this.accessTransport = null
+        transport.close()
+      }
+    }
+  }
+
+  async connect(grantId: string, reconnect = false, host?: SelectedHost) {
+    const identity = this.selectedIdentity(host)
     if (!reconnect && this.status().pending)
       throw new Error("Wait for the host to confirm the current request before reconnecting.")
     this.closeConnection()
@@ -387,42 +424,14 @@ export class RemoteComputerClient {
     this.error = null
     this.grant = grantId
     this.connectionId = randomUUID()
-    const epoch = this.epoch,
-      identity = this.identity
+    const epoch = this.epoch
     try {
       const transport = (this.transport = this.createTransport(
         identity.endpoint,
         identity.fingerprint,
       ))
-      const challenge = mobileSessionChallengeSchema.parse(
-        await transport.post("/mobile/v1/challenge", { deviceId: identity.deviceId }),
-      )
+      const credential = await this.authenticate(transport, identity, epoch)
       this.checkEpoch(epoch)
-      if (challenge.deviceId !== identity.deviceId)
-        throw new RemoteConnectionRejected(
-          "The host returned a different device identity. Check the pairing.",
-        )
-      const proof = {
-        sessionId: challenge.sessionId,
-        deviceId: identity.deviceId,
-        challenge: challenge.challenge,
-      }
-      const signature = this.sign(
-        `flapstack-mobile-challenge-v1\n${proof.sessionId}\n${proof.deviceId}\n${digest(proof.challenge)}`,
-        identity,
-      )
-      const credential = mobileSessionCredentialSchema.parse(
-        await transport.post("/mobile/v1/authenticate", { ...proof, signature }),
-      )
-      this.checkEpoch(epoch)
-      if (
-        credential.session.deviceId !== identity.deviceId ||
-        credential.session.sessionId !== challenge.sessionId ||
-        credential.session.revokedAt !== undefined
-      )
-        throw new RemoteConnectionRejected(
-          "The host returned a different session identity. Check the pairing.",
-        )
       this.session = credential
       this.clock = { server: credential.session.issuedAt, monotonic: this.monotonic() }
       const sessionProof = this.sessionProof()
@@ -831,14 +840,53 @@ export class RemoteComputerClient {
   }
 
   private sessionProof() {
-    const credential = this.session!
-    const identity = this.identity!
+    return this.signSessionProof(this.session!, this.identity!, this.now()!)
+  }
+
+  private async authenticate(transport: ClientTransport, identity: RemoteIdentity, epoch: number) {
+    const challenge = mobileSessionChallengeSchema.parse(
+      await transport.post("/mobile/v1/challenge", { deviceId: identity.deviceId }),
+    )
+    this.checkEpoch(epoch)
+    if (challenge.deviceId !== identity.deviceId)
+      throw new RemoteConnectionRejected(
+        "The host returned a different device identity. Check the pairing.",
+      )
+    const proof = {
+      sessionId: challenge.sessionId,
+      deviceId: identity.deviceId,
+      challenge: challenge.challenge,
+    }
+    const signature = this.sign(
+      `flapstack-mobile-challenge-v1\n${proof.sessionId}\n${proof.deviceId}\n${digest(proof.challenge)}`,
+      identity,
+    )
+    const credential = mobileSessionCredentialSchema.parse(
+      await transport.post("/mobile/v1/authenticate", { ...proof, signature }),
+    )
+    this.checkEpoch(epoch)
+    if (
+      credential.session.deviceId !== identity.deviceId ||
+      credential.session.sessionId !== challenge.sessionId ||
+      credential.session.revokedAt !== undefined
+    )
+      throw new RemoteConnectionRejected(
+        "The host returned a different session identity. Check the pairing.",
+      )
+    return credential
+  }
+
+  private signSessionProof(
+    credential: MobileSessionCredential,
+    identity: RemoteIdentity,
+    issuedAt: number,
+  ) {
     const unsigned = {
       sessionId: credential.session.sessionId,
       deviceId: identity.deviceId,
       sessionToken: credential.sessionToken,
       nonce: nonce(),
-      issuedAt: this.now()!,
+      issuedAt,
       rotation: credential.session.rotation,
     }
     const signature = this.sign(
@@ -927,6 +975,15 @@ export class RemoteComputerClient {
     const elapsed = this.monotonic() - this.clock.monotonic
     return Number.isFinite(elapsed) && elapsed >= 0 ? this.clock.server + Math.floor(elapsed) : null
   }
+  private selectedIdentity(host?: SelectedHost) {
+    this.identity ??= this.store.load()
+    const identity = this.identity
+    if (!identity) throw new Error("Pair a remote computer first.")
+    if (host && (host.deviceId !== identity.deviceId || host.fingerprint !== identity.fingerprint))
+      throw new Error("The selected computer changed.")
+    return identity
+  }
+
   private checkEpoch(epoch: number) {
     if (epoch !== this.epoch) throw new Error("Remote connection changed.")
   }

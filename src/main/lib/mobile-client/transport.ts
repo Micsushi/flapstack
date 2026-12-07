@@ -32,6 +32,7 @@ function verifyRemoteCertificate(raw: Buffer, fingerprint: string, now = Date.no
 }
 
 export class RemoteConnectionRejected extends Error {}
+export class RemoteAccessDiscoveryUnavailable extends Error {}
 
 function pinnedAgent(endpoint: string, fingerprint: string) {
   const url = remoteEndpoint(endpoint)
@@ -84,6 +85,7 @@ export class RemoteTransport {
       | "/mobile/v1/pair"
       | "/mobile/v1/challenge"
       | "/mobile/v1/authenticate"
+      | "/mobile/v1/grants"
       | "/mobile/v1/side-questions",
     body: unknown,
   ): Promise<unknown> {
@@ -116,6 +118,14 @@ export class RemoteTransport {
               const expected =
                 path === "/mobile/v1/pair" || path === "/mobile/v1/authenticate" ? 201 : 200
               if (res.statusCode !== expected) {
+                if (path === "/mobile/v1/grants" && res.statusCode === 404) {
+                  let failure
+                  try {
+                    failure = JSON.parse(Buffer.concat(chunks).toString("utf8"))
+                  } catch {}
+                  if (failure?.error?.code === "route-not-found")
+                    throw new RemoteAccessDiscoveryUnavailable()
+                }
                 if (res.statusCode === 429 || (res.statusCode ?? 0) >= 500)
                   throw new Error(
                     "The remote host refused the request. Try again when it is available.",

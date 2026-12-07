@@ -11,7 +11,9 @@ vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   spawn,
 }))
-vi.mock("../src/main/lib/open-external", () => ({ openExternalSafe: openExternal }))
+vi.mock("../src/main/lib/provider-sign-in-browser", () => ({
+  openProviderSignInBrowser: openExternal,
+}))
 vi.mock("../src/main/lib/agent-runtime/antigravity/adapter", () => ({
   resolveAntigravityBinary: () => "fixture-agy",
   antigravityIntegration: integration,
@@ -49,6 +51,7 @@ it("opens only the Google sign-in URL and waits for provider status after an exp
   child.stderr.write("https://accounts.google.com/o/oauth2/v2/auth?state=fixture\n")
   expect(openExternal).toHaveBeenCalledExactlyOnceWith(
     "https://accounts.google.com/o/oauth2/v2/auth?state=fixture",
+    "system",
   )
   expect(antigravityLoginStatus("owned-login")).toEqual({ state: "waiting", canOpenBrowser: true })
   expect(() => submitAntigravityCode("different-flow", "fixture")).toThrow()

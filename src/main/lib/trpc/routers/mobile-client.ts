@@ -16,6 +16,13 @@ const client = () => (instance ??= new RemoteComputerClient(new RemoteIdentitySt
 const sideQuestion = mobileSideQuestionSchema.omit({ grantId: true }).extend({
   connectionId: z.string().uuid(),
 })
+const selectedHost = z
+  .object({
+    deviceId: z.string().min(1).max(200),
+    fingerprint: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  })
+  .strict()
+
 export const mobileClientRouter = router({
   hosts: publicProcedure.query(() => client().hosts()),
   selectHost: publicProcedure
@@ -38,9 +45,19 @@ export const mobileClientRouter = router({
         .strict(),
     )
     .mutation(({ input }) => client().pair(input)),
+  discoverAccess: publicProcedure
+    .input(selectedHost)
+    .mutation(({ input }) => client().discoverAccess(input)),
   connect: publicProcedure
-    .input(z.object({ grantId: z.string().trim().min(1).max(200) }).strict())
-    .mutation(({ input }) => client().connect(input.grantId)),
+    .input(
+      z
+        .object({
+          grantId: z.string().trim().min(1).max(200),
+          host: selectedHost.optional(),
+        })
+        .strict(),
+    )
+    .mutation(({ input }) => client().connect(input.grantId, false, input.host)),
   disconnect: publicProcedure.mutation(() => client().disconnect()),
   conversation: publicProcedure
     .input(
