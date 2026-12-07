@@ -17,6 +17,7 @@ const documentBody = `<!doctype html>
       :root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202020;background:#fff;color-scheme:light dark;--surface:#fff;--muted:#666;--line:#e5e5e5;--soft:#f4f4f4;--fg:#202020}
       *{box-sizing:border-box}body{margin:0}main{max-width:52rem;margin:auto;padding:0 1rem env(safe-area-inset-bottom);min-height:100dvh;display:flex;flex-direction:column}
       header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:64px}h1{font-size:20px;margin:0}h2{font-size:18px;margin:0 0 16px}button,input,textarea,select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);padding:10px 12px}button{cursor:pointer}button:hover{background:var(--soft)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}label{display:block;margin:12px 0}input:not([type=checkbox]):not([type=radio]),textarea{width:100%}input[type=checkbox],input[type=radio]{min-height:24px;width:24px;vertical-align:middle}textarea{resize:vertical}select{max-width:100%}#fingerprint{overflow-wrap:anywhere}section{margin:16px 0}summary{cursor:pointer;min-height:44px;padding:10px 0}.muted{color:var(--muted)}.danger{color:#bb2222}.actions{display:flex;gap:8px;flex-wrap:wrap}.item{padding:16px 0;border-top:1px solid var(--line)}#connection{font-size:13px;font-weight:400;color:var(--muted)}#settings{border-bottom:1px solid var(--line);padding-bottom:12px}#settings>summary{display:none}#settings:not([open]){margin:0;padding:0;border:0}#connection{border:0;padding-right:0}#chat-toolbar{position:sticky;top:0;z-index:1;background:var(--surface);display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}#chat-title{flex:1;font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#chat-list{display:grid;gap:4px}#chat-list button{text-align:left;border:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#conversation{flex:1;min-height:30dvh}#chat-list:not([hidden]){flex:1;align-content:start}#pairing-result:empty,#send-status:empty{display:none}#messages{padding:24px 0;display:flex;flex-direction:column;gap:24px}.message{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;margin:0}.message.user{align-self:flex-end;background:var(--soft);padding:12px 16px;border-radius:16px;max-width:88%}.message.assistant{line-height:1.65}.reply-preview{border-left:1px solid var(--line);padding:8px 12px;margin:8px 0;font-size:14px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}.reply-action{display:block;font-size:13px;border:0;background:transparent;color:var(--muted);padding:4px 8px}.side-entry{padding:12px 0;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}#side-questions{border-top:1px solid var(--line)}#side-form{display:flex;gap:6px;align-items:flex-end}#side-message{min-height:48px}#compose{position:sticky;bottom:0;padding:12px 0 max(12px,env(safe-area-inset-bottom));background:var(--surface)}#composer{display:flex;align-items:flex-end;border:1px solid var(--line);border-radius:18px;padding:6px;gap:6px}#message{border:0;resize:none;max-height:160px;min-height:48px;background:transparent}#send{background:var(--fg);color:var(--surface);border:0;flex-shrink:0}#new-options{display:flex;gap:8px;padding-bottom:12px}#new-options select{min-width:0;max-width:60%}#pairing-result{margin:8px 0;font-size:14px}#activity{font-size:14px;color:var(--muted)}[hidden]{display:none!important}
+      .artifact-metadata{margin:.25rem 0 0;overflow-wrap:anywhere}
       @media(prefers-color-scheme:dark){:root{color:#eee;background:#171717;--surface:#171717;--muted:#aaa;--line:#363636;--soft:#292929;--fg:#eee}.danger{color:#ff8e8e}}
       @media(min-width:700px){main{padding-inline:32px}#conversation{min-height:50dvh}}
     </style>
@@ -611,6 +612,22 @@ function render() {
     const title = document.createElement("strong")
     title.textContent = (item.name || item.action || item.label || item.kind) + " · " + item.kind
     row.append(title)
+    if (item.kind === "artifact") {
+      const mediaType = typeof item.mediaType === "string" &&
+        /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i.test(item.mediaType)
+        ? item.mediaType
+        : ""
+      const size = Number.isSafeInteger(item.sizeBytes) && item.sizeBytes >= 0
+        ? item.sizeBytes.toLocaleString() + (item.sizeBytes === 1 ? " byte" : " bytes")
+        : ""
+      const metadata = [mediaType, size].filter(Boolean).join(" · ")
+      if (metadata) {
+        const details = document.createElement("p")
+        details.className = "muted artifact-metadata"
+        details.textContent = metadata
+        row.append(details)
+      }
+    }
     if (item.status) {
       const status = document.createElement("p")
       status.className = "muted"
@@ -1009,9 +1026,12 @@ const manifestBody = JSON.stringify({
 })
 
 const serviceWorkerBody = `
-const CACHE = "mobile-companion-v4"
+const CACHE = "mobile-companion-v5"
 const ASSETS = ["/", "/mobile-app.js", "/manifest.webmanifest"]
-self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS))))
+self.addEventListener("install", (event) => {
+  const requests = ASSETS.map((path) => new Request(new URL(path, self.location.origin), { cache: "reload" }))
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(requests)))
+})
 self.addEventListener("activate", (event) => event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("mobile-companion-") && key !== CACHE).map((key) => caches.delete(key))))))
 self.addEventListener("message", (event) => {
   if (event.data?.type === "activate-update") event.waitUntil(self.skipWaiting())

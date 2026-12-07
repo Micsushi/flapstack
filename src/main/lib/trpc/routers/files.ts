@@ -584,6 +584,49 @@ export const filesRouter = router({
     }
   }),
 
+  revealFileInFolder: publicProcedure
+    .input(rootedFileInput.strict())
+    .mutation(async ({ input, ctx }) => {
+      const window = ctx.getWindow()
+      if (!window || window.isDestroyed())
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "An active desktop window is required.",
+        })
+      try {
+        const root = assertRegisteredWorktree(input.rootPath)
+        await actOnPathInsideRoot(
+          root.canonicalPath,
+          input.relativePath,
+          async (filePath) => {
+            const current = assertRegisteredWorktree(input.rootPath)
+            if (
+              ctx.getWindow() !== window ||
+              window.isDestroyed() ||
+              current.canonicalPath !== root.canonicalPath ||
+              current.deviceId !== root.deviceId ||
+              current.inodeId !== root.inodeId
+            )
+              throw new Error("Preview scope changed")
+            shell.showItemInFolder(filePath)
+          },
+          {
+            beforeCommit: async (filePath) => {
+              const info = await lstat(filePath)
+              if (info.isSymbolicLink() || !info.isFile())
+                throw new Error("A regular file is required")
+            },
+          },
+        )
+        return { success: true }
+      } catch {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Couldn’t show this file in its folder.",
+        })
+      }
+    }),
+
   readFileBytePreview: publicProcedure.input(rootedFileInput).query(async ({ input }) => {
     try {
       const target = resolveDurableFileTarget(input)

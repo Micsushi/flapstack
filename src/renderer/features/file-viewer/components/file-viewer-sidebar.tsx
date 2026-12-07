@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import Editor, { type Monaco } from "@monaco-editor/react"
 import type { editor } from "monaco-editor"
 import { diffLines } from "diff"
@@ -10,6 +18,7 @@ import {
   Loader2,
   AlertCircle,
   FileWarning,
+  FolderOpen,
   MoreHorizontal,
   WrapText,
   Map,
@@ -161,8 +170,47 @@ function ErrorDisplay({ error }: { error: string }) {
   )
 }
 
+function RevealPreviewFile({ filePath, projectPath }: { filePath: string; projectPath: string }) {
+  const target = toRootedFileTarget(projectPath, filePath)
+  const pending = useRef(false)
+  const { isPending, mutate, reset } = trpc.files.revealFileInFolder.useMutation()
+  useLayoutEffect(() => {
+    pending.current = false
+    reset()
+  }, [filePath, projectPath, reset])
+  if (!target) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 shrink-0 p-0"
+          aria-label="Show file in folder"
+          aria-disabled={isPending}
+          onClick={() => {
+            if (pending.current) return
+            pending.current = true
+            mutate(target, {
+              onError: () => toast.error("Couldn’t show this file in its folder."),
+              onSettled: () => {
+                pending.current = false
+              },
+            })
+          }}
+        >
+          <FolderOpen className="size-4" aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Show file in folder</TooltipContent>
+    </Tooltip>
+  )
+}
+
 function ReadOnlyFileViewer({
   filePath,
+  projectPath,
   onClose,
   actions,
   children,
@@ -170,6 +218,7 @@ function ReadOnlyFileViewer({
   filePath: string
   onClose: () => void
   actions?: ReactNode
+  projectPath: string
   children?: ReactNode
 }) {
   const fileName = getFileName(filePath)
@@ -200,6 +249,7 @@ function ReadOnlyFileViewer({
             </span>
           </div>
         </div>
+        <RevealPreviewFile filePath={filePath} projectPath={projectPath} />
         {actions}
       </div>
       {children ?? (
@@ -399,7 +449,7 @@ export function FileViewerSidebar({
     case "pdf":
       return (
         <ViewerErrorBoundary viewerType="file" onReset={onClose}>
-          <ReadOnlyFileViewer filePath={filePath} onClose={onClose}>
+          <ReadOnlyFileViewer filePath={filePath} projectPath={projectPath} onClose={onClose}>
             <PdfViewer
               key={JSON.stringify([projectPath, filePath])}
               filePath={filePath}
@@ -472,6 +522,7 @@ function UnsupportedFileViewer({ filePath, projectPath, onClose }: FileViewerSid
   return (
     <ReadOnlyFileViewer
       filePath={filePath}
+      projectPath={projectPath}
       onClose={onClose}
       actions={
         target && (
@@ -512,6 +563,7 @@ function NotebookFileViewer(props: FileViewerSidebarProps) {
   return (
     <ReadOnlyFileViewer
       filePath={props.filePath}
+      projectPath={props.projectPath}
       onClose={props.onClose}
       actions={
         <Button type="button" variant="ghost" size="sm" onClick={() => setSourceOpened(true)}>

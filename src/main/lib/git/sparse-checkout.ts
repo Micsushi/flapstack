@@ -208,16 +208,18 @@ export async function previewSparseCheckout(worktreeRoot: string, preset: Sparse
       "This Git does not support sparse-checkout check-rules.",
     )
   }
-  const index = records(await git(worktree, ["ls-files", "--stage", "-z"]))
+  const index = records(await git(worktree, ["ls-files", "--stage", "-v", "-z"]))
   const tracked = new Set<string>()
   const protectedPaths = new Set<string>()
   for (const entry of index) {
-    const match = /^(\d{6}) [0-9a-f]+ [0-3]\t([\s\S]+)$/.exec(entry)
+    const match = /^([A-Za-z]) (\d{6}) [0-9a-f]+ [0-3]\t([\s\S]+)$/.exec(entry)
     if (!match)
       throw new SparseCheckoutPreviewError("incomplete", "Git returned an unsupported index entry.")
-    const path = checkedPath(match[2])
+    const [, tag, mode, value] = match
+    const path = checkedPath(value)
     tracked.add(path)
-    if (match[1] === "160000") protectedPaths.add(path)
+    // Why: Git status can omit edits to paths marked assume-unchanged.
+    if (mode === "160000" || tag !== tag.toUpperCase()) protectedPaths.add(path)
   }
   const status = records(
     await git(worktree, [
