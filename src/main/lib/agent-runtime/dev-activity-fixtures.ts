@@ -13,7 +13,7 @@ import type { AgentActivityStore } from "./activity-store"
 type Sqlite = Database.Database
 type DatabaseLike = Sqlite | object
 
-export type DevRuntimeActivityFixtureInput = {
+type DevRuntimeActivityFixtureInput = {
   projectId: string
   chatId: string
   subChatId: string
@@ -27,7 +27,7 @@ type DevRuntimeActivityFixtureRun = {
   eventCount: number
 }
 
-export type DevRuntimeActivityFixtureStatus = DevRuntimeActivityFixtureInput & {
+type DevRuntimeActivityFixtureStatus = DevRuntimeActivityFixtureInput & {
   present: boolean
   eventCount: number
   runs: DevRuntimeActivityFixtureRun[]
@@ -64,7 +64,7 @@ const FIXTURE_RUNS = [
   },
 ] as const
 
-export class DevRuntimeActivityFixtureService {
+class DevRuntimeActivityFixtureService {
   private readonly sqlite: Sqlite
 
   constructor(

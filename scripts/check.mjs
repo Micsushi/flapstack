@@ -60,6 +60,12 @@ const commandSteps = [
     cwd: root,
   },
   {
+    label: "reachability",
+    command: node,
+    args: [path.join(root, "scripts/check-reachability.mjs")],
+    cwd: root,
+  },
+  {
     label: "native Node ABI",
     command: node,
     args: [path.join(root, "scripts", "ensure-native-abi.mjs"), "node"],

@@ -24,7 +24,7 @@ class RuntimeDefaultsError extends Error {
   }
 }
 
-export class RuntimeDefaultsService {
+class RuntimeDefaultsService {
   private readonly sqlite: Sqlite
 
   constructor(database: DatabaseLike) {

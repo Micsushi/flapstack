@@ -61,7 +61,7 @@ const TERMINAL_EXECUTION_STATES = new Set([
   "timed-out",
 ])
 
-export type AutomationExecutionErrorCode =
+type AutomationExecutionErrorCode =
   | "approval-denied"
   | "stale-target"
   | "permission-denied"
@@ -72,7 +72,7 @@ export type AutomationExecutionErrorCode =
   | "usage-budget-exhausted"
   | "feature-disabled"
 
-export class AutomationExecutionError extends Error {
+class AutomationExecutionError extends Error {
   constructor(
     readonly code: AutomationExecutionErrorCode,
     message: string,

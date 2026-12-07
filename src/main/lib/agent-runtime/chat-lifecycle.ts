@@ -52,7 +52,7 @@ export class RuntimeChatLifecycleError extends Error {
   }
 }
 
-export type RuntimeContinuationResult = {
+type RuntimeContinuationResult = {
   chatId: string
   subChatId: string
   sourceChatId: string
@@ -96,7 +96,7 @@ export type RuntimeContinuationPreview = RuntimeCompositionPreview & {
   contextBudgetWarning?: string | null
 }
 
-export class RuntimeChatLifecycleService {
+class RuntimeChatLifecycleService {
   private readonly sqlite: Sqlite
 
   constructor(

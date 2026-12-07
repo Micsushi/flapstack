@@ -1,0 +1,26 @@
+{
+  "entry": [
+    "src/main/index.ts",
+    "src/main/kokoro-synthesis.ts",
+    "src/main/mcp-control-stdio.ts",
+    "src/main/usage-daemon.ts",
+    "src/main/lib/performance/cli-entry.ts",
+    "src/preload/index.ts",
+    "src/preload/index.d.ts",
+    "src/renderer/bootstrap.ts",
+    "src/renderer/main.tsx",
+    "tests/fixtures/runtime-activity-ui.tsx",
+    "tests/fixtures/beta-tools-ui.tsx",
+    "tests/fixtures/beta-react-ui.tsx",
+    "tests/**/*.{test,spec}.{ts,tsx,mts,js,mjs}",
+    "scripts/**/*.{mjs,cjs,js,ts}",
+    "electron.vite.config.ts",
+    "vitest.config.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx,mts,cts,js,mjs,cjs}"],
+  "includeEntryExports": true,
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  }
+}

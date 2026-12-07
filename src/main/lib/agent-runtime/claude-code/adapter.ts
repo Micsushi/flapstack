@@ -69,7 +69,7 @@ export class ClaudeRuntimeFailedError extends Error {
   }
 }
 
-export class ClaudeCodeRuntimeAdapter implements HarnessAdapter<AgentActivityAppend> {
+class ClaudeCodeRuntimeAdapter implements HarnessAdapter<AgentActivityAppend> {
   readonly runtime = "claude-code" as const
   readonly preparesSessionBeforeWorkspace = true
   private readonly runs = new Map<string, RunState>()

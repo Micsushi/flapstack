@@ -32,7 +32,7 @@ const MAX_WORKBENCH_WINDOWS = 4
 const DEFAULT_RESERVATION_TTL_MS = 15_000
 const MAX_EXPIRED_RESERVATION_TOMBSTONES = 128
 
-export type WindowClassification =
+type WindowClassification =
   "workbench" | "dialog" | "native-picker" | "capture-overlay" | "hidden-utility"
 
 interface WorkbenchWindowCounts {
@@ -65,7 +65,7 @@ export type WorkbenchWindowReservationResult =
       stableId: string
     })
 
-export type WorkbenchWindowCommitResult =
+type WorkbenchWindowCommitResult =
   | (WorkbenchWindowCounts & { status: "available"; stableId: string })
   | (WorkbenchWindowCounts & { status: "reservation-expired" })
   | (WorkbenchWindowCounts & {
@@ -75,11 +75,11 @@ export type WorkbenchWindowCommitResult =
     })
   | (WorkbenchWindowCounts & { status: "stable-id-conflict"; stableId: string })
 
-export type WorkbenchWindowInspection =
+type WorkbenchWindowInspection =
   | (WorkbenchWindowCounts & { status: "available" })
   | (WorkbenchWindowCounts & { status: "at-limit" })
 
-export interface WorkbenchWindowMetadata {
+interface WorkbenchWindowMetadata {
   stableId: string
   kind: WorkbenchWindowKind
   hasProject: boolean
@@ -96,13 +96,13 @@ interface LiveWindow extends WorkbenchWindowMetadata {
   lastFocusedAt: number
 }
 
-export interface RestorableWindow {
+interface RestorableWindow {
   stableId: string
   lastFocusedAt: number
   valid: boolean
 }
 
-export class WindowBudget {
+class WindowBudget {
   private readonly now: () => number
   private readonly reservationTtlMs: number
   private readonly reservations = new Map<string, Reservation>()

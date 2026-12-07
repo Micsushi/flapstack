@@ -1,0 +1,14 @@
+{
+  "exports src/main/lib/mcp-control/codex-mcp-policy.d.mts isProtectedChildCredentialName": "TypeScript declaration of the live codex-mcp-policy.mjs function. child-registration.ts calls it to strip protected credentials and trpc/routers/codex.ts also imports it.",
+  "exports src/main/lib/mcp-control/codex-mcp-policy.d.mts isOwnerRegistration": "TypeScript declaration of the runtime export re-exported by child-registration.ts. Its typed contract is required by registration policy callers.",
+  "exports src/main/lib/mcp-control/codex-mcp-policy.d.mts disabledCodexMcpServers": "TypeScript declaration of the runtime function imported when rendering the Codex MCP configuration for orchestration and side questions.",
+  "exports electron.vite.config.ts default": "Electron Vite loads the default configuration for app development, preview and build.",
+  "exports src/main/lib/usage-daemon/platform.ts isLaunchctlServiceNotFound": "The macOS packaged daemon smoke script calls this export on its dynamically bundled platform module while inspecting and cleaning up launch agents.",
+  "exports src/main/lib/usage-daemon/platform.ts launchAgentPlistPath": "The macOS packaged daemon smoke script calls this export on its dynamically bundled platform module to locate the test service's plist.",
+  "exports src/main/lib/usage-daemon/platform.ts uninstallLaunchAgent": "The macOS package lifecycle smoke script calls this export on its dynamically bundled platform module to clean up the LaunchAgent service.",
+  "exports src/main/lib/agent-runtime/flapstack-native/index.ts getFlapstackNativeDiagnostics": "The agent runtime test database helper imports and calls this barrel export to build native runtime snapshot versions.",
+  "exports src/main/lib/agent-orchestration/coordination-engine.ts resolveCoordinationEngine": "The coordination engine test database helper imports and invokes this symbol to create a runtime resolution fixture.",
+  "devDependencies package.json @electron/rebuild": "The native ABI setup resolves and runs the Electron rebuild binary through the portable package command helper.",
+  "devDependencies package.json electron-builder": "The package scripts resolve the builder CLI inside node_modules and invoke it with platform-specific packaging configuration.",
+  "devDependencies package.json prettier": "The full check and the format commands run the installed Prettier CLI through the portable package command helper."
+}

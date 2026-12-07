@@ -254,7 +254,7 @@ const mobileResourceKinds = [
   "diff",
   "check",
 ] as const
-export const mobileResourceKindSchema = z.enum(mobileResourceKinds)
+const mobileResourceKindSchema = z.enum(mobileResourceKinds)
 export const mobileResourceRefSchema = z
   .object({ kind: mobileResourceKindSchema, id: identifierSchema })
   .strict()
