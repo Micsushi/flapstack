@@ -16,14 +16,6 @@ export {
   type HighlightRange,
 } from "./chat-search-atoms"
 
-export {
-  extractSearchableText,
-  findMatches,
-  splitTextByHighlights,
-  debounce,
-  type TextSegment,
-} from "./chat-search-utils"
-
 export { ChatSearchBar } from "./chat-search-bar"
 
 export {

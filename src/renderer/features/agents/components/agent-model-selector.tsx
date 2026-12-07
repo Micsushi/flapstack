@@ -651,6 +651,7 @@ export function AgentModelSelector({
             case "custom":
               return "custom model".includes(q)
           }
+          return false
         }),
       }))
       .filter((group) => group.items.length > 0)

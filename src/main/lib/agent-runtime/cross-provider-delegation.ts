@@ -46,6 +46,7 @@ import {
   type RuntimeContinuationPreview,
 } from "./chat-lifecycle"
 import { productRuntimeForHarness } from "./compatibility"
+import { canonicalJson, sha256 } from "./context-manifest"
 import { persistInteractiveRuntimeAssistantFallback } from "./interactive-chat"
 
 type Row = Record<string, unknown>
@@ -1237,21 +1238,6 @@ function stringOrNull(value: unknown): string | null {
 
 function epochIso(value: unknown): string | null {
   return typeof value === "number" ? new Date(value * 1_000).toISOString() : null
-}
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
-  if (value && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, nested]) => `${JSON.stringify(key)}:${canonicalJson(nested)}`)
-      .join(",")}}`
-  }
-  return JSON.stringify(value)
-}
-
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex")
 }
 
 function assertDelegationObjectiveSafe(objective: string): void {

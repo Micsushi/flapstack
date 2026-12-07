@@ -375,7 +375,9 @@ function notifyTestControlView(payload: DevTestControlViewPayload) {
 
 function notifyAgentInput(payload: DevAgentInputPayload) {
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) window.webContents.send(DEV_AGENT_INPUT_CHANNEL, payload)
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      window.webContents.send(DEV_AGENT_INPUT_CHANNEL, payload)
+    }
   }
 }
 

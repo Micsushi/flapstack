@@ -164,7 +164,7 @@ function normalizeCodexToolInput(rawInput: unknown, descriptor: CodexToolDescrip
   if (!isRecord(rawInput)) {
     if (typeof rawInput === "string") {
       const trimmedInput = rawInput.trim()
-      if (trimmedInput.length > 0) {
+      if (trimmedInput.startsWith("{") || trimmedInput.startsWith("[")) {
         try {
           const parsedInput = JSON.parse(trimmedInput)
           if (isRecord(parsedInput)) {

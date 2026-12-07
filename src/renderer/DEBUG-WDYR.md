@@ -8,7 +8,7 @@ To enable WDYR debugging:
 
 1. Open `src/renderer/wdyr.ts`
 2. Change `const WDYR_ENABLED = false` to `const WDYR_ENABLED = true`
-3. Run `bun run dev`
+3. Run `npm run dev`
 4. Reproduce the issue - console will show re-render logs
 
 ## What is WDYR?

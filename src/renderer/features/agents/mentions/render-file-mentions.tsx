@@ -6,6 +6,7 @@ import { createContext, useContext, useMemo } from "react"
 import { getFileIconByExtension } from "./agents-file-mention"
 import { SkillIcon, CustomAgentIcon, OriginalMCPIcon } from "../../../components/ui/icons"
 import { UnknownFileIcon } from "../../../icons/framework-icons"
+import { base64ToUtf8 } from "../utils/base64"
 import { MENTION_PREFIXES } from "./mention-prefixes"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../../../components/ui/hover-card"
 
@@ -24,12 +25,6 @@ export function FileOpenProvider({
 
 export function useFileOpen(): FileOpenHandler | null {
   return useContext(FileOpenContext)
-}
-
-function base64ToUtf8(base64: string): string {
-  const binString = atob(base64)
-  const bytes = Uint8Array.from(binString, (char) => char.codePointAt(0)!)
-  return new TextDecoder().decode(bytes)
 }
 
 function TextSelectIcon({ className }: { className?: string }) {

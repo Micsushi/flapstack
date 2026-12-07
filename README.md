@@ -478,8 +478,7 @@ npm run smoke:usage-daemon
 npm run ts:check # also runs inside npm run check
 ```
 
-`npm run check` is the CI/pre-commit gate. It runs lint, formatting, strict
-TypeScript, tests, and the production build; CI enforces the same steps.
+`npm run check` runs the full Windows and CI verification sequence. See [Contributor checks](#contributor-checks) for Git hooks.
 
 ## Source Attribution
 
@@ -492,9 +491,18 @@ Flapstack identify this derivative project and do not imply endorsement by
 
 ## Contributor checks
 
-See [AGENTS.md](AGENTS.md) for the supported Node/npm versions and guarded
-build and development commands. With Node 22, this focused contract check runs
-without installing dependencies, starting a provider, or reading a private vault:
+Use Node 22 and npm 10. Run `npm run hooks:install` if your checkout does not
+already use Git hooks that call the Flapstack checks.
+
+- Pre-commit validates the staged diff for whitespace, disallowed comments, and
+  new ESLint suppression entries.
+- Pre-push runs the full check on a clean checkout, including typed ESLint,
+  formatting, TypeScript, platform checks, tests, and the production build.
+  Commits entering `main` need `Reviewed-by` and `Review-thread` trailers from an
+  independent review. Existing Git LFS hooks still run.
+
+With Node 22, this focused contract check runs without installing dependencies,
+starting a provider, or reading a private vault:
 
 ```sh
 node scripts/check-usage-exit-matrix.mjs

@@ -58,15 +58,17 @@ it("checks newly added comment tokens against the Git base using each revision's
         'const literal = "// Render the title"',
         "/* Invariant: Callers own the value across renders. */",
         "/** @deprecated Use the new view. */",
+        "/* Why: The caller owns the value.\n         * This extra narration needs its own review. */",
         "export const view = <span>{/* Render the title */}{literal}</span>",
         "",
       ].join("\n"),
     )
     const bad = lint()
     expect(bad.status).toBe(1)
-    expect(bad.stderr.split("\n").filter(Boolean)).toHaveLength(2)
+    expect(bad.stderr.split("\n").filter(Boolean)).toHaveLength(3)
     expect(bad.stderr).toContain("src/input.tsx:3 ")
     expect(bad.stderr).toContain("src/view.tsx:4 ")
+    expect(bad.stderr).toContain("src/view.tsx:6 ")
   } finally {
     isolated.cleanup()
     rmSync(root, { recursive: true, force: true })

@@ -67,6 +67,7 @@ export class AgentProfileEvaluationService {
             "Role and instructions meet the deterministic starter quality floor.",
           )
       }
+      throw new Error(`Unhandled evaluation fixture: ${fixture satisfies never}`)
     })
     const runtime = checkRuntimeCompatibility(
       capability.harness,

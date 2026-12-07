@@ -175,7 +175,7 @@ function permitted(text, file) {
     .replace(/^\s*\*\s?/gm, "")
     .trim()
   return (
-    /^(?:Why|Invariant):\s+\S/i.test(body) ||
+    /^(?:Why|Invariant):[^\S\r\n]+\S[^\r\n]*$/i.test(body) ||
     /^(?:Copyright\b|SPDX-License-Identifier:|@(?:license|preserve)\b)/i.test(body) ||
     /^\/\s*<reference\b[^>]*\/>$/.test(text) ||
     /^(?:[#@]__PURE__|@vite-ignore|prettier-ignore)$/.test(text) ||

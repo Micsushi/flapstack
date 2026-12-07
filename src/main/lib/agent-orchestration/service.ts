@@ -1440,11 +1440,11 @@ function reconcileRuntimeActivityUsage(db: Sqlite, taskId: string): void {
     } catch {
       continue
     }
-    const inputTokens = activityUsageNumber(payload.inputTokens) ?? 0
-    const outputTokens = activityUsageNumber(payload.outputTokens) ?? 0
-    const cachedTokens = activityUsageNumber(payload.cachedTokens) ?? 0
-    const reasoningTokens = activityUsageNumber(payload.reasoningTokens) ?? 0
-    const reportedTotal = activityUsageNumber(payload.totalTokens)
+    const inputTokens = nonNegativeNumber(payload.inputTokens) ?? 0
+    const outputTokens = nonNegativeNumber(payload.outputTokens) ?? 0
+    const cachedTokens = nonNegativeNumber(payload.cachedTokens) ?? 0
+    const reasoningTokens = nonNegativeNumber(payload.reasoningTokens) ?? 0
+    const reportedTotal = nonNegativeNumber(payload.totalTokens)
     const totalTokens = reportedTotal ?? inputTokens + outputTokens + cachedTokens + reasoningTokens
     const current = usageByAgent.get(row.agent_id) ?? {
       inputTokens: 0,
@@ -1475,10 +1475,6 @@ function reconcileRuntimeActivityUsage(db: Sqlite, taskId: string): void {
       taskId,
     )
   }
-}
-
-function activityUsageNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null
 }
 
 function persistMessageUsageSamples(db: Sqlite, taskId: string): void {

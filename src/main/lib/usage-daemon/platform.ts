@@ -418,11 +418,7 @@ export function uninstallLinuxSystemdUserServiceWithRunner(
 ): void {
   const serviceId = daemonServiceIdForConfig(configDir)
   const unitName = systemdUnitName(serviceId)
-  try {
-    run("systemctl", ["--user", "disable", "--now", unitName])
-  } catch (error) {
-    throw error
-  }
+  run("systemctl", ["--user", "disable", "--now", unitName])
   try {
     run("systemctl", ["--user", "is-active", "--quiet", unitName])
   } catch (error) {

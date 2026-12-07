@@ -51,7 +51,7 @@ const commandSteps = [
     args: [path.join(root, "scripts/lint-new-comments.mjs")],
     cwd: root,
   },
-  packageBinStep("lint", "eslint", "eslint", ["."], { root }),
+  packageBinStep("lint", "eslint", "eslint", ["--max-warnings=0", "."], { root }),
   packageBinStep("style", "prettier", "prettier", ["--check", "."], { root }),
   packageBinStep("typecheck", "typescript", "tsc", ["--noEmit"], { root }),
   {
@@ -82,6 +82,12 @@ const commandSteps = [
         },
       ]
     : []),
+  {
+    label: "Project Records runtime",
+    command: node,
+    args: ["--experimental-strip-types", "--test", "tests/records-runtime.test.mjs"],
+    cwd: root,
+  },
   ...testSteps,
   {
     label: "build",

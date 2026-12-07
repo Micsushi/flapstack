@@ -120,7 +120,7 @@ import { PermissionSelector } from "../components/permission-selector"
 import { AgentModelSelector, type AgentProviderId } from "../components/agent-model-selector"
 import { AgentQuotaPill } from "../components/agent-quota-pill"
 import { CreateBranchDialog } from "../components/create-branch-dialog"
-import { formatTimeAgo } from "../utils/format-time-ago"
+import { formatTimeAgo } from "../../../lib/utils/format-time-ago"
 import { handlePasteEvent } from "../utils/paste-text"
 import {
   loadGlobalDrafts,
