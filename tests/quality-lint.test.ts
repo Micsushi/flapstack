@@ -8,7 +8,13 @@ import { createIsolatedTestGitEnvironment } from "../scripts/lib/test-git-enviro
 
 it("checks newly added comment tokens against the Git base using each revision's source language", () => {
   const root = mkdtempSync(join(tmpdir(), "flapstack-comment-test-"))
-  const isolated = createIsolatedTestGitEnvironment()
+  const isolated = createIsolatedTestGitEnvironment({
+    env: {
+      ...process.env,
+      GIT_DIR: join(root, "inherited.git"),
+      GIT_WORK_TREE: join(root, "inherited-worktree"),
+    },
+  })
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, env: isolated.env, encoding: "utf8" }).trim()
   const command = resolve(import.meta.dirname, "../scripts/lint-new-comments.mjs")

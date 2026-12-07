@@ -44,6 +44,14 @@ export function createIsolatedTestGitEnvironment(options = {}) {
     }
     return String(result.stdout ?? "").trim()
   }
+  // Why: Undefined overrides the parent environment when the command runner merges it back in.
+  const repositoryVariables = new Set(runGit(["rev-parse", "--local-env-vars"]).split(/\r?\n/))
+  for (const key of Object.keys(testEnv)) {
+    if (repositoryVariables.has(platform === "win32" ? key.toUpperCase() : key)) {
+      testEnv[key] = undefined
+    }
+  }
+
   const globalName = readGlobalConfig("user.name")
   const globalEmail = readGlobalConfig("user.email")
   const hasGlobalIdentity = Boolean(globalName && globalEmail)
