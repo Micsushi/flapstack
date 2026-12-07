@@ -276,6 +276,46 @@ export async function readFileInsideRoot(
   if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) {
     throw new RangeError("Read limit must be a non-negative safe integer")
   }
+  return withRootedRegularFile(rootPath, targetRelativePath, options, (handle) =>
+    readHandleContent(handle, maxBytes),
+  )
+}
+
+const rawFilePrefixBytes = 4 * 1024
+
+export async function readFilePrefixInsideRoot(
+  rootPath: string,
+  targetRelativePath: string,
+  options: Omit<RootedReadOptions, "maxBytes"> = {},
+): Promise<{ bytes: Buffer; truncated: boolean }> {
+  const { beforeOpen, exactName } = options
+  return withRootedRegularFile(
+    rootPath,
+    targetRelativePath,
+    { beforeOpen, exactName },
+    async (handle) => {
+      const sample = Buffer.allocUnsafe(rawFilePrefixBytes + 1)
+      let total = 0
+      while (total < sample.length) {
+        const { bytesRead } = await handle.read(sample, total, sample.length - total, total)
+        if (bytesRead === 0) break
+        total += bytesRead
+      }
+      return {
+        bytes: sample.subarray(0, Math.min(total, rawFilePrefixBytes)),
+        truncated: total > rawFilePrefixBytes,
+      }
+    },
+  )
+}
+
+async function withRootedRegularFile<T>(
+  rootPath: string,
+  targetRelativePath: string,
+  options: RootedReadOptions,
+  read: (handle: FileHandle) => Promise<T>,
+): Promise<T> {
+  const { maxBytes } = options
   const snapshot = await snapshotExistingPath(rootPath, targetRelativePath)
   const targetInfo = await lstat(snapshot.targetPath)
   if (targetInfo.isSymbolicLink() || !targetInfo.isFile()) {
@@ -300,7 +340,7 @@ export async function readFileInsideRoot(
       throw new RootedReadTooLargeError(Number(opened.size))
     }
     await validateExistingSnapshot(snapshot)
-    return await readHandleContent(handle, maxBytes)
+    return await read(handle)
   } finally {
     await handle.close().catch(() => undefined)
   }

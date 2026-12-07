@@ -1,6 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { getProviderBaseUrl, getProviderKey, getOpencodeStorageDir } from "./credentials"
+import { lstat, realpath } from "node:fs/promises"
+import { dirname, isAbsolute, join } from "node:path"
+import {
+  getConfiguredOpencodeStorageDir,
+  getOpencodeStorageDir,
+  getProviderBaseUrl,
+  getProviderKey,
+} from "./credentials"
 import { getProviderDefinition, OPENCODE_SEED_MODELS, type OpencodeModelInfo } from "./catalog"
 import type { OpencodeProviderId } from "./contract"
 import { upsertModelPricing } from "../../usage/pricing"
@@ -254,6 +260,38 @@ function writeModelCache(cache: ModelCacheFile): void {
   writeFileSync(path, JSON.stringify(cache, null, 2), { mode: 0o600 })
 }
 
-function getModelCachePath(): string {
-  return join(getOpencodeStorageDir(), cacheFileName)
+function getModelCachePath(directory = getOpencodeStorageDir()): string {
+  return join(directory, cacheFileName)
+}
+
+export async function readProviderModelCacheMetadata() {
+  const directory = getConfiguredOpencodeStorageDir()
+  if (!directory || !isAbsolute(directory)) return
+  if (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(directory)) return
+
+  try {
+    const path = getModelCachePath(directory)
+    const root = dirname(path)
+    const before = await lstat(root, { bigint: true })
+    if (!before.isDirectory() || before.ino === 0n || (await realpath(root)) !== root) return
+
+    const file = await lstat(path, { bigint: true })
+    const observedAt = Date.now()
+    if (!file.isFile() || file.nlink !== 1n || file.ino === 0n || file.dev !== before.dev) return
+
+    const after = await lstat(root, { bigint: true })
+    if (
+      !after.isDirectory() ||
+      after.dev !== before.dev ||
+      after.ino !== before.ino ||
+      (await realpath(root)) !== root
+    )
+      return
+
+    const bytes = Number(file.size)
+    if (!Number.isSafeInteger(bytes)) return
+    return { bytes, changedAt: Number(file.mtimeMs), observedAt }
+  } catch {
+    return
+  }
 }

@@ -54,7 +54,8 @@ export function SleepPreventionSetting() {
           id="sleep-prevention-mode"
           className="rounded-md border border-input bg-background px-2 py-1 text-sm"
           value={query.data?.mode ?? "off"}
-          disabled={!query.data || mutation.isPending || query.isError}
+          aria-disabled={mutation.isPending}
+          disabled={!query.data || query.isError}
           onChange={(event) => void change(event.target.value as SleepPreventionMode)}
         >
           {SLEEP_PREVENTION_MODES.map((mode) => (

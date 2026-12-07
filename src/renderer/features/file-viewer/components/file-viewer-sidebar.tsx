@@ -409,7 +409,14 @@ export function FileViewerSidebar({
         </ViewerErrorBoundary>
       )
     case "unsupported":
-      return <ReadOnlyFileViewer filePath={filePath} onClose={onClose} />
+      return (
+        <UnsupportedFileViewer
+          key={JSON.stringify([projectPath, filePath])}
+          filePath={filePath}
+          projectPath={projectPath}
+          onClose={onClose}
+        />
+      )
     default:
       return (
         <ViewerErrorBoundary viewerType="file" onReset={onClose}>
@@ -426,6 +433,77 @@ export function FileViewerSidebar({
         </ViewerErrorBoundary>
       )
   }
+}
+
+function UnsupportedFileViewer({ filePath, projectPath, onClose }: FileViewerSidebarProps) {
+  const target = toRootedFileTarget(projectPath, filePath)
+  const pending = useRef(false)
+  const [view, setView] = useState<
+    "loading" | "unavailable" | { hex: string; truncated: boolean }
+  >()
+  const sample = typeof view === "object" ? view : undefined
+  const readBytes = async () => {
+    if (!target || pending.current) return
+    if (sample) {
+      setView(undefined)
+      return
+    }
+    pending.current = true
+    setView("loading")
+    try {
+      setView(await trpcClient.files.readFileBytePreview.query(target))
+    } finally {
+      pending.current = false
+    }
+  }
+
+  const status =
+    view === "loading"
+      ? "Reading file bytes…"
+      : view === "unavailable"
+        ? "Couldn’t read file bytes."
+        : sample?.truncated
+          ? "Showing the first 4 KiB."
+          : sample?.hex
+            ? `Showing all ${sample.hex.length / 2} bytes.`
+            : "File is empty."
+  const rows = sample?.hex.match(/.{1,32}/g)
+
+  return (
+    <ReadOnlyFileViewer
+      filePath={filePath}
+      onClose={onClose}
+      actions={
+        target && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-disabled={view === "loading"}
+            aria-expanded={!!view}
+            onClick={() => {
+              readBytes().catch(() => setView("unavailable"))
+            }}
+          >
+            {sample ? "Hide bytes" : "View bytes"}
+          </Button>
+        )
+      }
+    >
+      {view && (
+        <section aria-label="File bytes" className="min-h-0 flex-1 overflow-auto px-4 py-3">
+          <p role="status" className="text-sm text-muted-foreground">
+            {status}
+          </p>
+          {rows && (
+            <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs">
+              {rows.map((row) => row.replace(/(..)(?=.)/g, "$1 ")).join("\n")}
+            </pre>
+          )}
+        </section>
+      )}
+    </ReadOnlyFileViewer>
+  )
 }
 
 function NotebookFileViewer(props: FileViewerSidebarProps) {

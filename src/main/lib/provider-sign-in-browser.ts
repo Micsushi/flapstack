@@ -50,11 +50,13 @@ async function findWindowsBrowser(relativePath: string): Promise<string | undefi
 export async function openProviderSignInBrowser(
   url: string,
   browser: ProviderSignInBrowser = "system",
+  shouldOpen?: () => boolean,
 ): Promise<void> {
   const target = URL.parse(url)
   if (!target || target.protocol !== "https:" || target.username || target.password) {
     throw new Error("The provider returned an invalid sign-in link.")
   }
+  if (shouldOpen && !shouldOpen()) return
   if (browser === "system") {
     try {
       await shell.openExternal(target.href)
@@ -68,6 +70,7 @@ export async function openProviderSignInBrowser(
   try {
     if (process.platform === "win32") {
       const executable = await findWindowsBrowser(app.windows)
+      if (shouldOpen && !shouldOpen()) return
       if (!executable) throw new Error("Browser executable not found")
       await spawnExternalCommand(process.platform, executable, [target.href])
     } else if (process.platform === "darwin") {

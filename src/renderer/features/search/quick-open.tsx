@@ -113,7 +113,8 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
   )
   const [branchRows, setBranchRows] = useState<{
     scope: NonNullable<typeof branchScope>
-    hit: BranchSearch["hits"][number]
+    hit?: BranchSearch["hits"][number]
+    unavailable?: boolean
   }>()
   const [details, setDetails] = useState<{
     scope: NonNullable<typeof branchScope>
@@ -147,10 +148,11 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
               result.operation === "search" && !result.incomplete && result.hits.length === 1
                 ? result.hits[0]
                 : undefined
-            setBranchRows(hit ? { scope: branchScope, hit } : undefined)
+            const unavailable = result.operation === "search" && result.incomplete
+            setBranchRows({ scope: branchScope, hit, unavailable })
           },
           onError: () => {
-            if (active) setBranchRows(undefined)
+            if (active) setBranchRows({ scope: branchScope, unavailable: true })
           },
         },
       )
@@ -323,7 +325,7 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
     [utils, chats.refetch, store, setView],
   )
   const exactBranchItem = useMemo((): QuickOpenItem | undefined => {
-    if (!branchScope || branchRows?.scope !== branchScope || !peerHost) return
+    if (!branchScope || branchRows?.scope !== branchScope || !branchRows.hit || !peerHost) return
     const { hit } = branchRows
     const { target, connectionId, grantId, projection } = branchScope
     const { hostKey, projectId } = target
@@ -633,9 +635,14 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
             ? "Project access is unavailable on this computer."
             : !peerReady
               ? "Search unavailable on the paired computer."
-              : peerRows?.scope === peerScope
-                ? peerRows.notice
-                : "Searching paired computer…"
+              : [
+                  peerRows?.scope === peerScope ? peerRows.notice : "Searching paired computer…",
+                  branchRows?.scope === branchScope &&
+                    branchRows.unavailable &&
+                    "Exact branch search is unavailable on the paired computer.",
+                ]
+                  .filter(Boolean)
+                  .join(" ")
           : undefined
       }
       navigationBusy={open && (chats.isLoading || projects.isLoading)}

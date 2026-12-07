@@ -511,12 +511,15 @@ export async function getCredentialStatusAsync(
   return serializeProviderOperation(provider, async () => getCredentialStatus(provider))
 }
 
-export function getOpencodeStorageDir(): string {
+export function getConfiguredOpencodeStorageDir(): string | undefined {
   if (process.env.FLAPSTACK_CONFIG_DIR) return process.env.FLAPSTACK_CONFIG_DIR
   try {
     const electron = require("electron") as { app?: { getPath(name: string): string } }
     const userDataPath = electron.app?.getPath("userData")
     if (userDataPath) return join(userDataPath, "data")
   } catch {}
-  return join(process.cwd(), ".flapstack", "data")
+}
+
+export function getOpencodeStorageDir(): string {
+  return getConfiguredOpencodeStorageDir() ?? join(process.cwd(), ".flapstack", "data")
 }

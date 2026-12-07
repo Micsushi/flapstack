@@ -195,6 +195,7 @@ type CodexLoginSession = {
   opening: boolean
   expiry: ReturnType<typeof setTimeout> | null
   cleanup: Promise<void> | null
+  detachOwner?: () => void
 }
 
 type CodexIntegrationState = "connected_chatgpt" | "connected_api_key" | "not_logged_in" | "unknown"
@@ -418,6 +419,8 @@ function finishCodexLogin(
   session.state = state
   session.error = error
   session.url = null
+  session.detachOwner?.()
+  session.detachOwner = undefined
   session.cleanup = (async () => {
     try {
       if (session.namedRevision && state !== "success") {
@@ -1840,36 +1843,85 @@ export const codexRouter = router({
         })
         .strict(),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const previousSession = loginSession
       if (previousSession?.state === "running") {
         if (previousSession.namedRevision || input.named)
           throw new Error("Finish or cancel the current Codex sign-in first.")
         return toLoginSessionResponse(previousSession)
       }
-      if (previousSession?.cleanup) await previousSession.cleanup
-      if (loginSession && loginSession !== previousSession) {
-        if (loginSession.namedRevision || input.named)
-          throw new Error("Finish or cancel the current Codex sign-in first.")
-        return toLoginSessionResponse(loginSession)
+      const owner = input.named ? ctx.getWindow() : null
+      const ownerContents = owner && !owner.isDestroyed() ? owner.webContents : null
+      let ownerLost = false
+      let ownedSession: CodexLoginSession | undefined
+      const ownerIsLive = () =>
+        Boolean(
+          owner &&
+          ownerContents &&
+          !ownerLost &&
+          !owner.isDestroyed() &&
+          !ownerContents.isDestroyed() &&
+          !ownerContents.isCrashed(),
+        )
+      const cancelOnOwnerLoss = () => {
+        ownerLost = true
+        if (ownedSession?.state !== "running") return
+        void finishCodexLogin(ownedSession, "cancelled", null, true).catch(() =>
+          console.warn("Could not close Codex sign-in after its window disconnected"),
+        )
       }
+      const cancelOnOwnerNavigation = ({
+        isMainFrame,
+        isSameDocument,
+      }: Electron.WebContentsDidStartNavigationEventParams) => {
+        if (isMainFrame && !isSameDocument) cancelOnOwnerLoss()
+      }
+      const detachOwner = () => {
+        ownerContents?.off("did-start-navigation", cancelOnOwnerNavigation)
+        owner?.off("closed", cancelOnOwnerLoss)
+        ownerContents?.off("render-process-gone", cancelOnOwnerLoss)
+        ownerContents?.off("destroyed", cancelOnOwnerLoss)
+      }
+      if (input.named && !ownerIsLive()) {
+        throw new Error("Open Models Settings to start a named Codex sign-in.")
+      }
+      owner?.once("closed", cancelOnOwnerLoss)
+      ownerContents?.once("render-process-gone", cancelOnOwnerLoss)
+      ownerContents?.once("destroyed", cancelOnOwnerLoss)
+      ownerContents?.on("did-start-navigation", cancelOnOwnerNavigation)
 
-      const named = input.named ? namedCodexAccounts().begin(input.named) : null
       let client: CodexProtocolClient
+      let namedRevision: string | undefined
       try {
-        client = spawnCodexProtocolClient({
-          command: resolveCodexRuntimeCommand(),
-          disableInheritedMcp: true,
-          requestTimeoutMs: 10_000,
-          ...(named ? { cwd: named.home, env: captureNamedCodexEnvironment(named.home) } : {}),
-        })
-      } catch {
-        if (named) namedCodexAccounts().abandon(named.id)
-        throw new Error("Could not start Codex sign-in. Try again.")
+        if (previousSession?.cleanup) await previousSession.cleanup
+        if (loginSession && loginSession !== previousSession) {
+          if (loginSession.namedRevision || input.named)
+            throw new Error("Finish or cancel the current Codex sign-in first.")
+          return toLoginSessionResponse(loginSession)
+        }
+        if (input.named && !ownerIsLive()) {
+          throw new Error("This window disconnected before Codex sign-in started.")
+        }
+        const named = input.named ? namedCodexAccounts().begin(input.named) : null
+        namedRevision = named?.id
+        try {
+          client = spawnCodexProtocolClient({
+            command: resolveCodexRuntimeCommand(),
+            disableInheritedMcp: true,
+            requestTimeoutMs: 10_000,
+            ...(named ? { cwd: named.home, env: captureNamedCodexEnvironment(named.home) } : {}),
+          })
+        } catch {
+          if (named) namedCodexAccounts().abandon(named.id)
+          throw new Error("Could not start Codex sign-in. Try again.")
+        }
+      } catch (error) {
+        detachOwner()
+        throw error
       }
       const session: CodexLoginSession = {
         id: crypto.randomUUID(),
-        namedRevision: named?.id,
+        namedRevision,
         client,
         browser: input.browser,
         state: "running",
@@ -1879,7 +1931,9 @@ export const codexRouter = router({
         opening: false,
         expiry: null,
         cleanup: null,
+        detachOwner: owner ? detachOwner : undefined,
       }
+      ownedSession = session
       loginSession = session
       loginSessions.set(session.id, session)
       if (loginSessions.size > 16) {
@@ -1891,6 +1945,8 @@ export const codexRouter = router({
         await session.client.request("initialize", {
           clientInfo: { name: "flapstack", title: "Flapstack", version: app.getVersion() },
         })
+        if (namedRevision && !ownerIsLive()) cancelOnOwnerLoss()
+        if (namedRevision && session.state !== "running") return toLoginSessionResponse(session)
         const result = z
           .object({
             type: z.literal("chatgpt"),
@@ -1898,6 +1954,8 @@ export const codexRouter = router({
             authUrl: z.string(),
           })
           .parse(await session.client.request("account/login/start", { type: "chatgpt" }))
+        if (namedRevision && !ownerIsLive()) cancelOnOwnerLoss()
+        if (namedRevision && session.state !== "running") return toLoginSessionResponse(session)
         session.loginId = result.loginId
         session.url = validateCodexLoginUrl(result.authUrl)
         session.expiry = setTimeout(() => {
@@ -1940,7 +1998,11 @@ export const codexRouter = router({
       if (session.opening) return
       session.opening = true
       try {
-        await openProviderSignInBrowser(session.url, session.browser)
+        await openProviderSignInBrowser(
+          session.url,
+          session.browser,
+          () => loginSession === session && session.state === "running",
+        )
       } finally {
         session.opening = false
       }

@@ -20,6 +20,7 @@ import {
 } from "../db"
 import { gitCache } from "../git/cache"
 import { assertRegisteredFilesystemRoot } from "../git/security/path-validation"
+import { readProviderModelCacheMetadata } from "../harness/opencode-sidecar/models"
 import { terminalManager } from "../terminal/manager"
 import { readWorkspaceGit } from "./git"
 
@@ -345,20 +346,33 @@ export async function scanWorkspaceInventory(
     }),
     { entries: 0, bytes: 0 },
   )
+  const cacheRows = [
+    row({
+      id: "git-cache",
+      target: "Git metadata cache",
+      owner: "Flapstack · shared across projects",
+      status: "Unverified",
+      bytes: cache.bytes,
+      evidence: `${cache.entries} in-memory entries. Per-project ownership is unavailable.`,
+    }),
+  ]
+  const modelCache = await readProviderModelCacheMetadata()
+  signal.throwIfAborted()
+  if (modelCache) {
+    cacheRows.push({
+      id: "opencode-model-cache",
+      target: "OpenCode model catalog cache",
+      owner: "Flapstack profile · shared across projects",
+      status: "Unverified",
+      evidence: "Size and last write time of the profile cache. Current use is unknown.",
+      ...modelCache,
+    })
+  }
   add(
     "Caches",
     "Clearing cached metadata could slow subsequent reads.",
-    [
-      row({
-        id: "git-cache",
-        target: "Git metadata cache",
-        owner: "Flapstack · shared across projects",
-        status: "Unverified",
-        bytes: cache.bytes,
-        evidence: `${cache.entries} in-memory entries. Per-project ownership is unavailable.`,
-      }),
-    ],
-    "Disk and provider caches are unavailable.",
+    cacheRows,
+    "Other disk and provider caches are unavailable.",
   )
   const remoteConsequence = "Removing a connection could interrupt work on its host."
   try {

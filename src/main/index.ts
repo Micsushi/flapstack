@@ -601,10 +601,6 @@ server.on("error", (error: NodeJS.ErrnoException) => {
   console.error("[Auth Server] Failed:", error)
 })
 
-server.listen(AUTH_SERVER_PORT, "127.0.0.1", () => {
-  console.log(`[Auth Server] Listening on http://127.0.0.1:${AUTH_SERVER_PORT}`)
-})
-
 function cleanupStaleLocks(): boolean {
   const userDataPath = app.getPath("userData")
   const lockPath = join(userDataPath, "SingletonLock")
@@ -656,6 +652,10 @@ if (!gotTheLock) {
 }
 
 if (gotTheLock) {
+  server.listen(AUTH_SERVER_PORT, "127.0.0.1", () => {
+    console.log(`[Auth Server] Listening on http://127.0.0.1:${AUTH_SERVER_PORT}`)
+  })
+
   parseLaunchDirectory()
 
   app.on("second-instance", (_event, commandLine, workingDirectory, additionalData) => {

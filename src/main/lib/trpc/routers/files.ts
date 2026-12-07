@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { TRPCError } from "@trpc/server"
 import { isUtf8 } from "node:buffer"
 import { router, publicProcedure, betaProcedure } from "../index"
 import type {
@@ -16,6 +17,7 @@ import { getDatabase, subChats } from "../../db"
 import {
   actOnPathInsideRoot,
   readFileInsideRoot,
+  readFilePrefixInsideRoot,
   RootedReadTooLargeError,
   renamePathInsideRoot,
   writeFileInsideRoot,
@@ -579,6 +581,23 @@ export const filesRouter = router({
         return { ok: false as const, reason: "not-found" as const, byteLength: 0 }
       }
       throw new Error(`Failed to read file: ${msg}`)
+    }
+  }),
+
+  readFileBytePreview: publicProcedure.input(rootedFileInput).query(async ({ input }) => {
+    try {
+      const target = resolveDurableFileTarget(input)
+      const { bytes, truncated } = await readFilePrefixInsideRoot(
+        target.rootPath,
+        target.relativePath,
+      )
+      target.verifyAfterRead()
+      return { hex: bytes.toString("hex"), truncated }
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+        throw new TRPCError({ code: "NOT_FOUND", message: "File not found." })
+      }
+      throw error
     }
   }),
 
