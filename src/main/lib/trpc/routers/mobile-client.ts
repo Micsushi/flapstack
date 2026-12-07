@@ -9,6 +9,7 @@ import {
 import { mobileSideQuestionSchema } from "../../mobile-bridge/side-questions"
 import { remoteRunActivityInput } from "../../../../shared/remote-run-activity"
 import {
+  remotePeerBranchReadRequest,
   remotePeerSearchInput,
   type RemotePeerSearchResult,
 } from "../../../../shared/remote-peer-search"
@@ -35,6 +36,14 @@ const peerSearch = z
   .object({
     connectionId: z.string().uuid(),
     request: remotePeerSearchInput,
+  })
+  .strict()
+
+const peerBranchRead = z
+  .object({
+    connectionId: z.string().uuid(),
+    grantId: z.string().min(1).max(200),
+    request: remotePeerBranchReadRequest.pick({ projectId: true, input: true }),
   })
   .strict()
 
@@ -97,6 +106,27 @@ export const mobileClientRouter = router({
       const controller = new AbortController()
       void client()
         .peerSearch(input.connectionId, input.request, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return
+          emit.next(result)
+          emit.complete()
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) emit.error(error)
+        })
+      return () => controller.abort()
+    }),
+  ),
+  peerBranchRead: publicProcedure
+    .input(peerBranchRead)
+    .query(({ input, signal }) =>
+      client().peerBranchRead(input.connectionId, input.grantId, input.request, signal),
+    ),
+  peerBranchReadStream: publicProcedure.input(peerBranchRead).subscription(({ input }) =>
+    observable<Awaited<ReturnType<RemoteComputerClient["peerBranchRead"]>>>((emit) => {
+      const controller = new AbortController()
+      void client()
+        .peerBranchRead(input.connectionId, input.grantId, input.request, controller.signal)
         .then((result) => {
           if (controller.signal.aborted) return
           emit.next(result)

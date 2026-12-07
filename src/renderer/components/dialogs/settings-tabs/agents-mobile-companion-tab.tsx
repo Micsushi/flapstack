@@ -12,6 +12,7 @@ import { Button } from "../../ui/button"
 import { RefreshCw } from "lucide-react"
 import { RemoteComputerClientSection } from "./remote-computer-client"
 import { mobileConnectionLink } from "../../../../shared/mobile-connection-link"
+import { remotePeerBranchRef } from "../../../../shared/remote-peer-search"
 
 const resourceKinds = ["project", "task", "chat", "orchestration"] as const
 type GrantResourceKind = (typeof resourceKinds)[number]
@@ -53,6 +54,7 @@ export function AgentsMobileCompanionTab() {
   const renameDevice = trpc.mobileBridge.renameDevice.useMutation()
   const revokeDevice = trpc.mobileBridge.revokeDevice.useMutation()
   const createGrant = trpc.mobileBridge.createGrant.useMutation()
+  const replaceGrant = trpc.mobileBridge.replaceGrant.useMutation()
   const granting = useRef(false)
   const [isGranting, setIsGranting] = useState(false)
   const grantButton = useRef<HTMLButtonElement>(null)
@@ -97,6 +99,10 @@ export function AgentsMobileCompanionTab() {
   const [resourceKind, setResourceKind] = useState<GrantResourceKind>("project")
   const [resourceId, setResourceId] = useState("")
   const [projectIds, setProjectIds] = useState<string[]>([])
+  const [replaceGrantId, setReplaceGrantId] = useState("")
+  const [branchEnabled, setBranchEnabled] = useState(false)
+  const [branchProjectId, setBranchProjectId] = useState("")
+  const [branchRef, setBranchRef] = useState("")
   const [chatOnly, setChatOnly] = useState(true)
   const resources: MobileResourceRef[] =
     resourceKind === "project"
@@ -106,6 +112,16 @@ export function AgentsMobileCompanionTab() {
       : resourceId.trim()
         ? [{ kind: resourceKind, id: resourceId.trim() }]
         : []
+  const replacing = grants.data?.find((grant) => grant.grantId === replaceGrantId)
+  const branchProjects = (replacing?.resources ?? resources).filter(
+    (resource) => resource.kind === "project",
+  )
+  const exactBranch =
+    branchEnabled &&
+    branchProjects.some((project) => project.id === branchProjectId) &&
+    remotePeerBranchRef.safeParse(branchRef).success
+      ? { projectId: branchProjectId, ref: branchRef }
+      : undefined
   const workspaceChats = resourceKind === "project" && chatOnly
   const authorityReadUnavailable =
     devices.isLoading ||
@@ -268,25 +284,48 @@ export function AgentsMobileCompanionTab() {
     }
   }
 
+  const resetBranch = () => {
+    setBranchEnabled(false)
+    setBranchProjectId("")
+    setBranchRef("")
+  }
+
   const grantControl = async () => {
-    if (granting.current || authorityReadUnavailable || !grantDeviceId || !resources.length) return
+    if (
+      granting.current ||
+      authorityReadUnavailable ||
+      (replaceGrantId ? !replacing : !grantDeviceId || !resources.length) ||
+      (branchEnabled && !exactBranch)
+    )
+      return
     granting.current = true
     restoreGrantFocus.current = document.activeElement === grantButton.current
     setIsGranting(true)
     try {
-      await createGrant.mutateAsync({
-        deviceId: grantDeviceId,
-        grant: {
-          authority: workspaceChats ? ["respond", "control"] : ["respond", "control", "approve"],
-          capabilities: workspaceChats
-            ? ["chat.create", "chat.send"]
-            : mobileActionIds.filter(
-                (action) => action !== "chat.create" || resourceKind === "project",
-              ),
-          resources,
-        },
-      })
-      toast.success("Mobile authority granted")
+      if (replacing) {
+        const { grantId, authority, capabilities, resources, expiresAt } = replacing
+        await replaceGrant.mutateAsync({
+          grantId,
+          grant: { authority, capabilities, resources, expiresAt, exactBranch },
+        })
+      } else {
+        await createGrant.mutateAsync({
+          deviceId: grantDeviceId,
+          grant: {
+            authority: workspaceChats ? ["respond", "control"] : ["respond", "control", "approve"],
+            capabilities: workspaceChats
+              ? ["chat.create", "chat.send"]
+              : mobileActionIds.filter(
+                  (action) => action !== "chat.create" || resourceKind === "project",
+                ),
+            resources,
+            exactBranch,
+          },
+        })
+      }
+      setReplaceGrantId("")
+      resetBranch()
+      toast.success(replacing ? "Branch access updated" : "Mobile authority granted")
       await refresh(true).catch(() => {
         toast.error(
           "Access was granted, but the list could not be refreshed. Refresh discovery before changing access again.",
@@ -588,89 +627,160 @@ export function AgentsMobileCompanionTab() {
             Choose the device and the work it can access.
           </p>
         </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <select
-            aria-label="Paired device"
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={grantDeviceId}
-            onChange={(event) => setGrantDeviceId(event.target.value)}
-            disabled={authorityReadUnavailable}
-          >
-            {activeDevices.map((device) => (
-              <option key={device.deviceId} value={device.deviceId}>
-                {device.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Resource kind"
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={resourceKind}
-            onChange={(event) => {
-              setResourceKind(event.target.value as GrantResourceKind)
-              setResourceId("")
-              setProjectIds([])
-              setChatOnly(true)
-            }}
-            disabled={authorityReadUnavailable}
-          >
-            {resourceKinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {kind}
-              </option>
-            ))}
-          </select>
-          {resourceKind === "project" ? (
-            <select
-              aria-label="Workspace permissions"
-              className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
-              value={chatOnly ? "chats" : "controls"}
-              onChange={(event) => setChatOnly(event.target.value === "chats")}
-              disabled={authorityReadUnavailable}
+        {replaceGrantId ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm">
+              {replacing
+                ? `Editing branch access for ${activeDevices.find((device) => device.deviceId === replacing.deviceId)?.name ?? replacing.deviceId}`
+                : "This grant is no longer available."}
+            </p>
+            <Button
+              variant="outline"
+              disabled={isGranting}
+              onClick={() => {
+                setReplaceGrantId("")
+                resetBranch()
+              }}
             >
-              <option value="chats">Read, start and continue chats</option>
-              <option value="controls">Chats and controls</option>
-            </select>
-          ) : (
-            <input
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              aria-label="Exact resource ID"
-              placeholder="Exact resource ID"
-              value={resourceId}
-              onChange={(event) => setResourceId(event.target.value)}
-              disabled={authorityReadUnavailable}
-            />
-          )}
-        </div>
-        {resourceKind === "project" && (
-          <fieldset disabled={authorityReadUnavailable} className="space-y-1">
-            <legend className="text-sm font-medium">Workspaces to share</legend>
-            <div className="max-h-40 overflow-y-auto">
-              {(projects.data ?? []).map((project) => (
-                <label key={project.id} className="flex items-center gap-2 py-1 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={projectIds.includes(project.id)}
-                    disabled={
-                      !projectIds.includes(project.id) &&
-                      resources.length >= mobileControlLimits.authorityResources
-                    }
-                    onChange={(event) => {
-                      const checked = event.target.checked
-                      setProjectIds((ids) =>
-                        checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
-                      )
-                    }}
-                  />
-                  {project.name}
-                </label>
-              ))}
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          <fieldset disabled={isGranting} className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <select
+                aria-label="Paired device"
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                value={grantDeviceId}
+                onChange={(event) => {
+                  setGrantDeviceId(event.target.value)
+                  resetBranch()
+                }}
+                disabled={authorityReadUnavailable}
+              >
+                {activeDevices.map((device) => (
+                  <option key={device.deviceId} value={device.deviceId}>
+                    {device.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Resource kind"
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                value={resourceKind}
+                onChange={(event) => {
+                  setResourceKind(event.target.value as GrantResourceKind)
+                  setResourceId("")
+                  setProjectIds([])
+                  setChatOnly(true)
+                  resetBranch()
+                }}
+                disabled={authorityReadUnavailable}
+              >
+                {resourceKinds.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kind}
+                  </option>
+                ))}
+              </select>
+              {resourceKind === "project" ? (
+                <select
+                  aria-label="Workspace permissions"
+                  className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                  value={chatOnly ? "chats" : "controls"}
+                  onChange={(event) => setChatOnly(event.target.value === "chats")}
+                  disabled={authorityReadUnavailable}
+                >
+                  <option value="chats">Read, start and continue chats</option>
+                  <option value="controls">Chats and controls</option>
+                </select>
+              ) : (
+                <input
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  aria-label="Exact resource ID"
+                  placeholder="Exact resource ID"
+                  value={resourceId}
+                  onChange={(event) => setResourceId(event.target.value)}
+                  disabled={authorityReadUnavailable}
+                />
+              )}
             </div>
+            {resourceKind === "project" && (
+              <fieldset disabled={authorityReadUnavailable} className="space-y-1">
+                <legend className="text-sm font-medium">Workspaces to share</legend>
+                <div className="max-h-40 overflow-y-auto">
+                  {(projects.data ?? []).map((project) => (
+                    <label key={project.id} className="flex items-center gap-2 py-1 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={projectIds.includes(project.id)}
+                        disabled={
+                          !projectIds.includes(project.id) &&
+                          resources.length >= mobileControlLimits.authorityResources
+                        }
+                        onChange={(event) => {
+                          resetBranch()
+                          const checked = event.target.checked
+                          setProjectIds((ids) =>
+                            checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
+                          )
+                        }}
+                      />
+                      {project.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </fieldset>
+        )}
+        {branchProjects.length > 0 && (
+          <fieldset disabled={authorityReadUnavailable || isGranting} className="space-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={branchEnabled}
+                onChange={(event) => setBranchEnabled(event.target.checked)}
+              />
+              Allow lookup of one local branch
+            </label>
+            {branchEnabled && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <select
+                  aria-label="Project for branch access"
+                  className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                  value={branchProjectId}
+                  onChange={(event) => {
+                    setBranchProjectId(event.target.value)
+                    setBranchRef("")
+                  }}
+                >
+                  <option value="">Select a project</option>
+                  {branchProjects.map(({ id }) => (
+                    <option key={id} value={id}>
+                      {projects.data?.find((project) => project.id === id)?.name ?? id}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  aria-label="Full local branch ref"
+                  className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                  placeholder="refs/heads/main"
+                  value={branchRef}
+                  maxLength={1024}
+                  onChange={(event) => setBranchRef(event.target.value)}
+                />
+              </div>
+            )}
           </fieldset>
         )}
         <Button
           ref={grantButton}
-          disabled={authorityReadUnavailable || !grantDeviceId || !resources.length}
+          disabled={
+            authorityReadUnavailable ||
+            (replaceGrantId ? !replacing : !grantDeviceId || !resources.length) ||
+            (branchEnabled && !exactBranch)
+          }
           aria-disabled={isGranting || undefined}
           aria-busy={isGranting || undefined}
           onClick={() => void grantControl()}
@@ -698,8 +808,29 @@ export function AgentsMobileCompanionTab() {
                 <p className="mt-1 text-muted-foreground">
                   {grant.resources.map((resource) => `${resource.kind}:${resource.id}`).join(", ")}
                 </p>
+                {grant.exactBranch && (
+                  <p className="mt-1 break-all text-muted-foreground">
+                    Local branch {grant.exactBranch.ref} in{" "}
+                    {projects.data?.find((project) => project.id === grant.exactBranch?.projectId)
+                      ?.name ?? grant.exactBranch.projectId}
+                  </p>
+                )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {grant.resources.some((resource) => resource.kind === "project") && (
+                  <Button
+                    variant="outline"
+                    disabled={authorityReadUnavailable || isGranting}
+                    onClick={() => {
+                      setBranchEnabled(!!grant.exactBranch)
+                      setBranchProjectId(grant.exactBranch?.projectId ?? "")
+                      setBranchRef(grant.exactBranch?.ref ?? "")
+                      setReplaceGrantId(grant.grantId)
+                    }}
+                  >
+                    Edit branch access
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => void copyGrantId(grant.grantId)}>
                   Copy grant ID
                 </Button>

@@ -1,5 +1,15 @@
+import { Button } from "../../../components/ui/button"
 import { NativeSelect } from "../../../components/ui/native-select"
-import React, { useState, useEffect, useCallback, useRef, useMemo, useId, memo } from "react"
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useRef,
+  useMemo,
+  useId,
+  memo,
+} from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { toast } from "sonner"
 import { useAtom } from "jotai"
@@ -48,6 +58,14 @@ export type QuickOpenItem = {
   onSelect: () => void | Promise<boolean>
 }
 
+export type QuickOpenBranchDetails = {
+  id: string
+  host: string
+  project: string
+  ref: string
+  oid: string
+}
+
 interface FileSearchDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -56,6 +74,8 @@ interface FileSearchDialogProps {
   linkMode?: boolean
   getNavigationItems?: (query: string) => QuickOpenItem[]
   onQueryChange?: (query: string) => void
+  branchDetails?: QuickOpenBranchDetails
+  onBackToResults?: () => void
   providerNotice?: string
   navigationBusy?: boolean
   providerErrors?: Array<{ label: string; message: string; retry: () => void }>
@@ -69,6 +89,8 @@ export const FileSearchDialog = memo(function FileSearchDialog({
   linkMode = false,
   getNavigationItems,
   onQueryChange,
+  branchDetails,
+  onBackToResults,
   providerNotice,
   providerErrors = [],
   navigationBusy = false,
@@ -84,6 +106,8 @@ export const FileSearchDialog = memo(function FileSearchDialog({
   const [selection, setSelection] = useState<{ scope: string; path: string } | null>(null)
   const selectionScope = JSON.stringify([projectPath, query, scope])
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const branchHeadingRef = useRef<HTMLHeadingElement>(null)
+  const wasShowingBranch = useRef(false)
   const openerRef = useRef<HTMLElement | null>(null)
   const itemRefs = useRef<(HTMLDivElement | null)[]>([])
   const [recentlyOpenedFiles, setRecentlyOpenedFiles] = useAtom(recentlyOpenedFilesAtom)
@@ -189,6 +213,19 @@ export const FileSearchDialog = memo(function FileSearchDialog({
     }
   }, [selectedIndex])
 
+  useLayoutEffect(() => {
+    if (open && branchDetails) {
+      branchHeadingRef.current?.focus()
+      setSelection({
+        scope: selectionScope,
+        path: fileSearchPathKey(projectPath, `quick-open:${branchDetails.id}`),
+      })
+    } else if (open && wasShowingBranch.current) {
+      searchInputRef.current?.focus()
+    }
+    wasShowingBranch.current = Boolean(open && branchDetails)
+  }, [open, branchDetails, projectPath, selectionScope])
+
   const handleSelect = useCallback(
     (relativePath: string) => {
       const navigation = navigationItems.find((item) => `quick-open:${item.id}` === relativePath)
@@ -252,7 +289,7 @@ export const FileSearchDialog = memo(function FileSearchDialog({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (allItems.length === 0) return
+      if (branchDetails || allItems.length === 0) return
 
       if (e.key === "ArrowDown") {
         e.preventDefault()
@@ -280,7 +317,7 @@ export const FileSearchDialog = memo(function FileSearchDialog({
         }
       }
     },
-    [allItems, selectedIndex, handleSelect, selectionScope, projectPath],
+    [allItems, selectedIndex, handleSelect, selectionScope, projectPath, branchDetails],
   )
 
   const handleSearchChange = useCallback(
@@ -324,10 +361,53 @@ export const FileSearchDialog = memo(function FileSearchDialog({
               openerRef.current.focus()
           }}
         >
-          <DialogPrimitive.Title className="sr-only">
-            {unified ? "Quick Open" : linkMode ? "Link workspace file" : "Go to file"}
-          </DialogPrimitive.Title>
-          <div className="mx-1 my-1">
+          {branchDetails && (
+            <div className="max-h-[calc(100dvh-24px)] overflow-y-auto p-3">
+              <DialogPrimitive.Title
+                ref={branchHeadingRef}
+                tabIndex={-1}
+                className="text-sm font-semibold"
+              >
+                Branch details
+              </DialogPrimitive.Title>
+              <dl className="mt-3 space-y-2 text-sm">
+                {[
+                  { label: "Host", value: branchDetails.host },
+                  { label: "Project", value: branchDetails.project },
+                  { label: "Branch", value: branchDetails.ref, monospace: true },
+                  { label: "Commit", value: branchDetails.oid, monospace: true },
+                ].map(({ label, value, monospace }) => (
+                  <div key={label}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd
+                      className={cn(
+                        "select-text [overflow-wrap:anywhere]",
+                        monospace && "font-mono",
+                      )}
+                    >
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={onBackToResults}>
+                  Back to results
+                </Button>
+                <DialogPrimitive.Close asChild>
+                  <Button type="button" size="sm" variant="ghost">
+                    Close
+                  </Button>
+                </DialogPrimitive.Close>
+              </div>
+            </div>
+          )}
+          {!branchDetails && (
+            <DialogPrimitive.Title className="sr-only">
+              {unified ? "Quick Open" : linkMode ? "Link workspace file" : "Go to file"}
+            </DialogPrimitive.Title>
+          )}
+          <div className={cn("mx-1 my-1", branchDetails && "hidden")}>
             <div className="relative flex items-center gap-1.5 h-7 px-1.5 rounded-md bg-muted/50">
               <SearchIcon className="h-4 w-4 text-muted-foreground shrink-0" />
               <Input
@@ -351,7 +431,7 @@ export const FileSearchDialog = memo(function FileSearchDialog({
             </div>
           </div>
 
-          {unified && (
+          {unified && !branchDetails && (
             <NativeSelect
               aria-label="Quick Open scope"
               value={scope}
@@ -378,7 +458,12 @@ export const FileSearchDialog = memo(function FileSearchDialog({
               ))}
             </NativeSelect>
           )}
-          <div className="flex-1 overflow-y-auto py-1 max-h-[min(400px,calc(100dvh-150px))] border-t scrollbar-hide">
+          <div
+            className={cn(
+              "flex-1 overflow-y-auto py-1 max-h-[min(400px,calc(100dvh-150px))] border-t scrollbar-hide",
+              branchDetails && "hidden",
+            )}
+          >
             <FileSearchFeedback
               error={includeFiles ? error?.message : undefined}
               busy={isFetching}
@@ -455,12 +540,12 @@ export const FileSearchDialog = memo(function FileSearchDialog({
               ))}
             </div>
           </div>
-          {providerNotice && (
+          {providerNotice && !branchDetails && (
             <p role="status" className="px-3 pb-2 text-xs text-muted-foreground">
               {providerNotice}
             </p>
           )}
-          {recentItems.length > 0 && (
+          {recentItems.length > 0 && !branchDetails && (
             <NativeSelect
               aria-label="Remove recent file"
               value=""

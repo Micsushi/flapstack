@@ -4,7 +4,7 @@ import { promisify } from "node:util"
 
 const exec = promisify(execFile)
 
-async function readGit(root: string, args: string[], signal: AbortSignal) {
+export async function readGit(root: string, args: string[], signal: AbortSignal) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_")),
   )
@@ -17,7 +17,12 @@ async function readGit(root: string, args: string[], signal: AbortSignal) {
       timeout: 4000,
       maxBuffer: 256 * 1024,
       windowsHide: true,
-      env: { ...env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+      env: {
+        ...env,
+        GIT_OPTIONAL_LOCKS: "0",
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_NO_LAZY_FETCH: "1",
+      },
     },
   )
   return stdout

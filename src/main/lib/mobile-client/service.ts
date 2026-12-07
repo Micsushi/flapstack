@@ -29,6 +29,9 @@ import {
 } from "../../../shared/remote-run-activity"
 import type { MobileSideQuestionRequest } from "../mobile-bridge/side-questions"
 import {
+  remotePeerBranchReadRequest,
+  remotePeerBranchReadResponse,
+  supportsPeerBranchRead,
   remotePeerSearchRequest,
   remotePeerSearchResponse,
   type RemotePeerSearchInput,
@@ -143,12 +146,16 @@ type Receipt = {
   summary?: string
 }
 
+type BranchReadRequest = z.infer<typeof remotePeerBranchReadRequest>
+type BranchReadResponse = z.infer<typeof remotePeerBranchReadResponse>
+
 export class RemoteComputerClient {
   private readonly changes = new EventEmitter()
   private accessTransport: ClientTransport | null = null
   private notifying = false
   private composer: RemoteComposerCatalog | null = null
   private peerSearchAvailable = false
+  private peerBranchReadAvailable = false
   private requestComposer = true
   private identity: RemoteIdentity | null = null
   private transport: ClientTransport | null = null
@@ -174,6 +181,7 @@ export class RemoteComputerClient {
   private readers = new Set<(page: ConversationPage | null) => void>()
   private activityReaders = new Map<string, (page: RemoteRunActivityPage | null) => void>()
   private peerReaders = new Map<string, (result: RemotePeerSearchResult | null) => void>()
+  private branchReaders = new Map<string, (response: BranchReadResponse | null) => void>()
   private sentTargets = new Set<string>()
   private error: string | null = null
   private busy = false
@@ -274,6 +282,7 @@ export class RemoteComputerClient {
       snapshot: current ? this.snapshot : null,
       composer: current ? this.composer : null,
       peerSearchAvailable: current && this.peerSearchAvailable,
+      peerBranchReadAvailable: current && this.peerBranchReadAvailable,
       pending: this.pending,
       receipt: this.receipt,
       error: this.error,
@@ -314,6 +323,8 @@ export class RemoteComputerClient {
     this.snapshot = null
     this.composer = null
     this.peerSearchAvailable = false
+    this.peerBranchReadAvailable = false
+    for (const reader of this.branchReaders.values()) reader(null)
     for (const reader of this.readers) reader(null)
     for (const reader of this.activityReaders.values()) reader(null)
     for (const reader of this.peerReaders.values()) reader(null)
@@ -542,6 +553,10 @@ export class RemoteComputerClient {
     ) {
       this.composer = remoteComposerCatalogSchema.parse(value.providers)
       this.peerSearchAvailable = "peerSearch" in value && value.peerSearch === true
+      this.peerBranchReadAvailable =
+        "peerBranchReadVersions" in value && supportsPeerBranchRead(value.peerBranchReadVersions)
+      if (!this.peerBranchReadAvailable)
+        for (const reader of this.branchReaders.values()) reader(null)
       this.notifyStatus()
       return
     }
@@ -569,6 +584,11 @@ export class RemoteComputerClient {
     if (value && typeof value === "object" && "kind" in value && value.kind === "peer.search") {
       const { requestId, result } = remotePeerSearchResponse.parse(value)
       this.peerReaders.get(requestId)?.(result)
+      return
+    }
+    if (value && typeof value === "object" && "kind" in value && value.kind === "peer.branch") {
+      const response = remotePeerBranchReadResponse.safeParse(value)
+      if (response.success) this.branchReaders.get(response.data.requestId)?.(response.data)
       return
     }
     const snapshot = parseMobileSnapshotEnvelope(value)
@@ -830,6 +850,74 @@ export class RemoteComputerClient {
         )
       } catch {
         finish(null)
+      }
+    })
+  }
+
+  async peerBranchRead(
+    connectionId: string,
+    grantId: string,
+    request: Pick<BranchReadRequest, "projectId" | "input">,
+    signal?: AbortSignal,
+  ): Promise<BranchReadResponse["result"]> {
+    signal?.throwIfAborted()
+    const frame = remotePeerBranchReadRequest.parse({
+      ...request,
+      kind: "peer.branch.read",
+      version: 1,
+      requestId: randomUUID(),
+    })
+    const scopeVersion = this.snapshot?.scopeVersion
+    const canRead = () =>
+      connectionId === this.connectionId &&
+      grantId === this.grant &&
+      this.hasFreshConnection(this.now()) &&
+      this.peerBranchReadAvailable &&
+      this.snapshot?.scopeVersion === scopeVersion &&
+      this.snapshot?.items.some((item) => item.kind === "project" && item.id === frame.projectId)
+    const unavailable = () => new Error("Branch search is unavailable on this paired computer.")
+    if (!canRead() || this.branchReaders.size >= 4) throw unavailable()
+
+    return new Promise((resolve, reject) => {
+      const finish = (response: BranchReadResponse | null) => {
+        if (!this.branchReaders.delete(frame.requestId)) return
+        clearTimeout(timer)
+        signal?.removeEventListener("abort", abort)
+        if (
+          !response ||
+          !canRead() ||
+          signal?.aborted ||
+          response.requestId !== frame.requestId ||
+          response.projectId !== frame.projectId ||
+          response.result.operation !== frame.input.operation
+        ) {
+          reject(unavailable())
+          return
+        }
+        if (response.result.operation === "resolve" && response.result.hit) {
+          const hit = response.result.hit
+          if (
+            frame.input.operation !== "resolve" ||
+            hit.checkout !== frame.input.locator.checkout ||
+            hit.ref !== frame.input.locator.ref ||
+            hit.oid !== frame.input.locator.oid
+          ) {
+            reject(unavailable())
+            return
+          }
+        }
+        resolve(response.result)
+      }
+      const abort = () => finish(null)
+      const timer = setTimeout(abort, 8000)
+      this.branchReaders.set(frame.requestId, finish)
+      signal?.addEventListener("abort", abort, { once: true })
+      try {
+        this.socket!.send(JSON.stringify(frame), (error) => {
+          if (error) abort()
+        })
+      } catch {
+        abort()
       }
     })
   }

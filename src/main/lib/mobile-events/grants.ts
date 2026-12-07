@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto"
 import { and, asc, eq, gt, isNull, or } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
+import { z } from "zod"
 import {
   mobileAuthorityGrantSchema,
   type MobileAuthorityGrant,
 } from "../../../shared/mobile-control"
+import { remotePeerBranchRef } from "../../../shared/remote-peer-search"
 import type { MobileDeviceConnectionTerminator } from "../mobile-pairing"
 import * as schema from "../db/schema"
 import {
@@ -18,6 +20,18 @@ export type MobileGrantInput = Pick<
   MobileAuthorityGrant,
   "authority" | "capabilities" | "resources"
 > & { expiresAt?: number }
+
+const exactBranchApprovalSchema = z
+  .object({
+    projectId: z.string().min(1).max(200),
+    checkoutToken: z.string().uuid(),
+    registeredRootIdentity: z.string().min(1).max(4096),
+    gitCommonDirectoryIdentity: z.string().min(1).max(4096),
+    ref: remotePeerBranchRef,
+  })
+  .strict()
+
+type ExactBranchApproval = z.infer<typeof exactBranchApprovalSchema>
 
 export class MobileGrantError extends Error {
   constructor(
@@ -48,11 +62,19 @@ export class MobileScopeGrantService {
     this.randomId = options.randomId ?? randomUUID
   }
 
-  async createGrant(deviceId: string, input: MobileGrantInput): Promise<MobileAuthorityGrant> {
-    return this.writeGrant(deviceId, input)
+  async createGrant(
+    deviceId: string,
+    input: MobileGrantInput,
+    exactBranchApproval?: ExactBranchApproval,
+  ): Promise<MobileAuthorityGrant> {
+    return this.writeGrant(deviceId, input, undefined, exactBranchApproval)
   }
 
-  async replaceGrant(grantId: string, input: MobileGrantInput): Promise<MobileAuthorityGrant> {
+  async replaceGrant(
+    grantId: string,
+    input: MobileGrantInput,
+    exactBranchApproval?: ExactBranchApproval,
+  ): Promise<MobileAuthorityGrant> {
     const current = this.options.database
       .select()
       .from(mobileAuthorityGrants)
@@ -60,7 +82,7 @@ export class MobileScopeGrantService {
       .get()
     if (!current || current.revokedAt)
       throw new MobileGrantError("grant-invalid", "Mobile authority grant is missing or revoked.")
-    return this.writeGrant(current.deviceId, input, grantId)
+    return this.writeGrant(current.deviceId, input, grantId, exactBranchApproval)
   }
 
   async revokeGrant(grantId: string): Promise<void> {
@@ -108,6 +130,29 @@ export class MobileScopeGrantService {
     deviceId: string,
     scopeVersion?: number,
   ): MobileAuthorityGrant {
+    return grantFromRow(this.requireActiveGrantRow(grantId, deviceId, scopeVersion))
+  }
+
+  readExactBranchApproval(
+    grantId: string,
+    deviceId: string,
+    scopeVersion: number,
+  ): ExactBranchApproval | undefined {
+    const row = this.requireActiveGrantRow(grantId, deviceId, scopeVersion)
+    if (row.exactBranchApproval === null) return undefined
+    const grant = grantFromRow(row)
+    try {
+      return parseExactBranchApproval(JSON.parse(row.exactBranchApproval), grant)
+    } catch {
+      return undefined
+    }
+  }
+
+  private requireActiveGrantRow(
+    grantId: string,
+    deviceId: string,
+    scopeVersion?: number,
+  ): GrantRow {
     const row = this.options.database
       .select()
       .from(mobileAuthorityGrants)
@@ -121,16 +166,16 @@ export class MobileScopeGrantService {
       (row.expiresAt && row.expiresAt.getTime() <= now)
     )
       throw new MobileGrantError("grant-invalid", "Mobile authority grant is unavailable.")
-    const grant = grantFromRow(row)
-    if (scopeVersion !== undefined && grant.scopeVersion !== scopeVersion)
+    if (scopeVersion !== undefined && row.scopeVersion !== scopeVersion)
       throw new MobileGrantError("stale-scope", "Mobile authority scope changed.")
-    return grant
+    return row
   }
 
   private async writeGrant(
     deviceId: string,
     input: MobileGrantInput,
     replacedGrantId?: string,
+    exactBranchApproval?: ExactBranchApproval,
   ): Promise<MobileAuthorityGrant> {
     const now = this.now()
     const grantId = this.randomId()
@@ -148,6 +193,10 @@ export class MobileScopeGrantService {
         ...(input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt }),
         scopeVersion: nextScopeVersion,
       })
+      const approval =
+        exactBranchApproval === undefined
+          ? null
+          : parseExactBranchApproval(exactBranchApproval, parsed)
       if (replacedGrantId) {
         const changed = tx
           .update(mobileAuthorityGrants)
@@ -180,6 +229,7 @@ export class MobileScopeGrantService {
           authority: JSON.stringify(parsed.authority),
           capabilities: JSON.stringify(parsed.capabilities),
           resources: JSON.stringify(parsed.resources),
+          exactBranchApproval: approval === null ? null : JSON.stringify(approval),
           issuedAt: toDate(parsed.issuedAt),
           expiresAt: parsed.expiresAt === undefined ? null : toDate(parsed.expiresAt),
           scopeVersion: parsed.scopeVersion,
@@ -194,6 +244,25 @@ export class MobileScopeGrantService {
     await this.options.connections.terminateDevice(deviceId, "authorization-changed")
     return created
   }
+}
+
+function parseExactBranchApproval(
+  value: unknown,
+  grant: MobileAuthorityGrant,
+): ExactBranchApproval {
+  const parsed = exactBranchApprovalSchema.safeParse(value)
+  if (
+    !parsed.success ||
+    !grant.resources.some(
+      (resource) => resource.kind === "project" && resource.id === parsed.data.projectId,
+    )
+  ) {
+    throw new MobileGrantError(
+      "grant-invalid",
+      "Exact branch approval must match a granted project.",
+    )
+  }
+  return parsed.data
 }
 
 function advanceDeviceScope(database: Database, deviceId: string, scopeVersion: number): void {

@@ -2638,6 +2638,7 @@ export const mobileAuthorityGrants = sqliteTable(
     authority: text("authority").notNull(),
     capabilities: text("capabilities").notNull(),
     resources: text("resources").notNull(),
+    exactBranchApproval: text("exact_branch_approval"),
     issuedAt: integer("issued_at", { mode: "timestamp" }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp" }),
     revokedAt: integer("revoked_at", { mode: "timestamp" }),

@@ -1,3 +1,7 @@
+import { eq } from "drizzle-orm"
+import { z } from "zod"
+import { assertRegisteredFilesystemRoot } from "../git/security/path-validation"
+import { readPeerBranches } from "../workspace-inventory/peer-branches"
 import { createMobileSideQuestionDispatch } from "../mobile-bridge/side-questions"
 import { getSideQuestionService } from "../side-questions"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
@@ -23,6 +27,12 @@ import { readPeerSearch } from "../mobile-actions/peer-search"
 import { readRemoteComposerCatalog } from "../mobile-actions/composer-catalog"
 import { mobileSteerTarget } from "../mobile-actions/service"
 import type { RuntimeCoordinatorRunState } from "../agent-runtime/launch-coordinator"
+
+const gitIdentity = z.tuple([
+  z.string().min(1),
+  z.string().regex(/^\d+$/),
+  z.string().regex(/^\d+$/),
+])
 
 export class MobileControlRuntime {
   readonly connections = new MobileDeviceConnectionRegistry()
@@ -96,6 +106,47 @@ export class MobileControlRuntime {
       ...(options.databasePath
         ? {
             readComposerCatalog: () => readRemoteComposerCatalog(options.databasePath!),
+            readPeerBranch: async (approval, input, signal) => {
+              const projectPath = () =>
+                database
+                  .select({ path: schema.projects.path })
+                  .from(schema.projects)
+                  .where(eq(schema.projects.id, approval.projectId))
+                  .get()?.path
+              const registeredPath = projectPath()
+              if (!registeredPath) return null
+              const root = () => assertRegisteredFilesystemRoot(registeredPath, database)
+              const matchesRoot = (registration: ReturnType<typeof root>) =>
+                JSON.stringify([
+                  registration.canonicalPath,
+                  registration.deviceId,
+                  registration.inodeId,
+                ]) === approval.registeredRootIdentity
+              try {
+                const registration = root()
+                const { canonicalPath, deviceId, inodeId } = registration
+                if (!deviceId || !inodeId || !matchesRoot(registration)) return null
+                const [canonical, dev, ino] = gitIdentity.parse(
+                  JSON.parse(approval.gitCommonDirectoryIdentity),
+                )
+                const result = await readPeerBranches(
+                  {
+                    token: approval.checkoutToken,
+                    registeredPath,
+                    ref: approval.ref,
+                    root: { canonicalPath, deviceId, inodeId },
+                    git: { canonical, dev, ino },
+                  },
+                  input,
+                  signal,
+                )
+                return !signal.aborted && projectPath() === registeredPath && matchesRoot(root())
+                  ? result
+                  : null
+              } catch {
+                return null
+              }
+            },
             readPeerSearch: (input) => {
               const sqlite = openAppDatabase(options.databasePath!, { readonly: true })
               try {

@@ -20,6 +20,8 @@ import {
 } from "../../../shared/mobile-control"
 import type { ProductMcpRendererInvalidation } from "../../../shared/product-mcp-invalidation"
 import {
+  remotePeerBranchReadRequest,
+  remotePeerBranchReadResponse,
   remotePeerSearchRequest,
   type RemotePeerSearchInput,
   type RemotePeerSearchResult,
@@ -49,6 +51,9 @@ import {
 } from "./projector"
 
 type Database = BetterSQLite3Database<typeof schema>
+type BranchRequest = z.infer<typeof remotePeerBranchReadRequest>
+type BranchResult = z.infer<typeof remotePeerBranchReadResponse>["result"]
+type BranchApproval = NonNullable<ReturnType<MobileScopeGrantService["readExactBranchApproval"]>>
 type EventRow = typeof mobileEventLog.$inferSelect
 
 export type MobileResumeResult =
@@ -72,6 +77,7 @@ type ActiveConnection = {
   closed: boolean
   desktop: boolean
   expiryTimer: ReturnType<typeof setTimeout> | null
+  branchRead: AbortController | null
   commandQueue: Promise<void>
   cleanup: () => void
 }
@@ -91,6 +97,7 @@ export class MobileEventService {
   private readonly cursorKey: Buffer
   private readonly backlog: number
   private readonly projector: MobileSnapshotProjector
+  private branchReads = 0
   private readonly active = new Map<string, ActiveConnection>()
 
   constructor(
@@ -112,6 +119,11 @@ export class MobileEventService {
       ) => unknown
       readRunActivity?: (input: RemoteRunActivityInput) => RemoteRunActivityPage | null
       readPeerSearch?: (input: RemotePeerSearchInput) => RemotePeerSearchResult
+      readPeerBranch?: (
+        approval: BranchApproval,
+        input: BranchRequest["input"],
+        signal: AbortSignal,
+      ) => Promise<BranchResult | null>
       readComposerCatalog?: () => Promise<RemoteComposerCatalog>
       listAgentInputs?: ConstructorParameters<typeof MobileSnapshotProjector>[2]
     },
@@ -334,6 +346,7 @@ export class MobileEventService {
                     kind: "composer.catalog",
                     providers,
                     peerSearch: Boolean(this.options.readPeerSearch),
+                    ...(this.options.readPeerBranch ? { peerBranchReadVersions: [1] } : {}),
                   }),
                 )
               })
@@ -444,6 +457,19 @@ export class MobileEventService {
           connection.transport.send(JSON.stringify({ kind: "peer.search", requestId, result }))
           return
         }
+        if (
+          value &&
+          typeof value === "object" &&
+          "kind" in value &&
+          value.kind === "peer.branch.read"
+        ) {
+          const request = remotePeerBranchReadRequest.parse(value)
+          const client = connection
+          void this.handleBranchRead(client, request).catch(() => {
+            if (!client.closed) this.closeConnection(client, 1008, "branch-read-failed")
+          })
+          return
+        }
         const command = mobileCommandEnvelopeSchema.safeParse(value)
         if (command.success) {
           connection.commandQueue = connection.commandQueue
@@ -479,6 +505,83 @@ export class MobileEventService {
       unsubscribeMessage()
       connection?.cleanup()
     })
+  }
+
+  private async handleBranchRead(
+    connection: ActiveConnection,
+    request: BranchRequest,
+  ): Promise<void> {
+    const { projectId, requestId, version, input } = request
+    const unavailable: BranchResult =
+      input.operation === "search"
+        ? { operation: "search", hits: [], incomplete: true }
+        : { operation: "resolve", hit: null }
+    const snapshotId = connection.snapshotId
+    const current = () => {
+      if (connection.closed || this.active.get(connection.transport.id) !== connection) return null
+      const { grant } = this.authorize(connection.session, connection.grantId)
+      if (
+        !connection.desktop ||
+        connection.snapshotPending ||
+        connection.snapshotId !== snapshotId ||
+        !grant.resources.some(
+          (resource) => resource.kind === "project" && resource.id === projectId,
+        )
+      )
+        return null
+      const project = this.projector.readResource(grant, "project", projectId)
+      if (project?.kind !== "project") return null
+      const projectPath = this.options.database
+        .select({ path: schema.projects.path })
+        .from(schema.projects)
+        .where(eq(schema.projects.id, projectId))
+        .get()?.path
+      if (!projectPath) return null
+      const approval = this.options.grants.readExactBranchApproval(
+        grant.grantId,
+        connection.session.deviceId,
+        grant.scopeVersion,
+      )
+      return approval?.projectId === projectId ? { project, projectPath, approval } : null
+    }
+
+    let result = unavailable
+    const read = this.options.readPeerBranch
+    const start = current()
+    if (start && read && !connection.branchRead && this.branchReads < 4) {
+      const controller = new AbortController()
+      connection.branchRead = controller
+      this.branchReads++
+      const timer = setTimeout(() => controller.abort(), 3_000)
+      timer.unref()
+      try {
+        const candidate = await read(start.approval, input, controller.signal)
+        const end = current()
+        if (
+          candidate?.operation === input.operation &&
+          !controller.signal.aborted &&
+          end &&
+          JSON.stringify(end) === JSON.stringify(start)
+        )
+          result = candidate
+      } finally {
+        clearTimeout(timer)
+        connection.branchRead = null
+        this.branchReads--
+      }
+    }
+
+    if (connection.closed) return
+    const response = remotePeerBranchReadResponse.parse({
+      kind: "peer.branch",
+      version,
+      requestId,
+      projectId,
+      result,
+    })
+    if (!connection.transport.send(JSON.stringify(response))) {
+      this.closeConnection(connection, 1013, "client-too-slow")
+    }
   }
 
   private async handleCommand(
@@ -775,10 +878,12 @@ export class MobileEventService {
       desktop: input.desktop,
       closed: false,
       expiryTimer: null,
+      branchRead: null,
       commandQueue: Promise.resolve(),
       cleanup: () => {
         if (connection.closed) return
         connection.closed = true
+        connection.branchRead?.abort()
         if (connection.expiryTimer) clearTimeout(connection.expiryTimer)
         connection.expiryTimer = null
         this.active.delete(connection.transport.id)

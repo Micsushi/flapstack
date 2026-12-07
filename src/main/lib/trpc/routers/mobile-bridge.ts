@@ -3,9 +3,10 @@ import { and, eq, isNull } from "drizzle-orm"
 import { observable } from "@trpc/server/observable"
 import { publicProcedure, router } from "../index"
 import { getDatabase } from "../../db"
-import { agentRuns, chats, subChats } from "../../db/schema"
+import { agentRuns, chats, projects, subChats } from "../../db/schema"
 import { getAppMobileBridgeService } from "../../mobile-bridge"
 import { getAppMobileControlRuntime } from "../../mobile-events"
+import { resolveHostBranchApproval } from "../../workspace-inventory/peer-branches"
 import { MobileSnapshotProjector } from "../../mobile-events/projector"
 import {
   mobileActionIdSchema,
@@ -13,6 +14,7 @@ import {
   mobileAuthorityClassSchema,
   mobileResourceRefSchema,
 } from "../../../../shared/mobile-control"
+import { remotePeerBranchRef } from "../../../../shared/remote-peer-search"
 
 const deviceId = z.string().trim().min(1).max(200)
 const grantId = z.string().trim().min(1).max(200)
@@ -28,8 +30,40 @@ const grantInput = z
     capabilities: z.array(mobileActionIdSchema).min(1).max(32),
     resources: z.array(mobileResourceRefSchema).min(1).max(100),
     expiresAt: z.number().int().nonnegative().optional(),
+    exactBranch: z
+      .object({
+        projectId: z.string().min(1).max(200),
+        ref: remotePeerBranchRef,
+      })
+      .strict()
+      .optional(),
   })
   .strict()
+
+async function prepareHostGrant({ exactBranch, ...grant }: z.infer<typeof grantInput>) {
+  if (!exactBranch) return { grant }
+  const { projectId, ref } = exactBranch
+  if (
+    !grant.resources.some((resource) => resource.kind === "project" && resource.id === projectId)
+  ) {
+    throw new Error("Select a project included in the grant.")
+  }
+  const db = getDatabase()
+  const project = db
+    .select({ path: projects.path })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .get()
+  if (!project?.path) throw new Error("The project checkout is unavailable.")
+  const approval = await resolveHostBranchApproval(projectId, project.path, ref)
+  const current = db
+    .select({ path: projects.path })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .get()
+  if (current?.path !== project.path) throw new Error("The project checkout changed. Try again.")
+  return { grant, approval }
+}
 
 function readRunCancelOptions({ chatId, subChatId }: z.infer<typeof runCancelChat>) {
   const runtime = getAppMobileControlRuntime()
@@ -143,19 +177,34 @@ export const mobileBridgeRouter = router({
 
   listGrants: publicProcedure
     .input(z.object({ deviceId: deviceId.optional() }).strict().default({}))
-    .query(({ input }) => getAppMobileControlRuntime().grants.listActiveGrants(input.deviceId)),
+    .query(({ input }) => {
+      const grants = getAppMobileControlRuntime().grants
+      return grants.listActiveGrants(input.deviceId).map((grant) => {
+        const approval = grants.readExactBranchApproval(
+          grant.grantId,
+          grant.deviceId,
+          grant.scopeVersion,
+        )
+        return {
+          ...grant,
+          exactBranch: approval && { projectId: approval.projectId, ref: approval.ref },
+        }
+      })
+    }),
 
   createGrant: publicProcedure
     .input(z.object({ deviceId, grant: grantInput }).strict())
-    .mutation(({ input }) =>
-      getAppMobileControlRuntime().grants.createGrant(input.deviceId, input.grant),
-    ),
+    .mutation(async ({ input }) => {
+      const { grant, approval } = await prepareHostGrant(input.grant)
+      return getAppMobileControlRuntime().grants.createGrant(input.deviceId, grant, approval)
+    }),
 
   replaceGrant: publicProcedure
     .input(z.object({ grantId, grant: grantInput }).strict())
-    .mutation(({ input }) =>
-      getAppMobileControlRuntime().grants.replaceGrant(input.grantId, input.grant),
-    ),
+    .mutation(async ({ input }) => {
+      const { grant, approval } = await prepareHostGrant(input.grant)
+      return getAppMobileControlRuntime().grants.replaceGrant(input.grantId, grant, approval)
+    }),
 
   revokeGrant: publicProcedure.input(z.object({ grantId }).strict()).mutation(async ({ input }) => {
     await getAppMobileControlRuntime().grants.revokeGrant(input.grantId)

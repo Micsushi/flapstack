@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai"
 import { toast } from "sonner"
 import { CHAT_WORKBENCH_SELECT_CHAT_EVENT } from "../../../shared/chat-workbench-navigation"
-import type { RemotePeerSearchResult } from "../../../shared/remote-peer-search"
+import {
+  type remotePeerBranchReadResponse,
+  type RemotePeerSearchResult,
+} from "../../../shared/remote-peer-search"
 import { trpc, trpcClient } from "../../lib/trpc"
 import {
   agentsSettingsDialogActiveTabAtom,
@@ -27,13 +30,37 @@ import {
   getAvailableAgentActions,
   type AgentActionContext,
 } from "../agents/lib/agents-actions"
-import { FileSearchDialog, type QuickOpenItem } from "../file-viewer/components/file-search-dialog"
+import {
+  FileSearchDialog,
+  type QuickOpenBranchDetails,
+  type QuickOpenItem,
+} from "../file-viewer/components/file-search-dialog"
 import { searchSettings } from "../settings/settings-search"
 import { getVisibleSettingsTabs } from "../settings/settings-visibility"
 import { useBetaFeatures } from "../settings/use-beta-features"
 import { remoteHostKey, remoteTargetAtom, useRemoteComputer } from "../agents/main/remote-chat"
 
 type PeerHit = Extract<RemotePeerSearchResult, { operation: "search" }>["hits"][number]
+
+type BranchSearch = Extract<
+  (typeof remotePeerBranchReadResponse)["_output"]["result"],
+  { operation: "search" }
+>
+type BranchStatus = ReturnType<typeof useRemoteComputer>["data"]
+
+function branchProject(status: BranchStatus, hostKey: string, projectId: string) {
+  if (
+    !status?.current ||
+    !status.peerBranchReadAvailable ||
+    !status.host ||
+    remoteHostKey(status.host) !== hostKey
+  )
+    return undefined
+  const project = status.snapshot?.items.find(
+    (item) => item.kind === "project" && item.id === projectId,
+  )
+  if (project?.kind === "project") return { host: status.host.label, project: project.name }
+}
 
 export function QuickOpen({ actions }: { actions: AgentActionContext }) {
   const [open, setOpen] = useAtom(fileSearchDialogOpenAtom)
@@ -59,7 +86,81 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
     (item) => item.kind === "project" && item.id === peerProject,
   )
   const peerReady = Boolean(peerOnline && peerProjectShared && peer.data?.peerSearchAvailable)
-  const [peerQuery, setPeerQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const peerQuery = searchQuery.trim().slice(0, 160)
+  const exactQuery = searchQuery.trim()
+  const projection = peerSnapshot?.scopeVersion
+  const branchReady = Boolean(peerOnline && peerProjectShared && peer.data?.peerBranchReadAvailable)
+  const branchScope = useMemo(
+    () =>
+      open &&
+      branchReady &&
+      remoteTarget &&
+      peerConnection &&
+      peerGrant &&
+      projection !== undefined &&
+      exactQuery &&
+      exactQuery.length <= 160
+        ? {
+            target: remoteTarget,
+            connectionId: peerConnection,
+            grantId: peerGrant,
+            projection,
+            query: exactQuery,
+          }
+        : null,
+    [open, branchReady, remoteTarget, peerConnection, peerGrant, projection, exactQuery],
+  )
+  const [branchRows, setBranchRows] = useState<{
+    scope: NonNullable<typeof branchScope>
+    hit: BranchSearch["hits"][number]
+  }>()
+  const [details, setDetails] = useState<{
+    scope: NonNullable<typeof branchScope>
+    body: QuickOpenBranchDetails
+  }>()
+  const currentBranchScope = useRef(branchScope)
+  useLayoutEffect(() => {
+    currentBranchScope.current = branchScope
+    return () => {
+      currentBranchScope.current = null
+    }
+  }, [branchScope])
+  useEffect(() => {
+    if (!branchScope) return
+    let active = true
+    let subscription: { unsubscribe(): void } | undefined
+    const timer = setTimeout(() => {
+      subscription = trpcClient.mobileClient.peerBranchReadStream.subscribe(
+        {
+          connectionId: branchScope.connectionId,
+          grantId: branchScope.grantId,
+          request: {
+            projectId: branchScope.target.projectId,
+            input: { operation: "search", query: branchScope.query },
+          },
+        },
+        {
+          onData: (result) => {
+            if (!active) return
+            const hit =
+              result.operation === "search" && !result.incomplete && result.hits.length === 1
+                ? result.hits[0]
+                : undefined
+            setBranchRows(hit ? { scope: branchScope, hit } : undefined)
+          },
+          onError: () => {
+            if (active) setBranchRows(undefined)
+          },
+        },
+      )
+    }, 200)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      subscription?.unsubscribe()
+    }
+  }, [branchScope])
   const peerChatIds = peerSnapshot?.items
     .filter((item) => item.kind === "chat" && item.projectId === peerProject)
     .map((item) => item.id)
@@ -116,13 +217,14 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
   const pendingChatId = useRef<string | null>(null)
   const updatePeerQuery = useCallback((query: string) => {
     navigationRequest.current++
-    setPeerQuery(query.trim().slice(0, 160))
+    setSearchQuery(query)
   }, [])
   const changeOpen = useCallback(
     (value: boolean) => {
       if (!value) {
         navigationRequest.current++
         pendingChatId.current = null
+        setDetails(undefined)
       }
       setOpen(value)
     },
@@ -220,12 +322,76 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
     },
     [utils, chats.refetch, store, setView],
   )
+  const exactBranchItem = useMemo((): QuickOpenItem | undefined => {
+    if (!branchScope || branchRows?.scope !== branchScope || !peerHost) return
+    const { hit } = branchRows
+    const { target, connectionId, grantId, projection } = branchScope
+    const { hostKey, projectId } = target
+    const label = hit.ref.slice("refs/heads/".length)
+    const id = `peer-exact-branch:${JSON.stringify([hostKey, connectionId, grantId, projectId, hit.ref])}`
+    return {
+      id,
+      label,
+      context: `${peerHost.label} · ${target.project}`,
+      kind: "Branch",
+      onSelect: async () => {
+        const generation = ++navigationRequest.current
+        const stillCurrent = () =>
+          generation === navigationRequest.current &&
+          currentBranchScope.current === branchScope &&
+          store.get(fileSearchDialogOpenAtom) &&
+          store.get(remoteTargetAtom) === target
+        const admit = (status: BranchStatus) => {
+          if (
+            status?.connectionId === connectionId &&
+            status.grantId === grantId &&
+            status.snapshot?.scopeVersion === projection
+          )
+            return branchProject(status, hostKey, projectId)
+        }
+        const unavailable = () => {
+          if (stillCurrent())
+            toast.error("This match is no longer available on the paired computer.")
+          return false
+        }
+        if (!stillCurrent()) return false
+        try {
+          const before = await trpcClient.mobileClient.status.query()
+          if (!stillCurrent() || !admit(before)) return unavailable()
+          const result = await trpcClient.mobileClient.peerBranchRead.query({
+            connectionId,
+            grantId,
+            request: { projectId, input: { operation: "resolve", locator: hit } },
+          })
+          if (!stillCurrent()) return false
+          const resolved = result.operation === "resolve" ? result.hit : null
+          if (
+            !resolved ||
+            resolved.checkout !== hit.checkout ||
+            resolved.ref !== hit.ref ||
+            resolved.oid !== hit.oid
+          )
+            return unavailable()
+
+          const after = await trpcClient.mobileClient.status.query()
+          const labels = admit(after)
+          if (!stillCurrent() || !labels) return unavailable()
+          setDetails({ scope: branchScope, body: { ...labels, id, ref: hit.ref, oid: hit.oid } })
+          return false
+        } catch {
+          return unavailable()
+        }
+      },
+    }
+  }, [branchRows, branchScope, peerHost, store])
+  const backToResults = useCallback(() => setDetails(undefined), [])
   const getNavigationItems = useCallback(
     (query: string): QuickOpenItem[] => {
       const term = query.trim().toLowerCase()
       const matches = (...values: Array<string | null | undefined>) =>
         !term || values.some((value) => value?.toLowerCase().includes(term))
       const items: QuickOpenItem[] = []
+      if (exactBranchItem && query.trim() === exactQuery) items.push(exactBranchItem)
       for (const chat of chats.data ?? []) {
         const project =
           projectNames.get(chat.projectId ?? "") ??
@@ -405,6 +571,8 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       }))
     },
     [
+      exactBranchItem,
+      exactQuery,
       chats.data,
       projects.data,
       projectNames,
@@ -448,6 +616,8 @@ export function QuickOpen({ actions }: { actions: AgentActionContext }) {
       open={open}
       onOpenChange={changeOpen}
       projectPath={projectPath}
+      branchDetails={open && details?.scope === branchScope ? details.body : undefined}
+      onBackToResults={backToResults}
       onSelectFile={(path) => {
         navigationRequest.current++
         pendingChatId.current = null
