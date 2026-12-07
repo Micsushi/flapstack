@@ -189,7 +189,26 @@ jobs:
       - name: Check
         env:
           FLAPSTACK_COMMENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: npm run check
+        shell: pwsh
+        run: |
+          $base = $env:FLAPSTACK_COMMENT_BASE
+          if ($base -notmatch '\A[0-9a-f]{40}\z') {
+            throw "Expected the GitHub event's comparison SHA."
+          }
+          if ($base -notmatch '\A0{40}\z') {
+            git cat-file -e "${base}^{commit}" 2>$null
+            if ($LASTEXITCODE -ne 0) {
+              git fetch --no-tags --no-recurse-submodules --depth=1 origin "$base"
+              if ($LASTEXITCODE -ne 0) {
+                throw "Comment comparison commit is unavailable: $base."
+              }
+              git cat-file -e "${base}^{commit}" 2>$null
+              if ($LASTEXITCODE -ne 0) {
+                throw "Comment comparison commit is unavailable: $base."
+              }
+            }
+          }
+          npm run check
 
       - name: Build Windows Preview
         env:

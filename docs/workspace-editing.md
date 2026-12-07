@@ -145,11 +145,11 @@ updates the label even when the file bytes stay the same.
 
 Markdown files opened in a connected editable worktree use the same draft,
 Save and conflict review as other text files. **Source** and **Preview** share
-the draft. Switching modes does not rewrite the source. In Preview, a supported
-task checkbox changes only its marker in the source. Undo/Redo can reverse the
-task change while the editor owns the draft. Other edits are made in Source,
-where tables, code fences, math, Mermaid and unrecognized syntax retain their
-original source text.
+the draft. Switching modes preserves the source. Preview can toggle a supported
+task marker, **Edit plain cells** in an eligible table, or **Align all table
+columns**. These controls change only the relevant source text and support
+Undo/Redo while the editor owns the draft. Source handles complete Markdown,
+including code fences, math, Mermaid and unrecognized syntax.
 
 Preview does not follow links, fetch images or run HTML or diagram code. Image
 descriptions appear in place of image loads. Larger documents can be opened in

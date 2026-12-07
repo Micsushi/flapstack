@@ -7,6 +7,7 @@ export function WorkspaceInventorySection({ projectId }: { projectId: string }) 
   const [request, setRequest] = useState<number | null>(null)
   const [snapshot, setSnapshot] = useState<WorkspaceInventory | null>(null)
   const [notice, setNotice] = useState("")
+  const [refreshIncomplete, setRefreshIncomplete] = useState(false)
   const scanButton = useRef<HTMLButtonElement>(null)
   const completed = snapshot?.projectId === projectId ? snapshot : null
 
@@ -18,6 +19,7 @@ export function WorkspaceInventorySection({ projectId }: { projectId: string }) 
       if (!live || replied) return
       replied = true
       setNotice(message)
+      setRefreshIncomplete(true)
       setRequest(null)
     }
     const subscription = trpcClient.workspaceInventory.scan.subscribe(
@@ -31,6 +33,7 @@ export function WorkspaceInventorySection({ projectId }: { projectId: string }) 
           replied = true
           setSnapshot(event.result)
           setNotice("Scan complete.")
+          setRefreshIncomplete(false)
           setRequest(null)
         },
         onError: () => fail("The scan could not finish. Try again."),
@@ -79,6 +82,7 @@ export function WorkspaceInventorySection({ projectId }: { projectId: string }) 
               onClick={() => {
                 setRequest(null)
                 setNotice("Scan cancelled.")
+                setRefreshIncomplete(true)
                 scanButton.current?.focus()
               }}
             >
@@ -92,12 +96,17 @@ export function WorkspaceInventorySection({ projectId }: { projectId: string }) 
           ? completed
             ? "Refreshing. Showing the previous scan."
             : "Scanning workspace…"
-          : notice}
+          : completed && refreshIncomplete
+            ? `${notice} Showing the previous scan.`
+            : notice}
       </p>
       {completed && (
         <div className="divide-y divide-border rounded-md border border-border">
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            Observed {new Date(completed.observedAt).toLocaleString()}
+            {scanning || refreshIncomplete ? "Previous scan observed" : "Scan observed"} ·{" "}
+            <time dateTime={new Date(completed.observedAt).toISOString()}>
+              {new Date(completed.observedAt).toLocaleString()}
+            </time>
           </p>
           {completed.groups.map((group) => (
             <details key={group.name} className="px-3 py-2">
@@ -122,7 +131,13 @@ export function WorkspaceInventorySection({ projectId }: { projectId: string }) 
                       <p className="break-words text-xs">
                         {entry.status} · {entry.owner}
                       </p>
-                      <p className="text-xs text-muted-foreground">{entry.evidence}</p>
+                      <p className="break-words text-xs text-muted-foreground">{entry.evidence}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Observed{" "}
+                        <time dateTime={new Date(entry.observedAt).toISOString()}>
+                          {new Date(entry.observedAt).toLocaleString()}
+                        </time>
+                      </p>
                       {(entry.changedAt !== undefined || entry.bytes !== undefined) && (
                         <p className="text-xs text-muted-foreground">
                           {entry.changedAt === undefined

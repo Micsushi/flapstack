@@ -923,7 +923,6 @@ function NamedCodexSubscription() {
   const accounts = trpc.codex.listNamedAccounts.useQuery()
   const account = accounts.data?.accounts.find(({ id }) => id === accounts.data?.selected)
   if (
-    accounts.isFetching ||
     accounts.isError ||
     account?.status !== "ready" ||
     account.mode !== "subscription" ||
@@ -932,12 +931,14 @@ function NamedCodexSubscription() {
     return null
 
   return (
-    <NamedCodexSubscriptionReport
-      key={`${account.id}:${account.credentialRevision}`}
-      accountId={account.id}
-      credentialRevision={account.credentialRevision}
-      label={account.label}
-    />
+    <div hidden={accounts.isFetching}>
+      <NamedCodexSubscriptionReport
+        key={`${account.id}:${account.credentialRevision}`}
+        accountId={account.id}
+        credentialRevision={account.credentialRevision}
+        label={account.label}
+      />
+    </div>
   )
 }
 

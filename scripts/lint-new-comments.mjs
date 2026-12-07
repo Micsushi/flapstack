@@ -133,8 +133,15 @@ function checkUnusedLocals(base) {
     return
   }
   if (previous === undefined) {
+    const head = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
+      encoding: "utf8",
+      windowsHide: true,
+    })
+    if (head.error || (head.status !== 0 && (head.status !== 1 || !staged))) {
+      throw new Error("Could not resolve HEAD for unused-local exception history.")
+    }
     const introduced =
-      git("cat-file", "-t", base).trim() === "commit"
+      head.status === 0
         ? git(
             "log",
             "--reverse",

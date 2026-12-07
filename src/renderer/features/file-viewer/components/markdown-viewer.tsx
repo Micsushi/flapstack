@@ -1,6 +1,7 @@
-import { createContext, createElement, useContext, useRef, type RefObject } from "react"
+import { createContext, createElement, useContext, useRef, useState, type RefObject } from "react"
 import { Streamdown, defaultRehypePlugins, type Components } from "streamdown"
 
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 const previewLimit = 120_000
@@ -38,12 +39,12 @@ interface MarkdownViewerProps {
 const MarkdownViewContext = createContext<
   MarkdownViewerProps & {
     frontmatterEnd: number
-    focusHeading: RefObject<{ offset: number; content: string } | null>
+    focusPreviewEdit: RefObject<{ offset: number; content: string } | null>
   }
 >({
   content: "",
   frontmatterEnd: 0,
-  focusHeading: { current: null },
+  focusPreviewEdit: { current: null },
   editable: false,
   onChange: () => undefined,
 })
@@ -89,7 +90,7 @@ const Heading: NonNullable<Exclude<Components["h1"], string | undefined>> = ({
   className,
   ...attributes
 }) => {
-  const { content, editable, onChange, frontmatterEnd, focusHeading } =
+  const { content, editable, onChange, frontmatterEnd, focusPreviewEdit } =
     useContext(MarkdownViewContext)
   const tag = (node?.tagName ?? "h1") as keyof typeof headingLevels
   const level = Number(tag.slice(1))
@@ -129,9 +130,9 @@ const Heading: NonNullable<Exclude<Components["h1"], string | undefined>> = ({
         className="h-7 rounded-md border border-input bg-background px-2 text-xs focus-visible:ring-2 focus-visible:ring-ring/40"
         value={level}
         ref={(select) => {
-          const focus = focusHeading.current
+          const focus = focusPreviewEdit.current
           if (select && focus?.offset === marker && focus.content === content) {
-            focusHeading.current = null
+            focusPreviewEdit.current = null
             select.focus()
           }
         }}
@@ -140,7 +141,7 @@ const Heading: NonNullable<Exclude<Components["h1"], string | undefined>> = ({
           if (!Number.isInteger(next) || next < 1 || next > 6 || next === level) return
           const after = content.slice(0, marker) + "#".repeat(next) + content.slice(marker + level)
           if (event.currentTarget.matches(":focus"))
-            focusHeading.current = { offset: marker, content: after }
+            focusPreviewEdit.current = { offset: marker, content: after }
           onChange(content, after)
         }}
       >
@@ -154,7 +155,354 @@ const Heading: NonNullable<Exclude<Components["h1"], string | undefined>> = ({
   )
 }
 
+const alignments = {
+  default: ["", ""],
+  left: [":", ""],
+  center: [":", ":"],
+  right: ["", ":"],
+} as const
+
+const alignmentCell = /^([ \t]*)(:?)(-+)(:?)([ \t]*)$/
+
+function tableDelimiter(content: string, from: number, to: number) {
+  if (from > Number(content.startsWith(bom)) && !/[\r\n]/.test(content[from - 1])) return null
+  const limit = Math.min(to, from + 8192)
+  const rows = /^([^\r\n]+)(\r\n|\r|\n)([^\r\n]+)/.exec(content.slice(from, limit))
+  if (!rows || (limit < to && from + rows[0].length === limit)) return null
+  const fromDelimiter = from + rows[1].length + rows[2].length
+  const cells = rows[3].split("|")
+  const first = cells[0].trim() ? 0 : 1
+  const last = cells.at(-1)?.trim() ? cells.length : cells.length - 1
+  if (first >= last) return null
+  const columns = cells.slice(first, last).map((cell) => alignmentCell.exec(cell))
+  if (columns.some((column) => !column)) return null
+  return { fromDelimiter, toDelimiter: from + rows[0].length, cells, first, last, columns }
+}
+
+const cellText = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'’!?()-]{0,119}$/u
+
+function isPlainCell(value: string) {
+  return (
+    value.length <= 120 && cellText.test(value) && !/\bwww\./i.test(value) && value === value.trim()
+  )
+}
+
+interface CellSelection {
+  draft: CellEdit | null
+  select: (draft: CellEdit | null) => void
+}
+
+interface CellEdit {
+  before: string
+  start: number
+  end: number
+  value: string
+}
+
+const CellSelectionContext = createContext<CellSelection | null>(null)
+
+const TableCell: NonNullable<Exclude<Components["td"], string | undefined>> = ({
+  node,
+  className,
+  children,
+  ...attributes
+}) => {
+  const selection = useContext(CellSelectionContext)
+  const { content, onChange, focusPreviewEdit } = useContext(MarkdownViewContext)
+  const draft = selection?.draft
+  const [invalidInput, setInvalidInput] = useState(false)
+  const leadingBom = Number(content.startsWith(bom))
+  const textNode = node?.children.length === 1 ? node.children[0] : undefined
+  const textPosition = textNode?.type === "text" ? textNode.position : undefined
+  const cellPosition = node?.position
+  const start = (textPosition?.start.offset ?? -1) + leadingBom
+  const end = (textPosition?.end.offset ?? -1) + leadingBom
+  const cellStart = (cellPosition?.start.offset ?? -1) + leadingBom
+  const cellEnd = (cellPosition?.end.offset ?? -1) + leadingBom
+  const rowStart =
+    Math.max(content.lastIndexOf("\n", cellStart - 1), content.lastIndexOf("\r", cellStart - 1)) + 1
+  const raw = content.slice(start, end)
+  const eligible =
+    selection &&
+    textNode?.type === "text" &&
+    textPosition?.start.line === textPosition?.end.line &&
+    cellStart >= leadingBom &&
+    cellStart < start &&
+    start < end &&
+    end <= cellEnd &&
+    cellEnd <= content.length &&
+    content[rowStart] === "|" &&
+    /^\|[\t ]*$/.test(content.slice(cellStart, start)) &&
+    /^[\t ]*\|?$/.test(content.slice(end, cellEnd)) &&
+    raw === textNode.value &&
+    isPlainCell(raw)
+  const editing = selection && draft && start === draft.start && draft.before === content
+  const finish = (apply: boolean) => {
+    if (!editing) return
+    const after = apply
+      ? content.slice(0, draft.start) + draft.value + content.slice(draft.end)
+      : content
+    focusPreviewEdit.current = { offset: draft.start, content: after }
+    selection.select(null)
+    if (apply) onChange(content, after)
+  }
+  return (
+    <td {...attributes} className={cn("px-4 py-2 text-sm", className)} data-streamdown="table-cell">
+      {editing ? (
+        <form
+          className="flex min-w-32 flex-wrap items-center gap-1"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (isPlainCell(draft.value) && draft.value !== raw) finish(true)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return
+            event.stopPropagation()
+            finish(false)
+          }}
+        >
+          <input
+            autoFocus
+            aria-label="Table cell text"
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs"
+            maxLength={120}
+            value={draft.value}
+            onChange={(event) => {
+              selection.select({ ...draft, value: event.currentTarget.value })
+              setInvalidInput(false)
+            }}
+            onPaste={(event) => {
+              event.stopPropagation()
+              const clipboard = event.clipboardData
+              const pasted = clipboard.getData("text/plain")
+              const { selectionStart, selectionEnd } = event.currentTarget
+              const value =
+                draft.value.slice(0, selectionStart ?? 0) +
+                pasted +
+                draft.value.slice(selectionEnd ?? draft.value.length)
+              if (
+                pasted &&
+                !clipboard.files.length &&
+                !clipboard.types.includes("text/html") &&
+                isPlainCell(value)
+              )
+                return
+              event.preventDefault()
+              setInvalidInput(true)
+            }}
+            onDrop={(event) => {
+              event.stopPropagation()
+              event.preventDefault()
+              setInvalidInput(true)
+            }}
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={!isPlainCell(draft.value) || draft.value === raw}
+          >
+            Apply
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => finish(false)}>
+            Cancel
+          </Button>
+          {invalidInput || !isPlainCell(draft.value) ? (
+            <span className="w-full text-xs text-muted-foreground" role="status">
+              Use plain text here. Open Source for Markdown syntax.
+            </span>
+          ) : null}
+        </form>
+      ) : eligible && selection.draft === null ? (
+        <button
+          type="button"
+          className="rounded-sm text-left underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring/40"
+          aria-label={`Edit table cell ${raw}`}
+          ref={(button) => {
+            const focus = focusPreviewEdit.current
+            if (button && focus?.offset === start && focus.content === content) {
+              focusPreviewEdit.current = null
+              button.focus()
+            }
+          }}
+          onClick={() => {
+            setInvalidInput(false)
+            selection.select({ before: content, start, end, value: raw })
+          }}
+        >
+          {children}
+        </button>
+      ) : (
+        children
+      )}
+    </td>
+  )
+}
+
+const Table: NonNullable<Exclude<Components["table"], string | undefined>> = ({
+  node,
+  children,
+  className,
+  ...attributes
+}) => {
+  const { content, editable, onChange, frontmatterEnd, focusPreviewEdit } =
+    useContext(MarkdownViewContext)
+  const [editCells, setEditCells] = useState(false)
+  const [selected, setSelected] = useState<CellEdit | null>(null)
+  const restoreCellModeFocus = useRef(false)
+  const stale = selected && (!editable || selected.before !== content)
+  const cancelStaleEdit = () => {
+    restoreCellModeFocus.current = editable
+    setSelected(null)
+  }
+  const leadingBom = Number(content.startsWith(bom))
+  const start = (node?.position?.start.offset ?? -1) + leadingBom
+  const end = (node?.position?.end.offset ?? -1) + leadingBom
+  const firstRow = node?.children.find(
+    (child) => child.type === "element" && child.tagName === "thead",
+  )
+  const header =
+    firstRow?.type === "element"
+      ? firstRow.children.find((child) => child.type === "element" && child.tagName === "tr")
+      : undefined
+  const headerCount =
+    header?.type === "element"
+      ? header.children.filter((child) => child.type === "element" && child.tagName === "th").length
+      : 0
+  const delimiter =
+    start >= leadingBom && start >= frontmatterEnd && end > start
+      ? tableDelimiter(content, start, end)
+      : null
+  const valid = delimiter && delimiter.columns.length === headerCount
+  const markers = valid
+    ? delimiter.columns.map((column) => (column?.[2] ?? "") + "|" + (column?.[4] ?? ""))
+    : []
+  const uniform = markers.length > 0 && markers.every((marker) => marker === markers[0])
+  const alignment = uniform
+    ? Object.entries(alignments).find(([, pair]) => pair.join("|") === markers[0])?.[0]
+    : ""
+  // Why: Streamdown can retain old cells after a source edit. Refresh the table without moving its controls.
+  const tableKey = valid ? content.slice(start, end) : undefined
+
+  return (
+    <div
+      className="my-4 flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-2"
+      data-streamdown="table-wrapper"
+    >
+      {valid && editable && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            ref={(button) => {
+              if (button && restoreCellModeFocus.current) {
+                restoreCellModeFocus.current = false
+                button.focus()
+              }
+            }}
+            aria-pressed={editCells}
+            disabled={selected !== null}
+            onClick={() => {
+              setEditCells(!editCells)
+              setSelected(null)
+            }}
+          >
+            Edit plain cells
+          </Button>
+          <select
+            className="h-7 max-w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:ring-2 focus-visible:ring-ring/40"
+            aria-label="Align all table columns"
+            disabled={selected !== null}
+            value={alignment}
+            ref={(select) => {
+              const focus = focusPreviewEdit.current
+              if (select && focus?.offset === start && focus.content === content) {
+                focusPreviewEdit.current = null
+                select.focus()
+              }
+            }}
+            onChange={(event) => {
+              const next = event.currentTarget.value
+              if (!Object.hasOwn(alignments, next) || next === alignment) return
+              const [left, right] = alignments[next as keyof typeof alignments]
+              const row = delimiter.cells.map((cell, index) =>
+                index < delimiter.first || index >= delimiter.last
+                  ? cell
+                  : cell.replace(
+                      alignmentCell,
+                      (_, lead, _left, dashes, _right, trail) =>
+                        lead + left + dashes + right + trail,
+                    ),
+              )
+              const after =
+                content.slice(0, delimiter.fromDelimiter) +
+                row.join("|") +
+                content.slice(delimiter.toDelimiter)
+              if (event.currentTarget.matches(":focus"))
+                focusPreviewEdit.current = { offset: start, content: after }
+              onChange(content, after)
+            }}
+          >
+            <option value="" disabled>
+              Mixed column alignment
+            </option>
+            <option value="default">Default alignment</option>
+            <option value="left">Align columns left</option>
+            <option value="center">Center columns</option>
+            <option value="right">Align columns right</option>
+          </select>
+        </div>
+      )}
+      {stale && (
+        <div
+          className="flex flex-wrap items-center gap-2 px-2"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return
+            event.stopPropagation()
+            cancelStaleEdit()
+          }}
+        >
+          <p className="w-full text-xs text-muted-foreground" role="status">
+            This cell edit is out of date. Copy the text or cancel and reopen the cell.
+          </p>
+          <input
+            autoFocus
+            readOnly
+            aria-label="Pending table cell text"
+            className="h-7 min-w-32 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+            value={selected.value}
+          />
+          <Button type="button" size="sm" variant="ghost" onClick={cancelStaleEdit}>
+            Cancel edit
+          </Button>
+        </div>
+      )}
+      <div className="overflow-auto rounded-md border border-border">
+        <table
+          key={tableKey}
+          {...attributes}
+          className={cn("w-full border-collapse border border-border", className)}
+          data-streamdown="table"
+        >
+          <CellSelectionContext.Provider
+            value={
+              valid && editable && editCells && !stale
+                ? { draft: selected, select: setSelected }
+                : null
+            }
+          >
+            {children}
+          </CellSelectionContext.Provider>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 const components: Components = {
+  table: Table,
+  td: TableCell,
   h1: Heading,
   h2: Heading,
   h3: Heading,
@@ -170,7 +518,7 @@ const components: Components = {
 }
 
 export function MarkdownViewer(props: MarkdownViewerProps) {
-  const focusHeading = useRef<{ offset: number; content: string } | null>(null)
+  const focusPreviewEdit = useRef<{ offset: number; content: string } | null>(null)
   return (
     <section className="h-full overflow-auto px-4 py-3" aria-label="Rendered Markdown">
       {props.content.length > previewLimit ? (
@@ -179,7 +527,7 @@ export function MarkdownViewer(props: MarkdownViewerProps) {
         </p>
       ) : (
         <MarkdownViewContext.Provider
-          value={{ ...props, frontmatterEnd: frontmatterEnd(props.content), focusHeading }}
+          value={{ ...props, frontmatterEnd: frontmatterEnd(props.content), focusPreviewEdit }}
         >
           <Streamdown
             mode="static"
