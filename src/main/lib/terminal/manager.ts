@@ -215,7 +215,7 @@ export class TerminalManager extends EventEmitter {
     const { paneId, workspaceId, initialCommands } = params
 
     const session = await createSession(params, (id, data) => {
-      this.emit(`data:${id}`, data)
+      this.emit(`data:${id}`, data, params.scopeKey || workspaceId || "", workspaceId || "")
     })
     if (this.usesLinuxOwnership) {
       this.linuxProcesses.set(session, new LinuxProcessOwnership(session.pty.pid))
@@ -468,6 +468,19 @@ export class TerminalManager extends EventEmitter {
     session.serializedState = ""
     session.replay?.clear()
     session.lastActive = Date.now()
+  }
+
+  terminalViewConflicts(paneId: string, scopeKey: string, workspaceId: string): boolean {
+    const current = this.pendingSessions.get(paneId) ?? this.sessions.get(paneId)
+    return (
+      !!current &&
+      (current.scopeKey !== scopeKey ||
+        (!scopeKey.startsWith("path:") && workspaceId !== current.workspaceId))
+    )
+  }
+
+  terminalViewMatches(paneId: string, scopeKey: string, workspaceId: string): boolean {
+    return this.sessions.has(paneId) && !this.terminalViewConflicts(paneId, scopeKey, workspaceId)
   }
 
   getSession(paneId: string): { isAlive: boolean; cwd: string; lastActive: number } | null {

@@ -64,6 +64,7 @@ import { ImageViewer } from "./image-viewer"
 import { MarkdownViewer } from "./markdown-viewer"
 import { HtmlViewer } from "./html-viewer"
 import { NotebookPreview, NotebookViewer } from "./notebook-viewer"
+import { PdfViewer } from "./pdf-viewer"
 import { DraftRecovery, RecoverySaveAs } from "./draft-recovery"
 
 interface FileViewerSidebarProps {
@@ -392,6 +393,18 @@ export function FileViewerSidebar({
             onClose={onClose}
             workspaceScope={workspaceScope}
           />
+        </ViewerErrorBoundary>
+      )
+    case "pdf":
+      return (
+        <ViewerErrorBoundary viewerType="file" onReset={onClose}>
+          <ReadOnlyFileViewer filePath={filePath} onClose={onClose}>
+            <PdfViewer
+              key={JSON.stringify([projectPath, filePath])}
+              filePath={filePath}
+              projectPath={projectPath}
+            />
+          </ReadOnlyFileViewer>
         </ViewerErrorBoundary>
       )
     case "unsupported":

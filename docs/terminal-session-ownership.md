@@ -22,10 +22,10 @@ parsing before resetting the screen, preventing old queued output from appearing
 on the replacement terminal. Legacy detach and raw-stream endpoints remain for
 compatibility; recovery-enabled terminals do not serialize their own detach screen.
 
-Recovery views keep the main process's character grid, including when the same
-terminal appears in differently sized panes. Container changes propose a PTY
+Recovery views keep the main process's character grid as the terminal moves
+between differently sized panes. Container changes propose a PTY
 resize without locally reflowing parsed output; the ordered snapshot applies
-the resulting geometry to every view. Snapshots never trigger another fit or
+the resulting geometry to the attached view. Snapshots never trigger another fit or
 resize request. A narrower recovery pane scrolls horizontally to retain access
 to columns beyond its viewport. Legacy terminals retain local fit behavior.
 
@@ -53,8 +53,11 @@ columns by 200 rows; input parsing has a 4 MiB queue limit, with owned-PTY
 pause/resume above 256 KiB/below 64 KiB. Snapshots are capped at 8 MiB. Exceeding a
 limit produces an explicit recovery failure rather than a false empty screen.
 
-Each terminal permits eight attached views and one unacknowledged delivery per
-view. A slow view receives a fresh snapshot after acknowledging, with at least
+The desktop grants each pane one active view at a time. An existing-terminal
+Workbench view attaches without starting a shell and counts toward the
+Workbench limit of four terminal views. Closing a view releases that slot.
+The recovery service bounds subscriptions to eight streams per terminal with
+one unacknowledged delivery per stream. A slow view receives a fresh snapshot after acknowledging, with at least
 100 ms between recovery scheduling and delivery. It does not accumulate a second
 output log or an unbounded IPC queue. A view that does not acknowledge for 30
 seconds is disconnected; reopening it obtains current state. Exit follows the

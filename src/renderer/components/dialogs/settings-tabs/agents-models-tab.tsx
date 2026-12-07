@@ -18,6 +18,7 @@ import { ClaudeCodeIcon, CodexIcon, CursorIcon, SearchIcon } from "../../ui/icon
 import { isLegacyPickerModel } from "../../../../shared/model-catalog"
 import { CLAUDE_MODELS, CODEX_MODELS, CURSOR_MODELS } from "../../../features/agents/lib/models"
 import { trpc } from "../../../lib/trpc"
+import { NamedCodexApiKeyForm } from "./named-codex-api-key-form"
 import { Badge } from "../../ui/badge"
 import { Button } from "../../ui/button"
 import {
@@ -113,6 +114,7 @@ function NamedCodexAccountControls({
             <li key={account.id} className="flex flex-wrap items-center gap-2 p-2">
               <span className="min-w-0 flex-1 break-words text-sm">
                 {account.label}
+                {account.mode === "api-key" ? " (API key)" : ""}
                 {account.status === "removed" ? " (Removed)" : ""}
               </span>
               {account.status !== "removed" && (
@@ -240,6 +242,7 @@ function NamedCodexAccountControls({
           </Button>
         )}
       </div>
+      <NamedCodexApiKeyForm />
       {flow.state === "success" && (
         <p role="status" className="text-xs text-muted-foreground">
           {reauthenticating

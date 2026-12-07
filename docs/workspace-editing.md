@@ -275,6 +275,9 @@ tables, and text. Both views share the same draft and writer lease. Notebook
 previews show bounded cell source as read-only text. Choose **Source** to open
 the notebook file in the existing editor. Raster previews verify
 PNG, JPEG, GIF, and WebP signatures and decode budgets before display.
+PDFs open as rendered pages in a dedicated worker, up to 10 MiB and 100 pages.
+The preview renders page images and leaves document links and actions inactive.
+An unavailable preview shows its reason and offers the existing file actions.
 
 Focused coverage is in `tests/workspace-editing.test.ts` and
 `tests/beta-feature-gates.test.ts`. Database-close tests model interrupted writes;

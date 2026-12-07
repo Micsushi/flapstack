@@ -24,7 +24,7 @@ import { parseCwd } from "./parseCwd"
 import { sanitizeForTitle } from "./commandBuffer"
 import { shellEscapePaths } from "./utils"
 import { TerminalSearch } from "./TerminalSearch"
-import type { TerminalProps, TerminalStreamEvent } from "./types"
+import type { TerminalProps } from "./types"
 import type { TerminalReplayEvent } from "../../../shared/terminal-replay"
 import { takeTerminalLaunch } from "./launch-intent"
 import { createTerminalReplayConsumer } from "./replay-consumer"
@@ -44,6 +44,8 @@ export function Terminal({
   initialCommands,
   initialCwd,
   requireLaunchIntent = false,
+  existingOnly = false,
+  viewPlacement = "terminal",
 }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<XTerm | null>(null)
@@ -51,6 +53,13 @@ export function Terminal({
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const isExitedRef = useRef(false)
   const attachPending = useRef(true)
+  const [viewAddress, setViewAddress] = useState<{
+    paneId: string
+    viewId: string
+  } | null>(null)
+  const viewAddressRef = useRef(viewAddress)
+  viewAddressRef.current = viewAddress
+  const startOnStreamRef = useRef<{ viewId: string; start: () => void } | null>(null)
   const explicitStartRequired = useRef(requireLaunchIntent)
   const [missingTerminal, setMissingTerminal] = useState(false)
   const reconnectRef = useRef<(() => void) | null>(null)
@@ -78,6 +87,7 @@ export function Terminal({
   const paneIdRef = useRef(paneId)
   paneIdRef.current = paneId
 
+  const reserveViewMutation = trpc.terminal.reserveView.useMutation()
   const createOrAttachMutation = trpc.terminal.createOrAttach.useMutation()
   const writeMutation = trpc.terminal.write.useMutation()
   const resizeMutation = trpc.terminal.resize.useMutation()
@@ -87,6 +97,8 @@ export function Terminal({
   const acknowledgeReplayRef = useRef(acknowledgeReplayMutation.mutate)
   acknowledgeReplayRef.current = acknowledgeReplayMutation.mutate
 
+  const reserveViewRef = useRef(reserveViewMutation.mutate)
+  reserveViewRef.current = reserveViewMutation.mutate
   const createOrAttachRef = useRef(createOrAttachMutation.mutate)
   const writeRef = useRef(writeMutation.mutate)
   const resizeRef = useRef(resizeMutation.mutate)
@@ -151,29 +163,39 @@ export function Terminal({
   const updateCwdRef = useRef(updateCwdFromData)
   updateCwdRef.current = updateCwdFromData
 
-  const handleStreamData = useCallback((event: TerminalReplayEvent) => {
-    replayConsumerRef.current?.accept(event)
+  const handleStreamData = useCallback((event: TerminalReplayEvent & { viewId: string }) => {
+    if (viewAddressRef.current?.viewId === event.viewId) replayConsumerRef.current?.accept(event)
   }, [])
 
-  trpc.terminal.stream.useSubscription(paneId, {
-    onData: (event: TerminalStreamEvent) => {
+  trpc.terminal.stream.useSubscription(viewAddress ?? { paneId, viewId: "" }, {
+    onData: (event) => {
+      if (viewAddressRef.current?.viewId !== event.viewId) return
+      if (event.type === "ready") {
+        const pending = startOnStreamRef.current
+        if (pending && pending.viewId === viewAddress?.viewId) {
+          startOnStreamRef.current = null
+          pending.start()
+        }
+        return
+      }
       const terminal = xtermRef.current
-      if (!terminal || explicitStartRequired.current) return
+      if (!terminal || explicitStartRequired.current || (replayEnabled && replayPane === paneId))
+        return
       if (event.type === "data" && event.data) {
         terminal.write(event.data)
         updateCwdRef.current(event.data)
       } else if (event.type === "exit") {
         isExitedRef.current = true
         terminal.writeln(`\r\n\r\n[Process exited with code ${event.exitCode}]`)
-        terminal.writeln("[Press any key to restart]")
+        if (!existingOnly) terminal.writeln("[Press any key to restart]")
       }
     },
     onError: (error) =>
       xtermRef.current?.write(`\r\n\x1b[31m[Connection error: ${error.message}]\x1b[0m\r\n`),
-    enabled: !(replayEnabled && replayPane === paneId),
+    enabled: viewAddress?.paneId === paneId,
   })
   trpc.terminal.replay.useSubscription(
-    { paneId, view: replayView },
+    { paneId, viewId: viewAddress?.viewId ?? "", view: replayView },
     {
       onData: handleStreamData,
       onError: (err) => {
@@ -185,10 +207,12 @@ export function Terminal({
         isExitedRef.current = true
         setNeedsReconnect(true)
         xtermRef.current.writeln(
-          "\r\n[Terminal stream closed before final status. Press any key to reattach.]",
+          existingOnly
+            ? "\r\n[Terminal stream closed before final status.]"
+            : "\r\n[Terminal stream closed before final status. Press any key to reattach.]",
         )
       },
-      enabled: replayEnabled && replayView > 0 && replayPane === paneId,
+      enabled: !!viewAddress && replayEnabled && replayView > 0 && replayPane === paneId,
     },
   )
 
@@ -203,6 +227,10 @@ export function Terminal({
     console.log("[Terminal:useEffect] Container rect:", container.getBoundingClientRect())
 
     let isUnmounted = false
+    const address = { paneId, viewId: crypto.randomUUID() }
+    attachPending.current = true
+    explicitStartRequired.current = true
+    setReplayEnabled(false)
     setNeedsReconnect(false)
 
     console.log("[Terminal:useEffect] Creating terminal instance...", {
@@ -233,7 +261,7 @@ export function Terminal({
     const replayConsumer = createTerminalReplayConsumer(xterm, {
       acknowledge: (event) =>
         acknowledgeReplayRef.current({
-          paneId,
+          ...address,
           subscriptionId: event.subscriptionId,
           deliveryId: event.deliveryId,
         }),
@@ -241,7 +269,7 @@ export function Terminal({
       exit: (exitCode) => {
         isExitedRef.current = true
         xterm.writeln(`\r\n\r\n[Process exited with code ${exitCode}]`)
-        xterm.writeln("[Press any key to restart]")
+        if (!existingOnly) xterm.writeln("[Press any key to restart]")
       },
     })
     replayConsumerRef.current = replayConsumer
@@ -286,7 +314,7 @@ export function Terminal({
     }
 
     const restartTerminal = () => {
-      if (attachPending.current) return
+      if (existingOnly || attachPending.current) return
       attachPending.current = true
       liveAttachment = false
       const dimensions = recoveredOutputRef.current ? fitAddon.proposeDimensions() : undefined
@@ -294,10 +322,8 @@ export function Terminal({
       xterm.clear()
       createOrAttachRef.current(
         {
-          paneId,
+          ...address,
           tabId,
-          workspaceId,
-          scopeKey,
           cols: dimensions?.cols ?? xterm.cols,
           rows: dimensions?.rows ?? xterm.rows,
           cwd: terminalCwdRef.current || cwd,
@@ -324,7 +350,7 @@ export function Terminal({
         restartTerminal()
         return
       }
-      writeRef.current({ paneId, data })
+      writeRef.current({ ...address, data })
     }
 
     const handleKeyPress = (event: { key: string; domEvent: KeyboardEvent }) => {
@@ -345,33 +371,58 @@ export function Terminal({
       }
     }
 
-    attachPending.current = true
-    const attachOnly = requireLaunchIntent && !takeTerminalLaunch(paneId)
-    explicitStartRequired.current = attachOnly
-    createOrAttachRef.current(
+    startOnStreamRef.current = {
+      viewId: address.viewId,
+      start: () => {
+        const attachOnly = existingOnly || (requireLaunchIntent && !takeTerminalLaunch(paneId))
+        explicitStartRequired.current = attachOnly
+        createOrAttachRef.current(
+          {
+            ...address,
+            attachOnly,
+            tabId,
+            cols: xterm.cols,
+            rows: xterm.rows,
+            cwd: initialCwd || cwd,
+            initialCommands: attachOnly ? undefined : initialCommands,
+          },
+          {
+            onSuccess: (result) => {
+              if (isUnmounted) return
+              attachReplay(result)
+              if (!existingOnly) xterm.focus()
+            },
+            onError: (error) => {
+              if (isUnmounted) return
+              attachPending.current = false
+              explicitStartRequired.current = true
+              isExitedRef.current = true
+              setNeedsReconnect(true)
+              xterm.writeln(`\r\n[Terminal attach failed: ${error.message}]`)
+            },
+          },
+        )
+      },
+    }
+    reserveViewRef.current(
       {
-        attachOnly,
-        paneId,
-        tabId,
-        workspaceId,
-        scopeKey,
-        cols: xterm.cols,
-        rows: xterm.rows,
-        cwd: initialCwd || cwd,
-        initialCommands: attachOnly ? undefined : initialCommands,
+        ...address,
+        workspaceId: workspaceId || "",
+        scopeKey: scopeKey || workspaceId || "",
+        placement: viewPlacement,
+        existingOnly,
       },
       {
-        onSuccess: (result) => {
-          if (isUnmounted) return
-          attachReplay(result)
-          xterm.focus()
+        onSuccess: () => {
+          if (isUnmounted) detachRef.current(address)
+          else setViewAddress(address)
         },
-        onError: (err) => {
+        onError: (error) => {
           if (isUnmounted) return
           attachPending.current = false
           isExitedRef.current = true
           setNeedsReconnect(true)
-          xterm.write(`\x1b[31m[Failed to start terminal: ${err.message}]\x1b[0m\r\n`)
+          xterm.writeln(`\r\n[Terminal view unavailable: ${error.message}]`)
         },
       },
     )
@@ -382,12 +433,12 @@ export function Terminal({
     const handleClear = () => {
       xterm.clear()
       if (!attachPending.current && !explicitStartRequired.current && !isExitedRef.current)
-        clearScrollbackRef.current({ paneId, scopeKey: scopeKey || workspaceId || "" })
+        clearScrollbackRef.current(address)
     }
 
     const handleWrite = (data: string) => {
-      if (!attachPending.current && !isExitedRef.current) {
-        writeRef.current({ paneId, data })
+      if (!attachPending.current && !isExitedRef.current && !explicitStartRequired.current) {
+        writeRef.current({ ...address, data })
       }
     }
 
@@ -409,8 +460,8 @@ export function Terminal({
       xterm,
       fitAddon,
       (cols, rows) => {
-        if (!attachPending.current && !isExitedRef.current)
-          resizeRef.current({ paneId, cols, rows })
+        if (!attachPending.current && !isExitedRef.current && !explicitStartRequired.current)
+          resizeRef.current({ ...address, cols, rows })
       },
       () => usesReplay || recoveredOutputRef.current,
     )
@@ -453,12 +504,12 @@ export function Terminal({
       replayConsumer.dispose()
       if (replayConsumerRef.current === replayConsumer) replayConsumerRef.current = null
 
-      if (liveAttachment) {
-        detachRef.current({
-          paneId,
-          serializedState: usesReplay ? undefined : serializeAddon.serialize(),
-        })
-      }
+      if (startOnStreamRef.current?.viewId === address.viewId) startOnStreamRef.current = null
+      setViewAddress((current) => (current?.viewId === address.viewId ? null : current))
+      detachRef.current({
+        ...address,
+        serializedState: liveAttachment && !usesReplay ? serializeAddon.serialize() : undefined,
+      })
 
       console.log("[Terminal:useEffect] Disposing xterm...")
       xterm.dispose()
@@ -477,6 +528,8 @@ export function Terminal({
     initialCommands,
     isDark,
     requireLaunchIntent,
+    existingOnly,
+    viewPlacement,
   ])
 
   useEffect(() => {
@@ -488,7 +541,12 @@ export function Terminal({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "f" && e.metaKey && !e.shiftKey) {
+      if (
+        e.key === "f" &&
+        e.metaKey &&
+        !e.shiftKey &&
+        containerRef.current?.contains(document.activeElement)
+      ) {
         e.preventDefault()
         setIsSearchOpen((prev) => !prev)
       }
@@ -515,8 +573,14 @@ export function Terminal({
       })
       const text = shellEscapePaths(paths)
 
-      if (!attachPending.current && !isExitedRef.current) {
-        writeRef.current({ paneId, data: text })
+      const address = viewAddressRef.current
+      if (
+        address &&
+        !attachPending.current &&
+        !isExitedRef.current &&
+        !explicitStartRequired.current
+      ) {
+        writeRef.current({ ...address, data: text })
       }
     },
     [paneId],
@@ -550,21 +614,23 @@ export function Terminal({
             : missingTerminal
               ? "No live terminal or saved output is available."
               : "Terminal unavailable"}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={createOrAttachMutation.isPending}
-            onClick={() => {
-              xtermRef.current?.focus()
-              reconnectRef.current?.()
-            }}
-          >
-            {createOrAttachMutation.isPending
-              ? "Connecting..."
-              : recoveredOutput || missingTerminal
-                ? "Start new terminal"
-                : "Reconnect"}
-          </Button>
+          {!existingOnly && viewAddress && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={createOrAttachMutation.isPending}
+              onClick={() => {
+                xtermRef.current?.focus()
+                reconnectRef.current?.()
+              }}
+            >
+              {createOrAttachMutation.isPending
+                ? "Connecting..."
+                : recoveredOutput || missingTerminal
+                  ? "Start new terminal"
+                  : "Reconnect"}
+            </Button>
+          )}
         </div>
       )}
       <TerminalSearch

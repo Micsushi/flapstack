@@ -22,6 +22,7 @@ import {
 } from "../../path-safety"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
 import { rasterPreviewFailure } from "../../raster-preview"
+import { pdfPreviewLimits } from "../../../../shared/pdf-preview"
 import { ripgrepFileHints } from "./file-discovery-ripgrep"
 
 const IGNORED_DIRS = new Set([
@@ -578,6 +579,27 @@ export const filesRouter = router({
         return { ok: false as const, reason: "not-found" as const, byteLength: 0 }
       }
       throw new Error(`Failed to read file: ${msg}`)
+    }
+  }),
+
+  readPdfPreview: publicProcedure.input(fileTargetInput).query(async ({ input }) => {
+    try {
+      const target = resolveDurableFileTarget(input)
+      if (extname(target.relativePath).toLowerCase() !== ".pdf")
+        return { ok: false as const, reason: "invalid" as const }
+      const buffer = await readFileInsideRoot(target.rootPath, target.relativePath, {
+        maxBytes: pdfPreviewLimits.bytes,
+      })
+      target.verifyAfterRead()
+      if (!buffer.subarray(0, 5).equals(Buffer.from("%PDF-")))
+        return { ok: false as const, reason: "invalid" as const }
+      return { ok: true as const, data: buffer.toString("base64"), byteLength: buffer.byteLength }
+    } catch (error) {
+      if (error instanceof RootedReadTooLargeError)
+        return { ok: false as const, reason: "too-large" as const }
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
+        return { ok: false as const, reason: "not-found" as const }
+      throw error
     }
   }),
 

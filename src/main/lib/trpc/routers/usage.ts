@@ -117,7 +117,8 @@ export const usageRouter = router({
       const target = selected()
       if (
         target?.accountId !== input.accountId ||
-        target.credentialRevision !== input.credentialRevision
+        target.credentialRevision !== input.credentialRevision ||
+        target.authMode !== "subscription"
       ) {
         return { status: "unverified" } as const
       }

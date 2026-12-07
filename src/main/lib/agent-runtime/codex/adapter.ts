@@ -925,7 +925,7 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
     if (!this.options.resolveNamedHome)
       throw new Error("Named Codex accounts are unavailable in this runtime.")
     const home = await this.options.resolveNamedHome(snapshot)
-    return { cwd: home, env: captureNamedCodexEnvironment(home) }
+    return { cwd: home, env: captureNamedCodexEnvironment(home, snapshot.authMode === "api-key") }
   }
 
   private async verifyNamedAccount(
@@ -934,7 +934,8 @@ class DirectCodexRuntimeAdapter implements CodexRuntimeHarnessAdapter {
   ) {
     if (!snapshot || !isNamedCodexAccount(snapshot.accountId)) return
     const response = await client.request("account/read", { refreshToken: false })
-    if (record(record(response).account).type !== "chatgpt") {
+    const expected = snapshot.authMode === "api-key" ? "apiKey" : "chatgpt"
+    if (record(record(response).account).type !== expected) {
       throw new Error("[codex-runtime] Codex account authentication unavailable.")
     }
     await this.options.verifyNamedIdentity?.(snapshot, response)

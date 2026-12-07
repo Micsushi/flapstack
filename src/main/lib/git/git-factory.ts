@@ -38,11 +38,7 @@ export async function withGitLock<T>(
   worktreePath: string,
   operation: () => Promise<T>,
 ): Promise<T> {
-  const existing = operationLocks.get(worktreePath)
-  if (existing) {
-    await existing.catch(() => {})
-  }
-
+  const predecessor = operationLocks.get(worktreePath)
   let resolveLock: () => void
   const lock = new Promise<void>((resolve) => {
     resolveLock = resolve
@@ -50,6 +46,7 @@ export async function withGitLock<T>(
   operationLocks.set(worktreePath, lock)
 
   try {
+    await predecessor
     return await operation()
   } finally {
     resolveLock!()

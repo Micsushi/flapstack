@@ -1,11 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { z } from "zod"
-import { router, publicProcedure } from "../index"
+import { router, publicProcedure, type Context } from "../index"
 import { observable } from "@trpc/server/observable"
 import { terminalManager } from "../../terminal/manager"
 import { createTerminalOutputBatcher } from "../../terminal/output-batcher"
 import type { TerminalEvent } from "../../terminal/types"
+import { TerminalViewAdmission, type ViewAddress } from "../../terminal/view-admission"
 import { TRPCError } from "@trpc/server"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
 import { resolveInsideRoot } from "../../path-safety"
@@ -16,14 +17,49 @@ import {
   type TerminalReplayEvent,
 } from "../../../../shared/terminal-replay"
 
+const views = new TerminalViewAdmission()
+const viewAddress = z.object({
+  paneId: z.string().min(1).max(4096),
+  viewId: z.string().uuid(),
+})
+
+function liveView(ctx: Context, input: ViewAddress) {
+  const lease = views.requireReady(ctx.getWindow(), input)
+  if (!terminalManager.terminalViewMatches(lease.paneId, lease.scopeKey, lease.workspaceId)) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "The terminal session changed.",
+    })
+  }
+  return lease
+}
+
 export const terminalRouter = router({
+  reserveView: publicProcedure
+    .input(
+      viewAddress
+        .extend({
+          scopeKey: z.string().max(4096),
+          workspaceId: z.string().max(200),
+          placement: z.enum(["terminal", "workbench"]),
+          existingOnly: z.boolean(),
+        })
+        .strict(),
+    )
+    .mutation(({ ctx, input }) => {
+      if (terminalManager.terminalViewConflicts(input.paneId, input.scopeKey, input.workspaceId)) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Terminal belongs to a different workspace.",
+        })
+      }
+      views.reserve(ctx.getWindow(), input)
+    }),
+
   createOrAttach: publicProcedure
     .input(
-      z.object({
-        paneId: z.string().min(1),
+      viewAddress.extend({
         tabId: z.string().optional(),
-        workspaceId: z.string().optional(),
-        scopeKey: z.string().optional(),
         cols: z.number().int().positive().max(MAX_TERMINAL_COLS).optional(),
         rows: z.number().int().positive().max(MAX_TERMINAL_ROWS).optional(),
         cwd: z.string().optional(),
@@ -32,12 +68,41 @@ export const terminalRouter = router({
         attachOnly: z.boolean().optional(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      const lease = views.require(ctx.getWindow(), input)
+      if (lease.attaching)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "A terminal attach is pending.",
+        })
+      if (
+        lease.existingOnly &&
+        (!input.attachOnly || input.restart || input.initialCommands?.length)
+      ) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "This view can attach only to an existing terminal.",
+        })
+      }
+      lease.attaching = true
+      lease.ready = false
       try {
         const result = await terminalManager.createOrAttach(
-          input,
+          {
+            ...input,
+            scopeKey: lease.scopeKey,
+            workspaceId: lease.workspaceId,
+          },
           isBetaFeatureEnabled("terminalRecovery"),
         )
+        if (!views.current(lease)) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "The terminal view was closed.",
+          })
+        }
+        lease.ready = !result.unavailable && !result.recoveredOutput
+        lease.replayEnabled = !!result.replayEnabled
         return {
           paneId: input.paneId,
           isNew: result.isNew,
@@ -47,45 +112,48 @@ export const terminalRouter = router({
           unavailable: result.unavailable,
         }
       } catch (err) {
+        if (err instanceof TRPCError) throw err
         console.error("[TerminalRouter] createOrAttach error:", err)
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: err instanceof Error ? err.message : "Failed to create terminal",
         })
+      } finally {
+        lease.attaching = false
       }
     }),
 
   write: publicProcedure
     .input(
-      z.object({
-        paneId: z.string().min(1),
+      viewAddress.extend({
         data: z.string(),
       }),
     )
-    .mutation(({ input }) => {
+    .mutation(({ ctx, input }) => {
+      liveView(ctx, input)
       terminalManager.write(input)
     }),
 
   resize: publicProcedure
     .input(
-      z.object({
-        paneId: z.string().min(1),
+      viewAddress.extend({
         cols: z.number().int().positive().max(MAX_TERMINAL_COLS),
         rows: z.number().int().positive().max(MAX_TERMINAL_ROWS),
       }),
     )
-    .mutation(({ input }) => {
+    .mutation(({ ctx, input }) => {
+      liveView(ctx, input)
       terminalManager.resize(input)
     }),
 
   signal: publicProcedure
     .input(
-      z.object({
-        paneId: z.string().min(1),
+      viewAddress.extend({
         signal: z.string().optional(),
       }),
     )
-    .mutation(({ input }) => {
+    .mutation(({ ctx, input }) => {
+      liveView(ctx, input)
       terminalManager.signal(input)
     }),
 
@@ -100,21 +168,24 @@ export const terminalRouter = router({
     }),
 
   detach: publicProcedure
-    .input(
-      z.object({
-        paneId: z.string().min(1),
-        serializedState: z.string().optional(),
-      }),
-    )
-    .mutation(({ input }) => {
-      terminalManager.detach(input)
+    .input(viewAddress.extend({ serializedState: z.string().optional() }))
+    .mutation(({ ctx, input }) => {
+      const lease = views.release(ctx.getWindow(), input)
+      if (
+        lease?.ready &&
+        terminalManager.terminalViewMatches(lease.paneId, lease.scopeKey, lease.workspaceId)
+      ) {
+        terminalManager.detach(input)
+      }
     }),
 
-  clearScrollback: publicProcedure
-    .input(z.object({ paneId: z.string().min(1), scopeKey: z.string().optional() }))
-    .mutation(({ input }) => {
-      terminalManager.clearScrollback(input)
-    }),
+  clearScrollback: publicProcedure.input(viewAddress).mutation(({ ctx, input }) => {
+    const lease = liveView(ctx, input)
+    terminalManager.clearScrollback({
+      paneId: lease.paneId,
+      scopeKey: lease.scopeKey,
+    })
+  }),
 
   getSession: publicProcedure.input(z.string().min(1)).query(({ input: paneId }) => {
     return terminalManager.getSession(paneId)
@@ -187,51 +258,78 @@ export const terminalRouter = router({
     }),
 
   replay: publicProcedure
-    .input(z.object({ paneId: z.string().min(1), view: z.number().int().nonnegative() }))
-    .subscription(({ input }) =>
-      observable<TerminalReplayEvent>((emit) =>
-        terminalManager.subscribeReplay(input.paneId, emit),
-      ),
-    ),
+    .input(viewAddress.extend({ view: z.number().int().nonnegative() }))
+    .subscription(({ ctx, input }) => {
+      const lease = liveView(ctx, input)
+      return observable<TerminalReplayEvent & { viewId: string }>((emit) => {
+        const complete = () => emit.complete()
+        lease.closeListeners.add(complete)
+        const dispose = terminalManager.subscribeReplay(input.paneId, {
+          next: (event) => {
+            if (
+              views.current(lease) &&
+              terminalManager.terminalViewMatches(lease.paneId, lease.scopeKey, lease.workspaceId)
+            )
+              emit.next({ ...event, viewId: lease.viewId })
+          },
+          error: (error) => emit.error(error),
+          complete,
+        })
+        return () => {
+          lease.closeListeners.delete(complete)
+          dispose()
+        }
+      })
+    }),
 
   acknowledgeReplay: publicProcedure
     .input(
-      z.object({
-        paneId: z.string().min(1),
+      viewAddress.extend({
         subscriptionId: z.string().uuid(),
         deliveryId: z.number().int().positive(),
       }),
     )
-    .mutation(({ input }) =>
-      terminalManager.acknowledgeReplay(input.paneId, input.subscriptionId, input.deliveryId),
-    ),
+    .mutation(({ ctx, input }) => {
+      liveView(ctx, input)
+      terminalManager.acknowledgeReplay(input.paneId, input.subscriptionId, input.deliveryId)
+    }),
 
-  stream: publicProcedure.input(z.string().min(1)).subscription(({ input: paneId }) => {
-    return observable<TerminalEvent>((emit) => {
+  stream: publicProcedure.input(viewAddress).subscription(({ ctx, input }) => {
+    const lease = views.require(ctx.getWindow(), input)
+    const { paneId } = input
+    return observable<(TerminalEvent | { type: "ready" }) & { viewId: string }>((emit) => {
+      const complete = () => emit.complete()
       const batcher = createTerminalOutputBatcher((data) => {
-        emit.next({ type: "data", data })
+        if (views.current(lease) && !lease.replayEnabled)
+          emit.next({ type: "data", data, viewId: lease.viewId })
       })
-
-      const onData = (data: string) => {
-        batcher.push(data)
+      const onData = (data: string, scopeKey: string, workspaceId: string) => {
+        if (
+          views.current(lease) &&
+          !lease.replayEnabled &&
+          scopeKey === lease.scopeKey &&
+          (scopeKey.startsWith("path:") || workspaceId === lease.workspaceId)
+        )
+          batcher.push(data)
       }
-
-      let completed = false
-
       const onExit = (exitCode: number, signal?: number) => {
+        if (
+          !views.current(lease) ||
+          !terminalManager.terminalViewMatches(paneId, lease.scopeKey, lease.workspaceId)
+        )
+          return
         batcher.flush()
-        completed = true
-        emit.next({ type: "exit", exitCode, signal })
-        emit.complete()
+        if (!lease.replayEnabled)
+          emit.next({ type: "exit", exitCode, signal, viewId: lease.viewId })
       }
-
+      lease.closeListeners.add(complete)
       terminalManager.on(`data:${paneId}`, onData)
       terminalManager.on(`exit:${paneId}`, onExit)
-
+      emit.next({ type: "ready", viewId: lease.viewId })
       return () => {
+        lease.closeListeners.delete(complete)
         terminalManager.off(`data:${paneId}`, onData)
         terminalManager.off(`exit:${paneId}`, onExit)
-        if (!completed) batcher.flush()
         batcher.dispose()
       }
     })

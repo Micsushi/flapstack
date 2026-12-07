@@ -9,15 +9,12 @@ const MAX_DEPTH = 4
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 const MAX_SCAN_BYTES = 128 * 1024 * 1024
 const ROOTS = ["sessions", "archived_sessions"] as const
-const TOKEN_FIELDS = [
-  "input_tokens",
-  "cached_input_tokens",
-  "output_tokens",
-  "reasoning_output_tokens",
-  "total_tokens",
-] as const
+const CORE_TOKEN_FIELDS = ["input_tokens", "output_tokens", "total_tokens"] as const
 
-type Tokens = Record<(typeof TOKEN_FIELDS)[number], number>
+type Tokens = Record<(typeof CORE_TOKEN_FIELDS)[number], number> & {
+  cached_input_tokens: number | null
+  reasoning_output_tokens: number | null
+}
 type Window = { fromMs: number; toMs: number }
 type Coverage = { state: "read" | "missing" | "partial"; files: number; skipped: number }
 
@@ -32,16 +29,37 @@ const emptyTokens = (): Tokens => ({
 function readTokens(value: unknown): Tokens | null {
   if (!value || typeof value !== "object") return null
   const counters = value as Tokens
-  if (TOKEN_FIELDS.some((key) => !Number.isSafeInteger(counters[key]) || counters[key] < 0)) {
+  if (
+    CORE_TOKEN_FIELDS.some((key) => !Number.isSafeInteger(counters[key]) || counters[key] < 0) ||
+    counters.total_tokens !== counters.input_tokens + counters.output_tokens
+  ) {
     return null
   }
-  if (
-    counters.cached_input_tokens > counters.input_tokens ||
-    counters.reasoning_output_tokens > counters.output_tokens ||
-    counters.total_tokens !== counters.input_tokens + counters.output_tokens
-  )
-    return null
-  return counters
+  return {
+    input_tokens: counters.input_tokens,
+    output_tokens: counters.output_tokens,
+    total_tokens: counters.total_tokens,
+    cached_input_tokens: readSplitCounter(counters.cached_input_tokens, counters.input_tokens),
+    reasoning_output_tokens: readSplitCounter(
+      counters.reasoning_output_tokens,
+      counters.output_tokens,
+    ),
+  }
+}
+
+function readSplitCounter(value: unknown, maximum: number): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= maximum
+    ? value
+    : null
+}
+
+function splitDelta(
+  current: number | null,
+  previous: number | null,
+  maximum: number,
+): number | null {
+  if (current === null || previous === null) return null
+  return readSplitCounter(current - previous, maximum)
 }
 
 export async function collectCodexRolloutLedger(
@@ -52,7 +70,16 @@ export async function collectCodexRolloutLedger(
   let files = 0
   let bytes = 0
   const sessions = new Set<string>()
-  const events = new Map<string, { fingerprint: string; pricedTokens: number; costUsd: number }>()
+  const events = new Map<
+    string,
+    {
+      fingerprint: string
+      cachedInput: number | null
+      reasoningOutput: number | null
+      pricedTokens: number
+      costUsd: number
+    }
+  >()
   const totals = emptyTokens()
 
   function readRollout(text: string, coverage: Coverage) {
@@ -84,7 +111,7 @@ export async function collectCodexRolloutLedger(
         coverage.state = "partial"
         break
       }
-      if (TOKEN_FIELDS.some((key) => counters[key] < previous[key])) {
+      if (CORE_TOKEN_FIELDS.some((key) => counters[key] < previous[key])) {
         coverage.state = "partial"
         break
       }
@@ -94,16 +121,31 @@ export async function collectCodexRolloutLedger(
         timestamp < window.toMs
       ) {
         const key = `${sessionId}|${counters.total_tokens}`
-        const delta = TOKEN_FIELDS.map((field) => counters[field] - previous[field])
+        const delta = CORE_TOKEN_FIELDS.map((field) => counters[field] - previous[field])
         const fingerprint = `${timestamp}|${delta.join("|")}`
+        const cachedInput = splitDelta(
+          counters.cached_input_tokens,
+          previous.cached_input_tokens,
+          counters.input_tokens - previous.input_tokens,
+        )
+        const reasoningOutput = splitDelta(
+          counters.reasoning_output_tokens,
+          previous.reasoning_output_tokens,
+          counters.output_tokens - previous.output_tokens,
+        )
+        if (cachedInput === null || reasoningOutput === null) coverage.state = "partial"
         const last = readTokens(record.payload.info.last_token_usage)
         const estimate =
           model === CODEX_ROLLOUT_STANDARD_PRICE.model &&
           last &&
-          TOKEN_FIELDS.every((field, index) => last[field] === delta[index])
+          cachedInput !== null &&
+          reasoningOutput !== null &&
+          last.cached_input_tokens === cachedInput &&
+          last.reasoning_output_tokens === reasoningOutput &&
+          CORE_TOKEN_FIELDS.every((field, index) => last[field] === delta[index])
             ? estimateWithModelPricing(CODEX_ROLLOUT_STANDARD_PRICE, {
-                inputTokens: last.input_tokens - last.cached_input_tokens,
-                cachedInputTokens: last.cached_input_tokens,
+                inputTokens: last.input_tokens - cachedInput,
+                cachedInputTokens: cachedInput,
                 outputTokens: last.output_tokens,
               })
             : null
@@ -112,15 +154,26 @@ export async function collectCodexRolloutLedger(
         if (knownEvent === undefined && Number.isSafeInteger(nextTotal)) {
           events.set(key, {
             fingerprint,
+            cachedInput,
+            reasoningOutput,
             pricedTokens: estimate ? counters.total_tokens - previous.total_tokens : 0,
             costUsd: estimate?.costUsd ?? 0,
           })
           sessions.add(sessionId)
-          for (const field of TOKEN_FIELDS) totals[field] += counters[field] - previous[field]
+          for (const field of CORE_TOKEN_FIELDS) totals[field] += counters[field] - previous[field]
         } else if (knownEvent) {
           const sameUsage = knownEvent.fingerprint === fingerprint
-          if (!sameUsage) coverage.state = "partial"
-          if (!sameUsage || knownEvent.costUsd !== (estimate?.costUsd ?? 0)) {
+          const sameCache = knownEvent.cachedInput === cachedInput
+          const sameReasoning = knownEvent.reasoningOutput === reasoningOutput
+          if (!sameUsage || !sameCache || !sameReasoning) coverage.state = "partial"
+          if (!sameUsage || !sameCache) knownEvent.cachedInput = null
+          if (!sameUsage || !sameReasoning) knownEvent.reasoningOutput = null
+          if (
+            !sameUsage ||
+            !sameCache ||
+            !sameReasoning ||
+            knownEvent.costUsd !== (estimate?.costUsd ?? 0)
+          ) {
             knownEvent.costUsd = 0
             knownEvent.pricedTokens = 0
           }
@@ -218,9 +271,19 @@ export async function collectCodexRolloutLedger(
 
   let pricedTokens = 0
   let costUsd = 0
+  let cachedInputTokens: number | null = 0
+  let reasoningOutputTokens: number | null = 0
   for (const event of events.values()) {
     pricedTokens += event.pricedTokens
     costUsd += event.costUsd
+    cachedInputTokens =
+      cachedInputTokens === null || event.cachedInput === null
+        ? null
+        : cachedInputTokens + event.cachedInput
+    reasoningOutputTokens =
+      reasoningOutputTokens === null || event.reasoningOutput === null
+        ? null
+        : reasoningOutputTokens + event.reasoningOutput
   }
 
   return {
@@ -231,10 +294,11 @@ export async function collectCodexRolloutLedger(
     collectedAtMs: Date.now(),
     sessionCount: sessions.size,
     eventCount: events.size,
-    inputTokens: totals.input_tokens - totals.cached_input_tokens,
-    cachedInputTokens: totals.cached_input_tokens,
+    reportedInputTokens: totals.input_tokens,
+    inputTokens: cachedInputTokens === null ? null : totals.input_tokens - cachedInputTokens,
+    cachedInputTokens,
     outputTokens: totals.output_tokens,
-    reasoningOutputTokens: totals.reasoning_output_tokens,
+    reasoningOutputTokens,
     totalTokens: totals.total_tokens,
     apiEquivalent: {
       costUsd: pricedTokens > 0 ? costUsd : null,

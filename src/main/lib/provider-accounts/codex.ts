@@ -9,7 +9,10 @@ const ownedConfig = 'cli_auth_credentials_store = "file"\n'
 const revisionPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const unavailable = "The selected Codex account is unavailable. Choose Default or another account."
 
+type NamedMode = "subscription" | "api-key"
+
 type Account = {
+  auth_mode: NamedMode
   id: string
   label: string
   current_revision: string | null
@@ -24,6 +27,7 @@ type Home = {
   state: "pending" | "ready" | "cleanup"
   root_identity: string | null
   home_identity: string | null
+  api_key_file_identity: string | null
 }
 type AccountRead = {
   account?: { type?: unknown } | null
@@ -46,20 +50,26 @@ export function selectedNamedCodexAccount(db: Database.Database): ProviderAccoun
   const row = db
     .prepare(
       `
-    SELECT s.account_id, a.current_revision, a.removed
+    SELECT s.account_id, a.current_revision, a.removed, a.auth_mode
     FROM codex_managed_selection s LEFT JOIN codex_managed_accounts a ON a.id = s.account_id
     WHERE s.singleton = 1
   `,
     )
     .get() as
-    { account_id: string; current_revision: string | null; removed: number | null } | undefined
+    | {
+        account_id: string
+        current_revision: string | null
+        removed: number | null
+        auth_mode: NamedMode
+      }
+    | undefined
   if (!row) return null
   if (row.removed !== 0 || !row.current_revision || !revisionPattern.test(row.current_revision))
     throw new Error(unavailable)
   return {
     provider: "openai",
     accountId: row.account_id,
-    authMode: "subscription",
+    authMode: row.auth_mode,
     runtimeTarget: "local",
     credentialRevision: row.current_revision,
   }
@@ -86,7 +96,7 @@ export class NamedCodexAccounts {
         id: account.id,
         label: account.label,
         credentialRevision: account.current_revision,
-        mode: "subscription" as const,
+        mode: account.auth_mode,
         status: this.status(account),
         canReauthenticate: Boolean(!account.removed && account.provider_identity),
       })),
@@ -147,20 +157,23 @@ export class NamedCodexAccounts {
       .immediate()
   }
 
-  begin(intent: { label: string } | { accountId: string }): { id: string; home: string } {
+  begin(intent: { label: string; mode?: NamedMode } | { accountId: string }): {
+    id: string
+    home: string
+  } {
     const revision = randomUUID()
     this.database
       .transaction(() => {
         const existing = "accountId" in intent ? this.active(intent.accountId) : null
-        if (existing && !existing.provider_identity)
+        if (existing && (existing.auth_mode !== "subscription" || !existing.provider_identity))
           throw new Error(
             "This account cannot be verified for reauthentication. Add it as a new account.",
           )
         const id = existing?.id ?? prefix + randomUUID()
         if ("label" in intent) {
           this.database
-            .prepare("INSERT INTO codex_managed_accounts(id, label) VALUES (?, ?)")
-            .run(id, accountLabel(intent.label))
+            .prepare("INSERT INTO codex_managed_accounts(id, label, auth_mode) VALUES (?, ?, ?)")
+            .run(id, accountLabel(intent.label), intent.mode ?? "subscription")
         }
         this.database
           .prepare(
@@ -213,7 +226,12 @@ export class NamedCodexAccounts {
         const home = this.checkedHome(revision, "pending", attempt.account_id)
         const identity = providerIdentity(response, home)?.digest ?? null
         const account = this.account(attempt.account_id)
-        if (!account || account.removed || account.epoch !== attempt.expected_epoch)
+        if (
+          !account ||
+          account.auth_mode !== "subscription" ||
+          account.removed ||
+          account.epoch !== attempt.expected_epoch
+        )
           throw new Error(unavailable)
         if (account.current_revision && (!identity || identity !== account.provider_identity)) {
           throw new Error(
@@ -236,6 +254,55 @@ export class NamedCodexAccounts {
     return true
   }
 
+  admitApiKey(revision: string, key: string, result: unknown) {
+    if ((result as AccountRead | null)?.account?.type !== "apiKey") throw new Error(unavailable)
+    this.database
+      .transaction(() => {
+        const attempt = this.database
+          .prepare("SELECT * FROM codex_managed_homes WHERE revision = ? AND state = 'pending'")
+          .get(revision) as Home | undefined
+        const account = attempt && this.account(attempt.account_id)
+        if (
+          !attempt ||
+          !account ||
+          account.auth_mode !== "api-key" ||
+          account.current_revision ||
+          account.removed ||
+          account.epoch !== attempt.expected_epoch
+        )
+          throw new Error(unavailable)
+        const home = this.checkedHome(revision, "pending", account.id)
+        const authFile = join(home, "auth.json")
+        const identity = fileIdentity(authFile)
+        const auth = JSON.parse(readFileSync(authFile, "utf8")) as {
+          OPENAI_API_KEY?: unknown
+          tokens?: unknown
+        } | null
+        if (
+          !key ||
+          auth?.OPENAI_API_KEY !== key ||
+          auth.tokens != null ||
+          fileIdentity(authFile) !== identity
+        )
+          throw new Error(unavailable)
+        this.database
+          .prepare(
+            `
+        UPDATE codex_managed_accounts SET current_revision = ?, epoch = epoch + 1 WHERE id = ?
+      `,
+          )
+          .run(revision, account.id)
+        this.database
+          .prepare(
+            `
+        UPDATE codex_managed_homes SET state = 'ready', api_key_file_identity = ? WHERE revision = ?
+      `,
+          )
+          .run(identity, revision)
+      })
+      .immediate()
+  }
+
   abandon(revision: string) {
     this.database
       .prepare(
@@ -249,7 +316,7 @@ export class NamedCodexAccounts {
     return {
       provider: "openai",
       accountId,
-      authMode: "subscription",
+      authMode: account.auth_mode,
       runtimeTarget: "local",
       credentialRevision: account.current_revision,
     }
@@ -260,6 +327,7 @@ export class NamedCodexAccounts {
     response: unknown,
   ): { workspaceId: string } | null {
     const home = this.resolve(snapshot)
+    if (snapshot.authMode === "api-key") return null
     const expected = this.account(snapshot.accountId)?.provider_identity
     if (!expected) return null
     const account = response as AccountRead | null
@@ -272,7 +340,7 @@ export class NamedCodexAccounts {
     if (
       snapshot.provider !== "openai" ||
       snapshot.runtimeTarget !== "local" ||
-      snapshot.authMode !== "subscription"
+      this.account(snapshot.accountId)?.auth_mode !== snapshot.authMode
     )
       throw new Error(unavailable)
     return this.checkedHome(snapshot.credentialRevision, "ready", snapshot.accountId)
@@ -316,7 +384,14 @@ export class NamedCodexAccounts {
       const config = join(home, "config.toml")
       checkFile(config, 1024)
       if (readFileSync(config, "utf8") !== ownedConfig) throw new Error(unavailable)
-      checkFile(join(home, "auth.json"), 1024 * 1024)
+      const authFile = join(home, "auth.json")
+      checkFile(authFile, 1024 * 1024)
+      if (
+        state === "ready" &&
+        this.account(accountId)?.auth_mode === "api-key" &&
+        fileIdentity(authFile) !== entry.api_key_file_identity
+      )
+        throw new Error(unavailable)
       return home
     } catch {
       throw new Error(unavailable)
@@ -385,9 +460,16 @@ function checkFile(file: string, maxBytes: number) {
     throw new Error(unavailable)
 }
 
-export function captureNamedCodexEnvironment(home: string): NodeJS.ProcessEnv {
+function fileIdentity(file: string) {
+  const stat = lstatSync(file, { bigint: true })
+  return [stat.dev, stat.ino, stat.birthtimeNs, stat.ctimeNs, stat.mtimeNs, stat.size].join(":")
+}
+
+export function captureNamedCodexEnvironment(home: string, apiKey = false): NodeJS.ProcessEnv {
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
+    if (apiKey && ["OPENAI_BASE_URL", "OPENAI_API_BASE"].includes(key.toUpperCase()))
+      delete env[key]
     if (
       ["CODEX_HOME", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_API_KEY"].includes(
         key.toUpperCase(),

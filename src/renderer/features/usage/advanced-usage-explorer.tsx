@@ -926,6 +926,7 @@ function NamedCodexSubscription() {
     accounts.isFetching ||
     accounts.isError ||
     account?.status !== "ready" ||
+    account.mode !== "subscription" ||
     !account.credentialRevision
   )
     return null
@@ -1047,6 +1048,7 @@ function CodexRolloutUsage({ fromMs, toMs }: { fromMs?: number; toMs?: number })
   const metrics = result
     ? ([
         ["Sessions", result.sessionCount],
+        ["Input tokens including cache", result.reportedInputTokens],
         ["Uncached input tokens", result.inputTokens],
         ["Cached input tokens", result.cachedInputTokens],
         ["Output tokens", result.outputTokens],
@@ -1096,7 +1098,7 @@ function CodexRolloutUsage({ fromMs, toMs }: { fromMs?: number; toMs?: number })
                 {metrics.map(([label, count]) => (
                   <div key={label} className="contents">
                     <dt>{label}</dt>
-                    <dd className="text-right">{count.toLocaleString()}</dd>
+                    <dd className="text-right">{count?.toLocaleString() ?? "Unavailable"}</dd>
                   </div>
                 ))}
               </dl>

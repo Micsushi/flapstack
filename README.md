@@ -53,11 +53,12 @@ Plan/Kanban contracts are documented in [Plan and Kanban](docs/plan-and-kanban.m
 
 ### Named Codex accounts
 
-In **Settings → Models**, add and name a ChatGPT account under Codex. Select it
-for new runs or choose **Default** to use the existing Codex configuration.
-Each named account uses its own Codex home. Reauthenticate to replace credentials
-for new runs while keeping the existing targets of running and queued work.
-Removed accounts can be restored from the same settings.
+In **Settings → Models**, add and name a ChatGPT account or choose **Add Codex
+API key account**. Select an account for new runs or choose **Default** to
+use the existing Codex configuration. Each named account uses its own Codex
+home. Reauthenticate a ChatGPT account to refresh its login. To replace an API
+key, add a new named account and select it. Running and queued work retain
+their original account home, and you can restore removed accounts in Settings.
 
 ### Using Gemini through Antigravity
 

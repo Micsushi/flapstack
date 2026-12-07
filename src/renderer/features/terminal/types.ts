@@ -7,13 +7,8 @@ export interface TerminalProps {
   initialCommands?: string[]
   initialCwd?: string
   requireLaunchIntent?: boolean
-}
-
-export interface TerminalStreamEvent {
-  type: "data" | "exit"
-  data?: string
-  exitCode?: number
-  signal?: number
+  existingOnly?: boolean
+  viewPlacement?: "terminal" | "workbench"
 }
 
 export interface TerminalInstance {

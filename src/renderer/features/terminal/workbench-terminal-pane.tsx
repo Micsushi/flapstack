@@ -68,6 +68,7 @@ export function WorkbenchTerminalPane({
       {terminal ? (
         <Terminal
           requireLaunchIntent
+          viewPlacement="workbench"
           paneId={terminal.paneId}
           cwd={cwd}
           workspaceId={chatId}

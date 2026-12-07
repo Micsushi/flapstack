@@ -88,7 +88,11 @@ import {
 import { homedir } from "node:os"
 import type { LiveCodexModel } from "../../../../shared/model-catalog"
 import { ProviderProbeCache, providerProbeKey } from "../../agent-runtime/probe-cache"
-import { resolveCodexRuntimeCommand } from "../../agent-runtime/codex/binary"
+import {
+  PINNED_CODEX_APP_SERVER_VERSION,
+  resolveCodexRuntimeCommand,
+} from "../../agent-runtime/codex/binary"
+import { NamedCodexApiKeyEnrollment } from "../../provider-accounts/codex-api-key"
 import { childHarnessEnvironment, isOwnerRegistration } from "../../mcp-control/child-registration"
 import { isProtectedChildCredentialName } from "../../mcp-control/codex-mcp-policy.mjs"
 import { resolveProviderMcpPermission } from "../../mcp-control/provider-permissions"
@@ -505,6 +509,8 @@ function createMcpConfigClient(home: string) {
 type RunCodexCliOptions = {
   signal?: AbortSignal
   cwd?: string
+  env?: NodeJS.ProcessEnv
+  command?: string
 }
 
 async function runCodexCli(
@@ -515,7 +521,7 @@ async function runCodexCli(
   stderr: string
   exitCode: number | null
 }> {
-  const codexCliPath = resolveCodexRuntimeCommand()
+  const codexCliPath = options?.command ?? resolveCodexRuntimeCommand()
   const cwd = options?.cwd?.trim()
   const isMcpAuth = args[0] === "mcp" && (args[1] === "login" || args[1] === "logout")
 
@@ -523,7 +529,7 @@ async function runCodexCli(
     const child = spawn(codexCliPath, args, {
       stdio: ["ignore", "pipe", "pipe"],
       cwd: cwd && cwd.length > 0 ? cwd : undefined,
-      env: process.env,
+      env: options?.env ?? process.env,
       windowsHide: true,
       signal: options?.signal,
     })
@@ -1648,6 +1654,7 @@ function cleanupAllCodexProviders(): void {
 }
 
 const codexCatalog = new ProviderProbeCache<LiveCodexModel[]>(0)
+const namedApiKeyEnrollment = new NamedCodexApiKeyEnrollment()
 
 export const codexRouter = router({
   listModels: publicProcedure.query(async () => {
@@ -1754,6 +1761,65 @@ export const codexRouter = router({
   setNamedAccountRemoved: publicProcedure
     .input(z.object({ accountId: z.string().max(80), removed: z.boolean() }).strict())
     .mutation(({ input }) => namedCodexAccounts().setRemoved(input.accountId, input.removed)),
+
+  addNamedApiKey: publicProcedure
+    .input(
+      z
+        .object({
+          attemptId: z.string().uuid(),
+          label: z.string().trim().min(1).max(80),
+          key: z.string().trim().min(1).max(2048),
+        })
+        .strict(),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const window = ctx.getWindow()
+      if (!window || window.isDestroyed())
+        throw new Error("Open Models Settings to add a Codex API key.")
+      const owner = window.id
+      const cancel = () => namedApiKeyEnrollment.cancel(owner, input.attemptId)
+      window.once("closed", cancel)
+      try {
+        return await namedApiKeyEnrollment.add(
+          owner,
+          input,
+          namedCodexAccounts(),
+          async (home, env, signal) => {
+            const command = resolveCodexRuntimeCommand()
+            const version = await runCodexCli(["--version"], {
+              command,
+              cwd: home,
+              env,
+              signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+            })
+            const reported = `${version.stdout} ${version.stderr}`.match(
+              /\bcodex(?:-cli)?\s+(\S+)/i,
+            )?.[1]
+            if (version.exitCode !== 0 || reported !== PINNED_CODEX_APP_SERVER_VERSION) {
+              throw new Error("Codex App Server version does not match.")
+            }
+            signal.throwIfAborted()
+            return spawnCodexProtocolClient({
+              command,
+              cwd: home,
+              env,
+              disableInheritedMcp: true,
+              requestTimeoutMs: 10_000,
+            })
+          },
+          app.getVersion(),
+        )
+      } finally {
+        window.off("closed", cancel)
+      }
+    }),
+
+  cancelNamedApiKey: publicProcedure
+    .input(z.object({ attemptId: z.string().uuid() }).strict())
+    .mutation(({ ctx, input }) => {
+      const owner = ctx.getWindow()?.id
+      return owner === undefined ? false : namedApiKeyEnrollment.cancel(owner, input.attemptId)
+    }),
 
   startLogin: publicProcedure
     .input(
