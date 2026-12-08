@@ -5,8 +5,11 @@ import { acquireConfiguredAppDatabaseOperation } from "../db/access"
 import { betaFeatureForTrpcPath, isBetaFeatureEnabled } from "../beta-features/settings"
 import { BETA_FEATURE_REGISTRY, type BetaFeatureId } from "../../../shared/beta-features"
 
+import type { NamedLoginDocument } from "../named-login-document"
+
 export interface Context {
   getWindow: () => BrowserWindow | null
+  namedLoginDocument?: NamedLoginDocument
 }
 
 const t = initTRPC.context<Context>().create({

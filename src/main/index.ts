@@ -15,6 +15,7 @@ import {
   trackAppOpened,
 } from "./lib/analytics"
 import {
+  armInterruptedNamedCodexRecovery,
   beginDatabaseMaintenance,
   closeDatabase,
   endDatabaseMaintenance,
@@ -652,6 +653,7 @@ if (!gotTheLock) {
 }
 
 if (gotTheLock) {
+  armInterruptedNamedCodexRecovery()
   server.listen(AUTH_SERVER_PORT, "127.0.0.1", () => {
     console.log(`[Auth Server] Listening on http://127.0.0.1:${AUTH_SERVER_PORT}`)
   })

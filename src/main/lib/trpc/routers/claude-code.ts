@@ -84,6 +84,12 @@ function storeOAuthToken(oauthToken: string, setAsActive = true): string {
 const CLAUDE_AUTH_STATUS_TTL_MS = 10_000
 type ClaudeCliAuthState = "connected" | "not_logged_in" | "not_installed" | "unknown"
 let claudeAuthStatusCache: { checkedAt: number; state: ClaudeCliAuthState } | null = null
+let claudeAuthStatusEpoch = 0
+
+function invalidateClaudeCliAuthStatus(): void {
+  claudeAuthStatusEpoch++
+  claudeAuthStatusCache = null
+}
 
 async function getClaudeCliAuthState(): Promise<ClaudeCliAuthState> {
   if (
@@ -95,6 +101,7 @@ async function getClaudeCliAuthState(): Promise<ClaudeCliAuthState> {
   const binary = getBundledClaudeBinaryPath()
   if (!existsSync(binary)) return "not_installed"
   const shellEnv = getClaudeShellEnvironment()
+  const epoch = claudeAuthStatusEpoch
   const output = await execFileAsync(binary, ["auth", "status"], {
     env: { ...process.env, ...shellEnv },
     windowsHide: true,
@@ -106,6 +113,7 @@ async function getClaudeCliAuthState(): Promise<ClaudeCliAuthState> {
     if (status.loggedIn === true) state = "connected"
     if (status.loggedIn === false) state = "not_logged_in"
   } catch {}
+  if (epoch !== claudeAuthStatusEpoch) return "unknown"
   claudeAuthStatusCache = { checkedAt: Date.now(), state }
   return state
 }
@@ -145,6 +153,7 @@ function setLocalClaudeAuthStatus(
 
 function stopLocalClaudeAuthSession(session: LocalClaudeAuthSession): void {
   session.cancelled = true
+  invalidateClaudeCliAuthStatus()
   if (session.timeout) clearTimeout(session.timeout)
   if (session.browserFallback) clearTimeout(session.browserFallback)
   if (session.child.exitCode == null && session.child.signalCode == null) {
@@ -190,15 +199,27 @@ async function finishLocalClaudeAuthSession(
   session: LocalClaudeAuthSession,
   exitCode: number | null,
 ): Promise<void> {
-  if (session.cancelled) return
+  const isCurrent = () => localClaudeAuthSession === session && !session.cancelled
+  if (!isCurrent()) return
   if (session.timeout) clearTimeout(session.timeout)
   if (session.browserFallback) clearTimeout(session.browserFallback)
-  await sleep(400)
 
-  claudeAuthStatusCache = null
-  const token = getExistingClaudeToken()?.trim()
+  if (exitCode !== 0) {
+    setLocalClaudeAuthStatus(session, {
+      state: "error",
+      message: "Claude login did not complete. Try again.",
+      needsCode: false,
+    })
+    return
+  }
+
+  await sleep(400)
+  if (!isCurrent()) return
+  invalidateClaudeCliAuthStatus()
   const loggedIn = await hasLoggedInClaudeCli()
+  if (!isCurrent()) return
   if (loggedIn) {
+    const token = getExistingClaudeToken()?.trim()
     if (token) storeOAuthToken(token)
     setLocalClaudeAuthStatus(session, {
       state: "success",
@@ -210,10 +231,7 @@ async function finishLocalClaudeAuthSession(
 
   setLocalClaudeAuthStatus(session, {
     state: "error",
-    message:
-      exitCode === 0
-        ? "Claude login finished, but no usable credentials were found. Try again."
-        : "Claude login did not complete. Try again.",
+    message: "Claude login finished, but no usable credentials were found. Try again.",
     needsCode: false,
   })
 }
@@ -221,7 +239,7 @@ async function finishLocalClaudeAuthSession(
 function startLocalClaudeAuthSession(): LocalClaudeAuthStatus {
   if (localClaudeAuthSession) stopLocalClaudeAuthSession(localClaudeAuthSession)
 
-  claudeAuthStatusCache = null
+  invalidateClaudeCliAuthStatus()
   const flowId = randomUUID()
   const shellEnv = getClaudeShellEnvironment()
   const child = spawn(getBundledClaudeBinaryPath(), ["auth", "login"], {
@@ -362,46 +380,35 @@ export const claudeCodeRouter = router({
 
   getIntegration: publicProcedure.query(async () => {
     const db = getDatabase()
-    const cliAuthState = await getClaudeCliAuthState().catch(() => "unknown" as const)
-    const selection = readSelectedClaudeAccount(db)
-    if (selection) {
+    const readStoredIntegration = () => {
+      const selection = readSelectedClaudeAccount(db)
+      if (selection) {
+        let isConnected = false
+        try {
+          isConnected = Boolean(readSelectedClaudeAccountToken(db, selection, decryptToken).trim())
+        } catch {
+          // Why: An unusable selected account cannot fall through to another identity.
+        }
+        return {
+          cliAuthState: "unknown" as const,
+          isConnected,
+          connectedAt: selection.account?.connectedAt?.toISOString() ?? null,
+          accountId: selection.id,
+          displayName: selection.account?.displayName ?? null,
+        }
+      }
+
+      const legacy = db
+        .select()
+        .from(claudeCodeCredentials)
+        .where(eq(claudeCodeCredentials.id, "default"))
+        .get()
+      if (!legacy?.oauthToken) return null
+
       let isConnected = false
       try {
-        isConnected = Boolean(readSelectedClaudeAccountToken(db, selection, decryptToken).trim())
-      } catch {
-        // Why: An unusable selected account cannot fall through to another identity.
-      }
-      return {
-        cliAuthState,
-        isConnected,
-        connectedAt: selection.account?.connectedAt?.toISOString() ?? null,
-        accountId: selection.id,
-        displayName: selection.account?.displayName ?? null,
-      }
-    }
-
-    if (cliAuthState === "connected") {
-      return {
-        cliAuthState,
-        isConnected: true,
-        connectedAt: null,
-        accountId: "system-claude-code",
-        displayName: "Claude Code CLI",
-      }
-    }
-
-    const systemToken = getExistingClaudeToken()?.trim()
-    const cred = db
-      .select()
-      .from(claudeCodeCredentials)
-      .where(eq(claudeCodeCredentials.id, "default"))
-      .get()
-
-    let hasUsableStoredToken = Boolean(systemToken)
-    if (cred?.oauthToken) {
-      try {
-        hasUsableStoredToken = Boolean(
-          decryptToken(cred.oauthToken, (oauthToken) => {
+        isConnected = Boolean(
+          decryptToken(legacy.oauthToken, (oauthToken) => {
             db.update(claudeCodeCredentials)
               .set({ oauthToken })
               .where(eq(claudeCodeCredentials.id, "default"))
@@ -409,16 +416,33 @@ export const claudeCodeRouter = router({
           }).trim(),
         )
       } catch {
-        hasUsableStoredToken = false
+        // Why: The launcher treats the saved credential as authoritative.
+      }
+      return {
+        cliAuthState: "unknown" as const,
+        isConnected,
+        connectedAt: legacy.connectedAt?.toISOString() ?? null,
+        accountId: null,
+        displayName: null,
       }
     }
 
+    const stored = readStoredIntegration()
+    if (stored) return stored
+    const epoch = claudeAuthStatusEpoch
+    const cliAuthState = await getClaudeCliAuthState().catch(() => "unknown" as const)
+    const newlyStored = readStoredIntegration()
+    if (newlyStored) return newlyStored
+
+    const isConnected =
+      epoch === claudeAuthStatusEpoch &&
+      (cliAuthState === "connected" || Boolean(getExistingClaudeToken()?.trim()))
     return {
       cliAuthState,
-      isConnected: hasUsableStoredToken,
-      connectedAt: cred?.connectedAt?.toISOString() ?? null,
-      accountId: systemToken && !cred?.oauthToken ? "system-claude-code" : null,
-      displayName: systemToken && !cred?.oauthToken ? "Claude Code CLI" : null,
+      isConnected,
+      connectedAt: null,
+      accountId: isConnected ? "system-claude-code" : null,
+      displayName: isConnected ? "Claude Code CLI" : null,
     }
   }),
 

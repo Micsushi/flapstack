@@ -8,6 +8,8 @@ import { createTerminalOutputBatcher } from "../../terminal/output-batcher"
 import type { TerminalEvent } from "../../terminal/types"
 import { TerminalViewAdmission, type ViewAddress } from "../../terminal/view-admission"
 import { TRPCError } from "@trpc/server"
+import { app } from "electron"
+import { isAppShutdownStarted } from "../../app-shutdown"
 import { assertRegisteredWorktree } from "../../git/security/path-validation"
 import { resolveInsideRoot } from "../../path-safety"
 import { isBetaFeatureEnabled } from "../../beta-features/settings"
@@ -22,6 +24,15 @@ const viewAddress = z.object({
   paneId: z.string().min(1).max(4096),
   viewId: z.string().uuid(),
 })
+
+function assertTerminalActionsAvailable(): void {
+  if (isAppShutdownStarted(app)) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Flapstack is shutting down.",
+    })
+  }
+}
 
 function liveView(ctx: Context, input: ViewAddress) {
   const lease = views.requireReady(ctx.getWindow(), input)
@@ -47,6 +58,7 @@ export const terminalRouter = router({
         .strict(),
     )
     .mutation(({ ctx, input }) => {
+      assertTerminalActionsAvailable()
       if (terminalManager.terminalViewConflicts(input.paneId, input.scopeKey, input.workspaceId)) {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
@@ -69,6 +81,7 @@ export const terminalRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      assertTerminalActionsAvailable()
       const lease = views.require(ctx.getWindow(), input)
       if (lease.attaching)
         throw new TRPCError({
@@ -101,6 +114,7 @@ export const terminalRouter = router({
             message: "The terminal view was closed.",
           })
         }
+        assertTerminalActionsAvailable()
         lease.ready = !result.unavailable && !result.recoveredOutput
         lease.replayEnabled = !!result.replayEnabled
         return {
@@ -130,6 +144,7 @@ export const terminalRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
+      assertTerminalActionsAvailable()
       liveView(ctx, input)
       terminalManager.write(input)
     }),
@@ -142,6 +157,7 @@ export const terminalRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
+      assertTerminalActionsAvailable()
       liveView(ctx, input)
       terminalManager.resize(input)
     }),
@@ -153,6 +169,7 @@ export const terminalRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
+      assertTerminalActionsAvailable()
       liveView(ctx, input)
       terminalManager.signal(input)
     }),
@@ -164,6 +181,7 @@ export const terminalRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
+      assertTerminalActionsAvailable()
       await terminalManager.kill(input)
     }),
 
@@ -180,6 +198,7 @@ export const terminalRouter = router({
     }),
 
   clearScrollback: publicProcedure.input(viewAddress).mutation(({ ctx, input }) => {
+    assertTerminalActionsAvailable()
     const lease = liveView(ctx, input)
     terminalManager.clearScrollback({
       paneId: lease.paneId,

@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { router, publicProcedure } from "../index"
 import { chats, getDatabase, projects } from "../../db"
-import { and, eq, isNotNull } from "drizzle-orm"
+import { and, eq, inArray, min, ne } from "drizzle-orm"
 import { TRPCError } from "@trpc/server"
 import { basename } from "node:path"
 import { assertRegisteredFilesystemRoot } from "../../git/security/path-validation"
@@ -103,20 +103,30 @@ export const worktreeConfigRouter = router({
         .where(eq(projects.id, input.projectId))
         .get()
       if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Project is unavailable." })
+      const representativeChats = db
+        .select({ id: min(chats.id) })
+        .from(chats)
+        .where(
+          and(
+            eq(chats.projectId, input.projectId),
+            ne(chats.worktreePath, project.path),
+            ne(chats.worktreePath, ""),
+          ),
+        )
+        .groupBy(chats.worktreePath)
+        .orderBy(chats.worktreePath)
+        .limit(maxWorktrees + 1)
       const candidates = db
         .select({ id: chats.id, name: chats.name, path: chats.worktreePath })
         .from(chats)
-        .where(and(eq(chats.projectId, input.projectId), isNotNull(chats.worktreePath)))
-        .orderBy(chats.worktreePath, chats.id)
-        .limit(maxWorktrees + 1)
+        .where(inArray(chats.id, representativeChats))
+        .orderBy(chats.worktreePath)
         .all()
-      const roots = new Set([project.path])
       const worktrees: Array<{ chatId: string | null; label: string }> = [
         { chatId: null, label: `Project folder (${basename(project.path)})` },
       ]
       for (const candidate of candidates.slice(0, maxWorktrees)) {
-        if (!candidate.path || roots.has(candidate.path)) continue
-        roots.add(candidate.path)
+        if (!candidate.path) continue
         worktrees.push({
           chatId: candidate.id,
           label: candidate.name

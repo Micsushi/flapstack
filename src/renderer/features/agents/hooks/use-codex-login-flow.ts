@@ -110,7 +110,7 @@ export function useCodexLoginFlow() {
     activeAttemptRef.current = null
     if (attempt?.sessionId && !attempt.sessionEnded && !attempt.cancelling) {
       const { sessionId } = attempt
-      if (attempt.named && attempt.opening) {
+      if (attempt.named) {
         const cancellation = cancelSession(sessionId)
         return queueSessionWork(() => cancellation)
       }
@@ -270,6 +270,55 @@ export function useCodexLoginFlow() {
     return await opening
   }, [openAttemptBrowser, queueSessionWork])
 
+  const retireUnavailableNamedAttempt = useCallback((attempt: LoginAttempt) => {
+    attempt.sessionEnded = true
+    activeAttemptRef.current = null
+    setSession(null)
+    setIsCancelling(false)
+    setCanOpenBrowser(false)
+    setState("cancelled")
+    setError(null)
+  }, [])
+
+  const cancelNamedAttempt = useCallback(
+    async (attempt: LoginAttempt, sessionId: string) => {
+      attempt.cancelling = true
+      setIsCancelling(true)
+      setCanOpenBrowser(false)
+      setError(null)
+      const cancellation = trpcClient.codex.cancelLogin.mutate({ sessionId }).catch(() => null)
+      queueSessionWork(async () => {
+        await cancellation
+      }).catch(() => {})
+      const receipt = await cancellation
+      attempt.cancelling = false
+      if (activeAttemptRef.current !== attempt) return
+      setIsCancelling(false)
+      if (attempt.sessionEnded) return
+
+      if (receipt?.found === false) {
+        retireUnavailableNamedAttempt(attempt)
+        return
+      }
+      const result = receipt?.found ? receipt.session : null
+      if (!result || result.sessionId !== sessionId || !isTerminalState(result.state)) {
+        attempt.cancelUnconfirmed = true
+        setError("Could not confirm cancellation. You can try Cancel sign-in again.")
+        return
+      }
+
+      attempt.sessionEnded = true
+      setCanOpenBrowser(false)
+      setState(result.state)
+      setError(result.error || null)
+      if (result.state === "success") {
+        void trpcUtils.codex.listNamedAccounts.invalidate().catch(() => {})
+      }
+      return
+    },
+    [queueSessionWork, retireUnavailableNamedAttempt, trpcUtils],
+  )
+
   const start = useCallback(
     async (named?: NamedAccountIntent) => {
       if (method === "api_key") {
@@ -303,7 +352,35 @@ export function useCodexLoginFlow() {
       try {
         await queueSessionWork(async () => {
           if (activeAttemptRef.current !== attempt) return
-          const started = await startLoginMutation.mutateAsync({ browser, named })
+          let started
+          if (named) {
+            const reservation = await trpcClient.codex.reserveNamedLogin.mutate({ browser, named })
+            if (activeAttemptRef.current !== attempt) {
+              await cancelSession(reservation.sessionId)
+              return
+            }
+            attempt.sessionId = reservation.sessionId
+            started = await trpcClient.codex.beginNamedLogin.mutate({
+              sessionId: reservation.sessionId,
+            })
+            if (!started) {
+              if (activeAttemptRef.current !== attempt) return
+              attempt.sessionEnded = true
+              if (attempt.cancelling || attempt.cancelUnconfirmed) {
+                setState("cancelled")
+                setError(null)
+              } else {
+                const message = "Codex sign-in has ended. Start a new attempt."
+                setState("error")
+                setError(message)
+                notifyError(message)
+              }
+              return
+            }
+            if (attempt.cancelling || attempt.cancelUnconfirmed || attempt.sessionEnded) return
+          } else {
+            started = await startLoginMutation.mutateAsync({ browser })
+          }
           const sessionEnded = isTerminalState(started.state)
           if (activeAttemptRef.current !== attempt) {
             if (started.sessionId && !sessionEnded) await cancelSession(started.sessionId)
@@ -314,7 +391,10 @@ export function useCodexLoginFlow() {
           attempt.sessionEnded = sessionEnded
           setBrowser(started.browser)
           setSession(started.sessionId ? { id: started.sessionId, attempt } : null)
-          setState(started.state === "success" ? "running" : started.state)
+          setState(started.state === "success" && !named ? "running" : started.state)
+          if (started.state === "success" && named) {
+            void trpcUtils.codex.listNamedAccounts.invalidate().catch(() => {})
+          }
           setCanOpenBrowser(started.canOpenBrowser)
           setError(started.error || null)
           if (
@@ -328,6 +408,12 @@ export function useCodexLoginFlow() {
         })
       } catch (startError) {
         if (activeAttemptRef.current !== attempt) return
+        if (attempt.named && attempt.sessionId) {
+          if (!attempt.cancelling && !attempt.cancelUnconfirmed && !attempt.sessionEnded) {
+            await cancelNamedAttempt(attempt, attempt.sessionId)
+          }
+          return
+        }
 
         const message = toErrorMessage(startError, "Failed to start Codex login. Please try again.")
         setState("error")
@@ -338,6 +424,7 @@ export function useCodexLoginFlow() {
     [
       beginAttempt,
       browser,
+      cancelNamedAttempt,
       cancelSession,
       method,
       notifyError,
@@ -357,36 +444,7 @@ export function useCodexLoginFlow() {
     const attempt = activeAttemptRef.current
     if (attempt?.cancelling) return
     if (attempt?.named && attempt.sessionId && !attempt.sessionEnded) {
-      const { sessionId } = attempt
-      attempt.cancelling = true
-      setIsCancelling(true)
-      setCanOpenBrowser(false)
-      setError(null)
-      const cancellation = trpcClient.codex.cancelLogin.mutate({ sessionId }).catch(() => null)
-      queueSessionWork(async () => {
-        await cancellation
-      }).catch(() => {})
-      const receipt = await cancellation
-      attempt.cancelling = false
-      if (activeAttemptRef.current !== attempt) return
-      setIsCancelling(false)
-      if (attempt.sessionEnded) return
-
-      const result = receipt?.found ? receipt.session : null
-      if (!result || result.sessionId !== sessionId || !isTerminalState(result.state)) {
-        attempt.cancelUnconfirmed = true
-        setError("Could not confirm cancellation. You can try Cancel sign-in again.")
-        return
-      }
-
-      attempt.sessionEnded = true
-      setCanOpenBrowser(false)
-      setState(result.state)
-      setError(result.error || null)
-      if (result.state === "success") {
-        void trpcUtils.codex.listNamedAccounts.invalidate().catch(() => {})
-      }
-      return
+      return cancelNamedAttempt(attempt, attempt.sessionId)
     }
 
     const cancellation = retireAttempt()
@@ -395,7 +453,7 @@ export function useCodexLoginFlow() {
     setState("cancelled")
     setError(null)
     await cancellation
-  }, [queueSessionWork, retireAttempt, state, trpcUtils])
+  }, [cancelNamedAttempt, retireAttempt, state])
 
   const reset = useCallback(() => {
     retireAttempt()?.catch(() => {})
@@ -408,16 +466,14 @@ export function useCodexLoginFlow() {
   }, [retireAttempt])
 
   useEffect(() => {
-    const data = sessionQuery.data
-    if (
-      !data ||
-      !session ||
-      data.sessionId !== session.id ||
-      activeAttemptRef.current !== session.attempt ||
-      isTerminalState(state)
-    )
-      return
+    if (!session || activeAttemptRef.current !== session.attempt || isTerminalState(state)) return
     const { attempt } = session
+    if (attempt.named && sessionQuery.error?.data?.code === "NOT_FOUND") {
+      retireUnavailableNamedAttempt(attempt)
+      return
+    }
+    const data = sessionQuery.data
+    if (!data || data.sessionId !== session.id) return
     attempt.sessionEnded = isTerminalState(data.state)
 
     setCanOpenBrowser(data.canOpenBrowser && !attempt.cancelling && !attempt.cancelUnconfirmed)
@@ -444,7 +500,16 @@ export function useCodexLoginFlow() {
         notifyError(message)
       }
     }
-  }, [notifyError, session, sessionQuery.data, state, trpcUtils, verifyConnectedSession])
+  }, [
+    notifyError,
+    retireUnavailableNamedAttempt,
+    session,
+    sessionQuery.data,
+    sessionQuery.error,
+    state,
+    trpcUtils,
+    verifyConnectedSession,
+  ])
 
   useLayoutEffect(() => {
     return () => {

@@ -13,8 +13,10 @@ import {
 } from "electron"
 import { sleep } from "../../shared/sleep"
 import { join } from "path"
+import { pathToFileURL } from "node:url"
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs"
 import { createIPCHandler } from "trpc-electron/main"
+import { captureNamedLoginDocument, trackNamedLoginDocument } from "../lib/named-login-document"
 import { isTrustedRendererNavigation, openExternalSafe } from "../lib/open-external"
 import { broadcastAnalyticsConsent } from "../lib/analytics-consent-broadcast"
 import { createAppRouter } from "../lib/trpc/routers"
@@ -1295,6 +1297,12 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
       `[Main] Created window ${createdWindow.id} with stable ID "${stableWindowId}" (total: ${windowManager.count()})`,
     )
 
+    const devServerUrl = process.env.ELECTRON_RENDERER_URL
+    const rendererFilePath = join(__dirname, "../renderer/index.html")
+    const namedLoginGuard = trackNamedLoginDocument(
+      createdWindow,
+      devServerUrl ?? pathToFileURL(rendererFilePath).href,
+    )
     if (ipcHandler) {
       ipcHandler.attachWindow(createdWindow)
     } else {
@@ -1303,6 +1311,7 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
         windows: [createdWindow],
         createContext: async ({ event }) => ({
           getWindow: () => BrowserWindow.fromWebContents(event.sender),
+          namedLoginDocument: captureNamedLoginDocument(event),
         }),
       })
     }
@@ -1396,16 +1405,20 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
       openExternalFromWindow(url)
       return { action: "deny" }
     })
-    const rendererFilePath = join(__dirname, "../renderer/index.html")
-    const guardRendererNavigation = (event: Electron.Event, url: string) => {
+    const guardRendererNavigation = (event: Electron.Event, url: string, direct = false) => {
       if (isTrustedRendererNavigation(url, process.env.ELECTRON_RENDERER_URL, rendererFilePath)) {
         return
       }
       event.preventDefault()
+      if (direct) namedLoginGuard.preventedTopNavigation(url)
       openExternalFromWindow(url)
     }
-    createdWindow.webContents.on("will-navigate", guardRendererNavigation)
-    createdWindow.webContents.on("will-redirect", guardRendererNavigation)
+    createdWindow.webContents.on("will-navigate", (event, url) =>
+      guardRendererNavigation(event, url, true),
+    )
+    createdWindow.webContents.on("will-redirect", (event, url) =>
+      guardRendererNavigation(event, url),
+    )
 
     createdWindow.on("close", (event) => {
       if (sessionPersisted && !createdWindow.isDestroyed()) {
@@ -1459,7 +1472,6 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
       console.log(`[Main] Window ${createdWindow.id} closed`)
     })
 
-    const devServerUrl = process.env.ELECTRON_RENDERER_URL
     const windowId = windowManager.getStableId(createdWindow)
 
     const buildParams = (params: URLSearchParams) => {

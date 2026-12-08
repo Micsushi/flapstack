@@ -247,7 +247,7 @@ function SparseCheckoutPanel({ projectId }: { projectId: string }) {
           )}
           {worktrees.data?.limited && (
             <p className="text-xs text-muted-foreground">
-              The worktree list is limited to the first 100 registered chat references.
+              The worktree list is limited to the first 100 chat worktrees.
             </p>
           )}
           <div className="grid gap-1 text-sm">

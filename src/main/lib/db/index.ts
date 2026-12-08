@@ -18,6 +18,7 @@ import {
 
 let db: ReturnType<typeof drizzle<typeof schema>> | null = null
 let sqlite: Database.Database | null = null
+let namedCodexRecovery: "unarmed" | "armed" | "complete" = "unarmed"
 let maintenanceOwner: string | null = null
 let stoppedUsageDaemonConfigDir: string | null = null
 let maintenanceAccessLease: DatabaseMaintenanceAccessLease | null = null
@@ -50,6 +51,34 @@ function getMigrationsPath(): string {
   return join(__dirname, "../../drizzle")
 }
 
+export function armInterruptedNamedCodexRecovery() {
+  if (namedCodexRecovery === "unarmed" && !process.env.FLAPSTACK_DB_PATH) {
+    namedCodexRecovery = "armed"
+  }
+}
+
+function isOwnedProfileDatabase(database: Database.Database): boolean {
+  if (process.env.FLAPSTACK_DB_PATH) return false
+  try {
+    const profile = realpathSync.native(getElectronApp().getPath("userData"))
+    const expected = join(profile, "data", "agents.db")
+    const file = lstatSync(database.name)
+    return file.isFile() && file.nlink === 1 && realpathSync.native(database.name) === expected
+  } catch {
+    return false
+  }
+}
+
+function reconcileInterruptedNamedCodexHomes(database: Database.Database | null) {
+  if (namedCodexRecovery !== "armed" || !database) return
+  if (isOwnedProfileDatabase(database)) {
+    database
+      .prepare("UPDATE codex_managed_homes SET state = 'cleanup' WHERE state = 'pending'")
+      .run()
+  }
+  namedCodexRecovery = "complete"
+}
+
 export function initDatabase() {
   return initializeDatabase()
 }
@@ -64,6 +93,7 @@ function initializeDatabase(maintenanceLease?: string) {
   if (maintenanceOwner && maintenanceOwner !== maintenanceLease)
     throw new Error(`Database is paused for bounded maintenance: ${maintenanceOwner}.`)
   if (db) {
+    reconcileInterruptedNamedCodexHomes(sqlite)
     return db
   }
 
@@ -88,6 +118,7 @@ function initializeDatabase(maintenanceLease?: string) {
       console.log("[DB] Migrations completed")
     }
     backfillUsageAttribution(nextDb)
+    reconcileInterruptedNamedCodexHomes(nextSqlite)
 
     sqlite = nextSqlite
     db = nextDb

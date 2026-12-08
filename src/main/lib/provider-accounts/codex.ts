@@ -211,30 +211,33 @@ export class NamedCodexAccounts {
 
   async admitChatGpt(
     revision: string,
-    readAccount: () => Promise<unknown>,
+    result: unknown,
+    signal: AbortSignal,
     isCurrent: () => boolean,
     onCommitted: () => void,
   ): Promise<boolean> {
-    const response = (await readAccount()) as AccountRead | null
     if (!isCurrent()) return false
+    signal.throwIfAborted()
+    const response = result as AccountRead | null
     if (response?.account?.type !== "chatgpt")
       throw new Error("Codex did not admit a ChatGPT account.")
+    const attempt = this.pendingAttempt(revision, "subscription")
+    const home = this.checkedHome(revision, "pending", attempt.account_id)
+    const authFile = join(home, "auth.json")
+    const verifiedIdentity = fileIdentity(authFile)
+    await verifyNewCodexAuthFile(authFile, signal)
+    if (!isCurrent()) return false
+    signal.throwIfAborted()
     this.database
       .transaction(() => {
-        const attempt = this.database
-          .prepare("SELECT * FROM codex_managed_homes WHERE revision = ? AND state = 'pending'")
-          .get(revision) as Home | undefined
-        if (!attempt) throw new Error(unavailable)
-        const home = this.checkedHome(revision, "pending", attempt.account_id)
-        const identity = providerIdentity(response, home)?.digest ?? null
-        const account = this.account(attempt.account_id)
         if (
-          !account ||
-          account.auth_mode !== "subscription" ||
-          account.removed ||
-          account.epoch !== attempt.expected_epoch
+          this.checkAttempt(attempt, "subscription") !== home ||
+          fileIdentity(authFile) !== verifiedIdentity
         )
           throw new Error(unavailable)
+        const identity = providerIdentity(response, home)?.digest ?? null
+        if (fileIdentity(authFile) !== verifiedIdentity) throw new Error(unavailable)
+        const account = this.account(attempt.account_id)!
         if (account.current_revision && (!identity || identity !== account.provider_identity)) {
           throw new Error(
             "Sign in with the same ChatGPT account and workspace. Your existing account was kept.",
@@ -257,15 +260,23 @@ export class NamedCodexAccounts {
     return true
   }
 
-  async prepareApiKey(revision: string, signal: AbortSignal): Promise<() => void> {
+  prepareApiKey(revision: string, signal: AbortSignal): Promise<() => void> {
+    return this.prepareHome(revision, "api-key", signal)
+  }
+
+  prepareChatGpt(revision: string, signal: AbortSignal): Promise<() => void> {
+    return this.prepareHome(revision, "subscription", signal)
+  }
+
+  private async prepareHome(revision: string, mode: NamedMode, signal: AbortSignal) {
     signal.throwIfAborted()
-    const attempt = this.pendingApiKey(revision)
+    const attempt = this.pendingAttempt(revision, mode)
     const home = this.checkedHome(revision, "pending", attempt.account_id, false)
     const config = join(home, "config.toml")
     const stat = lstatSync(config, { bigint: true })
     const assertCurrent = () => {
       signal.throwIfAborted()
-      this.checkApiKeyAttempt(attempt, false)
+      this.checkAttempt(attempt, mode, false)
       const current = lstatSync(config, { bigint: true })
       if (
         current.dev !== stat.dev ||
@@ -283,7 +294,7 @@ export class NamedCodexAccounts {
   async admitApiKey(revision: string, key: string, result: unknown, signal: AbortSignal) {
     if ((result as AccountRead | null)?.account?.type !== "apiKey") throw new Error(unavailable)
     signal.throwIfAborted()
-    const attempt = this.pendingApiKey(revision)
+    const attempt = this.pendingAttempt(revision, "api-key")
     const home = this.checkedHome(revision, "pending", attempt.account_id)
     const authFile = join(home, "auth.json")
     const identity = fileIdentity(authFile)
@@ -291,7 +302,7 @@ export class NamedCodexAccounts {
     signal.throwIfAborted()
     this.database
       .transaction(() => {
-        if (this.checkApiKeyAttempt(attempt) !== home || fileIdentity(authFile) !== identity)
+        if (this.checkAttempt(attempt, "api-key") !== home || fileIdentity(authFile) !== identity)
           throw new Error(unavailable)
         const auth = JSON.parse(readFileSync(authFile, "utf8")) as {
           OPENAI_API_KEY?: unknown
@@ -322,7 +333,7 @@ export class NamedCodexAccounts {
       .immediate()
   }
 
-  private pendingApiKey(revision: string): Home {
+  private pendingAttempt(revision: string, mode: NamedMode): Home {
     const attempt = this.database
       .prepare("SELECT * FROM codex_managed_homes WHERE revision = ? AND state = 'pending'")
       .get(revision) as Home | undefined
@@ -330,8 +341,8 @@ export class NamedCodexAccounts {
     if (
       !attempt ||
       !account ||
-      account.auth_mode !== "api-key" ||
-      account.current_revision ||
+      account.auth_mode !== mode ||
+      (mode === "api-key" && account.current_revision) ||
       account.removed ||
       account.epoch !== attempt.expected_epoch
     )
@@ -339,8 +350,8 @@ export class NamedCodexAccounts {
     return attempt
   }
 
-  private checkApiKeyAttempt(attempt: Home, requireAuth = true): string {
-    const current = this.pendingApiKey(attempt.revision)
+  private checkAttempt(attempt: Home, mode: NamedMode, requireAuth = true): string {
+    const current = this.pendingAttempt(attempt.revision, mode)
     if (
       current.account_id !== attempt.account_id ||
       current.expected_epoch !== attempt.expected_epoch ||

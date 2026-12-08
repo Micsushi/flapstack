@@ -6,6 +6,7 @@ import * as fs from "fs/promises"
 import * as path from "path"
 import { simpleGit } from "simple-git"
 import { TRPCError } from "@trpc/server"
+import { isAppShutdownStarted } from "../../app-shutdown"
 import { z } from "zod"
 import { AGENT_HARNESSES } from "../../../../shared/harness-types"
 import { markStoppedChatTurns } from "../../../../shared/stopped-chat-turn"
@@ -122,6 +123,9 @@ const chatTagIconSchema = z.enum(CHAT_TAG_ICONS)
 
 async function stopChatTerminals(chat: { id: string; branch: string | null }): Promise<void> {
   if (!chat.branch) return
+  if (isAppShutdownStarted(app)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Flapstack is shutting down." })
+  }
   try {
     const result = await terminalManager.killByWorkspaceId(chat.id)
     if (result.failed > 0) throw new Error(`${result.failed} terminal stop(s) remain unconfirmed`)

@@ -2,6 +2,10 @@ import type { AgentActivityInvalidation } from "../shared/agent-activity"
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 import { exposeElectronTRPC } from "trpc-electron/main"
 import {
+  NAMED_LOGIN_DOCUMENT_CHALLENGE,
+  NAMED_LOGIN_DOCUMENT_READY,
+} from "../shared/named-login-document-ipc"
+import {
   parseProductMcpRendererInvalidation,
   PRODUCT_MCP_INVALIDATION_CHANNEL,
   type ProductMcpRendererInvalidation,
@@ -53,6 +57,18 @@ import type { ChatWorkbenchSessionPresentation } from "../shared/chat-workbench"
 import { APP_COMMAND_CHANNEL, parseAppCommand, type AppCommand } from "../shared/app-command"
 
 exposeElectronTRPC()
+
+if (process.isMainFrame) {
+  ipcRenderer.on(NAMED_LOGIN_DOCUMENT_CHALLENGE, (_event, nonce: unknown) => {
+    if (typeof nonce !== "string") return
+    const ready = () => ipcRenderer.send(NAMED_LOGIN_DOCUMENT_READY, nonce)
+    if (document.readyState === "loading") {
+      window.addEventListener("DOMContentLoaded", ready, { once: true })
+    } else {
+      ready()
+    }
+  })
+}
 
 contextBridge.exposeInMainWorld("webUtils", {
   getPathForFile: (file: File) => webUtils.getPathForFile(file),

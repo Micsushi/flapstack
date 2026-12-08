@@ -82,20 +82,39 @@ export async function runAppShutdown(steps: AppShutdownSteps): Promise<void> {
   if (errors.length > 0) throw new AggregateError(errors, "Application shutdown was incomplete")
 }
 
+const shuttingDownApps = new WeakSet<QuitApp>()
+
+export function isAppShutdownStarted(app: QuitApp): boolean {
+  return shuttingDownApps.has(app)
+}
+
 export function installBeforeQuitShutdown(input: {
   app: QuitApp
   shutdown: () => Promise<void>
   reportError?: (error: unknown) => void
 }): void {
-  let shutdownPromise: Promise<void> | null = null
+  const shutdown = async () => {
+    try {
+      await input.shutdown()
+    } catch (error) {
+      try {
+        input.reportError?.(error)
+      } catch (reportingError) {
+        console.error("[App] Could not report shutdown failure:", reportingError)
+      }
+      input.app.exit(1)
+      return
+    }
+
+    input.app.exit(0)
+  }
 
   input.app.on("before-quit", (event) => {
     event.preventDefault()
-    if (shutdownPromise) return
-
-    shutdownPromise = input
-      .shutdown()
-      .catch((error) => input.reportError?.(error))
-      .then(() => input.app.exit(0))
+    if (isAppShutdownStarted(input.app)) return
+    shuttingDownApps.add(input.app)
+    shutdown().catch((error) => {
+      console.error("[App] Could not exit after shutdown", error)
+    })
   })
 }

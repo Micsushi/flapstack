@@ -15,6 +15,7 @@ import { applyMcpAction } from "../../mcp-action-history"
 import { buildRecordTaskRunContext } from "../../project-records/run-context"
 import { createACPProvider, type ACPProvider } from "@mcpc-tech/acp-ai-provider"
 import type { RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk"
+import { TRPCError } from "@trpc/server"
 import { observable } from "@trpc/server/observable"
 import { streamText } from "ai"
 import { and, eq } from "drizzle-orm"
@@ -109,6 +110,7 @@ import {
   type PermissionMode,
 } from "../../permissions"
 import { publicProcedure, router } from "../index"
+import type { NamedLoginDocument } from "../../named-login-document"
 import { getCredentialService } from "../../credential-service"
 import {
   applyCodexExtensionPolicyConfig,
@@ -186,7 +188,11 @@ type CodexLoginSessionState = "running" | "success" | "error" | "cancelled"
 type CodexLoginSession = {
   id: string
   namedRevision?: string
-  client: CodexProtocolClient
+  client?: CodexProtocolClient
+  namedOwnerId?: symbol
+  namedDocument?: NamedLoginDocument
+  reserveIntent?: z.infer<typeof namedLoginIntent>
+  preparation?: Promise<() => void>
   browser: ProviderSignInBrowser
   state: CodexLoginSessionState
   loginId: string | null
@@ -196,6 +202,8 @@ type CodexLoginSession = {
   expiry: ReturnType<typeof setTimeout> | null
   cleanup: Promise<void> | null
   detachOwner?: () => void
+  namedAbort?: AbortController
+  namedAdmission?: Promise<boolean>
 }
 
 type CodexIntegrationState = "connected_chatgpt" | "connected_api_key" | "not_logged_in" | "unknown"
@@ -421,6 +429,9 @@ function finishCodexLogin(
   session.url = null
   session.detachOwner?.()
   session.detachOwner = undefined
+  session.namedDocument = undefined
+  session.reserveIntent = undefined
+  if (state !== "success") session.namedAbort?.abort()
   session.cleanup = (async () => {
     try {
       if (session.namedRevision && state !== "success") {
@@ -430,21 +441,31 @@ function finishCodexLogin(
           console.warn("Could not record unfinished named Codex account")
         }
       }
-      if (cancelProvider && session.loginId && session.client.isAlive()) {
+      if (cancelProvider && session.loginId && session.client?.isAlive()) {
         await session.client.request("account/login/cancel", { loginId: session.loginId }, 2_000)
       }
     } catch {
       // Why: The owned process still needs to close if protocol cancellation fails.
     } finally {
-      await session.client.close()
+      try {
+        await session.client?.close()
+      } finally {
+        await session.preparation?.catch(() => {})
+        session.preparation = undefined
+        await session.namedAdmission?.catch(() => {})
+        session.namedAdmission = undefined
+      }
     }
   })()
   return session.cleanup
 }
 
-async function followCodexLogin(session: CodexLoginSession): Promise<void> {
+async function followCodexLogin(
+  session: CodexLoginSession,
+  client: CodexProtocolClient,
+): Promise<void> {
   try {
-    for await (const notification of session.client.notifications()) {
+    for await (const notification of client.notifications()) {
       if (session.state !== "running") return
       if (
         notification.method !== "account/login/completed" ||
@@ -455,19 +476,23 @@ async function followCodexLogin(session: CodexLoginSession): Promise<void> {
       let error: string | null = success
         ? null
         : "Codex could not complete sign-in. Start a new attempt."
-      if (success && session.namedRevision) {
+      if (success && session.namedRevision && session.namedAbort) {
         try {
-          const admitted = await namedCodexAccounts().admitChatGpt(
+          const result = await client.request("account/read", { refreshToken: false })
+          const isCurrent = () => canContinueCodexLogin(session)
+          if (!isCurrent()) return
+          session.namedAdmission = namedCodexAccounts().admitChatGpt(
             session.namedRevision,
-            () => session.client.request("account/read", { refreshToken: false }),
-            () => loginSession === session && session.state === "running",
+            result,
+            session.namedAbort.signal,
+            isCurrent,
             () => {
               void finishCodexLogin(session, "success", null).catch(() =>
                 console.warn("Could not close completed Codex sign-in"),
               )
             },
           )
-          if (!admitted) return
+          if (!(await session.namedAdmission)) return
         } catch (reason) {
           success = false
           error =
@@ -484,6 +509,91 @@ async function followCodexLogin(session: CodexLoginSession): Promise<void> {
       await finishCodexLogin(session, "error", "Codex sign-in ended unexpectedly. Try again.")
     }
   }
+}
+
+const namedLoginIntent = z.union([
+  z.object({ label: z.string().trim().min(1).max(80) }).strict(),
+  z.object({ accountId: z.string().max(80) }).strict(),
+])
+
+function createCodexLoginSession(browser: ProviderSignInBrowser): CodexLoginSession {
+  return {
+    id: crypto.randomUUID(),
+    browser,
+    state: "running",
+    loginId: null,
+    url: null,
+    error: null,
+    opening: false,
+    expiry: null,
+    cleanup: null,
+  }
+}
+
+function recordCodexLoginSession(session: CodexLoginSession) {
+  loginSession = session
+  loginSessions.set(session.id, session)
+  if (loginSessions.size > 16) {
+    const oldest = loginSessions.keys().next().value
+    if (oldest) loginSessions.delete(oldest)
+  }
+}
+
+function canContinueCodexLogin(session: CodexLoginSession) {
+  return (
+    loginSession === session &&
+    session.state === "running" &&
+    (!session.namedOwnerId || session.namedDocument?.isCurrent() === true)
+  )
+}
+
+function canReadCodexLogin(session: CodexLoginSession, document?: NamedLoginDocument) {
+  return !session.namedOwnerId || (document?.id === session.namedOwnerId && document.isCurrent())
+}
+
+async function activateCodexLogin(
+  session: CodexLoginSession,
+  client: CodexProtocolClient,
+  assertNamedHome?: () => void,
+) {
+  try {
+    await client.request("initialize", {
+      clientInfo: { name: "flapstack", title: "Flapstack", version: app.getVersion() },
+    })
+    if (session.namedOwnerId && !canContinueCodexLogin(session)) {
+      await finishCodexLogin(session, "cancelled", null, true)
+      return toLoginSessionResponse(session)
+    }
+    assertNamedHome?.()
+    const result = z
+      .object({ type: z.literal("chatgpt"), loginId: z.string().min(1), authUrl: z.string() })
+      .parse(await client.request("account/login/start", { type: "chatgpt" }))
+    if (session.namedOwnerId && !canContinueCodexLogin(session)) {
+      await finishCodexLogin(session, "cancelled", null, true)
+      return toLoginSessionResponse(session)
+    }
+    session.loginId = result.loginId
+    session.url = validateCodexLoginUrl(result.authUrl)
+    session.expiry = setTimeout(() => {
+      void finishCodexLogin(
+        session,
+        "error",
+        "Codex sign-in expired. Start a new attempt.",
+        true,
+      ).catch(() => console.warn("Could not close expired Codex sign-in"))
+    }, 10 * 60_000)
+    void followCodexLogin(session, client).catch(() =>
+      console.warn("Codex sign-in process did not close cleanly"),
+    )
+  } catch {
+    await finishCodexLogin(
+      session,
+      "error",
+      "Could not start Codex sign-in. Try again.",
+      true,
+    ).catch(() => console.warn("Could not close failed Codex sign-in"))
+  }
+  return toLoginSessionResponse(session)
 }
 
 function extractCodexError(error: unknown): { message: string; code?: string } {
@@ -1830,145 +1940,107 @@ export const codexRouter = router({
     }),
 
   startLogin: publicProcedure
-    .input(
-      z
-        .object({
-          browser: z.enum(providerSignInBrowsers),
-          named: z
-            .union([
-              z.object({ label: z.string().trim().min(1).max(80) }).strict(),
-              z.object({ accountId: z.string().max(80) }).strict(),
-            ])
-            .optional(),
-        })
-        .strict(),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const previousSession = loginSession
-      if (previousSession?.state === "running") {
-        if (previousSession.namedRevision || input.named)
+    .input(z.object({ browser: z.enum(providerSignInBrowsers) }).strict())
+    .mutation(async ({ input }) => {
+      const previous = loginSession
+      if (previous?.state === "running") {
+        if (previous.namedOwnerId)
           throw new Error("Finish or cancel the current Codex sign-in first.")
-        return toLoginSessionResponse(previousSession)
+        return toLoginSessionResponse(previous)
       }
-      const owner = input.named ? ctx.getWindow() : null
-      const ownerContents = owner && !owner.isDestroyed() ? owner.webContents : null
-      let ownerLost = false
-      let ownedSession: CodexLoginSession | undefined
-      const ownerIsLive = () =>
-        Boolean(
-          owner &&
-          ownerContents &&
-          !ownerLost &&
-          !owner.isDestroyed() &&
-          !ownerContents.isDestroyed() &&
-          !ownerContents.isCrashed(),
-        )
-      const cancelOnOwnerLoss = () => {
-        ownerLost = true
-        if (ownedSession?.state !== "running") return
-        void finishCodexLogin(ownedSession, "cancelled", null, true).catch(() =>
-          console.warn("Could not close Codex sign-in after its window disconnected"),
-        )
+      if (previous?.cleanup) await previous.cleanup
+      if (loginSession && loginSession !== previous) {
+        if (loginSession.namedOwnerId)
+          throw new Error("Finish or cancel the current Codex sign-in first.")
+        return toLoginSessionResponse(loginSession)
       }
-      const cancelOnOwnerNavigation = ({
-        isMainFrame,
-        isSameDocument,
-      }: Electron.WebContentsDidStartNavigationEventParams) => {
-        if (isMainFrame && !isSameDocument) cancelOnOwnerLoss()
-      }
-      const detachOwner = () => {
-        ownerContents?.off("did-start-navigation", cancelOnOwnerNavigation)
-        owner?.off("closed", cancelOnOwnerLoss)
-        ownerContents?.off("render-process-gone", cancelOnOwnerLoss)
-        ownerContents?.off("destroyed", cancelOnOwnerLoss)
-      }
-      if (input.named && !ownerIsLive()) {
-        throw new Error("Open Models Settings to start a named Codex sign-in.")
-      }
-      owner?.once("closed", cancelOnOwnerLoss)
-      ownerContents?.once("render-process-gone", cancelOnOwnerLoss)
-      ownerContents?.once("destroyed", cancelOnOwnerLoss)
-      ownerContents?.on("did-start-navigation", cancelOnOwnerNavigation)
-
       let client: CodexProtocolClient
-      let namedRevision: string | undefined
       try {
-        if (previousSession?.cleanup) await previousSession.cleanup
-        if (loginSession && loginSession !== previousSession) {
-          if (loginSession.namedRevision || input.named)
-            throw new Error("Finish or cancel the current Codex sign-in first.")
-          return toLoginSessionResponse(loginSession)
-        }
-        if (input.named && !ownerIsLive()) {
-          throw new Error("This window disconnected before Codex sign-in started.")
-        }
-        const named = input.named ? namedCodexAccounts().begin(input.named) : null
-        namedRevision = named?.id
-        try {
-          client = spawnCodexProtocolClient({
-            command: resolveCodexRuntimeCommand(),
-            disableInheritedMcp: true,
-            requestTimeoutMs: 10_000,
-            ...(named ? { cwd: named.home, env: captureNamedCodexEnvironment(named.home) } : {}),
-          })
-        } catch {
-          if (named) namedCodexAccounts().abandon(named.id)
-          throw new Error("Could not start Codex sign-in. Try again.")
-        }
-      } catch (error) {
-        detachOwner()
-        throw error
-      }
-      const session: CodexLoginSession = {
-        id: crypto.randomUUID(),
-        namedRevision,
-        client,
-        browser: input.browser,
-        state: "running",
-        loginId: null,
-        url: null,
-        error: null,
-        opening: false,
-        expiry: null,
-        cleanup: null,
-        detachOwner: owner ? detachOwner : undefined,
-      }
-      ownedSession = session
-      loginSession = session
-      loginSessions.set(session.id, session)
-      if (loginSessions.size > 16) {
-        const oldest = loginSessions.keys().next().value
-        if (oldest) loginSessions.delete(oldest)
-      }
-
-      try {
-        await session.client.request("initialize", {
-          clientInfo: { name: "flapstack", title: "Flapstack", version: app.getVersion() },
+        client = spawnCodexProtocolClient({
+          command: resolveCodexRuntimeCommand(),
+          disableInheritedMcp: true,
+          requestTimeoutMs: 10_000,
         })
-        if (namedRevision && !ownerIsLive()) cancelOnOwnerLoss()
-        if (namedRevision && session.state !== "running") return toLoginSessionResponse(session)
-        const result = z
-          .object({
-            type: z.literal("chatgpt"),
-            loginId: z.string().min(1),
-            authUrl: z.string(),
-          })
-          .parse(await session.client.request("account/login/start", { type: "chatgpt" }))
-        if (namedRevision && !ownerIsLive()) cancelOnOwnerLoss()
-        if (namedRevision && session.state !== "running") return toLoginSessionResponse(session)
-        session.loginId = result.loginId
-        session.url = validateCodexLoginUrl(result.authUrl)
-        session.expiry = setTimeout(() => {
-          finishCodexLogin(
-            session,
-            "error",
-            "Codex sign-in expired. Start a new attempt.",
-            true,
-          ).catch(() => console.warn("Could not close expired Codex sign-in"))
-        }, 10 * 60_000)
-        void followCodexLogin(session).catch(() =>
-          console.warn("Codex sign-in process did not close cleanly"),
-        )
+      } catch {
+        throw new Error("Could not start Codex sign-in. Try again.")
+      }
+      const session = createCodexLoginSession(input.browser)
+      session.client = client
+      recordCodexLoginSession(session)
+      return activateCodexLogin(session, client)
+    }),
+
+  reserveNamedLogin: publicProcedure
+    .input(z.object({ browser: z.enum(providerSignInBrowsers), named: namedLoginIntent }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const document = ctx.namedLoginDocument
+      if (!document?.isCurrent())
+        throw new Error("Open Models Settings to start a named Codex sign-in.")
+      const previous = loginSession
+      if (previous?.state === "running")
+        throw new Error("Finish or cancel the current Codex sign-in first.")
+      if (previous?.cleanup) await previous.cleanup
+      if (loginSession !== previous)
+        throw new Error("Finish or cancel the current Codex sign-in first.")
+      if (!document.isCurrent())
+        throw new Error("This window disconnected before Codex sign-in started.")
+
+      const session = createCodexLoginSession(input.browser)
+      session.namedOwnerId = document.id
+      session.namedDocument = document
+      session.reserveIntent = input.named
+      session.namedAbort = new AbortController()
+      recordCodexLoginSession(session)
+      session.expiry = setTimeout(() => {
+        void finishCodexLogin(
+          session,
+          "error",
+          "Codex sign-in expired. Start a new attempt.",
+        ).catch(() => console.warn("Could not release expired Codex sign-in reservation"))
+      }, 30_000)
+      session.detachOwner = document.onLost(() => {
+        if (session.state === "running") {
+          void finishCodexLogin(session, "cancelled", null, true).catch(() =>
+            console.warn("Could not close Codex sign-in after its document disconnected"),
+          )
+        }
+      })
+      return { sessionId: session.id }
+    }),
+
+  beginNamedLogin: publicProcedure
+    .input(z.object({ sessionId: z.string().uuid() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const session = loginSessions.get(input.sessionId)
+      if (!session?.namedOwnerId || !canReadCodexLogin(session, ctx.namedLoginDocument)) return null
+      if (!canContinueCodexLogin(session) || !session.reserveIntent || !session.namedAbort) {
+        return toLoginSessionResponse(session)
+      }
+      const intent = session.reserveIntent
+      session.reserveIntent = undefined
+      if (session.expiry) clearTimeout(session.expiry)
+      session.expiry = null
+      try {
+        const accounts = namedCodexAccounts()
+        const named = accounts.begin(intent)
+        session.namedRevision = named.id
+        session.preparation = accounts.prepareChatGpt(named.id, session.namedAbort.signal)
+        const assertNamedHome = await session.preparation
+        session.preparation = undefined
+        if (!canContinueCodexLogin(session)) {
+          await finishCodexLogin(session, "cancelled", null, true)
+          return toLoginSessionResponse(session)
+        }
+        assertNamedHome()
+        const client = spawnCodexProtocolClient({
+          command: resolveCodexRuntimeCommand(),
+          cwd: named.home,
+          env: captureNamedCodexEnvironment(named.home),
+          disableInheritedMcp: true,
+          requestTimeoutMs: 10_000,
+        })
+        session.client = client
+        return activateCodexLogin(session, client, assertNamedHome)
       } catch {
         await finishCodexLogin(
           session,
@@ -1976,32 +2048,36 @@ export const codexRouter = router({
           "Could not start Codex sign-in. Try again.",
           true,
         ).catch(() => console.warn("Could not close failed Codex sign-in"))
+        return toLoginSessionResponse(session)
       }
-      return toLoginSessionResponse(session)
     }),
 
   getLoginSession: publicProcedure
     .input(z.object({ sessionId: z.string() }).strict())
-    .query(({ input }) => {
+    .query(({ ctx, input }) => {
       const session = loginSessions.get(input.sessionId)
-      if (!session) throw new Error("Codex login session not found")
+      if (!session || !canReadCodexLogin(session, ctx.namedLoginDocument))
+        throw new TRPCError({ code: "NOT_FOUND", message: "Codex login session not found" })
       return toLoginSessionResponse(session)
     }),
 
   openLoginBrowser: publicProcedure
     .input(z.object({ sessionId: z.string() }).strict())
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const session = loginSession
-      if (session?.id !== input.sessionId || session.state !== "running" || !session.url) {
+      if (
+        session?.id !== input.sessionId ||
+        !canReadCodexLogin(session, ctx.namedLoginDocument) ||
+        !canContinueCodexLogin(session) ||
+        !session.url
+      ) {
         throw new Error("Codex sign-in has ended. Start a new attempt.")
       }
       if (session.opening) return
       session.opening = true
       try {
-        await openProviderSignInBrowser(
-          session.url,
-          session.browser,
-          () => loginSession === session && session.state === "running",
+        await openProviderSignInBrowser(session.url, session.browser, () =>
+          canContinueCodexLogin(session),
         )
       } finally {
         session.opening = false
@@ -2010,13 +2086,13 @@ export const codexRouter = router({
 
   cancelLogin: publicProcedure
     .input(z.object({ sessionId: z.string() }).strict())
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const recorded = loginSessions.get(input.sessionId)
-      const session =
-        recorded?.namedRevision && recorded.state !== "running" ? recorded : loginSession
-      if (session?.id !== input.sessionId) return { success: true, found: false }
+      const session = recorded?.namedOwnerId ? recorded : loginSession
+      if (session?.id !== input.sessionId || !canReadCodexLogin(session, ctx.namedLoginDocument))
+        return { success: true, found: false }
       if (session.state === "running") await finishCodexLogin(session, "cancelled", null, true)
-      else if (session.namedRevision) await session.cleanup
+      else if (session.namedOwnerId) await session.cleanup
       return { success: true, found: true, session: toLoginSessionResponse(session) }
     }),
 
